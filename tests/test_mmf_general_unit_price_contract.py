@@ -13,7 +13,10 @@ def unit(qty, cost):
 class GeneralUnitPrice(unittest.TestCase):
     def test_all_record_types_pass_general_cost_separately(self):
         calls = re.findall(r"MMF口座_行追加 records,.*?(?:True|False)(?:, qty\(2\), qty\(1\))?", SRC, re.S)
-        self.assertEqual(len(calls), 5)
+        self.assertEqual(len(calls), 6)
+        no_trade = [call for call in calls if "無取引・原本基準日現在" in call]
+        self.assertEqual(len(no_trade), 1)
+        self.assertIn("qty(2), qty(1), cost(1) + cost(2), cost(1), valuePerUnit, True", no_trade[0])
         for call in calls:
             self.assertIn("cost(1) + cost(2), cost(1), valuePerUnit,", call)
         self.assertIn("Set sourceWs = gen", SRC)
