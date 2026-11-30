@@ -18,6 +18,7 @@ Private mBusy As Boolean
 Private mSmokeMode As Boolean
 Private mNextYearPreview As Boolean
 Private mCurrentYearPreview As Boolean
+Private mSmokeChain As Boolean
 Private mSmokeSource As String
 
 Private Function MMF銘柄_シート(ByVal sheetName As String) As Worksheet
@@ -3142,7 +3143,12 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
     partialPath = fs.BuildPath(folder, "MMF_反映試験_作業中_申告不可.xlsm")
     finalPath = fs.BuildPath(folder, "MMF_反映試験_申告不可.xlsm")
     If fs.FileExists(partialPath) Or fs.FileExists(finalPath) Then Err.Raise vbObjectError + 984, , "既存試験ファイルを上書きしません。"
-    If Not MMF銘柄_シート("反映試験・申告不可") Is Nothing Then Err.Raise vbObjectError + 984, , "既存試験ブックを再反映できません。"
+    Set marker = MMF銘柄_シート("反映試験・申告不可")
+    If Not marker Is Nothing Then
+        ' 通常の試験ブックは再反映不可。CI内の合成専用コピーだけ例外。
+        If Not mSmokeMode Or Not mSmokeChain Then Err.Raise vbObjectError + 984, , "既存試験ブックを再反映できません。"
+        Call MMF銘柄_合成連続隔離確認
+    End If
     Set plan = CreateObject("Scripting.Dictionary")
     For Each k In appendedLedgers.Keys
         Set src = appendedLedgers(k)
@@ -3217,8 +3223,14 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
     If Not (target.Parent Is copyBook) Then Err.Raise vbObjectError + 984, , "候補の削除先が不正です。"
     target.Delete
     copyBook.Worksheets("MMF取引台帳").Visible = oldVisibility
-    Set marker = copyBook.Worksheets.Add(Before:=copyBook.Worksheets(1))
-    marker.Name = "反映試験・申告不可"
+    If marker Is Nothing Then
+        Set marker = copyBook.Worksheets.Add(Before:=copyBook.Worksheets(1))
+        marker.Name = "反映試験・申告不可"
+    Else
+        Set marker = copyBook.Worksheets("反映試験・申告不可")
+        If Not (marker.Parent Is copyBook) Then Err.Raise vbObjectError + 984, , "試験警告の書込先が不正です。"
+        marker.Unprotect Password:="1234"
+    End If
     marker.Range("A1").Value2 = "検証専用：申告資料・正式台帳として使用禁止"
     marker.Range("A2").Value2 = "差分反映後の数式・入力値の保存試験。再計算・実際の再取込・印刷検証は未実施。"
     marker.Columns("A").ColumnWidth = 100
@@ -3504,6 +3516,8 @@ Private Sub MMF銘柄_合成原本(ByVal filePath As String, ByVal updated As Bo
     If updated Then
         raw.Range("A9:L9").Value = Array(CDbl(DateSerial(2025, 4, 10)), "売付", Empty, Empty, 40#, 160#, 24000#, CDbl(DateSerial(2025, 4, 10)), "fixture", "synthetic", "fixture.pdf", "4")
         bal.Range("A7:L7").Value = Array(CDbl(DateSerial(2025, 6, 30)), raw.Name, "USD", 210#, 250#, 0#, 40#, -40#, 0#, "一致", "fixture.pdf", "6")
+        bal.Range("A8:L8").Value = Array(CDbl(DateSerial(2025, 9, 30)), raw.Name, "USD", 210#, 210#, 0#, 0#, 0#, 0#, "一致", "fixture.pdf", "7")
+        bal.Range("A9:L9").Value = Array(CDbl(DateSerial(2025, 12, 31)), raw.Name, "USD", 210#, 210#, 0#, 0#, 0#, 0#, "一致", "fixture.pdf", "8")
     End If
     wb.SaveAs Filename:=filePath, FileFormat:=xlOpenXMLWorkbook
     wb.Close SaveChanges:=False
@@ -3672,3 +3686,176 @@ Private Sub MMF銘柄_年内再取込残高(ByVal ix As Worksheet, ByVal candida
         If CDbl(item(0)) < CDbl(dates(k)) Or Abs(CDbl(item(1)) - CDbl(closing(k))) > 0.000001 Then Err.Raise vbObjectError + 987, , "年内再取込の期末残高証跡が不一致です。"
     Next k
 End Sub
+
+
+' 自動試験限定の連続反映。通常の反映試験ファイルは再反映禁止のまま。
+Private Sub MMF銘柄_合成連続隔離確認()
+    Dim fs As Object, marker As Worksheet
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    If ThisWorkbook.ReadOnly Or Application.Workbooks.Count <> 1 Then Err.Raise vbObjectError + 988, , "書込可能な単独合成コピーが必要です。"
+    If Not fs.GetFileName(ThisWorkbook.Path) Like "mmf-excel-*" Then Err.Raise vbObjectError + 988, , "CI一時フォルダではありません。"
+    If ThisWorkbook.Name <> "smoke-next.xlsm" And ThisWorkbook.Name <> "smoke-current.xlsm" Then Err.Raise vbObjectError + 988, , "CI専用連続試験名ではありません。"
+    Set marker = MMF銘柄_シート("反映試験・申告不可")
+    If marker Is Nothing Then Err.Raise vbObjectError + 988, , "試験警告がありません。"
+    If Not marker.ProtectContents Or CStr(marker.Range("A1").Value2) <> "検証専用：申告資料・正式台帳として使用禁止" Then Err.Raise vbObjectError + 988, , "試験警告が不正です。"
+End Sub
+
+Private Sub MMF銘柄_合成年内原本(ByVal filePath As String, ByVal updated As Boolean)
+    Dim wb As Workbook, raw As Worksheet, bal As Worksheet, fs As Object
+    Dim errorNo As Long, errorText As String
+    On Error GoTo Failed
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    If fs.FileExists(filePath) Then Err.Raise vbObjectError + 988, , "合成原本を上書きしません。"
+    Set wb = Application.Workbooks.Add(xlWBATWorksheet)
+    Set raw = wb.Worksheets(1): raw.Name = "SyntheticUSD"
+    raw.Range("A1").Value2 = "Synthetic USD only"
+    raw.Range("A2").Value2 = "synthetic｜USD｜fixture"
+    raw.Range("A5:L5").Value = Array("約定日", "取引区分", "買付数量", "買付単価", "売付数量", "外貨約定額", "円貨約定額", "受渡日", "原本の金額欄", "備考", "出典PDF", "PDF頁")
+    raw.Range("A6:L6").Value = Array(CDbl(DateSerial(2026, 1, 10)), "売付", Empty, Empty, 20#, 80#, 10000#, CDbl(DateSerial(2026, 1, 10)), "fixture", "synthetic", "fixture2026.pdf", "1")
+    Set bal = wb.Worksheets.Add(After:=raw): bal.Name = "残高照合"
+    bal.Range("A5:L5").Value = Array("基準日", "銘柄", "通貨", "期末数量（原本）", "前期末数量", "当期買付数量", "当期売付数量", "当期増減（口）", "差額（口）", "判定", "出典PDF", "PDF頁")
+    bal.Range("A6:L6").Value = Array(CDbl(DateSerial(2026, 3, 31)), raw.Name, "USD", 190#, 210#, 0#, 20#, -20#, 0#, "一致", "fixture2026.pdf", "2")
+    If updated Then
+        raw.Range("A7:L7").Value = Array(CDbl(DateSerial(2026, 4, 10)), "買付", 60#, 4#, Empty, 240#, 24000#, CDbl(DateSerial(2026, 4, 10)), "fixture", "synthetic", "fixture2026.pdf", "3")
+        bal.Range("A7:L7").Value = Array(CDbl(DateSerial(2026, 6, 30)), raw.Name, "USD", 250#, 190#, 60#, 0#, 60#, 0#, "一致", "fixture2026.pdf", "4")
+    End If
+    wb.SaveAs Filename:=filePath, FileFormat:=xlOpenXMLWorkbook
+    wb.Close SaveChanges:=False
+    Exit Sub
+Failed:
+    errorNo = Err.Number: errorText = Err.Description
+    On Error Resume Next
+    If Not wb Is Nothing Then wb.Close SaveChanges:=False
+    On Error GoTo 0
+    Err.Raise errorNo, , errorText
+End Sub
+
+' 前年・年初・年内追加の独立期待値。行14までの過年度簿価も再照合。
+Private Sub MMF銘柄_合成連続期待値(ByVal count As Long)
+    Dim gen As Worksheet, spec As Worksheet, out As Worksheet, last As Long
+    Set gen = MMF銘柄_シート("S0001_一般口座")
+    Set spec = MMF銘柄_シート("S0001_特定口座")
+    Set out = MMF銘柄_シート("S0001_口座別まとめ")
+    If gen Is Nothing Or spec Is Nothing Or out Is Nothing Then Err.Raise vbObjectError + 988, , "合成登録がありません。"
+    Call MMF銘柄_合成売却前照合
+    Call MMF銘柄_差分まとめ数値(gen.Range("R14").Value2, 12000#)
+    Call MMF銘柄_差分まとめ数値(gen.Range("S14").Value2, 12000#)
+    Call MMF銘柄_差分まとめ数値(gen.Range("T14").Value2, 160#)
+    Call MMF銘柄_差分まとめ数値(gen.Range("V14").Value2, 48000#)
+    last = out.Cells(out.Rows.Count, "A").End(xlUp).Row
+    If count >= 5 Then
+        Call MMF銘柄_差分まとめ数値(gen.Range("P15").Value2, 10000#)
+        Call MMF銘柄_差分まとめ数値(gen.Range("R15").Value2, 6000#)
+        Call MMF銘柄_差分まとめ数値(gen.Range("S15").Value2, 4000#)
+        Call MMF銘柄_差分まとめ数値(gen.Range("T15").Value2, 140#)
+        Call MMF銘柄_差分まとめ数値(gen.Range("U15").Value2, 420#)
+        Call MMF銘柄_差分まとめ数値(gen.Range("V15").Value2, 42000#)
+    End If
+    Select Case count
+        Case 4
+            Call MMF銘柄_差分まとめ数値(out.Cells(last, "F").Value2, 300#)
+            Call MMF銘柄_差分まとめ数値(out.Cells(last, "G").Value2, 210#)
+            Call MMF銘柄_差分まとめ数値(out.Cells(last, "H").Value2, 66000#)
+        Case 5
+            Call MMF銘柄_差分まとめ数値(out.Cells(last, "F").Value2, 300#)
+            Call MMF銘柄_差分まとめ数値(out.Cells(last, "G").Value2, 190#)
+            Call MMF銘柄_差分まとめ数値(out.Cells(last, "H").Value2, 60000#)
+        Case 6
+            Call MMF銘柄_差分まとめ数値(gen.Range("T16").Value2, 200#)
+            Call MMF銘柄_差分まとめ数値(gen.Range("U16").Value2, 660#)
+            Call MMF銘柄_差分まとめ数値(gen.Range("V16").Value2, 66000#)
+            Call MMF銘柄_差分まとめ数値(out.Cells(last, "F").Value2, 330#)
+            Call MMF銘柄_差分まとめ数値(out.Cells(last, "G").Value2, 250#)
+            Call MMF銘柄_差分まとめ数値(out.Cells(last, "H").Value2, 84000#)
+        Case Else
+            Err.Raise vbObjectError + 988, , "合成期待件数が不正です。"
+    End Select
+End Sub
+
+Public Function MMFDeltaSyntheticYearExportSelfTest() As String
+    Dim fs As Object, candidate As Worksheet, oldCount As Long, targetRow As Long, outputPath As String
+    Dim oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean, errorNo As Long, errorText As String
+    On Error GoTo Failed
+    If mBusy Or mSmokeMode Or mNextYearPreview Or mCurrentYearPreview Then Err.Raise vbObjectError + 988, , "別の試験が実行中です。"
+    Call MMF銘柄_合成連続隔離確認
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    If Not MMF銘柄_シート("差分取込候補") Is Nothing Then Err.Raise vbObjectError + 988, , "既存候補を変更しません。"
+    oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts
+    captured = True
+    Application.EnableEvents = False: Application.DisplayAlerts = False
+    Application.CalculateFullRebuild
+    If Application.CalculationState <> xlDone Then Err.Raise vbObjectError + 988, , "計算が未完了です。"
+    oldCount = MMF銘柄_差分既存照合()
+    If ThisWorkbook.Name = "smoke-next.xlsm" Then
+        If oldCount <> 4 Then Err.Raise vbObjectError + 988, , "前年の履歴件数が不正です。"
+        mSmokeSource = fs.BuildPath(ThisWorkbook.Path, "synthetic-2026-q1.xlsx")
+        Call MMF銘柄_合成年内原本(mSmokeSource, False)
+        mNextYearPreview = True
+        targetRow = 5
+    Else
+        If oldCount <> 5 Then Err.Raise vbObjectError + 988, , "年初の履歴件数が不正です。"
+        mSmokeSource = fs.BuildPath(ThisWorkbook.Path, "synthetic-2026-q2.xlsx")
+        Call MMF銘柄_合成年内原本(mSmokeSource, True)
+        mCurrentYearPreview = True
+        targetRow = 6
+    End If
+    Call MMF銘柄_合成連続期待値(oldCount)
+    mSmokeMode = True: mSmokeChain = True
+    Call MMF銘柄_差分候補
+    mNextYearPreview = False: mCurrentYearPreview = False
+    Set candidate = MMF銘柄_シート("差分取込候補")
+    If candidate Is Nothing Then Err.Raise vbObjectError + 988, , "年限定候補がありません。"
+    Call MMF銘柄_差分まとめ数値(candidate.Range("Y2").Value2, 0#)
+    Call MMF銘柄_差分まとめ数値(candidate.Range("AG2").Value2, 2026#)
+    Call MMF銘柄_差分まとめ数値(candidate.Range("AG3").Value2, 4#)
+    If candidate.Cells(candidate.Rows.Count, "A").End(xlUp).Row <> targetRow Then Err.Raise vbObjectError + 988, , "年限定候補件数が不正です。"
+    If CStr(candidate.Cells(targetRow, 1).Value2) <> "追加候補・未確認" Then Err.Raise vbObjectError + 988, , "追加候補の判定が不正です。"
+    If oldCount = 5 Then
+        If CStr(candidate.Cells(5, 1).Value2) <> "取込確認表一致候補" Then Err.Raise vbObjectError + 988, , "年内の既存明細を重複判定できません。"
+    End If
+    candidate.Cells(targetRow, 19).Value2 = "一般口座"
+    candidate.Cells(targetRow, 23).Value2 = "確認済"
+    If MMFDeltaRollbackSelfTest() <> "PASS" Then Err.Raise vbObjectError + 988, , "年限定中断復元が不合格です。"
+    Call MMF銘柄_差分試算本体(True, 0, outputPath, True)
+    If Not fs.FileExists(outputPath) Then Err.Raise vbObjectError + 988, , "年限定反映試験ファイルがありません。"
+    If MMF銘柄_差分既存照合() <> oldCount Then Err.Raise vbObjectError + 988, , "元の履歴が変化しました。"
+    Call MMF銘柄_合成連続期待値(oldCount)
+    MMFDeltaSyntheticYearExportSelfTest = outputPath
+    mSmokeMode = False: mSmokeChain = False: mSmokeSource = ""
+    Application.DisplayAlerts = oldAlerts: Application.EnableEvents = oldEvents
+    Exit Function
+Failed:
+    errorNo = Err.Number: errorText = Err.Description
+    mSmokeMode = False: mSmokeChain = False: mSmokeSource = ""
+    mNextYearPreview = False: mCurrentYearPreview = False
+    If captured Then
+        Application.DisplayAlerts = oldAlerts: Application.EnableEvents = oldEvents
+    End If
+    Err.Raise errorNo, , errorText
+End Function
+
+Public Function MMFDeltaSyntheticYearReimportSelfTest(ByVal expectedCount As Long) As String
+    Dim fs As Object, folder As String, result As String, errorNo As Long, errorText As String
+    On Error GoTo Failed
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    folder = fs.GetParentFolderName(ThisWorkbook.Path)
+    If mBusy Or mSmokeMode Or mCurrentYearPreview Or mNextYearPreview Then Err.Raise vbObjectError + 988, , "別の試験が実行中です。"
+    If Not fs.GetFileName(folder) Like "mmf-excel-*" Or Not ThisWorkbook.ReadOnly Or Application.Workbooks.Count <> 1 Then Err.Raise vbObjectError + 988, , "隔離された読取専用試験複製が必要です。"
+    Select Case expectedCount
+        Case 5: mSmokeSource = fs.BuildPath(folder, "synthetic-2026-q1.xlsx")
+        Case 6: mSmokeSource = fs.BuildPath(folder, "synthetic-2026-q2.xlsx")
+        Case Else: Err.Raise vbObjectError + 988, , "再取込試験件数が不正です。"
+    End Select
+    If Not fs.FileExists(mSmokeSource) Then Err.Raise vbObjectError + 988, , "合成年限定原本がありません。"
+    mSmokeMode = True: mCurrentYearPreview = True
+    result = MMFDeltaReimportSelfTest()
+    If result <> "PASS" Or MMF銘柄_差分既存照合() <> expectedCount Then Err.Raise vbObjectError + 988, , "合成年内再取込が不合格です。"
+    Call MMF銘柄_合成連続期待値(expectedCount)
+    mSmokeMode = False: mCurrentYearPreview = False: mSmokeSource = ""
+    MMFDeltaSyntheticYearReimportSelfTest = "PASS"
+    Exit Function
+Failed:
+    errorNo = Err.Number: errorText = Err.Description
+    mSmokeMode = False: mCurrentYearPreview = False: mSmokeSource = ""
+    Err.Raise errorNo, , errorText
+End Function

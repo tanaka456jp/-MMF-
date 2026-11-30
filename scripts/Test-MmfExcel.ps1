@@ -114,6 +114,40 @@ try {
     $book = $null
     if ((Get-FileHash -LiteralPath $fullStaged -Algorithm SHA256).Hash -ne $stageHash) { throw 'Staged file hash changed' }
     Write-Output 'DELTA_REIMPORT=PASS'
+    # Preserve each staging file; only a separate, named synthetic working copy is writable.
+    foreach ($step in @(@{ Name = 'next'; Count = 5 }, @{ Name = 'current'; Count = 6 })) {
+        $stage = 'synthetic year export ' + $step.Name
+        $previousStaged = $fullStaged
+        $previousHash = (Get-FileHash -LiteralPath $previousStaged -Algorithm SHA256).Hash
+        $yearCopy = Join-Path $work ('smoke-' + $step.Name + '.xlsm')
+        if (Test-Path -LiteralPath $yearCopy) { throw 'Year copy already exists' }
+        Copy-Item -LiteralPath $previousStaged -Destination $yearCopy
+        $yearCopyHash = (Get-FileHash -LiteralPath $yearCopy -Algorithm SHA256).Hash
+        $excel.AutomationSecurity = 1
+        $book = $excel.Workbooks.Open($yearCopy, 0, $false)
+        $excel.AutomationSecurity = 3
+        if ($book.ReadOnly) { throw 'Synthetic year copy unexpectedly read-only' }
+        $yearMacro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaSyntheticYearExportSelfTest"
+        $fullStaged = [IO.Path]::GetFullPath([string]$excel.Run($yearMacro))
+        if (-not $fullStaged.StartsWith($work + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Year output outside isolated directory' }
+        if ($fullStaged -eq $previousStaged -or -not (Test-Path -LiteralPath $fullStaged -PathType Leaf)) { throw 'New staged year output missing' }
+        $book.Close($false)
+        $book = $null
+        if ((Get-FileHash -LiteralPath $yearCopy -Algorithm SHA256).Hash -ne $yearCopyHash) { throw 'Year working copy hash changed' }
+        $stageHash = (Get-FileHash -LiteralPath $fullStaged -Algorithm SHA256).Hash
+        $stage = 'synthetic year read-only reimport ' + $step.Name
+        $excel.AutomationSecurity = 1
+        $book = $excel.Workbooks.Open($fullStaged, 0, $true)
+        $excel.AutomationSecurity = 3
+        if (-not $book.ReadOnly) { throw 'Year staged copy must be read-only' }
+        $yearReimport = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaSyntheticYearReimportSelfTest"
+        if ([string]$excel.Run($yearReimport, [int]$step.Count) -cne 'PASS') { throw 'Synthetic year reimport failed' }
+        $book.Close($false)
+        $book = $null
+        if ((Get-FileHash -LiteralPath $fullStaged -Algorithm SHA256).Hash -ne $stageHash) { throw 'Year staged file hash changed' }
+        if ((Get-FileHash -LiteralPath $previousStaged -Algorithm SHA256).Hash -ne $previousHash) { throw 'Previous staged file hash changed' }
+        Write-Output ('DELTA_YEAR_' + $step.Name.ToUpperInvariant() + '=PASS')
+    }
 } catch {
     # Never log worksheet contents, paths from client data, or raw COM messages.
     throw ('MMF Excel smoke failed at stage: ' + $stage + '; HRESULT: ' + $_.Exception.HResult)
