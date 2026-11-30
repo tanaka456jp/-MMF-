@@ -238,6 +238,7 @@ Private Sub MMF銘柄_取込実行(ByVal reviewed As Boolean)
     Dim file As Variant, headers As Variant, a As Variant, item As Variant, keys As Variant
     Dim groups As Object, names As Object, currencies As Object, lastDates As Object, openings As Object
     Dim opening As Variant, headerRow As Long, staged As Boolean
+    Dim openingWs As Worksheet, openingRow As Long, openingLast As Long
     Dim created As New Collection, rows As Collection, ws As Worksheet, gen As Worksheet, spec As Worksheet
     Dim r As Long, c As Long, lastRow As Long, n As Long, ixRow As Long, tradeCount As Long, writtenLast As Long
     Dim code As String, label As String, ccy As String, acct As String, kind As String, key As String
@@ -301,13 +302,14 @@ Private Sub MMF銘柄_取込実行(ByVal reviewed As Boolean)
     For c = 1 To 16
         lastRow = Application.Max(lastRow, src.Cells(src.Rows.Count, c).End(xlUp).Row)
     Next c
-    If lastRow <= headerRow Or lastRow - headerRow > 100000 Then Err.Raise vbObjectError + 966, , "明細が空または上限超過です。"
-    a = src.Range("A" & headerRow + 1 & ":P" & lastRow).Value2
+    If lastRow - headerRow > 100000 Or (lastRow = headerRow And Not reviewed) Then Err.Raise vbObjectError + 966, , "明細が空または上限超過です。"
+    If lastRow > headerRow Then a = src.Range("A" & headerRow + 1 & ":P" & lastRow).Value2
     Set groups = CreateObject("Scripting.Dictionary")
     Set names = CreateObject("Scripting.Dictionary")
     Set currencies = CreateObject("Scripting.Dictionary")
     Set lastDates = CreateObject("Scripting.Dictionary")
     ' 全件の構造・分類を検証するまで対象ブックのデータを書き換えない。
+    If lastRow > headerRow Then
     For r = 1 To UBound(a, 1)
         code = MMF銘柄_文字(a(r, 1)): label = MMF銘柄_文字(a(r, 2))
         ccy = UCase$(MMF銘柄_文字(a(r, 3))): acct = MMF銘柄_文字(a(r, 4))
@@ -378,8 +380,27 @@ Private Sub MMF銘柄_取込実行(ByVal reviewed As Boolean)
         rows.Add item
         tradeCount = tradeCount + 1
     Next r
+    End If
     If Not source Is Nothing Then source.Close SaveChanges:=False
     Set source = Nothing
+    If reviewed Then
+        ' 原本で無取引を照合済みの銘柄も、架空売買を作らず登録する。
+        Set openingWs = MMF銘柄_シート(OPENING_SHEET)
+        If openingWs Is Nothing Then Err.Raise vbObjectError + 966, , "期首残高確認がありません。"
+        If CStr(openingWs.Range("A1").Value2) <> OPENING_TITLE Then Err.Raise vbObjectError + 966, , "期首残高確認の形式が異なります。"
+        openingLast = openingWs.Cells(openingWs.Rows.Count, "A").End(xlUp).Row
+        If openingLast < 6 Or openingLast > 4 + 2 * MAX_SECURITIES Then Err.Raise vbObjectError + 966, , "期首銘柄数が不正です。"
+        For openingRow = 5 To openingLast
+            code = MMF銘柄_文字(openingWs.Cells(openingRow, 1).Value2)
+            label = MMF銘柄_文字(openingWs.Cells(openingRow, 2).Value2)
+            ccy = MMF銘柄_文字(openingWs.Cells(openingRow, 3).Value2)
+            If Not names.Exists(code) Then
+                If MMF銘柄_無取引日(openingWs.Cells(openingRow, 10).Value2) = 0# Then Err.Raise vbObjectError + 966, , "無取引の原本残高基準日がありません。"
+                If code = "" Or label = "" Or Not ccy Like "[A-Z][A-Z][A-Z]" Or names.Count >= MAX_SECURITIES Then Err.Raise vbObjectError + 966, , "無取引銘柄の情報が不正です。"
+                names.Add code, label: currencies.Add code, ccy
+            End If
+        Next openingRow
+    End If
     If reviewed Then Set openings = MMF銘柄_期首読込(names, currencies)
     Set template = MMF銘柄_シート("MMF取引台帳")
     If template Is Nothing Then Err.Raise vbObjectError + 966, , "計算式ひな形がありません。"
@@ -554,6 +575,7 @@ Private Sub MMF銘柄_原本取込(ByVal source As Workbook)
     Dim c As Long, r As Long, k As Long, last As Long, outRow As Long, n As Long
     Dim label As String, ccy As String, code As String, kind As String, note As String, page As String
     Dim qty As Double, dt As Double, prior As Double, expected As Double, detail As String
+    Dim noTradeDay As Double
     Dim oldAlerts As Boolean
     oldAlerts = Application.DisplayAlerts
     On Error GoTo Failed
@@ -587,7 +609,9 @@ Private Sub MMF銘柄_原本取込(ByVal source As Workbook)
                         For c = 1 To 12
                             last = Application.Max(last, raw.Cells(raw.Rows.Count, c).End(xlUp).Row)
                         Next c
-                        If last < 6 Or last - 5 > 2 * MAX_TRADES Then Err.Raise vbObjectError + 967, , "原本明細が空または上限超過です。"
+                        If last - 5 > 2 * MAX_TRADES Then Err.Raise vbObjectError + 967, , "原本明細が上限超過です。"
+                        noTradeDay = 0#
+                        If last > 5 Then
                         a = raw.Range("A6:L" & last).Value2
                         prior = 0#
                         For r = 1 To UBound(a, 1)
@@ -618,10 +642,13 @@ Private Sub MMF銘柄_原本取込(ByVal source As Workbook)
                             If allTrades.Count > 100000 Then Err.Raise vbObjectError + 967, , "全明細上限を超えました。"
                         Next r
                         expected = MMF銘柄_原本期首(balance, raw.Name, ccy, a)
+                        Else
+                            expected = MMF銘柄_無取引原本残高(balance, raw.Name, ccy, noTradeDay)
+                        End If
                         n = n + 1
                         If n > MAX_SECURITIES Then Err.Raise vbObjectError + 967, , "銘柄数上限を超えました。"
-                        allOpening.Add Array("'" & code, "'" & label, ccy, "一般口座", Empty, Empty, Empty, Empty, expected)
-                        allOpening.Add Array("'" & code, "'" & label, ccy, "特定口座", Empty, Empty, Empty, Empty, expected)
+                        allOpening.Add Array("'" & code, "'" & label, ccy, "一般口座", Empty, Empty, Empty, Empty, expected, IIf(noTradeDay = 0#, Empty, noTradeDay))
+                        allOpening.Add Array("'" & code, "'" & label, ccy, "特定口座", Empty, Empty, Empty, Empty, expected, IIf(noTradeDay = 0#, Empty, noTradeDay))
                     ElseIf MMF銘柄_文字(raw.Cells(5, 1).Value2) = "約定日" Then
                         Err.Raise vbObjectError + 967, , "未知の明細列構成：" & raw.Name
                     End If
@@ -637,6 +664,8 @@ Private Sub MMF銘柄_原本取込(ByVal source As Workbook)
     review.Range("A4:W4").Value = Array("銘柄コード", "銘柄名", "通貨", "口座区分", "約定日", "取引区分", "買付数量", "買付単価", _
                                         "売付数量", "外貨約定額", "円貨約定額", "為替区分", "指定レート", "備考", "期首ゼロ確認", "金額確認", _
                                         "元シート", "原本行", "出典PDF", "PDF頁", "口座参考", "受渡日", "原本金額欄")
+    outRow = 4 + allTrades.Count
+    If allTrades.Count > 0 Then
     ReDim data(1 To allTrades.Count, 1 To 23)
     For r = 1 To allTrades.Count
         item = allTrades(r)
@@ -647,6 +676,7 @@ Private Sub MMF銘柄_原本取込(ByVal source As Workbook)
     outRow = 4 + allTrades.Count
     review.Range("A5").Resize(allTrades.Count, 23).Value2 = data
     review.Range("E5:E" & outRow & ",V5:V" & outRow).NumberFormat = "yyyy/mm/dd"
+    End If
     review.Columns("A").ColumnWidth = 20: review.Columns("B").ColumnWidth = 48
     review.Columns("C:M").ColumnWidth = 14: review.Columns("N").ColumnWidth = 60
     review.Columns("O").Hidden = True
@@ -654,6 +684,7 @@ Private Sub MMF銘柄_原本取込(ByVal source As Workbook)
     review.Columns("S").ColumnWidth = 40
     review.Range("A4:W4").Interior.Color = RGB(31, 70, 95)
     review.Range("A4:W4").Font.Color = vbWhite
+    If allTrades.Count > 0 Then
     review.Range("D5:D" & outRow & ",K5:M" & outRow & ",P5:P" & outRow).Interior.Color = RGB(255, 244, 202)
     With review.Range("D5:D" & outRow).Validation
         .Add Type:=xlValidateList, AlertStyle:=xlValidAlertStop, Formula1:="一般口座,特定口座"
@@ -664,6 +695,7 @@ Private Sub MMF銘柄_原本取込(ByVal source As Workbook)
     With review.Range("P5:P" & outRow).Validation
         .Add Type:=xlValidateList, AlertStyle:=xlValidAlertStop, Formula1:="確認済"
     End With
+    End If
     review.Range("A4:W" & outRow).AutoFilter
     review.Rows(2).RowHeight = 30
     Call MMF銘柄_確認ボタン(review, "MMF_ConfirmCalc", review.Range("A2:B2"), "確認済計算", "MMF銘柄_確認済計算")
@@ -671,26 +703,28 @@ Private Sub MMF銘柄_原本取込(ByVal source As Workbook)
     Call MMF銘柄_確認ボタン(review, "MMF_Index", review.Range("E2:F2"), "銘柄一覧へ", "MMF銘柄_一覧表示")
     Call MMF銘柄_一括ボタン配置(review)
     review.Cells.Locked = True
-    review.Range("D5:D" & outRow & ",K5:M" & outRow & ",P5:P" & outRow).Locked = False
+    If allTrades.Count > 0 Then review.Range("D5:D" & outRow & ",K5:M" & outRow & ",P5:P" & outRow).Locked = False
     review.Protect Password:="1234", AllowFiltering:=True
 
     Set opening = ThisWorkbook.Worksheets.Add(After:=review)
     opening.Name = OPENING_SHEET
     opening.Range("A1").Value2 = OPENING_TITLE
     opening.Range("A3").Value2 = "E:Gを口座別に実額入力（ゼロも明記）。Hは移管・分割等の未記録なし、期首簿価・配分確認後のみ確認済。Iは参考の両口座合計数量。"
-    opening.Range("A4:I4").Value = Array("銘柄コード", "銘柄名", "通貨", "口座区分", "期首数量", "期首外貨簿価", "期首円貨簿価", "履歴・簿価確認", "原本から逆算した期首合計数量")
-    ReDim data(1 To allOpening.Count, 1 To 9)
+    opening.Range("A4:J4").Value = Array("銘柄コード", "銘柄名", "通貨", "口座区分", "期首数量", "期首外貨簿価", "期首円貨簿価", "履歴・簿価確認", "原本から逆算した期首合計数量", "無取引原本基準日")
+    ReDim data(1 To allOpening.Count, 1 To 10)
     For r = 1 To allOpening.Count
         item = allOpening(r)
-        For c = 1 To 9
+        For c = 1 To 10
             data(r, c) = item(c - 1)
         Next c
     Next r
-    opening.Range("A5").Resize(allOpening.Count, 9).Value2 = data
+    opening.Range("A5").Resize(allOpening.Count, 10).Value2 = data
+    opening.Columns("J").ColumnWidth = 20
+    opening.Range("J5:J" & 4 + allOpening.Count).NumberFormat = "yyyy/mm/dd"
     opening.Columns("A").ColumnWidth = 20: opening.Columns("B").ColumnWidth = 48
     opening.Columns("C:H").ColumnWidth = 16: opening.Columns("I").ColumnWidth = 30
-    opening.Range("A4:I4").Interior.Color = RGB(31, 70, 95)
-    opening.Range("A4:I4").Font.Color = vbWhite
+    opening.Range("A4:J4").Interior.Color = RGB(31, 70, 95)
+    opening.Range("A4:J4").Font.Color = vbWhite
     opening.Range("E5:H" & 4 + allOpening.Count).Interior.Color = RGB(255, 244, 202)
     With opening.Range("H5:H" & 4 + allOpening.Count).Validation
         .Add Type:=xlValidateList, AlertStyle:=xlValidAlertStop, Formula1:="確認済"
@@ -1165,12 +1199,19 @@ Public Sub MMF銘柄_繰越読込()
     If last < 6 Or last > 4 + 2 * MAX_SECURITIES Or (last - 4) Mod 2 <> 0 Then Err.Raise vbObjectError + 970, , "期首確認の行数が不正です。"
     If Application.CountA(ws.Range("E5:H" & last)) <> 0 Then Err.Raise vbObjectError + 970, , "期首入力済みのため上書きしません。"
     srcLast = review.Cells(review.Rows.Count, "A").End(xlUp).Row
-    If srcLast < 5 Or srcLast > 100004 Then Err.Raise vbObjectError + 970, , "取込明細が空または上限超過です。"
+    If srcLast < 4 Or srcLast > 100004 Then Err.Raise vbObjectError + 970, , "取込明細が上限超過です。"
     For r = 5 To srcLast
         dayNo = MMF銘柄_数値(review.Cells(r, 5).Value2)
         If dayNo < 61# Or dayNo > 2958465# Or dayNo <> Fix(dayNo) Then Err.Raise vbObjectError + 970, , "明細の日付が不正です。"
         If yearNo = 0 Then yearNo = Year(CDate(dayNo))
         If Year(CDate(dayNo)) <> yearNo Then Err.Raise vbObjectError + 970, , "繰越先は単一年の明細に限ります。"
+    Next r
+    For r = 5 To last
+        dayNo = MMF銘柄_無取引日(ws.Cells(r, 10).Value2)
+        If dayNo > 0# Then
+            If yearNo = 0 Then yearNo = Year(CDate(dayNo))
+            If Year(CDate(dayNo)) <> yearNo Then Err.Raise vbObjectError + 970, , "無取引銘柄の基準年が翌年明細と異なります。"
+        End If
     Next r
     If yearNo < 1902 Then Err.Raise vbObjectError + 970, , "対象年が不正です。"
     closingDay = CDbl(DateSerial(yearNo - 1, 12, 31))
@@ -1312,3 +1353,66 @@ Finish:
     On Error GoTo 0
     If msg <> "" Then MsgBox msg, vbInformation
 End Sub
+
+Private Function MMF銘柄_無取引日(ByVal v As Variant) As Double
+    Dim d As Double
+    If MMF銘柄_文字(v) = "" Then Exit Function
+    d = MMF銘柄_数値(v)
+    If d < 61# Or d > 2958465# Or d <> Fix(d) Then Err.Raise vbObjectError + 971, , "無取引原本基準日が不正です。"
+    MMF銘柄_無取引日 = d
+End Function
+
+' 空の銘柄別明細を受け入れるのは、単一年・原本残高一定・明示的な増減ゼロの場合だけ。
+Private Function MMF銘柄_無取引原本残高(ByVal balance As Worksheet, ByVal sheetName As String, _
+                                     ByVal ccy As String, ByRef closingDay As Double) As Double
+    Dim r As Long, col As Long, last As Long, hits As Long, dayNo As Double, qty As Double, baseQty As Double
+    closingDay = 0#
+    last = balance.Cells(balance.Rows.Count, "A").End(xlUp).Row
+    For r = 6 To last
+        If MMF銘柄_文字(balance.Cells(r, 2).Value2) = sheetName And MMF銘柄_文字(balance.Cells(r, 3).Value2) = ccy Then
+            dayNo = MMF銘柄_無取引日(balance.Cells(r, 1).Value2)
+            If dayNo <= closingDay Then GoTo Invalid
+            If hits > 0 Then
+                If Year(CDate(dayNo)) <> Year(CDate(closingDay)) Then GoTo Invalid
+            End If
+            For col = 4 To 9
+                If MMF銘柄_文字(balance.Cells(r, col).Value2) = "" Then GoTo Invalid
+            Next col
+            qty = MMF銘柄_数値(balance.Cells(r, 4).Value2)
+            If MMF銘柄_数値(balance.Cells(r, 5).Value2) <> qty Then GoTo Invalid
+            For col = 6 To 9
+                If MMF銘柄_数値(balance.Cells(r, col).Value2) <> 0# Then GoTo Invalid
+            Next col
+            If MMF銘柄_文字(balance.Cells(r, 11).Value2) = "" Or MMF銘柄_文字(balance.Cells(r, 12).Value2) = "" Then GoTo Invalid
+            If hits = 0 Then baseQty = qty
+            If qty <> baseQty Then GoTo Invalid
+            hits = hits + 1
+            closingDay = dayNo
+        End If
+    Next r
+    If hits = 0 Then GoTo Invalid
+    MMF銘柄_無取引原本残高 = baseQty
+    Exit Function
+Invalid:
+    Err.Raise vbObjectError + 971, , "無取引銘柄の原本残高・増減ゼロ・基準日・出典を確認できません：" & sheetName
+End Function
+
+' 無取引銘柄のまとめ日付を現在日ではなく原本の最終基準日に固定する。
+Public Function MMF銘柄_無取引基準日(ByVal context As Worksheet) As Double
+    Dim ix As Worksheet, opening As Worksheet, r As Long, i As Long, hits As Long, d As Double, code As String
+    r = MMF銘柄_登録行(context)
+    If r = 0 Then Exit Function
+    Set ix = MMF銘柄_一覧取得()
+    Set opening = MMF銘柄_シート(OPENING_SHEET)
+    If opening Is Nothing Then Exit Function
+    code = MMF銘柄_文字(ix.Cells(r, 1).Value2)
+    For i = 5 To opening.Cells(opening.Rows.Count, "A").End(xlUp).Row
+        If MMF銘柄_文字(opening.Cells(i, 1).Value2) = code Then
+            d = MMF銘柄_無取引日(opening.Cells(i, 10).Value2)
+            If hits > 0 And d <> MMF銘柄_無取引基準日 Then Err.Raise vbObjectError + 971, , "無取引基準日が口座間で一致しません。"
+            MMF銘柄_無取引基準日 = d
+            hits = hits + 1
+        End If
+    Next i
+    If MMF銘柄_無取引基準日 > 0# And hits <> 2 Then Err.Raise vbObjectError + 971, , "無取引銘柄の両口座が揃っていません。"
+End Function
