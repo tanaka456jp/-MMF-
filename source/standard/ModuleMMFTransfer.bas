@@ -281,7 +281,7 @@ Public Function MMF移管_時系列試算(ByVal specific As Variant, ByVal gener
     Dim kind As String, account As String, i As Long
 
     If events Is Nothing Then GoTo Invalid
-    If Len(currencyCode) <> 3 Or currencyCode <> UCase$(currencyCode) Then GoTo Invalid
+    If Not currencyCode Like "[A-Z][A-Z][A-Z]" Or currencyCode <> UCase$(currencyCode) Then GoTo Invalid
     s = MMF移管_試算残高検証(specific, currencyCode)
     g = MMF移管_試算残高検証(general, currencyCode)
     For Each ev In events
@@ -378,8 +378,52 @@ Public Function MMF移管_時系列自己試験() As String
     rec = result(4): s = rec(4): g = rec(5)
     If s(0) <> 60# Or s(2) <> 6000# Or g(0) <> 40# Then GoTo Failed
     If Abs(CDbl(g(2)) - 4800#) > 0.000001 Or Abs(CDbl(rec(8)) - 120#) > 0.000001 Then GoTo Failed
+    ' 全量移管・全量売却では両口座の残高ゼロ、一般単価は空欄。
+    Set ev = New Collection
+    ev.Add Array(45000#, 1#, "TRANSFER", "特定口座", 100#, 100#, 10000#, "synthetic")
+    ev.Add Array(45000#, 2#, "SELL", "一般口座", 100#, 120#, 15000#, "synthetic")
+    Set result = MMF移管_時系列試算(Array(100#, 100#, 10000#), Array(0#, 0#, 0#), ev, "USD")
+    rec = result(1): s = rec(4)
+    If s(0) <> 0# Or s(1) <> 0# Or s(2) <> 0# Then GoTo Failed
+    If Not IsEmpty(rec(6)) Or Not IsEmpty(rec(7)) Then GoTo Failed
+    rec = result(2): g = rec(5)
+    If g(0) <> 0# Or g(1) <> 0# Or g(2) <> 0# Then GoTo Failed
+    If Not IsEmpty(rec(8)) Or rec(7) <> 5000# Then GoTo Failed
+
+    ' 特定口座だけの売買では一般口座の単価を変えない。
+    Set ev = New Collection
+    ev.Add Array(45000#, 1#, "BUY", "特定口座", 100#, 100#, 10000#, "synthetic")
+    Set result = MMF移管_時系列試算(Array(0#, 0#, 0#), Array(10#, 20#, 3000#), ev, "USD")
+    rec = result(1)
+    If rec(8) <> 300# Then GoTo Failed
+
+    ' 異常系は期待するエラー番号まで照合する。
+    Set ev = New Collection
+    ev.Add Array(45000#, 1#, "TRANSFER", "特定口座", 40#, 40#, 4000#, "synthetic")
+    ev.Add Array(45000#, 1#, "SELL", "一般口座", 10#, 12#, 1500#, "synthetic")
+    If Not MMF移管_試験拒否(ev, "USD", 985) Then GoTo Failed
+    Set ev = New Collection
+    ev.Add Array(45000#, 1#, "TRANSFER", "一般口座", 40#, 40#, 4000#, "synthetic")
+    If Not MMF移管_試験拒否(ev, "USD", 985) Then GoTo Failed
+    Set ev = New Collection
+    ev.Add Array(45000#, 1#, "TRANSFER", "特定口座", 101#, 100#, 10000#, "synthetic")
+    If Not MMF移管_試験拒否(ev, "USD", 982) Then GoTo Failed
+    Set ev = New Collection
+    ev.Add Array(45000#, 1#, "TRANSFER", "特定口座", 40#, 40#, 4000#, "")
+    If Not MMF移管_試験拒否(ev, "USD", 985) Then GoTo Failed
+    Set ev = New Collection
+    If Not MMF移管_試験拒否(ev, "123", 985) Then GoTo Failed
     MMF移管_時系列自己試験 = "PASS"
     Exit Function
 Failed:
     Err.Raise vbObjectError + 987, , "時系列自己試験 FAIL"
+End Function
+
+Private Function MMF移管_試験拒否(ByVal ev As Collection, ByVal currencyCode As String, ByVal expectedError As Long) As Boolean
+    Dim result As Collection
+    On Error GoTo Rejected
+    Set result = MMF移管_時系列試算(Array(100#, 100#, 10000#), Array(0#, 0#, 0#), ev, currencyCode)
+    Exit Function
+Rejected:
+    MMF移管_試験拒否 = (Err.Number = vbObjectError + expectedError)
 End Function
