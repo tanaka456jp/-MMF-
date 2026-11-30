@@ -3936,7 +3936,7 @@ End Sub
 Public Sub MMF銘柄_新規差分複製試験()
     Dim picker As FileDialog, result As String, msg As String
     If mBusy Or mNewExportFolder <> "" Then Exit Sub
-    If MsgBox("全期間原本で、新規銘柄の両口座の期首数量・取得費がゼロであることを確認済みですか？既存銘柄の末尾追加も一緒に検証します。申告不可の別ファイルだけを作成します。", vbYesNo + vbDefaultButton2 + vbQuestion) <> vbYes Then Exit Sub
+    If MsgBox("指定期間の全明細が揃い、新規銘柄の両口座の期首数量・取得費がゼロであることを確認済みですか？既存銘柄の末尾追加も一緒に検証します。申告不可の別ファイルだけを作成します。", vbYesNo + vbDefaultButton2 + vbQuestion) <> vbYes Then Exit Sub
     On Error GoTo Failed
     Set picker = Application.FileDialog(msoFileDialogFolderPicker)
     picker.Title = "新規銘柄反映試験・固定ローカル保存先"
@@ -4015,9 +4015,9 @@ Private Function MMF銘柄_新規差分試算本体() As String
     If newProof.Count = 0 Then Err.Raise vbObjectError + 989, , "新規銘柄がありません。"
     Call MMF銘柄_差分まとめ数値(candidate.Range("AI2").Value2, CDbl(newProof.Count))
     If mNewExportFolder <> "" Then
-        If scopeYear <> 0 Then Err.Raise vbObjectError + 990, , "新規反映試験は全期間原本に限定します。"
+        If scopeYear <> 0 Then Call MMF銘柄_混在期間確認(candidate, scopeYear)
         If Not MMF銘柄_シート("反映試験・申告不可") Is Nothing Then Err.Raise vbObjectError + 990, , "既存試験ブックの再反映は禁止です。"
-        Call MMF銘柄_新規反映既存確認(ix, candidate, newProof)
+        Call MMF銘柄_新規反映既存確認(ix, candidate, newProof, scopeYear)
         Set openingWs = MMF銘柄_シート(OPENING_SHEET)
         Set additions = CreateObject("Scripting.Dictionary")
         Set existingPlan = CreateObject("Scripting.Dictionary")
@@ -4073,7 +4073,7 @@ Private Function MMF銘柄_新規差分試算本体() As String
         results.Add v
     Next k
     If mNewExportFolder <> "" Then
-        Call MMF銘柄_混在既存試算(ix, candidate, template, cutoff, newProof.Count, additions, existingPlan, created)
+        Call MMF銘柄_混在既存試算(ix, candidate, template, cutoff, newProof.Count, additions, existingPlan, created, scopeYear)
         historyCount = MMF銘柄_差分履歴検証(review, candidate, additions, created)
         Call MMF銘柄_新規反映複製(ix, review, openingWs, newProof, historyCount, backupPath, oldVisibility, mNewExportPath, existingPlan)
     End If
@@ -4205,9 +4205,10 @@ End Function
 
 
 ' 新規のみの反映を許す。既存銘柄の全取引・期首・期末を独立照合。
-Private Sub MMF銘柄_新規反映既存確認(ByVal ix As Worksheet, ByVal candidate As Worksheet, ByVal newProof As Object)
+Private Sub MMF銘柄_新規反映既存確認(ByVal ix As Worksheet, ByVal candidate As Worksheet, ByVal newProof As Object, ByVal scopeYear As Long)
     Dim r As Long, c As Long, last As Long, indexLast As Long, matches As Long, code As String, status As String
     Dim rows As Object, ws As Worksheet, state As Variant, evidenceRow As Long, openingQty As Double, closeQty As Double, dayNo As Double
+    Dim expectedMatches As Long, review As Worksheet
     Set rows = CreateObject("Scripting.Dictionary")
     last = candidate.Cells(candidate.Rows.Count, "Y").End(xlUp).Row
     For r = 5 To last
@@ -4232,7 +4233,12 @@ Private Sub MMF銘柄_新規反映既存確認(ByVal ix As Worksheet, ByVal cand
             End Select
         End If
     Next r
-    If matches <> MMF銘柄_差分既存照合() Then Err.Raise vbObjectError + 990, , "既存明細の一致件数が不正です。"
+    expectedMatches = MMF銘柄_差分既存照合()
+    If scopeYear > 0 Then
+        Set review = MMF銘柄_シート(REVIEW_SHEET)
+        expectedMatches = expectedMatches - MMF銘柄_年以前件数(review, scopeYear)
+    End If
+    If matches <> expectedMatches Then Err.Raise vbObjectError + 990, , "既存明細の一致件数が不正です。"
     indexLast = ix.Cells(ix.Rows.Count, "A").End(xlUp).Row
     If indexLast - 4 + newProof.Count > MAX_SECURITIES Then Err.Raise vbObjectError + 990, , "銘柄登録上限です。"
     For r = FIRST_INDEX To indexLast
@@ -4241,7 +4247,7 @@ Private Sub MMF銘柄_新規反映既存確認(ByVal ix As Worksheet, ByVal cand
         openingQty = 0#: closeQty = 0#: dayNo = 0#
         For c = 4 To 5
             Set ws = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(r, c).Value2))
-            openingQty = openingQty + MMF銘柄_数値(ws.Range("B4").Value2)
+            openingQty = openingQty + MMF銘柄_混在原本期首(ws, scopeYear)
             last = Application.Max(11, ws.Cells(ws.Rows.Count, "A").End(xlUp).Row)
             state = MMF銘柄_差分試算残高(ws, last)
             closeQty = closeQty + CDbl(state(0))
@@ -4432,7 +4438,7 @@ End Sub
 
 ' 既存銘柄の末尾追加を独立全件再計算・追記コピーの双方で検証する。
 Private Sub MMF銘柄_混在既存試算(ByVal ix As Worksheet, ByVal candidate As Worksheet, ByVal template As Worksheet, _
-    ByVal cutoff As Double, ByVal offset As Long, ByVal additions As Object, ByVal plan As Object, ByVal created As Collection)
+    ByVal cutoff As Double, ByVal offset As Long, ByVal additions As Object, ByVal plan As Object, ByVal created As Collection, Optional ByVal scopeYear As Long = 0)
     Dim ledgers As Object, appended As Object, ev As Object, genRows As Collection, specRows As Collection, rows As Collection, allRows As Collection
     Dim ws As Worksheet, rebuilt As Worksheet, trial As Worksheet, out As Worksheet
     Dim r As Long, c As Long, j As Long, n As Long, m As Long, oldLast As Long, newLast As Long, er As Long, count As Long
@@ -4449,7 +4455,7 @@ Private Sub MMF銘柄_混在既存試算(ByVal ix As Worksheet, ByVal candidate 
         code = MMF銘柄_文字(ix.Cells(r, 1).Value2): er = CLng(ev(code))
         proof = Array(candidate.Cells(er, 26).Value2, candidate.Cells(er, 27).Value2, MMF銘柄_差分日(candidate.Cells(er, 28).Value2), candidate.Cells(er, 29).Value2)
         Set genRows = New Collection: Set specRows = New Collection
-        Call MMF銘柄_新規明細(candidate, code, proof, cutoff, 0, genRows, specRows, True)
+        Call MMF銘柄_新規明細(candidate, code, proof, cutoff, scopeYear, genRows, specRows, True)
         total = 0#: openingQty = 0#
         For c = 4 To 5
             acct = IIf(c = 4, "一般口座", "特定口座"): key = code & Chr$(30) & acct
@@ -4459,7 +4465,7 @@ Private Sub MMF銘柄_混在既存試算(ByVal ix As Worksheet, ByVal candidate 
             For j = 1 To 10
                 oldLast = Application.Max(oldLast, ws.Cells(ws.Rows.Count, j).End(xlUp).Row)
             Next j
-            openingQty = openingQty + MMF銘柄_数値(ws.Range("B4").Value2)
+            openingQty = openingQty + MMF銘柄_混在原本期首(ws, scopeYear)
             state = MMF銘柄_差分試算残高(ws, oldLast)
             If c = 4 Then Set rows = genRows Else Set rows = specRows
             If rows.Count > 0 Then
@@ -4540,3 +4546,31 @@ Private Sub MMF銘柄_混在複製追記(ByVal copyBook As Workbook, ByVal plan 
         Call MMF銘柄_差分保全配列(src.Range(addr).FormulaR1C1, target.Range(addr).FormulaR1C1)
     Next k
 End Sub
+
+
+' 年限定原本は全証跡・全候補を対象年に限定し、過年度の欠落免除を拡張しない。
+Private Sub MMF銘柄_混在期間確認(ByVal candidate As Worksheet, ByVal scopeYear As Long)
+    Dim r As Long, last As Long, mode As String
+    If scopeYear < 1900 Or scopeYear > 9999 Then Err.Raise vbObjectError + 992, , "対象年が不正です。"
+    mode = CStr(candidate.Range("AG1").Value2)
+    If mode <> "翌年限定 v1" And mode <> "年内限定 v1" Then Err.Raise vbObjectError + 992, , "年限定モードが不正です。"
+    last = candidate.Cells(candidate.Rows.Count, "Y").End(xlUp).Row
+    For r = 5 To last
+        If Year(CDate(MMF銘柄_差分日(candidate.Cells(r, 28).Value2))) <> scopeYear Then Err.Raise vbObjectError + 992, , "原本残高証跡が対象年外です。"
+    Next r
+    last = candidate.Cells(candidate.Rows.Count, "A").End(xlUp).Row
+    For r = 5 To last
+        If candidate.Cells(r, 5).HasFormula Or Not candidate.Cells(r, 5).Locked Then Err.Raise vbObjectError + 992, , "原本日付の保護が不正です。"
+        If Year(CDate(MMF銘柄_差分日(candidate.Cells(r, 5).Value2))) <> scopeYear Then Err.Raise vbObjectError + 992, , "候補取引が対象年外です。"
+        If mode = "翌年限定 v1" And CStr(candidate.Cells(r, 1).Value2) = "取込確認表一致候補" Then Err.Raise vbObjectError + 992, , "翌年限定に既存取引が混在しています。"
+    Next r
+End Sub
+
+' 原本の照合基準だけを変更する。台帳の期首簿価・全履歴は変更しない。
+Private Function MMF銘柄_混在原本期首(ByVal ws As Worksheet, ByVal scopeYear As Long) As Double
+    If scopeYear = 0 Then
+        MMF銘柄_混在原本期首 = MMF銘柄_数値(ws.Range("B4").Value2)
+    Else
+        MMF銘柄_混在原本期首 = MMF銘柄_年初数量(ws, scopeYear)
+    End If
+End Function

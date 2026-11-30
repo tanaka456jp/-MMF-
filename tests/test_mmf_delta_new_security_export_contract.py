@@ -10,10 +10,11 @@ class NewSecurityExport(unittest.TestCase):
         self.assertLess(T.index("MMF銘柄_差分バックアップ(mNewExportFolder"),T.index("MMF銘柄_作成台帳(template"))
         self.assertLess(T.index("historyCount = MMF銘柄_差分履歴検証"),T.index("Call MMF銘柄_新規反映複製"))
         self.assertLess(T.index("Call MMF銘柄_新規反映複製"),T.index("MMF銘柄_差分保全照合(roster, contents)"))
-    def test_only_unchanged_existing_full_history(self):
+    def test_existing_history_and_scope_validation(self):
         self.assertIn("If scopeYear <> 0 Then",T)
         self.assertIn("既存銘柄の訂正・重複候補は対象外",G)
-        self.assertIn("matches <> MMF銘柄_差分既存照合()",G)
+        self.assertIn("expectedMatches = MMF銘柄_差分既存照合()",G)
+        self.assertIn("matches <> expectedMatches",G)
         self.assertIn("candidate.Cells(evidenceRow, 32).Value2, openingQty",G)
         self.assertIn("candidate.Cells(er, 29).Value2, total",S)
     def test_copy_only_registry_opening_history(self):
