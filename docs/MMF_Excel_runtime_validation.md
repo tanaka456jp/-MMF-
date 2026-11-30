@@ -1,0 +1,22 @@
+# Windows Excel 検証手順（開発候補のみ）
+
+本リポジトリは公開設定。業務データ・認証情報を持つ常用PCのRunnerを公開リポジトリへ接続しない。専用ラベルだけではセキュリティ境界にならない。隔離したテスト環境を準備できない場合は、Runnerを有効化せず、確認済みコミットを専用テストアカウントで手動検証する。
+
+## ローカル代替
+
+1. Draft PR #1 の検証対象SHAを確認し、専用テスト環境へチェックアウトする。
+2. デスクトップ版Excelの起動、ライセンス、VBProjectへのアクセス許可を確認する。組織の設定・セキュリティ製品を回避しない。
+3. リポジトリのルートから PowerShell で `& .\scripts\Test-MmfExcel.ps1` を実行する。顧客ファイルは指定しない。
+4. 結果に VBA_COMPILE=PASS、TRANSFER_CHRONOLOGY=PASS、SAVE_REOPEN=PASS、MMF_EXCEL_SMOKE=PASS が揃い、終了コードが0のときだけ対象SHAのスモーク合格とする。検証SHA、Excelバージョン、日時、結果を記録する（顧客情報不要）。
+
+## Actions
+
+隔離環境を準備済みの場合のみ、リポジトリの Settings > Actions > Runners で対象Runnerの状態と Windows / mmf-excel ラベルを確認する。Settings > Secrets and variables > Actions > Variables で MMF_EXCEL_RUNNER_ENABLED を true に設定する前に管理者が安全性を確認する。設定を変更しただけでは実機検証済みにならない。
+
+指定ブランチへのpushを契機とした実行結果は Actions の MMF Windows Excel Smoke で確認する。workflow_dispatch はワークフローが既定ブランチに存在する必要があるため、開発ブランチだけにある間は手動起動に依存しない。既定ブランチへの無断マージはしない。
+
+未起動・待機・失敗・タイムアウト・キャンセルは全て未合格。静的テストとは分離する。ダイアログで停止した場合も合格にせず、隔離環境で手動確認する。
+
+## 未検証範囲
+
+このスモークはコンパイル・移管試算・保存再読込のみ。起動イベントは無効化されているため、通常起動・取込操作・印刷・正式な台帳反映・VBAUpdaterそのものを検証したことにはならない。
