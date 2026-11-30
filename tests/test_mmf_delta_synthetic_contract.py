@@ -11,6 +11,13 @@ class SyntheticDeltaContracts(unittest.TestCase):
         for token in ("synthetic-initial.xlsx", "synthetic-updated.xlsx", "MMF銘柄_取込実行(False)", "MMF銘柄_取込実行(True)", "Call MMF銘柄_差分候補", "MMF銘柄_差分試算本体(True, 0, outputPath, True)"):
             self.assertIn(token,E)
         self.assertIn("既存の取込データを変更しません",E)
+    def test_fault_probes_precede_export(self):
+        confirm = 'candidate.Range("W8").Value2 = "確認済"'
+        probe = 'If MMFDeltaRollbackSelfTest() <> "PASS" Then Err.Raise'
+        export = 'Call MMF銘柄_差分試算本体(True, 0, outputPath, True)'
+        self.assertLess(E.index(confirm), E.index(probe))
+        self.assertLess(E.index(probe), E.index(export))
+        self.assertEqual(E.count(probe), 1)
     def test_independent_expected_balances(self):
         for token in ('gen.Range("V14").Value2, 48000#','spec.Range("V12").Value2, 18000#','out.Cells(last, "F").Value2, 300#','out.Cells(last, "G").Value2, 210#','out.Cells(last, "H").Value2, 66000#'):
             self.assertIn(token,R)
