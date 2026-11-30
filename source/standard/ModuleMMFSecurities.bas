@@ -17,6 +17,7 @@ Private mBusy As Boolean
 ' テスト専用の状態。通常の操作では空欄・Falseのまま。
 Private mSmokeMode As Boolean
 Private mNextYearPreview As Boolean
+Private mCurrentYearPreview As Boolean
 Private mSmokeSource As String
 
 Private Function MMF銘柄_シート(ByVal sheetName As String) As Worksheet
@@ -128,6 +129,7 @@ Public Sub MMF銘柄_起動時設定()
     Call MMF銘柄_確認ボタン(ix, "MMF_CarryPreview", ix.Range("I2:K2"), "翌年繰越候補", "MMF銘柄_繰越候補")
     Call MMF銘柄_確認ボタン(ix, "MMF_DeltaPreview", ix.Range("L2:N2"), "差分取込候補", "MMF銘柄_差分候補")
     Call MMF銘柄_確認ボタン(ix, "MMF_NextYearPreview", ix.Range("O2:Q2"), "翌年分のみ取込候補", "MMF銘柄_翌年差分候補")
+    Call MMF銘柄_確認ボタン(ix, "MMF_CurrentYearPreview", ix.Range("R2:T2"), "同一年の更新原本", "MMF銘柄_年内差分候補")
     ix.Activate
     Exit Sub
 Failed:
@@ -1508,6 +1510,22 @@ Failed:
     Resume Finish
 End Sub
 
+Public Sub MMF銘柄_年内差分候補()
+    Dim msg As String
+    If mBusy Or mNextYearPreview Or mCurrentYearPreview Then Exit Sub
+    If MsgBox("既存最終取引年の1月1日からの全明細を含む更新原本ですか？前年末までの全取引・口座別簿価も確認済みですか？", vbYesNo + vbDefaultButton2 + vbQuestion) <> vbYes Then Exit Sub
+    On Error GoTo Failed
+    mCurrentYearPreview = True
+    Call MMF銘柄_差分候補
+Finish:
+    mCurrentYearPreview = False
+    If msg <> "" Then MsgBox msg, vbExclamation
+    Exit Sub
+Failed:
+    msg = Err.Description
+    Resume Finish
+End Sub
+
 Public Sub MMF銘柄_差分候補()
     Dim ix As Worksheet, review As Worksheet, raw As Worksheet, balance As Worksheet, out As Worksheet
     Dim source As Workbook, openBook As Workbook, file As Variant, a As Variant, meta As Variant
@@ -1549,6 +1567,10 @@ Public Sub MMF銘柄_差分候補()
         If MMF銘柄_差分既存照合() <> lastOld - 4 Then Err.Raise vbObjectError + 987, , "既存履歴の照合件数が不一致です。"
         scopeYear = Year(CDate(cutoff)) + 1
         If scopeYear > 9999 Then Err.Raise vbObjectError + 987, , "翌年を指定できません。"
+    ElseIf mCurrentYearPreview Then
+        If MMF銘柄_差分既存照合() <> lastOld - 4 Then Err.Raise vbObjectError + 987, , "既存履歴の照合件数が不一致です。"
+        scopeYear = Year(CDate(cutoff))
+        excluded = MMF銘柄_年以前件数(review, scopeYear)
     End If
     If mSmokeMode Then
         If mSmokeSource = "" Then Err.Raise vbObjectError + 986, , "合成原本の指定がありません。"
@@ -1652,9 +1674,14 @@ Public Sub MMF銘柄_差分候補()
         End If
     Next k
     If scopeYear > 0 Then
-        If countMissing <> lastOld - 4 Then Err.Raise vbObjectError + 987, , "翌年原本に既存履歴が混在しています。"
-        excluded = countMissing
-        countMissing = 0
+        If mNextYearPreview Then
+            If countMissing <> lastOld - 4 Then Err.Raise vbObjectError + 987, , "翌年原本に既存履歴が混在しています。"
+            excluded = countMissing
+            countMissing = 0
+        Else
+            If countMissing < excluded Then Err.Raise vbObjectError + 987, , "期間外の件数が不正です。"
+            countMissing = countMissing - excluded
+        End If
     End If
     source.Close SaveChanges:=False
     Set source = Nothing
@@ -1671,12 +1698,12 @@ Public Sub MMF銘柄_差分候補()
     out.Range("Y2").Value2 = countMissing
     out.Range("Z2").Value2 = "今回原本にない既存明細件数"
     If scopeYear > 0 Then
-        out.Range("AG1").Value2 = "翌年限定 v1"
+        out.Range("AG1").Value2 = IIf(mNextYearPreview, "翌年限定 v1", "年内限定 v1")
         out.Range("AG2").Value2 = scopeYear
         out.Range("AG3").Value2 = excluded
         out.Range("AH2").Value2 = "対象年"
         out.Range("AH3").Value2 = "期間外として保全する既存件数"
-        out.Range("A3").Value2 = scopeYear & "年限定：前年以前の" & excluded & "件は期間外として保全。既存明細を削除しません。"
+        out.Range("A3").Value2 = scopeYear & "年限定：前年以前の" & excluded & "件を保全／対象年の欠落" & countMissing & "件。既存明細を削除しません。"
         out.Columns("AG:AH").ColumnWidth = 25
     End If
     out.Range("Y4:AF4").Value = Array("銘柄コード", "銘柄名", "通貨", "原本基準日", "原本期末数量", "出典PDF", "PDF頁", "原本期首数量")
@@ -2116,10 +2143,15 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optiona
     If scopeYear > 0 Then
         For Each k In names.Keys
             code = CStr(k)
-            If CDbl(coverageDates(code)) >= CDbl(DateSerial(scopeYear, 1, 1)) Then Err.Raise vbObjectError + 987, , "既存台帳の基準日が対象年に達しています。"
-            genState = finalStates(code & Chr$(30) & "一般口座")
-            specState = finalStates(code & Chr$(30) & "特定口座")
-            openingTotals(code) = CDbl(genState(0)) + CDbl(specState(0))
+            If CStr(candidate.Range("AG1").Value2) = "翌年限定 v1" Then
+                If CDbl(coverageDates(code)) >= CDbl(DateSerial(scopeYear, 1, 1)) Then Err.Raise vbObjectError + 987, , "既存台帳の基準日が対象年に達しています。"
+                genState = finalStates(code & Chr$(30) & "一般口座")
+                specState = finalStates(code & Chr$(30) & "特定口座")
+                openingTotals(code) = CDbl(genState(0)) + CDbl(specState(0))
+            Else
+                openingTotals(code) = MMF銘柄_年初数量(ledgers(code & Chr$(30) & "一般口座"), scopeYear) + _
+                                      MMF銘柄_年初数量(ledgers(code & Chr$(30) & "特定口座"), scopeYear)
+            End If
         Next k
     End If
     Set snapshots = MMF銘柄_差分証跡読込(candidate, names, currencies, openingTotals)
@@ -2131,7 +2163,8 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optiona
         Next col
         status = MMF銘柄_文字(candidate.Cells(r, 1).Value2)
         If scopeYear > 0 Then
-            If Year(CDate(MMF銘柄_差分日(candidate.Cells(r, 5).Value2))) <> scopeYear Or status = "取込確認表一致候補" Then Err.Raise vbObjectError + 987, , "翌年限定候補の期間・判定が不正です。"
+            If Year(CDate(MMF銘柄_差分日(candidate.Cells(r, 5).Value2))) <> scopeYear Then Err.Raise vbObjectError + 987, , "年限定候補の期間が不正です。"
+            If CStr(candidate.Range("AG1").Value2) = "翌年限定 v1" And status = "取込確認表一致候補" Then Err.Raise vbObjectError + 987, , "翌年限定候補の判定が不正です。"
         End If
         If status = "取込確認表一致候補" Then
             If Application.CountA(candidate.Range("S" & r & ":W" & r)) <> 0 Then Err.Raise vbObjectError + 975, , "対象外の確認入力があります。"
@@ -2434,7 +2467,7 @@ Private Function MMF銘柄_差分証跡読込(ByVal candidate As Worksheet, ByVa
         pdf = MMF銘柄_文字(candidate.Cells(r, 30).Value2): page = MMF銘柄_文字(candidate.Cells(r, 31).Value2)
         baseQty = MMF銘柄_数値(candidate.Cells(r, 32).Value2)
         If Abs(baseQty - CDbl(openingTotals(code))) > 0.000001 Then Err.Raise vbObjectError + 975, , "原本期首数量と既存両口座の照合基準数量が不一致です。"
-        If CStr(candidate.Range("AG1").Value2) = "翌年限定 v1" Then
+        If CStr(candidate.Range("AG1").Value2) = "翌年限定 v1" Or CStr(candidate.Range("AG1").Value2) = "年内限定 v1" Then
             If Year(CDate(dayNo)) <> CLng(candidate.Range("AG2").Value2) Then Err.Raise vbObjectError + 987, , "翌年原本の期末基準日が対象年外です。"
         End If
         result.Add code, Array(dayNo, qty, pdf, page)
@@ -3243,10 +3276,31 @@ Failed:
     MsgBox "再計算・再取込試験：FAIL" & vbCrLf & Err.Description, vbExclamation
 End Sub
 
+Public Sub MMF銘柄_年内再取込試験()
+    Dim result As String, msg As String
+    If mBusy Or mNextYearPreview Or mCurrentYearPreview Then Exit Sub
+    If MsgBox("反映時と同じ対象年1月1日からの原本を選択してください。保存・正式反映はしません。続行しますか？", vbYesNo + vbDefaultButton2 + vbQuestion) <> vbYes Then Exit Sub
+    On Error GoTo Failed
+    mCurrentYearPreview = True
+    result = MMFDeltaReimportSelfTest()
+Finish:
+    mCurrentYearPreview = False
+    If msg <> "" Then
+        MsgBox "年内再取込試験：FAIL" & vbCrLf & msg, vbExclamation
+    Else
+        MsgBox "年内再取込試験：" & result, vbInformation
+    End If
+    Exit Sub
+Failed:
+    msg = Err.Description
+    Resume Finish
+End Sub
+
 Public Function MMFDeltaReimportSelfTest() As String
     Dim marker As Worksheet, ix As Worksheet, ws As Worksheet, gen As Worksheet, spec As Worksheet, out As Worksheet
     Dim roster As Object, contents As Object, sh As Object, activeBefore As Object
     Dim checked As Long, r As Long, c As Long, lastRow As Long, indexLast As Long, lastCandidate As Long
+    Dim review As Worksheet, cutoff As Double, scopeYear As Long, expectedRows As Long
     Dim cellsTotal As Double, oldEvents As Boolean, oldAlerts As Boolean, oldCalculation As XlCalculation
     Dim oldSecurity As Long, captured As Boolean, candidateOwned As Boolean, savedNumber As Long, savedMessage As String
     Dim v As Variant, state As Variant
@@ -3306,7 +3360,19 @@ Public Function MMFDeltaReimportSelfTest() As String
     If Not out.ProtectContents Or CStr(out.Range("Y1").Value2) <> "差分原本残高証跡 v1" Then Err.Raise vbObjectError + 985, , "再取込結果の形式が不正です。"
     Call MMF銘柄_差分まとめ数値(out.Range("Y2").Value2, 0#)
     lastCandidate = out.Cells(out.Rows.Count, "A").End(xlUp).Row
-    If lastCandidate - 4 <> checked Then Err.Raise vbObjectError + 985, , "再取込の明細件数が一致しません。"
+    If mCurrentYearPreview Then
+        Set review = MMF銘柄_シート(REVIEW_SHEET)
+        For r = 5 To review.Cells(review.Rows.Count, "A").End(xlUp).Row
+            cutoff = Application.Max(cutoff, MMF銘柄_差分日(review.Cells(r, 5).Value2))
+        Next r
+        scopeYear = MMF銘柄_翌年範囲確認(out, cutoff, checked)
+        If scopeYear <> Year(CDate(cutoff)) Then Err.Raise vbObjectError + 987, , "年内再取込の対象年が不正です。"
+        expectedRows = checked - MMF銘柄_年以前件数(review, scopeYear)
+        If lastCandidate - 4 <> expectedRows Then Err.Raise vbObjectError + 985, , "年内再取込の明細件数が一致しません。"
+        Call MMF銘柄_年内再取込残高(ix, out, scopeYear)
+    Else
+        If lastCandidate - 4 <> checked Then Err.Raise vbObjectError + 985, , "再取込の明細件数が一致しません。"
+    End If
     For r = 5 To lastCandidate
         If CStr(out.Cells(r, 1).Value2) <> "取込確認表一致候補" Then Err.Raise vbObjectError + 985, , "追加・過去訂正・同内容複数の要確認行が残っています。"
     Next r
@@ -3530,14 +3596,79 @@ End Sub
 
 ' 期間外明細を欠落ゼロ扱いできるのは、明示確認された翌年限定候補のみ。
 Private Function MMF銘柄_翌年範囲確認(ByVal candidate As Worksheet, ByVal cutoff As Double, ByVal priorCount As Long) As Long
-    Dim c As Long, scopeYear As Double
+    Dim c As Long, scopeYear As Double, mode As String, review As Worksheet
     If Application.CountA(candidate.Range("AG1:AG3")) = 0 Then Exit Function
     For c = 1 To 3
         If candidate.Cells(c, "AG").HasFormula Or Not candidate.Cells(c, "AG").Locked Then Err.Raise vbObjectError + 987, , "期間指定の保護が不正です。"
     Next c
-    If CStr(candidate.Range("AG1").Value2) <> "翌年限定 v1" Then Err.Raise vbObjectError + 987, , "期間指定が不明です。"
+    mode = CStr(candidate.Range("AG1").Value2)
     scopeYear = MMF銘柄_数値(candidate.Range("AG2").Value2)
-    If scopeYear <> Year(CDate(cutoff)) + 1 Or scopeYear > 9999 Then Err.Raise vbObjectError + 987, , "既存取引に対する翌年指定が不一致です。"
+    If mode = "翌年限定 v1" Then
+        If scopeYear <> Year(CDate(cutoff)) + 1 Or scopeYear > 9999 Then Err.Raise vbObjectError + 987, , "既存取引に対する翌年指定が不一致です。"
+    ElseIf mode = "年内限定 v1" Then
+        If scopeYear <> Year(CDate(cutoff)) Then Err.Raise vbObjectError + 987, , "既存取引に対する対象年が不一致です。"
+        Set review = MMF銘柄_シート(REVIEW_SHEET)
+        priorCount = MMF銘柄_年以前件数(review, CLng(scopeYear))
+    Else
+        Err.Raise vbObjectError + 987, , "期間指定が不明です。"
+    End If
     If MMF銘柄_数値(candidate.Range("AG3").Value2) <> priorCount Then Err.Raise vbObjectError + 987, , "期間外として保全する件数が不一致です。"
     MMF銘柄_翌年範囲確認 = CLng(scopeYear)
 End Function
+
+
+Private Function MMF銘柄_年以前件数(ByVal review As Worksheet, ByVal scopeYear As Long) As Long
+    Dim r As Long
+    For r = 5 To review.Cells(review.Rows.Count, "A").End(xlUp).Row
+        If Year(CDate(MMF銘柄_差分日(review.Cells(r, 5).Value2))) < scopeYear Then MMF銘柄_年以前件数 = MMF銘柄_年以前件数 + 1
+    Next r
+End Function
+
+' 年初数量は最終残高ではなく、対象年開始前の口座別残高から求める。
+Private Function MMF銘柄_年初数量(ByVal ws As Worksheet, ByVal scopeYear As Long) As Double
+    Dim r As Long, firstDay As Double, state As Variant
+    firstDay = CDbl(DateSerial(scopeYear, 1, 1))
+    If MMF銘柄_無取引基準日(ws) >= firstDay Then Err.Raise vbObjectError + 987, , "年初以前の無取引基準日を確認できません。"
+    MMF銘柄_年初数量 = MMF銘柄_数値(ws.Range("B4").Value2)
+    For r = 12 To ws.Cells(ws.Rows.Count, "A").End(xlUp).Row
+        If MMF銘柄_差分日(ws.Cells(r, 1).Value2) >= firstDay Then Exit For
+        state = MMF銘柄_差分試算残高(ws, r)
+        MMF銘柄_年初数量 = CDbl(state(0))
+    Next r
+End Function
+
+' 同年の再取込も、原本の年初・期末数量・銘柄集合・日付を検査する。
+Private Sub MMF銘柄_年内再取込残高(ByVal ix As Worksheet, ByVal candidate As Worksheet, ByVal scopeYear As Long)
+    Dim names As Object, currencies As Object, openingTotals As Object, closing As Object, dates As Object, evidence As Object
+    Dim gen As Worksheet, spec As Worksheet, ws As Worksheet, r As Long, c As Long, last As Long, dayNo As Double
+    Dim code As String, k As Variant, state As Variant, item As Variant
+    Set names = CreateObject("Scripting.Dictionary")
+    Set currencies = CreateObject("Scripting.Dictionary")
+    Set openingTotals = CreateObject("Scripting.Dictionary")
+    Set closing = CreateObject("Scripting.Dictionary")
+    Set dates = CreateObject("Scripting.Dictionary")
+    For r = FIRST_INDEX To ix.Cells(ix.Rows.Count, "A").End(xlUp).Row
+        code = MMF銘柄_文字(ix.Cells(r, 1).Value2)
+        names.Add code, MMF銘柄_文字(ix.Cells(r, 2).Value2)
+        currencies.Add code, MMF銘柄_文字(ix.Cells(r, 3).Value2)
+        Set gen = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(r, 4).Value2))
+        Set spec = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(r, 5).Value2))
+        openingTotals.Add code, MMF銘柄_年初数量(gen, scopeYear) + MMF銘柄_年初数量(spec, scopeYear)
+        closing.Add code, 0#
+        dates.Add code, 0#
+        For c = 4 To 5
+            Set ws = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(r, c).Value2))
+            last = Application.Max(11, ws.Cells(ws.Rows.Count, "A").End(xlUp).Row)
+            state = MMF銘柄_差分試算残高(ws, last)
+            closing(code) = CDbl(closing(code)) + CDbl(state(0))
+            dayNo = MMF銘柄_無取引基準日(ws)
+            If last > 11 Then dayNo = Application.Max(dayNo, MMF銘柄_差分日(ws.Cells(last, 1).Value2))
+            dates(code) = Application.Max(CDbl(dates(code)), dayNo)
+        Next c
+    Next r
+    Set evidence = MMF銘柄_差分証跡読込(candidate, names, currencies, openingTotals)
+    For Each k In names.Keys
+        item = evidence(k)
+        If CDbl(item(0)) < CDbl(dates(k)) Or Abs(CDbl(item(1)) - CDbl(closing(k))) > 0.000001 Then Err.Raise vbObjectError + 987, , "年内再取込の期末残高証跡が不一致です。"
+    Next k
+End Sub
