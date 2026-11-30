@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 from decimal import Decimal as D
 SRC = (Path(__file__).resolve().parents[1] / "source/standard/ModuleMMFSecurities.bas").read_text(encoding="utf-8")
-TRIAL = SRC.split("Public Sub MMF銘柄_差分試算()", 1)[1].split("End Sub", 1)[0]
+TRIAL = SRC.split("Private Sub MMF銘柄_差分試算本体(", 1)[1].split("End Sub", 1)[0]
 STATE = SRC.split("Private Function MMF銘柄_差分試算残高(", 1)[1].split("End Function", 1)[0]
 
 def simulate(qty, yen, events):
@@ -41,7 +41,7 @@ class TrialContracts(unittest.TestCase):
         self.assertIn("added.Count > MAX_TRADES", TRIAL)
 
     def test_no_formal_write_and_cleanup(self):
-        self.assertIn('If Not MMF銘柄_シート("差分追加試算") Is Nothing', TRIAL)
+        self.assertIn("If Not MMF銘柄_シート(reportName) Is Nothing", TRIAL)
         self.assertLess(TRIAL.index("trial.Delete"), TRIAL.index("Set out = ThisWorkbook.Worksheets.Add"))
         self.assertIn("For Each trial In created", TRIAL)
         self.assertIn("If cleanupFailed Then", TRIAL)
@@ -79,6 +79,34 @@ class TrialContracts(unittest.TestCase):
         self.assertNotEqual(general[0] + specific[0], D(150))
         self.assertNotEqual(general[0] + specific[0], D(351))
         self.assertEqual(general[1] / general[0], D(23000) / D(150))
+
+    def test_backup_preparation_reruns_trial(self):
+        self.assertIn("Call MMF銘柄_差分試算本体(False)", SRC)
+        self.assertIn("Call MMF銘柄_差分試算本体(True)", SRC)
+        self.assertIn('IIf(prepareBackup, "差分反映前再試算", "差分追加試算")', TRIAL)
+        self.assertIn("vbDefaultButton2", TRIAL)
+        self.assertIn("msoFileDialogFolderPicker", TRIAL)
+        self.assertLess(TRIAL.index("checked = MMF銘柄_差分既存照合()"), TRIAL.index("Call MMF銘柄_差分バックアップ"))
+        self.assertLess(TRIAL.index("Abs(combinedQty - CDbl(evidence(1)))"), TRIAL.index("Call MMF銘柄_差分バックアップ"))
+        self.assertLess(TRIAL.index("trial.Delete"), TRIAL.index("Call MMF銘柄_差分バックアップ"))
+        self.assertLess(TRIAL.index("Call MMF銘柄_差分バックアップ"), TRIAL.index("Set out = ThisWorkbook.Worksheets.Add"))
+        self.assertIn("正式反映時に再検証と新規バックアップが必要", TRIAL)
+
+    def test_backup_local_new_folder_and_reopen(self):
+        backup = SRC.split("Private Sub MMF銘柄_差分バックアップ(", 1)[1].split("End Sub", 1)[0]
+        self.assertIn("drive.DriveType <> 2", backup)
+        self.assertIn("fs.CreateFolder(targetFolder)", backup)
+        self.assertIn("If fs.FileExists(backupPath) Then Err.Raise", backup)
+        self.assertIn("ThisWorkbook.SaveCopyAs backupPath", backup)
+        self.assertIn("fs.GetFile(backupPath).Size <= 0", backup)
+        self.assertIn("Application.AutomationSecurity = 3", backup)
+        self.assertIn("UpdateLinks:=0, ReadOnly:=True", backup)
+        self.assertIn("copyBook.Worksheets.Count <> ThisWorkbook.Worksheets.Count", backup)
+        self.assertIn("copyBook.Close SaveChanges:=False", backup)
+        self.assertIn("Application.AutomationSecurity = oldSecurity", backup)
+        self.assertNotIn("ThisWorkbook.SaveAs", backup)
+        self.assertNotIn("Kill ", backup)
+        self.assertIn("バックアップ候補は削除しません", TRIAL)
 
     def test_general_only_unit(self):
         self.assertIn('If acct = "一般口座" And CDbl(current(0)) > 0#', TRIAL)
