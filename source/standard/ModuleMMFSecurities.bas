@@ -1953,7 +1953,7 @@ Public Sub MMF銘柄_差分反映準備()
     Call MMF銘柄_差分試算本体(True)
 End Sub
 
-Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
+Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optional ByVal injectStage As Long = 0, Optional ByRef probeResult As String = "")
     Dim ix As Worksheet, review As Worksheet, candidate As Worksheet, template As Worksheet, ws As Worksheet, trial As Worksheet, out As Worksheet
     Dim ledgers As Object, additions As Object, dates As Object, names As Object, currencies As Object
     Dim snapshots As Object, finalStates As Object, openingTotals As Object, coverageDates As Object, evidence As Variant, genState As Variant, specState As Variant
@@ -1966,8 +1966,11 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
     Dim oldVisibility As XlSheetVisibility, templateCaptured As Boolean, oldCalculation As XlCalculation, msg As String, cleanupFailed As Boolean
     Dim reportName As String, backupFolder As String, backupPath As String, historyCount As Long, summaryCount As Long
     Dim rebuiltLedgers As Object, appendedLedgers As Object, appended As Worksheet, integratedCount As Long
+    Dim failureNumber As Long
     If mBusy Then Exit Sub
     On Error GoTo Failed
+    probeResult = ""
+    If injectStage < 0 Or injectStage > 3 Or (prepareBackup And injectStage <> 0) Then Err.Raise vbObjectError + 983, , "中断試験条件が不正です。"
     reportName = IIf(prepareBackup, "差分反映前再試算", "差分追加試算")
     If prepareBackup Then
         If ThisWorkbook.Path = "" Or ThisWorkbook.ReadOnly Or ThisWorkbook.FileFormat <> xlOpenXMLWorkbookMacroEnabled Then Err.Raise vbObjectError + 976, , "保存済みの書込み可能なxlsmブックが必要です。"
@@ -1987,7 +1990,9 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
     If candidate Is Nothing Or template Is Nothing Then Err.Raise vbObjectError + 975, , "差分候補または計算式ひな形がありません。"
     If ThisWorkbook.ProtectStructure Then Err.Raise vbObjectError + 975, , "ブック構成保護を確認してください。"
     If Not candidate.ProtectContents Or CStr(candidate.Range("A1").Value2) <> "差分取込候補（未反映・申告資料不可）" Then Err.Raise vbObjectError + 975, , "差分候補の形式・保護が異なります。"
-    If Not MMF銘柄_シート(reportName) Is Nothing Then Err.Raise vbObjectError + 975, , "既存の試算を上書きしません。"
+    If injectStage = 0 Then
+        If Not MMF銘柄_シート(reportName) Is Nothing Then Err.Raise vbObjectError + 975, , "既存の試算を上書きしません。"
+    End If
     headers = Array("判定", "銘柄コード", "銘柄名", "通貨", "約定日", "取引区分", "買付数量", "売付数量", "外貨約定額", "出典PDF", "PDF頁", _
         "買付単価", "原本円貨額", "受渡日", "原本金額欄", "原本備考", "元シート", "原本行", "口座区分", "確認円貨額", "為替区分", "指定レート", "金額確認")
     For col = 1 To 23
@@ -2154,6 +2159,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
         If appended Is Nothing Then Err.Raise vbObjectError + 981, , "末尾追記台帳がありません。"
         appendedLedgers.Add k, appended
     Next k
+    Call MMF銘柄_差分中断地点(injectStage, 1)
     ' 追加なしの口座・銘柄も含めて原本最終残高を検証する。
     For Each k In names.Keys
         code = CStr(k)
@@ -2166,9 +2172,12 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
         reconciled.Add Array("'" & code, "'" & CStr(names(code)), CStr(currencies(code)), evidence(0), evidence(1), genState(0), specState(0), combinedQty, combinedQty - CDbl(evidence(1)), "'" & evidence(2), "'" & evidence(3), "数量一致")
     Next k
     historyCount = MMF銘柄_差分履歴検証(review, candidate, additions, created)
+    Call MMF銘柄_差分中断地点(injectStage, 2)
     ' 末尾追記した実体を使用し、履歴・全件再計算・集計を同じ状態で検証する。
     integratedCount = MMF銘柄_差分一体照合(ledgers, appendedLedgers, rebuiltLedgers, finalStates, checked + historyCount)
     summaryCount = MMF銘柄_差分まとめ検証(ix, ledgers, appendedLedgers, created)
+    Call MMF銘柄_差分中断地点(injectStage, 3)
+    If injectStage <> 0 Then Err.Raise vbObjectError + 983, , "指定中断地点に到達しませんでした。"
     ' 一時台帳をすべて削除してから結果表を作成する。
     ix.Activate
     For Each trial In created
@@ -2233,13 +2242,16 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
     out.Activate
     GoTo Finish
 Failed:
+    failureNumber = Err.Number
     msg = Err.Description
     On Error Resume Next
     If Not ix Is Nothing Then ix.Activate
-    If Not out Is Nothing Then out.Delete
+    If Not out Is Nothing Then
+        If Not MMF銘柄_差分一時削除(out) Then cleanupFailed = True
+    End If
     For Each trial In created
         Err.Clear
-        trial.Delete
+        If Not MMF銘柄_差分一時削除(trial) Then cleanupFailed = True
         If Err.Number <> 0 Then cleanupFailed = True
     Next trial
 Finish:
@@ -2254,6 +2266,14 @@ Finish:
     mBusy = False
     On Error GoTo 0
     If cleanupFailed Then msg = msg & "／一時台帳の削除失敗。保存せず状態を確認してください。"
+    If injectStage <> 0 Then
+        If failureNumber = vbObjectError + 982 And Not cleanupFailed And msg = "意図的な一体処理中断：" & CStr(injectStage) Then
+            probeResult = "PASS"
+        Else
+            probeResult = "FAIL：" & msg
+        End If
+        Exit Sub
+    End If
     If msg <> "" Then
         If backupPath <> "" Then msg = msg & vbCrLf & "バックアップ候補は削除しません：" & backupPath
         MsgBox "差分追加試算を中止しました：" & msg, vbExclamation
@@ -2802,3 +2822,159 @@ Private Function MMF銘柄_差分一体照合(ByVal ledgers As Object, ByVal app
         Next c
     Next k
 End Function
+
+' 診断専用。通常処理では注入しない。バックアップ・正式反映・結果表作成も行わない。
+Private Sub MMF銘柄_差分中断地点(ByVal injectStage As Long, ByVal currentStage As Long)
+    If injectStage = currentStage Then Err.Raise vbObjectError + 982, , "意図的な一体処理中断：" & CStr(currentStage)
+End Sub
+
+' 削除済みの参照を再削除しない。名前検索で利用者の既存シートを削除しない。
+Private Function MMF銘柄_差分一時削除(ByVal target As Worksheet) As Boolean
+    Dim live As Worksheet
+    On Error GoTo Failed
+    For Each live In ThisWorkbook.Worksheets
+        If live Is target Then
+            live.Delete
+            Exit For
+        End If
+    Next live
+    For Each live In ThisWorkbook.Worksheets
+        If live Is target Then Exit Function
+    Next live
+    MMF銘柄_差分一時削除 = True
+Failed:
+End Function
+
+' 利用者または実機テストから明示的に実行する診断。差分候補の入力確認が必要。
+Public Function MMFDeltaRollbackSelfTest() As String
+    Dim roster As Object, contents As Object, ix As Worksheet, ws As Worksheet, sh As Object, activeBefore As Object
+    Dim r As Long, c As Long, stage As Long, probeResult As String, cellsTotal As Double, oldEvents As Boolean
+    Dim oldAlerts As Boolean, oldScreen As Boolean, oldCalculation As XlCalculation, oldSecurity As Long
+    Dim captured As Boolean, savedNumber As Long, savedMessage As String
+    If mBusy Then Err.Raise vbObjectError + 983, , "別の処理が実行中です。"
+    On Error GoTo Failed
+    Set ix = MMF銘柄_一覧取得()
+    If ix Is Nothing Then Err.Raise vbObjectError + 983, , "銘柄一覧が必要です。"
+    Set roster = CreateObject("Scripting.Dictionary")
+    Set contents = CreateObject("Scripting.Dictionary")
+    For Each sh In ThisWorkbook.Sheets
+        If sh.Name Like "MMF_TMP_*" Then Err.Raise vbObjectError + 983, , "既存一時シートが残っています。自動削除しません。"
+        roster.Add sh.Name, CLng(sh.Visible)
+    Next sh
+    Call MMF銘柄_差分保全記録(ix, contents, cellsTotal)
+    Set ws = MMF銘柄_シート(REVIEW_SHEET)
+    Call MMF銘柄_差分保全記録(ws, contents, cellsTotal)
+    Set ws = MMF銘柄_シート(OPENING_SHEET)
+    Call MMF銘柄_差分保全記録(ws, contents, cellsTotal)
+    Set ws = MMF銘柄_シート("差分取込候補")
+    Call MMF銘柄_差分保全記録(ws, contents, cellsTotal)
+    Set ws = MMF銘柄_シート("MMF取引台帳")
+    Call MMF銘柄_差分保全記録(ws, contents, cellsTotal)
+    For r = FIRST_INDEX To ix.Cells(ix.Rows.Count, "A").End(xlUp).Row
+        For c = 4 To 6
+            Set ws = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(r, c).Value2))
+            Call MMF銘柄_差分保全記録(ws, contents, cellsTotal)
+        Next c
+    Next r
+    oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts
+    oldScreen = Application.ScreenUpdating: oldCalculation = Application.Calculation
+    oldSecurity = Application.AutomationSecurity
+    Set activeBefore = ActiveSheet
+    captured = True
+    For stage = 1 To 3
+        probeResult = ""
+        Call MMF銘柄_差分試算本体(False, stage, probeResult)
+        If probeResult <> "PASS" Then Err.Raise vbObjectError + 983, , "中断地点" & stage & "：" & probeResult
+        Call MMF銘柄_差分保全照合(roster, contents)
+        If mBusy Or Application.EnableEvents <> oldEvents Or Application.DisplayAlerts <> oldAlerts Or _
+            Application.ScreenUpdating <> oldScreen Or Application.Calculation <> oldCalculation Or _
+            Application.AutomationSecurity <> oldSecurity Then Err.Raise vbObjectError + 983, , "中断後にExcel設定が復元されていません。"
+    Next stage
+    Application.EnableEvents = False
+    activeBefore.Activate
+    Application.EnableEvents = oldEvents
+    MMFDeltaRollbackSelfTest = "PASS"
+    Exit Function
+Failed:
+    savedNumber = Err.Number: savedMessage = Err.Description
+    If captured Then
+        On Error Resume Next
+        Application.EnableEvents = False
+        activeBefore.Activate
+        Application.Calculation = oldCalculation
+        Application.DisplayAlerts = oldAlerts
+        Application.ScreenUpdating = oldScreen
+        Application.AutomationSecurity = oldSecurity
+        Application.EnableEvents = oldEvents
+        On Error GoTo 0
+    End If
+    Err.Raise savedNumber, , savedMessage & "／保存せず既存台帳を確認してください。"
+End Function
+
+Public Sub MMF銘柄_差分全体復元試験()
+    Dim result As String
+    On Error GoTo Failed
+    If MsgBox("3段階の中断試験を実行します。正式反映・保存は行いません。続行しますか？", vbYesNo + vbDefaultButton2 + vbQuestion) <> vbYes Then Exit Sub
+    result = MMFDeltaRollbackSelfTest()
+    MsgBox "全体中断試験：" & result & "（正式反映なし）", vbInformation
+    Exit Sub
+Failed:
+    MsgBox "全体中断試験：FAIL" & vbCrLf & Err.Description, vbExclamation
+End Sub
+
+' 大規模な UsedRange の無制限読込を避ける。上限超過は合格扱いしない。
+Private Sub MMF銘柄_差分保全記録(ByVal ws As Worksheet, ByVal contents As Object, ByRef cellsTotal As Double)
+    Dim area As Range
+    If ws Is Nothing Then Err.Raise vbObjectError + 983, , "保全確認対象シートがありません。"
+    If contents.Exists(ws.Name) Then Err.Raise vbObjectError + 983, , "保全確認対象が重複しています。"
+    Set area = ws.UsedRange
+    cellsTotal = cellsTotal + CDbl(area.Cells.CountLarge)
+    If cellsTotal > 2000000# Then Err.Raise vbObjectError + 983, , "保全診断のセル上限を超えています。小規模な検証ブックを使用してください。"
+    contents.Add ws.Name, Array(area.Address, area.Formula, area.Value2, ws.ProtectContents, ws.ProtectDrawingObjects, ws.ProtectScenarios)
+End Sub
+
+Private Sub MMF銘柄_差分保全照合(ByVal roster As Object, ByVal contents As Object)
+    Dim sh As Object, ws As Worksheet, k As Variant, record As Variant
+    If ThisWorkbook.Sheets.Count <> roster.Count Then Err.Raise vbObjectError + 983, , "中断後のシート件数が不一致です。"
+    For Each sh In ThisWorkbook.Sheets
+        If Not roster.Exists(sh.Name) Then Err.Raise vbObjectError + 983, , "中断後に新規シートが残っています。"
+        If CLng(sh.Visible) <> CLng(roster(sh.Name)) Then Err.Raise vbObjectError + 983, , "中断後のシート表示状態が不一致です。"
+    Next sh
+    For Each k In contents.Keys
+        Set ws = MMF銘柄_シート(CStr(k))
+        If ws Is Nothing Then Err.Raise vbObjectError + 983, , "中断後に既存シートがありません。"
+        record = contents(k)
+        If ws.UsedRange.Address <> CStr(record(0)) Then Err.Raise vbObjectError + 983, , "中断後の使用範囲が不一致です。"
+        If ws.ProtectContents <> CBool(record(3)) Or ws.ProtectDrawingObjects <> CBool(record(4)) Or ws.ProtectScenarios <> CBool(record(5)) Then Err.Raise vbObjectError + 983, , "中断後のシート保護が不一致です。"
+        Call MMF銘柄_差分保全配列(record(1), ws.Range(CStr(record(0))).Formula)
+        Call MMF銘柄_差分保全配列(record(2), ws.Range(CStr(record(0))).Value2)
+    Next k
+End Sub
+
+Private Sub MMF銘柄_差分保全配列(ByVal priorValue As Variant, ByVal laterValue As Variant)
+    Dim r As Long, c As Long
+    If IsArray(priorValue) <> IsArray(laterValue) Then Err.Raise vbObjectError + 983, , "中断後のセル範囲が不一致です。"
+    If IsArray(priorValue) Then
+        If UBound(priorValue, 1) <> UBound(laterValue, 1) Or UBound(priorValue, 2) <> UBound(laterValue, 2) Then Err.Raise vbObjectError + 983, , "中断後のセル件数が不一致です。"
+        For r = 1 To UBound(priorValue, 1)
+            For c = 1 To UBound(priorValue, 2)
+                Call MMF銘柄_差分保全値(priorValue(r, c), laterValue(r, c))
+            Next c
+        Next r
+    Else
+        Call MMF銘柄_差分保全値(priorValue, laterValue)
+    End If
+End Sub
+
+Private Sub MMF銘柄_差分保全値(ByVal priorValue As Variant, ByVal laterValue As Variant)
+    If VarType(priorValue) <> VarType(laterValue) Then Err.Raise vbObjectError + 983, , "中断後のセル型が不一致です。"
+    If IsEmpty(priorValue) Or IsNull(priorValue) Then Exit Sub
+    If IsError(priorValue) Then
+        If CStr(priorValue) = CStr(laterValue) Then Exit Sub
+    ElseIf VarType(priorValue) = vbBoolean Then
+        If CBool(priorValue) = CBool(laterValue) Then Exit Sub
+    ElseIf MMF銘柄_差分計算一致(priorValue, laterValue) Then
+        Exit Sub
+    End If
+    Err.Raise vbObjectError + 983, , "中断後の既存セル内容が不一致です。"
+End Sub
