@@ -38,7 +38,9 @@ class VBAIdentifierContracts(unittest.TestCase):
     def test_transfer_chronology_parameters_and_references(self):
         code = (ROOT / "source/standard/ModuleMMFTransfer.bas").read_text(encoding="utf-8")
         section = code.split("Public Function MMF移管_時系列試算(",1)[1]
-        self.assertEqual(2, section.count("ByVal currencyCode As String"))
+        # Scope production signature checks separately from the synthetic test helpers.
+        production = section.split("Public Function MMF移管_時系列自己試験()", 1)[0]
+        self.assertEqual(2, production.count("ByVal currencyCode As String"))
         self.assertNotRegex(section, r"(?i)\bcurrency\b")
         self.assertIn('If currencyCode = "JPY" And fx <> yen Then GoTo Invalid', section)
         self.assertIn("MMF移管_試算残高検証(g, currencyCode)", section)
