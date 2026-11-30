@@ -11,9 +11,9 @@ Private Const MAX_SECURITIES As Long = 200
 Private Const MAX_TRADES As Long = 5000
 Private mBusy As Boolean
 
-Private Function MMF銘柄_シート(ByVal name As String) As Worksheet
+Private Function MMF銘柄_シート(ByVal sheetName As String) As Worksheet
     On Error Resume Next
-    Set MMF銘柄_シート = ThisWorkbook.Worksheets(name)
+    Set MMF銘柄_シート = ThisWorkbook.Worksheets(sheetName)
     On Error GoTo 0
 End Function
 
@@ -126,7 +126,7 @@ Public Sub MMF銘柄_一覧表示()
 End Sub
 
 Public Sub MMF銘柄_リンク処理(ByVal Sh As Object, ByVal Target As Hyperlink)
-    Dim ix As Worksheet, r As Long, c As Long, ws As Worksheet, chosen As Worksheet
+    Dim ix As Worksheet, r As Long, c As Long, ws As Worksheet, chosen As Worksheet, printView As Worksheet
     On Error GoTo Failed
     If mBusy Then Exit Sub
     Set ix = MMF銘柄_一覧取得()
@@ -149,6 +149,8 @@ Public Sub MMF銘柄_リンク処理(ByVal Sh As Object, ByVal Target As Hyperli
         ws.Visible = xlSheetVisible
         If c = 5 Then Set chosen = ws
     Next c
+    Set printView = MMF銘柄_シート("A4縦印刷")
+    If Not printView Is Nothing Then printView.Visible = xlSheetHidden
     chosen.Activate
     Call MMF印刷_ボタン設置
     Call MMF操作_ボタン設置
@@ -184,7 +186,7 @@ Private Sub MMF銘柄_作成台帳(ByVal template As Worksheet, ByVal sheetName 
         lastRow = Application.Max(lastRow, ws.Cells(ws.Rows.Count, col).End(xlUp).Row)
     Next col
     ws.Range("A12:J" & lastRow).ClearContents
-    ws.Range("B3").Value2 = label
+    ws.Range("B3").Value2 = "'" & label
     ws.Range("F3").Value2 = ccy
     ws.Range("B4").Value2 = 0
     ws.Range("D4").Value2 = 0
@@ -219,9 +221,9 @@ Public Sub MMF銘柄_一括取込()
     Dim file As Variant, headers As Variant, a As Variant, item As Variant, keys As Variant
     Dim groups As Object, names As Object, currencies As Object, lastDates As Object
     Dim created As New Collection, rows As Collection, ws As Worksheet, gen As Worksheet, spec As Worksheet
-    Dim r As Long, c As Long, lastRow As Long, n As Long, ixRow As Long, tradeCount As Long
+    Dim r As Long, c As Long, lastRow As Long, n As Long, ixRow As Long, tradeCount As Long, writtenLast As Long
     Dim code As String, label As String, ccy As String, acct As String, kind As String, key As String
-    Dim prefix As String, errorText As String, buy As Double, sell As Double, dt As Double
+    Dim prefix As String, errorText As String, fxType As String, buy As Double, sell As Double, dt As Double
     Dim fxAmount As Double, yenAmount As Double, rate As Double, unitPrice As Double
     Dim oldEvents As Boolean, oldScreen As Boolean, oldAlerts As Boolean, oldSecurity As Long
     Dim oldVisibility As XlSheetVisibility, captured As Boolean, templateCaptured As Boolean, success As Boolean
@@ -230,7 +232,7 @@ Public Sub MMF銘柄_一括取込()
     On Error GoTo Failed
     Set ix = MMF銘柄_一覧取得()
     If ix Is Nothing Then Err.Raise vbObjectError + 966, , "銘柄一覧がありません。"
-    If ix.Cells(ix.Rows.Count, "A").End(xlUp).Row >= FIRST_INDEX Then
+    If Application.CountA(ix.Range("A5:F" & FIRST_INDEX + MAX_SECURITIES - 1)) > 0 Then
         Err.Raise vbObjectError + 966, , "取込済みです。既存計算を上書きしません。再取込は空の別ブックで行ってください。"
     End If
     If ThisWorkbook.ProtectStructure Or ThisWorkbook.Date1904 Then Err.Raise vbObjectError + 966, , "構成保護または1904日付システムは未対応です。"
@@ -295,11 +297,17 @@ Public Sub MMF銘柄_一括取込()
                 Err.Raise vbObjectError + 966, , "移管・分割等を通常売買として扱いません：" & kind
         End Select
         If fxAmount <= 0 Then Err.Raise vbObjectError + 966, , "費用反映後の外貨約定額が必要です。"
+        fxType = MMF銘柄_文字(a(r, 12))
+        Select Case fxType
+            Case "", "TTS", "TTB", "TTM"
+            Case Else: Err.Raise vbObjectError + 966, , "為替区分はTTS・TTB・TTMまたは空欄に限ります。"
+        End Select
         If ccy = "JPY" Then
             If yenAmount <> fxAmount Then Err.Raise vbObjectError + 966, , "円建て取引の円貨額と外貨欄が一致しません。"
+            If rate <> 0 And rate <> 1# Then Err.Raise vbObjectError + 966, , "円建て取引の指定レートは1です。"
             rate = 1#
         ElseIf yenAmount = 0 And rate = 0 Then
-            Select Case MMF銘柄_文字(a(r, 12))
+            Select Case fxType
                 Case "TTS", "TTB", "TTM"
                 Case Else: Err.Raise vbObjectError + 966, , "円貨額、指定レートまたは為替区分が必要です。"
             End Select
@@ -321,7 +329,7 @@ Public Sub MMF銘柄_一括取込()
         If dt < CDbl(lastDates(key)) Then Err.Raise vbObjectError + 966, , "同一銘柄・口座は約定日順に並べてください。"
         lastDates(key) = dt
         If rows.Count >= MAX_TRADES Then Err.Raise vbObjectError + 966, , "1口座の取引行上限を超えています。"
-        item = Array(dt, kind, Empty, Empty, Empty, fxAmount, Empty, MMF銘柄_文字(a(r, 12)), Empty, MMF銘柄_文字(a(r, 14)))
+        item = Array(dt, kind, Empty, Empty, Empty, fxAmount, Empty, fxType, Empty, MMF銘柄_文字(a(r, 14)))
         If buy > 0 Then item(2) = buy
         If unitPrice > 0 Then item(3) = unitPrice
         If sell > 0 Then item(4) = sell
@@ -354,6 +362,7 @@ Public Sub MMF銘柄_一括取込()
             End Select
             If Not MMF銘柄_シート(key) Is Nothing Then Err.Raise vbObjectError + 966, , "既存シート名と衝突しました。"
         Next c
+        writtenLast = ixRow
         ix.Range("A" & ixRow & ":F" & ixRow).NumberFormat = "@"
         ix.Cells(ixRow, 1).Value2 = "'" & code
         ix.Cells(ixRow, 2).Value2 = "'" & CStr(names(code))
@@ -394,8 +403,10 @@ CleanExit:
             For Each ws In created
                 ws.Delete
             Next ws
-            ix.Range("A5:F" & FIRST_INDEX + MAX_SECURITIES - 1).ClearContents
-            ix.Range("A5:F" & FIRST_INDEX + MAX_SECURITIES - 1).Hyperlinks.Delete
+            If writtenLast >= FIRST_INDEX Then
+                ix.Range("A5:F" & writtenLast).Hyperlinks.Delete
+                ix.Range("A5:F" & writtenLast).ClearContents
+            End If
         End If
         If templateCaptured Then template.Visible = oldVisibility
         Application.DisplayAlerts = oldAlerts

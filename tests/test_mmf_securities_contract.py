@@ -22,6 +22,8 @@ class SecuritiesContracts(unittest.TestCase):
         self.assertIn("source.Close SaveChanges:=False", MODULE)
         self.assertIn("既存計算を上書きしません", MODULE)
         self.assertIn("For Each ws In created", MODULE)
+        self.assertIn("If writtenLast >= FIRST_INDEX Then", MODULE)
+        self.assertIn('ix.Range("A5:F" & writtenLast).ClearContents', MODULE)
 
     def test_explicit_schema_and_special_transactions_blocked(self):
         for field in ("銘柄コード", "銘柄名", "口座区分", "期首ゼロ確認", "金額確認"):
@@ -30,6 +32,8 @@ class SecuritiesContracts(unittest.TestCase):
         self.assertIn('If acct <> "一般口座" And acct <> "特定口座"', MODULE)
         self.assertIn("yenAmount <> fxAmount", MODULE)
         self.assertIn("rate = 1#", MODULE)
+        self.assertIn("Select Case fxType", MODULE)
+        self.assertIn("If rate <> 0 And rate <> 1#", MODULE)
 
     def test_preflight_before_ledger_creation(self):
         self.assertLess(MODULE.index("For r = 1 To UBound(a, 1)"),
@@ -44,6 +48,8 @@ class SecuritiesContracts(unittest.TestCase):
         self.assertIn("ws.Visible = xlSheetHidden", MODULE)
         self.assertIn("ws.Visible = xlSheetVisible", MODULE)
         self.assertIn("MMF銘柄_登録行", MODULE)
+        self.assertIn("printView.Visible = xlSheetHidden", MODULE)
+        self.assertIn("out.Visible = xlSheetVisible", PRINT)
 
     def test_reuses_summary_calculation_and_print(self):
         self.assertIn("MMF口座_まとめ更新(False, gen)", MODULE)

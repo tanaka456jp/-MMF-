@@ -374,6 +374,11 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
     oldScreen = Application.ScreenUpdating
     On Error GoTo Failure
 
+    If context Is Nothing Then
+        If ActiveWorkbook Is ThisWorkbook Then
+            If TypeName(ActiveSheet) = "Worksheet" Then Set context = ActiveSheet
+        End If
+    End If
     summaryName = MMF銘柄_関連名(SUMMARY_SHEET, context)
     managed = (summaryName <> SUMMARY_SHEET)
     If managed Then

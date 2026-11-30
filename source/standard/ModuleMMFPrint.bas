@@ -342,6 +342,7 @@ Private Function MMF印刷_更新本体(ByVal quiet As Boolean) As Boolean
         out.Name = PRINT_SHEET
     End If
 
+    out.Visible = xlSheetVisible
     wasProtected = out.ProtectContents
     If wasProtected Then out.Unprotect Password:=PRINT_PASSWORD
 
