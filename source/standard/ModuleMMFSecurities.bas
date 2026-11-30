@@ -119,6 +119,7 @@ Public Sub MMF銘柄_起動時設定()
     btn.OnAction = "'" & Replace(ThisWorkbook.Name, "'", "''") & "'!MMF銘柄_一括取込"
     Call MMF銘柄_確認ボタン(ix, "MMF_Review", ix.Range("C2"), "取込確認", "MMF銘柄_確認表示")
     Call MMF銘柄_一括ボタン更新
+    Call MMF銘柄_繰越ボタン更新
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferPreview", ix.Range("G2:H2"), "移管試算（銘柄行選択）", "MMF移管_試算表示")
     Call MMF銘柄_確認ボタン(ix, "MMF_CarryPreview", ix.Range("I2:K2"), "翌年繰越候補", "MMF銘柄_繰越候補")
     ix.Activate
@@ -697,6 +698,7 @@ Private Sub MMF銘柄_原本取込(ByVal source As Workbook)
     opening.Rows(2).RowHeight = 30
     Call MMF銘柄_確認ボタン(opening, "MMF_BackReview", opening.Range("A2:B2"), "取込確認へ戻る", "MMF銘柄_確認表示")
     Call MMF銘柄_確認ボタン(opening, "MMF_ConfirmCalc", opening.Range("C2:D2"), "確認済計算", "MMF銘柄_確認済計算")
+    Call MMF銘柄_確認ボタン(opening, "MMF_CarryLoad", opening.Range("E2:G2"), "前年簿価を読込", "MMF銘柄_繰越読込")
     opening.Cells.Locked = True
     opening.Range("E5:H" & 4 + allOpening.Count).Locked = False
     opening.Protect Password:="1234"
@@ -1117,4 +1119,153 @@ Finish:
     mBusy = False
     On Error GoTo 0
     If message <> "" Then MsgBox "翌年繰越候補の作成を中止しました：" & message, vbExclamation
+End Sub
+
+' 既存の取込確認ブックにもボタンを追加する。
+Private Sub MMF銘柄_繰越ボタン更新()
+    Dim ws As Worksheet, restoreProtection As Boolean
+    On Error GoTo Finish
+    Set ws = MMF銘柄_シート(OPENING_SHEET)
+    If ws Is Nothing Then Exit Sub
+    If CStr(ws.Range("A1").Value2) <> OPENING_TITLE Then Exit Sub
+    If ws.ProtectContents Or ws.ProtectDrawingObjects Then
+        ws.Unprotect Password:="1234"
+        restoreProtection = True
+    End If
+    Call MMF銘柄_確認ボタン(ws, "MMF_CarryLoad", ws.Range("E2:G2"), "前年簿価を読込", "MMF銘柄_繰越読込")
+Finish:
+    On Error Resume Next
+    If restoreProtection Then ws.Protect Password:="1234"
+    On Error GoTo 0
+End Sub
+
+' 単一年の新規取込確認に限り、前年度の保存済み繰越候補をE:Gへ仮転記する。
+' H確認済は設定しない。新規銘柄・無取引銘柄など集合不一致は自動推測しない。
+Public Sub MMF銘柄_繰越読込()
+    Dim ws As Worksheet, review As Worksheet, ix As Worksheet, src As Worksheet
+    Dim priorBook As Workbook, openBook As Workbook, file As Variant, headers As Variant
+    Dim records As Object, totals As Object, used As Object, entry As Variant
+    Dim r As Long, c As Long, last As Long, srcLast As Long, yearNo As Long
+    Dim dayNo As Double, closingDay As Double, qty As Double, fx As Double, yen As Double, refQty As Double
+    Dim code As String, label As String, ccy As String, acct As String, key As String
+    Dim oldEvents As Boolean, oldSecurity As Long, captured As Boolean, unprotected As Boolean
+    Dim started As Boolean, committed As Boolean, msg As String, staged() As Variant
+    If mBusy Then Exit Sub
+    On Error GoTo Failed
+    Set ix = MMF銘柄_一覧取得()
+    Set ws = MMF銘柄_シート(OPENING_SHEET)
+    Set review = MMF銘柄_シート(REVIEW_SHEET)
+    If ix Is Nothing Or ws Is Nothing Or review Is Nothing Then Err.Raise vbObjectError + 970, , "先に翌年分の原本台帳を取り込んでください。"
+    If ThisWorkbook.Date1904 Then Err.Raise vbObjectError + 970, , "1904日付方式は未対応です。"
+    If Application.CountA(ix.Range("A5:F" & FIRST_INDEX + MAX_SECURITIES - 1)) > 0 Then Err.Raise vbObjectError + 970, , "計算済みブックには転記しません。"
+    If CStr(ws.Range("A1").Value2) <> OPENING_TITLE Or CStr(review.Range("A1").Value2) <> REVIEW_TITLE Then Err.Raise vbObjectError + 970, , "確認シートの形式が異なります。"
+    last = ws.Cells(ws.Rows.Count, "A").End(xlUp).Row
+    If last < 6 Or last > 4 + 2 * MAX_SECURITIES Or (last - 4) Mod 2 <> 0 Then Err.Raise vbObjectError + 970, , "期首確認の行数が不正です。"
+    If Application.CountA(ws.Range("E5:H" & last)) <> 0 Then Err.Raise vbObjectError + 970, , "期首入力済みのため上書きしません。"
+    srcLast = review.Cells(review.Rows.Count, "A").End(xlUp).Row
+    If srcLast < 5 Or srcLast > 100004 Then Err.Raise vbObjectError + 970, , "取込明細が空または上限超過です。"
+    For r = 5 To srcLast
+        dayNo = MMF銘柄_数値(review.Cells(r, 5).Value2)
+        If dayNo < 61# Or dayNo > 2958465# Or dayNo <> Fix(dayNo) Then Err.Raise vbObjectError + 970, , "明細の日付が不正です。"
+        If yearNo = 0 Then yearNo = Year(CDate(dayNo))
+        If Year(CDate(dayNo)) <> yearNo Then Err.Raise vbObjectError + 970, , "繰越先は単一年の明細に限ります。"
+    Next r
+    If yearNo < 1902 Then Err.Raise vbObjectError + 970, , "対象年が不正です。"
+    closingDay = CDbl(DateSerial(yearNo - 1, 12, 31))
+    file = Application.GetOpenFilename("Excel ブック (*.xlsm;*.xlsx),*.xlsm;*.xlsx", , "前年の繰越候補を保存したブックを選択")
+    If VarType(file) = vbBoolean Then Exit Sub
+    For Each openBook In Application.Workbooks
+        If StrComp(openBook.FullName, CStr(file), vbTextCompare) = 0 Then Err.Raise vbObjectError + 970, , "取込元を閉じてから実行してください。"
+    Next openBook
+    mBusy = True
+    oldEvents = Application.EnableEvents: oldSecurity = Application.AutomationSecurity
+    captured = True
+    Application.EnableEvents = False: Application.AutomationSecurity = 3
+    Set priorBook = Application.Workbooks.Open(Filename:=CStr(file), UpdateLinks:=0, ReadOnly:=True)
+    If priorBook.Date1904 Then Err.Raise vbObjectError + 970, , "前年ブックの日付方式が異なります。"
+    Set src = priorBook.Worksheets("繰越候補_" & CStr(yearNo))
+    If CStr(src.Range("A1").Value2) <> "翌年繰越候補（未反映・申告資料不可）" Then Err.Raise vbObjectError + 970, , "繰越候補の形式が異なります。"
+    headers = Array("銘柄コード", "銘柄名", "通貨", "口座区分", "期首数量候補", "期首外貨簿価候補", "期首円貨簿価候補", "履歴・簿価確認", "基準日", "最終取引日", "状態")
+    For c = 1 To 11
+        If MMF銘柄_文字(src.Cells(4, c).Value2) <> CStr(headers(c - 1)) Then Err.Raise vbObjectError + 970, , "繰越候補の列構成が異なります。"
+    Next c
+    srcLast = src.Cells(src.Rows.Count, "A").End(xlUp).Row
+    If srcLast <> last Then Err.Raise vbObjectError + 970, , "前年・翌年の銘柄口座集合が異なります。手動確認が必要です。"
+    Set records = CreateObject("Scripting.Dictionary")
+    Set totals = CreateObject("Scripting.Dictionary")
+    Set used = CreateObject("Scripting.Dictionary")
+    For r = 5 To srcLast
+        For c = 1 To 11
+            If src.Cells(r, c).HasFormula Then Err.Raise vbObjectError + 970, , "数式を含む繰越候補は読み込みません。"
+        Next c
+        code = MMF銘柄_文字(src.Cells(r, 1).Value2)
+        label = MMF銘柄_文字(src.Cells(r, 2).Value2)
+        ccy = MMF銘柄_文字(src.Cells(r, 3).Value2)
+        acct = MMF銘柄_文字(src.Cells(r, 4).Value2)
+        If code = "" Or label = "" Or Not ccy Like "[A-Z][A-Z][A-Z]" Then Err.Raise vbObjectError + 970, , "前年の銘柄情報が不正です。"
+        If acct <> "一般口座" And acct <> "特定口座" Then Err.Raise vbObjectError + 970, , "前年の口座区分が不正です。"
+        key = code & Chr$(30) & acct
+        If records.Exists(key) Then Err.Raise vbObjectError + 970, , "前年の銘柄・口座が重複しています。"
+        If MMF銘柄_数値(src.Cells(r, 9).Value2) <> closingDay Then Err.Raise vbObjectError + 970, , "前年末基準日が一致しません。"
+        If MMF銘柄_文字(src.Cells(r, 10).Value2) <> "" Then
+            dayNo = MMF銘柄_数値(src.Cells(r, 10).Value2)
+            If dayNo < 61# Or dayNo > closingDay Or dayNo <> Fix(dayNo) Then Err.Raise vbObjectError + 970, , "前年の最終取引日が不正です。"
+        End If
+        For c = 5 To 7
+            If MMF銘柄_文字(src.Cells(r, c).Value2) = "" Then Err.Raise vbObjectError + 970, , "前年簿価に空欄があります。"
+        Next c
+        qty = MMF銘柄_数値(src.Cells(r, 5).Value2)
+        fx = MMF銘柄_数値(src.Cells(r, 6).Value2)
+        yen = MMF銘柄_数値(src.Cells(r, 7).Value2)
+        If qty = 0# And (fx <> 0# Or yen <> 0#) Then Err.Raise vbObjectError + 970, , "数量ゼロと簿価が不整合です。"
+        If qty > 0# And (fx <= 0# Or yen <= 0#) Then Err.Raise vbObjectError + 970, , "非ゼロ数量と簿価が不整合です。"
+        If ccy = "JPY" And fx <> yen Then Err.Raise vbObjectError + 970, , "円建て簿価が不一致です。"
+        records.Add key, Array(label, ccy, qty, fx, yen)
+        If Not totals.Exists(code) Then totals.Add code, 0#
+        totals(code) = CDbl(totals(code)) + qty
+    Next r
+    ReDim staged(1 To last - 4, 1 To 3)
+    For r = 5 To last
+        code = MMF銘柄_文字(ws.Cells(r, 1).Value2)
+        acct = MMF銘柄_文字(ws.Cells(r, 4).Value2)
+        key = code & Chr$(30) & acct
+        If used.Exists(key) Or Not records.Exists(key) Then Err.Raise vbObjectError + 970, , "前年・翌年の銘柄口座が一致しません。"
+        used.Add key, True
+        entry = records(key)
+        If MMF銘柄_文字(ws.Cells(r, 2).Value2) <> entry(0) Or MMF銘柄_文字(ws.Cells(r, 3).Value2) <> entry(1) Then Err.Raise vbObjectError + 970, , "銘柄名または通貨が一致しません。"
+        If MMF銘柄_文字(ws.Cells(r, 9).Value2) = "" Then Err.Raise vbObjectError + 970, , "翌年原本期首数量がありません。"
+        refQty = MMF銘柄_数値(ws.Cells(r, 9).Value2)
+        If Abs(CDbl(totals(code)) - refQty) > 0.000001 Then Err.Raise vbObjectError + 970, , "前年末数量と翌年原本期首数量が一致しません。"
+        For c = 1 To 3
+            staged(r - 4, c) = entry(c + 1)
+        Next c
+    Next r
+    If used.Count <> records.Count Then Err.Raise vbObjectError + 970, , "未照合の前年口座があります。"
+    priorBook.Close SaveChanges:=False
+    Set priorBook = Nothing
+    If MsgBox("前年の候補は最新の台帳から再作成したものですか？" & vbCrLf & _
+              "照合済みの数量・簿価だけを仮入力します。履歴と簿価の確認は別途必要です。", vbYesNo + vbDefaultButton2 + vbQuestion) <> vbYes Then GoTo Finish
+    If ws.ProtectContents Or ws.ProtectDrawingObjects Then
+        ws.Unprotect Password:="1234"
+        unprotected = True
+    End If
+    started = True
+    ws.Range("E5:G" & last).Value2 = staged
+    committed = True
+    msg = "前年候補から期首数量・簿価を仮入力しました。H列は未確認のままです。"
+    GoTo Finish
+Failed:
+    msg = "前年簿価の読込を中止しました：" & Err.Description
+Finish:
+    On Error Resume Next
+    If started And Not committed Then ws.Range("E5:G" & last).ClearContents
+    If unprotected Then ws.Protect Password:="1234"
+    If Not priorBook Is Nothing Then priorBook.Close SaveChanges:=False
+    If captured Then
+        Application.AutomationSecurity = oldSecurity
+        Application.EnableEvents = oldEvents
+    End If
+    mBusy = False
+    On Error GoTo 0
+    If msg <> "" Then MsgBox msg, vbInformation
 End Sub
