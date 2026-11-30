@@ -49,7 +49,36 @@ class TrialContracts(unittest.TestCase):
         self.assertIn("Application.EnableEvents = oldEvents", TRIAL)
         self.assertNotIn("ThisWorkbook.Save", TRIAL)
         self.assertNotIn("ws.Range(\"A12", TRIAL)
-        self.assertIn("原本期末残高との最終照合・正式反映は未実施", TRIAL)
+        self.assertIn("円貨簿価の外部照合・正式反映は未実施", TRIAL)
+
+    def test_original_balance_evidence_is_required(self):
+        gate = SRC.split("Private Function MMF銘柄_差分証跡読込(", 1)[1].split("End Function", 1)[0]
+        self.assertIn('candidate.Range("Y2").Value2) <> 0#', gate)
+        self.assertIn("last <> 4 + names.Count", gate)
+        self.assertIn("Not names.Exists(code) Or result.Exists(code)", gate)
+        self.assertIn("Abs(baseQty - CDbl(openingTotals(code)))", gate)
+        self.assertIn("candidate.Cells(r, c).HasFormula Or Not candidate.Cells(r, c).Locked", gate)
+        self.assertIn("MMF銘柄_差分原本末(balance, raw.Name, ccy)", SRC)
+        self.assertIn("Set snapshots = MMF銘柄_差分証跡読込(candidate, names, currencies, openingTotals)", TRIAL)
+
+    def test_both_accounts_and_unchanged_securities_reconciled(self):
+        self.assertIn("finalStates.Add key, MMF銘柄_差分試算残高(ws, oldLast)", TRIAL)
+        self.assertIn("finalStates(k) = current", TRIAL)
+        self.assertIn('genState = finalStates(code & Chr$(30) & "一般口座")', TRIAL)
+        self.assertIn('specState = finalStates(code & Chr$(30) & "特定口座")', TRIAL)
+        self.assertIn("For Each k In names.Keys", TRIAL)
+        self.assertIn("CDbl(evidence(0)) < CDbl(coverageDates(code))", TRIAL)
+        self.assertIn("Abs(combinedQty - CDbl(evidence(1))) > 0.000001", TRIAL)
+        self.assertLess(TRIAL.index("Abs(combinedQty - CDbl(evidence(1)))"), TRIAL.index("Set out = ThisWorkbook.Worksheets.Add"))
+        self.assertIn("全銘柄・原本期末数量照合", TRIAL)
+
+    def test_independent_combined_balance_examples(self):
+        general = simulate(100, 15000, [(50, 0, 8000)])
+        specific = (D(200), D(30000))
+        self.assertEqual(general[0] + specific[0], D(350))
+        self.assertNotEqual(general[0] + specific[0], D(150))
+        self.assertNotEqual(general[0] + specific[0], D(351))
+        self.assertEqual(general[1] / general[0], D(23000) / D(150))
 
     def test_general_only_unit(self):
         self.assertIn('If acct = "一般口座" And CDbl(current(0)) > 0#', TRIAL)
