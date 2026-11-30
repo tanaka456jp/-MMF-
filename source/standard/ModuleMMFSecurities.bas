@@ -1964,7 +1964,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
     Dim item As Variant, opening As Variant, previous As Variant, current As Variant, historical As Variant, result As Variant, k As Variant, data() As Variant
     Dim headers As Variant, combinedQty As Double, status As String, oldEvents As Boolean, oldAlerts As Boolean, oldScreen As Boolean, captured As Boolean
     Dim oldVisibility As XlSheetVisibility, templateCaptured As Boolean, oldCalculation As XlCalculation, msg As String, cleanupFailed As Boolean
-    Dim reportName As String, backupFolder As String, backupPath As String
+    Dim reportName As String, backupFolder As String, backupPath As String, historyCount As Long
     If mBusy Then Exit Sub
     On Error GoTo Failed
     reportName = IIf(prepareBackup, "差分反映前再試算", "差分追加試算")
@@ -2158,6 +2158,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
         If Abs(combinedQty - CDbl(evidence(1))) > 0.000001 Then Err.Raise vbObjectError + 975, , "原本期末数量と両口座合計が不一致：" & code
         reconciled.Add Array("'" & code, "'" & CStr(names(code)), CStr(currencies(code)), evidence(0), evidence(1), genState(0), specState(0), combinedQty, combinedQty - CDbl(evidence(1)), "'" & evidence(2), "'" & evidence(3), "数量一致")
     Next k
+    historyCount = MMF銘柄_差分履歴検証(review, candidate, additions, created)
     ' 一時台帳をすべて削除してから結果表を作成する。
     ix.Activate
     For Each trial In created
@@ -2181,6 +2182,9 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
     End If
     out.Range("A2").Value2 = "追加対象口座の試算と全銘柄の原本期末数量照合を表示。円貨簿価の外部照合・正式反映は未実施です。"
     out.Range("A3").Value2 = "全件再計算と複製台帳への末尾追記・復元試験を比較。既存台帳を変更・保存しません。"
+    out.Range("AA5").Value2 = "複製取込確認表の履歴追加・再取込照合件数（未反映）"
+    out.Range("AA6").Value2 = historyCount
+    out.Columns("AA").ColumnWidth = 65
     out.Range("A4:L4").Value = Array("銘柄コード", "銘柄名", "通貨", "口座", "追加件数", "従前数量", "従前外貨簿価", "従前円貨簿価", "試算数量", "試算外貨簿価", "試算円貨簿価", "一般口座取得単価（円）")
     ReDim data(1 To results.Count, 1 To 12)
     For r = 1 To results.Count
@@ -2454,3 +2458,103 @@ Failed:
     If restoreFailed Then Err.Raise vbObjectError + 977, , "追記範囲の復元に失敗しました。"
     Err.Raise savedError, , savedMessage
 End Sub
+
+' 履歴の追記も一時複製に限定し、既存確認表の出典・確認値を変更しない。
+Private Function MMF銘柄_差分履歴検証(ByVal review As Worksheet, ByVal candidate As Worksheet, _
+    ByVal additions As Object, ByVal created As Collection) As Long
+    Dim target As Worksheet, oldData As Variant, expected As Variant, item As Variant, fields As Variant, data() As Variant
+    Dim counts As Object, seen As Object, newCounts As Object, offsets As Object, added As Collection
+    Dim lastOld As Long, last As Long, total As Long, r As Long, c As Long, n As Long, col As Long
+    Dim key As String, signature As String, note As String, k As Variant, cutoff As Double, v As Variant
+    If Not (review.Parent Is ThisWorkbook) Or Not (candidate.Parent Is ThisWorkbook) Then Err.Raise vbObjectError + 979, , "履歴検証ブックが不正です。"
+    If review.Name <> REVIEW_SHEET Or Not review.ProtectContents Then Err.Raise vbObjectError + 979, , "取込確認表が不正です。"
+    If Not MMF銘柄_シート("MMF_TMP_H0001") Is Nothing Then Err.Raise vbObjectError + 979, , "一時履歴名が衝突しています。"
+    lastOld = review.Cells(review.Rows.Count, "A").End(xlUp).Row
+    last = candidate.Cells(candidate.Rows.Count, "A").End(xlUp).Row
+    Set offsets = CreateObject("Scripting.Dictionary")
+    For Each k In additions.Keys
+        Set added = additions(k)
+        total = total + added.Count
+        offsets.Add k, 0&
+    Next k
+    If lastOld < 5 Or total < 1 Or lastOld + total > 100004 Then Err.Raise vbObjectError + 979, , "履歴追記範囲が不正です。"
+    oldData = review.Range("A5:W" & lastOld).Value2
+    ReDim data(1 To total, 1 To 23)
+    For r = 5 To last
+        If MMF銘柄_文字(candidate.Cells(r, 1).Value2) = "追加候補・未確認" Then
+            key = MMF銘柄_文字(candidate.Cells(r, 2).Value2) & Chr$(30) & MMF銘柄_文字(candidate.Cells(r, 19).Value2)
+            If Not additions.Exists(key) Then Err.Raise vbObjectError + 979, , "履歴追加の口座が不正です。"
+            Set added = additions(key)
+            offsets(key) = CLng(offsets(key)) + 1
+            item = added(CLng(offsets(key)))
+            note = Mid$(CStr(item(9)), 2)
+            ' 試算済みの入力値・出典を、既存取込確認表と同じ23列へ変換する。
+            expected = Array(candidate.Cells(r, 2).Value2, candidate.Cells(r, 3).Value2, candidate.Cells(r, 4).Value2, _
+                candidate.Cells(r, 19).Value2, item(0), item(1), item(2), item(3), item(4), item(5), item(6), item(7), item(8), note, _
+                Empty, candidate.Cells(r, 23).Value2, candidate.Cells(r, 17).Value2, candidate.Cells(r, 18).Value2, _
+                candidate.Cells(r, 10).Value2, candidate.Cells(r, 11).Value2, _
+                IIf(InStr(MMF銘柄_文字(candidate.Cells(r, 16).Value2), "特定対象") > 0, "特定対象（参考）", "口座未確認"), _
+                candidate.Cells(r, 14).Value2, candidate.Cells(r, 15).Value2)
+            n = n + 1
+            If n > total Then Err.Raise vbObjectError + 979, , "履歴追加件数が不一致です。"
+            For c = 1 To 23
+                v = expected(c - 1)
+                If VarType(v) = vbString Then
+                    If Len(CStr(v)) > 0 Then data(n, c) = "'" & CStr(v)
+                Else
+                    data(n, c) = v
+                End If
+            Next c
+        End If
+    Next r
+    If n <> total Then Err.Raise vbObjectError + 979, , "履歴追加件数が不一致です。"
+    For Each k In additions.Keys
+        Set added = additions(k)
+        If CLng(offsets(k)) <> added.Count Then Err.Raise vbObjectError + 979, , "口座別履歴追加件数が不一致です。"
+    Next k
+    review.Copy After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
+    Set target = ActiveSheet
+    created.Add target
+    target.Name = "MMF_TMP_H0001"
+    If target Is review Then Err.Raise vbObjectError + 979, , "正式確認表への書込は禁止です。"
+    If target.ProtectContents Then target.Unprotect Password:="1234"
+    If Application.CountA(target.Range("A" & lastOld + 1 & ":W" & lastOld + total)) <> 0 Then Err.Raise vbObjectError + 979, , "履歴追記先が空欄ではありません。"
+    target.Range("A" & lastOld + 1).Resize(total, 23).Value2 = data
+    target.Range("E" & lastOld + 1 & ":E" & lastOld + total & ",V" & lastOld + 1 & ":V" & lastOld + total).NumberFormat = "yyyy/mm/dd"
+    For r = 5 To lastOld
+        For c = 1 To 23
+            Call MMF銘柄_差分セル照合(target.Cells(r, c), oldData(r - 4, c))
+            Call MMF銘柄_差分セル照合(review.Cells(r, c), oldData(r - 4, c))
+        Next c
+    Next r
+    For n = 1 To total
+        For c = 1 To 23
+            v = data(n, c)
+            If VarType(v) = vbString Then v = Mid$(CStr(v), 2)
+            Call MMF銘柄_差分セル照合(target.Cells(lastOld + n, c), v)
+        Next c
+    Next n
+    If review.Cells(review.Rows.Count, "A").End(xlUp).Row <> lastOld Then Err.Raise vbObjectError + 979, , "正式確認表の件数が変化しました。"
+    ' 再取込時と同じ署名・件数消費を使い、今回原本の全明細が一致候補になることを検証。
+    Set counts = CreateObject("Scripting.Dictionary")
+    Set seen = CreateObject("Scripting.Dictionary")
+    Set newCounts = CreateObject("Scripting.Dictionary")
+    For r = 5 To lastOld + total
+        cutoff = Application.Max(cutoff, MMF銘柄_差分日(target.Cells(r, 5).Value2))
+        signature = MMF銘柄_差分署名(Array(target.Cells(r, 1).Value2, target.Cells(r, 2).Value2, target.Cells(r, 3).Value2, _
+            MMF銘柄_差分日(target.Cells(r, 5).Value2), target.Cells(r, 6).Value2, _
+            MMF銘柄_数値(target.Cells(r, 7).Value2), MMF銘柄_数値(target.Cells(r, 8).Value2), MMF銘柄_数値(target.Cells(r, 9).Value2), _
+            MMF銘柄_数値(target.Cells(r, 10).Value2), target.Cells(r, 19).Value2, target.Cells(r, 20).Value2, target.Cells(r, 22).Value2, target.Cells(r, 23).Value2))
+        MMF銘柄_差分加算 counts, signature
+    Next r
+    For r = 5 To last
+        signature = MMF銘柄_差分署名(Array(candidate.Cells(r, 2).Value2, candidate.Cells(r, 3).Value2, candidate.Cells(r, 4).Value2, _
+            MMF銘柄_差分日(candidate.Cells(r, 5).Value2), candidate.Cells(r, 6).Value2, _
+            MMF銘柄_数値(candidate.Cells(r, 7).Value2), MMF銘柄_数値(candidate.Cells(r, 12).Value2), MMF銘柄_数値(candidate.Cells(r, 8).Value2), _
+            MMF銘柄_数値(candidate.Cells(r, 9).Value2), candidate.Cells(r, 10).Value2, candidate.Cells(r, 11).Value2, candidate.Cells(r, 14).Value2, candidate.Cells(r, 15).Value2))
+        If MMF銘柄_差分分類(counts, seen, newCounts, signature, MMF銘柄_差分日(candidate.Cells(r, 5).Value2), cutoff) <> "取込確認表一致候補" Then _
+            Err.Raise vbObjectError + 979, , "履歴追記後の再取込で不一致が発生しました。"
+    Next r
+    target.Protect Password:="1234", AllowFiltering:=True
+    MMF銘柄_差分履歴検証 = total
+End Function
