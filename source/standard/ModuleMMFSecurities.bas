@@ -1637,6 +1637,7 @@ Public Sub MMF銘柄_差分候補()
     out.Range("A4:W" & 4 + rows.Count).AutoFilter
     out.Rows(2).RowHeight = 30
     Call MMF銘柄_確認ボタン(out, "MMF_DeltaCheck", out.Range("S2:W2"), "追加候補の入力チェック", "MMF銘柄_差分入力確認")
+    Call MMF銘柄_確認ボタン(out, "MMF_DeltaLedgerCheck", out.Range("L2:R2"), "既存台帳の照合", "MMF銘柄_差分台帳確認")
     out.Protect Password:="1234", AllowFiltering:=True
     out.Activate
     GoTo Finish
@@ -1724,4 +1725,157 @@ Public Sub MMF銘柄_差分入力確認()
     Exit Sub
 Failed:
     MsgBox "差分入力確認を中止しました：" & Err.Description, vbExclamation
+End Sub
+
+' 取込時と同じ入力表現を比較する。数式・空欄と数値ゼロの置換も拒否する。
+Private Sub MMF銘柄_差分セル照合(ByVal cell As Range, ByVal expected As Variant)
+    Dim actual As Variant
+    If cell.HasFormula Then GoTo Invalid
+    actual = cell.Value2
+    If IsError(actual) Or IsNull(actual) Then GoTo Invalid
+    If IsEmpty(expected) Then
+        If Not IsEmpty(actual) Then GoTo Invalid
+    ElseIf VarType(expected) = vbString Then
+        If VarType(actual) <> vbString Then GoTo Invalid
+        If StrComp(CStr(actual), CStr(expected), vbBinaryCompare) <> 0 Then GoTo Invalid
+    Else
+        If IsEmpty(actual) Or VarType(actual) = vbString Or VarType(actual) = vbBoolean Then GoTo Invalid
+        If Not IsNumeric(actual) Then GoTo Invalid
+        If CDbl(actual) <> CDbl(expected) Then GoTo Invalid
+    End If
+    Exit Sub
+Invalid:
+    Err.Raise vbObjectError + 974, , cell.Parent.Name & "!" & cell.Address(False, False) & "：確認表と現行台帳が不一致です。"
+End Sub
+
+' 読み取りだけで口座ごとの明細順序・入力値・期首を照合する。
+' 数式の正しさ・現在の為替値・原本収録範囲を保証するものではない。
+Private Function MMF銘柄_差分既存照合() As Long
+    Dim ix As Worksheet, review As Worksheet, openingWs As Worksheet, ws As Worksheet
+    Dim names As Object, currencies As Object, ledgers As Object, nextRows As Object, openings As Object
+    Dim code As String, label As String, ccy As String, acct As String, key As String, kind As String, fxType As String, note As String
+    Dim r As Long, c As Long, last As Long, lastInput As Long, rowNo As Long, indexLast As Long, openingLast As Long
+    Dim dayNo As Double, buy As Double, sell As Double, unitPrice As Double, fx As Double, yen As Double, rate As Double
+    Dim item As Variant, state As Variant, k As Variant, headers As Variant
+    Set ix = MMF銘柄_一覧取得()
+    Set review = MMF銘柄_シート(REVIEW_SHEET)
+    Set openingWs = MMF銘柄_シート(OPENING_SHEET)
+    If ix Is Nothing Or review Is Nothing Or openingWs Is Nothing Then Err.Raise vbObjectError + 974, , "原本取込確認表・期首確認・銘柄一覧が必要です。"
+    If ThisWorkbook.Date1904 Then Err.Raise vbObjectError + 974, , "1904日付方式は未対応です。"
+    If CStr(review.Range("A1").Value2) <> REVIEW_TITLE Or Not review.ProtectContents Or Not openingWs.ProtectContents Then Err.Raise vbObjectError + 974, , "既存確認表の形式・保護を確認してください。"
+    headers = Array("銘柄コード", "銘柄名", "通貨", "口座区分", "約定日", "取引区分", "買付数量", "買付単価", _
+        "売付数量", "外貨約定額", "円貨約定額", "為替区分", "指定レート", "備考", "期首ゼロ確認", "金額確認")
+    For c = 1 To 16
+        If MMF銘柄_文字(review.Cells(4, c).Value2) <> CStr(headers(c - 1)) Then Err.Raise vbObjectError + 974, , "既存確認表の見出しが不一致です。"
+    Next c
+    Set names = CreateObject("Scripting.Dictionary")
+    Set currencies = CreateObject("Scripting.Dictionary")
+    Set ledgers = CreateObject("Scripting.Dictionary")
+    Set nextRows = CreateObject("Scripting.Dictionary")
+    indexLast = ix.Cells(ix.Rows.Count, "A").End(xlUp).Row
+    If indexLast < FIRST_INDEX Or indexLast >= FIRST_INDEX + MAX_SECURITIES Then Err.Raise vbObjectError + 974, , "銘柄一覧の件数が不正です。"
+    For r = FIRST_INDEX To indexLast
+        code = MMF銘柄_文字(ix.Cells(r, 1).Value2)
+        label = MMF銘柄_文字(ix.Cells(r, 2).Value2)
+        ccy = MMF銘柄_文字(ix.Cells(r, 3).Value2)
+        If code = "" Or label = "" Or Not ccy Like "[A-Z][A-Z][A-Z]" Or names.Exists(code) Then Err.Raise vbObjectError + 974, , "銘柄一覧の識別情報が不正です。"
+        names.Add code, label: currencies.Add code, ccy
+        For c = 4 To 5
+            acct = IIf(c = 4, "一般口座", "特定口座")
+            Set ws = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(r, c).Value2))
+            If ws Is Nothing Then Err.Raise vbObjectError + 974, , "登録台帳がありません。"
+            If MMF銘柄_登録行(ws) <> r Or MMF銘柄_口座種別(ws) <> acct Then Err.Raise vbObjectError + 974, , "銘柄・口座の関連付けが不一致です。"
+            Call MMF銘柄_差分セル照合(ws.Range("B3"), label)
+            Call MMF銘柄_差分セル照合(ws.Range("F3"), ccy)
+            key = code & Chr$(30) & acct
+            ledgers.Add key, ws
+            nextRows.Add key, 12&
+        Next c
+    Next r
+    openingLast = openingWs.Cells(openingWs.Rows.Count, "A").End(xlUp).Row
+    If openingLast <> 4 + 2 * names.Count Then Err.Raise vbObjectError + 974, , "期首確認の件数が不正です。"
+    For r = 5 To openingLast
+        For c = 1 To 9
+            If openingWs.Cells(r, c).HasFormula Then Err.Raise vbObjectError + 974, , "期首確認に数式があります。"
+        Next c
+    Next r
+    Set openings = MMF銘柄_期首読込(names, currencies)
+    For Each k In ledgers.Keys
+        Set ws = ledgers(k)
+        state = openings(k)
+        Call MMF銘柄_差分セル照合(ws.Range("B4"), state(0))
+        Call MMF銘柄_差分セル照合(ws.Range("D4"), state(1))
+        Call MMF銘柄_差分セル照合(ws.Range("F4"), state(2))
+    Next k
+    last = 4
+    For c = 1 To 16
+        last = Application.Max(last, review.Cells(review.Rows.Count, c).End(xlUp).Row)
+    Next c
+    If last > 100004 Then Err.Raise vbObjectError + 974, , "既存確認表が上限超過です。"
+    For r = 5 To last
+        For c = 1 To 16
+            If review.Cells(r, c).HasFormula Then Err.Raise vbObjectError + 974, , "既存確認表に数式があります。"
+        Next c
+        code = MMF銘柄_文字(review.Cells(r, 1).Value2)
+        acct = MMF銘柄_文字(review.Cells(r, 4).Value2)
+        key = code & Chr$(30) & acct
+        If Not ledgers.Exists(key) Then Err.Raise vbObjectError + 974, , "確認表に未登録の銘柄・口座があります。"
+        ccy = CStr(currencies(code))
+        If MMF銘柄_文字(review.Cells(r, 2).Value2) <> CStr(names(code)) Or MMF銘柄_文字(review.Cells(r, 3).Value2) <> ccy Then Err.Raise vbObjectError + 974, , "確認表の銘柄名・通貨が不一致です。"
+        dayNo = MMF銘柄_差分日(review.Cells(r, 5).Value2)
+        kind = MMF銘柄_文字(review.Cells(r, 6).Value2)
+        buy = MMF銘柄_数値(review.Cells(r, 7).Value2): unitPrice = MMF銘柄_数値(review.Cells(r, 8).Value2)
+        sell = MMF銘柄_数値(review.Cells(r, 9).Value2): fx = MMF銘柄_数値(review.Cells(r, 10).Value2)
+        yen = MMF銘柄_数値(review.Cells(r, 11).Value2): fxType = MMF銘柄_文字(review.Cells(r, 12).Value2)
+        rate = MMF銘柄_数値(review.Cells(r, 13).Value2)
+        note = MMF銘柄_文字(review.Cells(r, 14).Value2)
+        If MMF銘柄_差分入力状態(ccy, acct, fx, yen, fxType, rate, MMF銘柄_文字(review.Cells(r, 16).Value2)) <> "入力確認済候補" Then Err.Raise vbObjectError + 974, , "既存確認表の金額・為替条件が不正です。"
+        Select Case kind
+            Case "買", "買付", "再投資", "累投"
+                If buy <= 0# Or sell <> 0# Then Err.Raise vbObjectError + 974, , "既存買付数量が不正です。"
+            Case "売", "売付", "売却"
+                If sell <= 0# Or buy <> 0# Or unitPrice <> 0# Then Err.Raise vbObjectError + 974, , "既存売付数量が不正です。"
+            Case Else
+                Err.Raise vbObjectError + 974, , "特殊取引は差分追加の対象外です。"
+        End Select
+        If ccy = "JPY" Then rate = 1#
+        item = Array(dayNo, kind, Empty, Empty, Empty, fx, Empty, Empty, Empty, Empty)
+        If buy > 0# Then item(2) = buy
+        If unitPrice > 0# Then item(3) = unitPrice
+        If sell > 0# Then item(4) = sell
+        If yen > 0# Then item(6) = yen
+        If fxType <> "" Then item(7) = fxType
+        If rate > 0# Then item(8) = rate
+        If note <> "" Then item(9) = note
+        Set ws = ledgers(key)
+        rowNo = CLng(nextRows(key))
+        If rowNo > 11 + MAX_TRADES Then Err.Raise vbObjectError + 974, , "既存口座の明細が上限超過です。"
+        For c = 1 To 10
+            Call MMF銘柄_差分セル照合(ws.Cells(rowNo, c), item(c - 1))
+        Next c
+        If Not ws.Cells(rowNo, "K").HasFormula Or Not ws.Cells(rowNo, "T").HasFormula Or Not ws.Cells(rowNo, "U").HasFormula Or Not ws.Cells(rowNo, "V").HasFormula Then Err.Raise vbObjectError + 974, , "現行台帳に必要な計算式がありません。"
+        If MMF銘柄_文字(ws.Cells(rowNo, "K").Value2) <> "OK" Then Err.Raise vbObjectError + 974, , "現行台帳に未解決の入力エラーがあります。"
+        nextRows(key) = rowNo + 1
+        MMF銘柄_差分既存照合 = MMF銘柄_差分既存照合 + 1
+    Next r
+    For Each k In ledgers.Keys
+        Set ws = ledgers(k)
+        lastInput = 11
+        For c = 1 To 10
+            lastInput = Application.Max(lastInput, ws.Cells(ws.Rows.Count, c).End(xlUp).Row)
+        Next c
+        If lastInput <> CLng(nextRows(k)) - 1 Then Err.Raise vbObjectError + 974, , ws.Name & "：取込確認表にない明細または行削除があります。"
+    Next k
+End Function
+
+Public Sub MMF銘柄_差分台帳確認()
+    Dim count As Long
+    If mBusy Then Exit Sub
+    On Error GoTo Failed
+    count = MMF銘柄_差分既存照合()
+    MsgBox "既存入力・期首照合：" & count & "件一致" & vbCrLf & _
+        "数式の正しさ・取得費再計算・正式反映は未検証です。", vbInformation
+    Exit Sub
+Failed:
+    MsgBox "既存台帳の照合を中止しました：" & Err.Description, vbExclamation
 End Sub
