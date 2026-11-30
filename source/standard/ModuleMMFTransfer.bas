@@ -109,6 +109,9 @@ Public Function MMF繰越_口座残高(ByVal ws As Worksheet, ByVal closingDay A
     If closingDay < 61# Or closingDay > 2958465# Or closingDay <> Fix(closingDay) Then Err.Raise vbObjectError + 988, , "基準日が不正です。"
     If Month(CDate(closingDay)) <> 12 Or Day(CDate(closingDay)) <> 31 Then Err.Raise vbObjectError + 988, , "年末基準日が必要です。"
     state = MMF移管_最新残高(ws, lastDate)
+    If MMF銘柄_無取引基準日(ws) > 0# Then
+        If MMF銘柄_無取引基準日(ws) <> closingDay Then Err.Raise vbObjectError + 988, , "無取引銘柄は前年末当日の原本残高が必要です。"
+    End If
     If lastDate > closingDay Then Err.Raise vbObjectError + 988, , "基準日より後の取引があります。過年度末残高への流用を中止しました。"
     ccy = CStr(ws.Range("F3").Value2)
     If Not ccy Like "[A-Z][A-Z][A-Z]" Then Err.Raise vbObjectError + 988, , "通貨コードが不正です。"
