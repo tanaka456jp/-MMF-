@@ -436,9 +436,10 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
         End If
         qty(accountNo) = CDbl(sourceWs.Range("B4").Value2)
         cost(accountNo) = CDbl(sourceWs.Range("F4").Value2)
-        If qty(accountNo) < 0 Or cost(accountNo) < 0 Then
+        If qty(accountNo) < 0 Or cost(accountNo) < 0 Or _
+           (qty(accountNo) = 0# And cost(accountNo) <> 0#) Then
             Err.Raise vbObjectError + 824, , _
-                      sourceWs.Name & "の期首残高が負の数です。"
+                      sourceWs.Name & "の期首数量または円貨簿価が不整合です。"
         End If
 
         If managed Then
@@ -500,7 +501,7 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
             eventDate = CDbl(Date)
         End If
         MMF口座_行追加 records, eventDate, 0#, "期首残高（口座別簿価）", _
-                           qty(2), qty(1), cost(1) + cost(2), valuePerUnit, True
+                           qty(2), qty(1), cost(1) + cost(2), cost(1), valuePerUnit, True
     End If
 
     prevYear = 0
@@ -511,7 +512,7 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
             Do While prevYear < yearNo
                 MMF口座_行追加 records, CDbl(DateSerial(prevYear, 12, 31)), 0#, _
                     CStr(prevYear) & "年12月31日現在", _
-                    qty(2), qty(1), cost(1) + cost(2), valuePerUnit, True
+                    qty(2), qty(1), cost(1) + cost(2), cost(1), valuePerUnit, True
                 prevYear = prevYear + 1
             Loop
         End If
@@ -541,6 +542,9 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
         If qty(accountNo) < -0.00000001 Then
             Err.Raise vbObjectError + 826, , sourceWs.Name & "!" & rowNo & "の残高数量が負です。"
         End If
+        If qty(accountNo) = 0# And cost(accountNo) <> 0# Then
+            Err.Raise vbObjectError + 826, , sourceWs.Name & "!" & rowNo & "：残高数量ゼロに円貨簿価が残っています。"
+        End If
 
         contents = sourceWs.Cells(rowNo, "B").Value2
         If IsError(contents) Then contents = ""
@@ -556,19 +560,19 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
 
         If accountNo = 1 Then
             MMF口座_行追加 records, eventDate, eventDate, invalidRow, _
-                              0#, delta, cost(1) + cost(2), valuePerUnit, False, qty(2), qty(1)
+                              0#, delta, cost(1) + cost(2), cost(1), valuePerUnit, False, qty(2), qty(1)
         Else
             MMF口座_行追加 records, eventDate, eventDate, invalidRow, _
-                              delta, 0#, cost(1) + cost(2), valuePerUnit, False, qty(2), qty(1)
+                              delta, 0#, cost(1) + cost(2), cost(1), valuePerUnit, False, qty(2), qty(1)
         End If
     Next idx
 
     If prevYear > 0 Then
         MMF口座_行追加 records, CDbl(DateSerial(prevYear, 12, 31)), 0#, _
                     CStr(prevYear) & "年12月31日現在", _
-                    qty(2), qty(1), cost(1) + cost(2), valuePerUnit, True
+                    qty(2), qty(1), cost(1) + cost(2), cost(1), valuePerUnit, True
     End If
-    ' 数量・円貨簿価は口座ごとに計算。合計取得単価は表示用加重平均。
+    ' 数量・円貨簿価は口座ごとに計算。取得単価は一般口座の残高数量・円貨簿価のみ。
     ' 年次・月次集計は同方向の取引をまとめ、期末残高行は必ず保存する。
     ' 口座をまたぐ移管を売買入力だけで代用しないこと（別途調整が必要）。
     Set printedRecords = MMF口座_表示単位集約(records, displayMode)
@@ -619,7 +623,7 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
         .Rows(2).RowHeight = 23
 
         .Range("A3:H3").Merge
-        .Range("A3").Value = "年末現在行は口座別残高、取引行は口座別増減です。取得単価は2口座合計の円貨簿価÷合計数量（参考値）。"
+        .Range("A3").Value = "年末現在行は口座別残高、取引行は口座別増減。取得単価は一般口座のみの円貨簿価÷残高数量（残高ゼロは空欄）。"
         .Range("A3").HorizontalAlignment = xlLeft
         .Range("A3:H3").Font.Size = 8
         .Rows(3).RowHeight = 19
@@ -631,14 +635,16 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
         .Rows(4).RowHeight = 19
 
         .Range("A5:H5").Value = Array("取引開始日", "終了日", "備考／取引区分", _
-                    "特定口座（口）", "一般口座（口）", "取得単価（円）", _
+                    "特定口座（口）", "一般口座（口）", "一般口座" & vbLf & "取得単価（円）", _
                     "合計残高（口）", "合計残高（外貨）")
         If managed Then .Range("H5").Value = "合計取得費（円）"
         .Range("A5:H5").Interior.Color = RGB(31, 70, 95)
         .Range("A5:H5").Font.Color = vbWhite
         .Range("A5:H5").Font.Bold = True
         .Range("A5:H5").HorizontalAlignment = xlCenter
-        .Rows(5).RowHeight = 27
+        .Range("A5:H5").WrapText = True
+        .Range("A5:H5").ShrinkToFit = True
+        .Rows(5).RowHeight = 32
 
         .Range("J1:K1").Merge
         .Range("J1").Value = "まとめ表の設定（印刷対象外）"
@@ -687,7 +693,8 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
             End With
             .Range("A6:B" & lastOut).NumberFormat = "yyyy/m/d"
             .Range("D6:E" & lastOut).NumberFormat = "#,##0;[Red](#,##0);-"
-            .Range("F6:F" & lastOut).NumberFormat = "0.########"
+            .Range("F6:F" & lastOut).NumberFormat = "0.#########"
+            .Range("F6:F" & lastOut).ShrinkToFit = True
             .Range("G6:G" & lastOut).NumberFormat = "#,##0"
             .Range("H6:H" & lastOut).NumberFormat = "#,##0"
             .Range("C6:C" & lastOut).HorizontalAlignment = xlLeft
@@ -868,18 +875,22 @@ End Function
 Private Sub MMF口座_行追加(ByVal records As Collection, ByVal dateStart As Double, _
                           ByVal dateEnd As Double, ByVal notes As String, _
                           ByVal specific As Double, ByVal general As Double, _
-                          ByVal totalCost As Double, ByVal valuePerUnit As Double, _
+                          ByVal totalCost As Double, ByVal generalCost As Double, _
+                          ByVal valuePerUnit As Double, _
                           ByVal snapshot As Boolean, _
                           Optional ByVal specificBalance As Double = -1#, _
                           Optional ByVal generalBalance As Double = -1#)
-    Dim total As Double, avgPrice As Variant, lastAmount As Double
+    Dim total As Double, genQty As Double, avgPrice As Variant, lastAmount As Double
     If snapshot Then
         total = specific + general
+        genQty = general
     Else
         total = specificBalance + generalBalance
+        genQty = generalBalance
     End If
+    ' F列は一般口座の円貨取得費のみ。特定口座は一切混ぜない。
     avgPrice = ""
-    If total > 0 Then avgPrice = Round(totalCost / total, 9)
+    If genQty > 0# Then avgPrice = generalCost / genQty
     If valuePerUnit < 0 Then
         lastAmount = totalCost
     Else
