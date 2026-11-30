@@ -3091,6 +3091,10 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
         If Not (target.Parent Is copyBook) Or Not target.Name Like "MMF_TMP_*" Then Err.Raise vbObjectError + 984, , "削除対象が不正です。"
         target.Delete
     Next sh
+    ' 旧候補は反映済み。再取込診断に使う新候補と混同しないよう、複製側だけ削除する。
+    Set target = copyBook.Worksheets("差分取込候補")
+    If Not (target.Parent Is copyBook) Then Err.Raise vbObjectError + 984, , "候補の削除先が不正です。"
+    target.Delete
     copyBook.Worksheets("MMF取引台帳").Visible = oldVisibility
     Set marker = copyBook.Worksheets.Add(Before:=copyBook.Worksheets(1))
     marker.Name = "反映試験・申告不可"
@@ -3135,4 +3139,127 @@ Failed:
     End If
     On Error GoTo 0
     Err.Raise vbObjectError + 984, , "反映試験複製の出力失敗：" & msg
+End Sub
+
+
+' 反映試験ファイルを信頼済みの隔離Excelで読取専用に開いて実行する。
+' 通常ブック・作業中ファイル・他ブックとの同時実行は拒否する。
+Public Sub MMF銘柄_差分再取込試験()
+    Dim result As String
+    On Error GoTo Failed
+    If MsgBox("反映時と同じ全期間の原本を選択してください。保存・正式反映はしません。続行しますか？", vbYesNo + vbDefaultButton2 + vbQuestion) <> vbYes Then Exit Sub
+    result = MMFDeltaReimportSelfTest()
+    MsgBox "再計算・再取込試験：" & result & "（正式反映なし）", vbInformation
+    Exit Sub
+Failed:
+    MsgBox "再計算・再取込試験：FAIL" & vbCrLf & Err.Description, vbExclamation
+End Sub
+
+Public Function MMFDeltaReimportSelfTest() As String
+    Dim marker As Worksheet, ix As Worksheet, ws As Worksheet, gen As Worksheet, spec As Worksheet, out As Worksheet
+    Dim roster As Object, contents As Object, sh As Object, activeBefore As Object
+    Dim checked As Long, r As Long, c As Long, lastRow As Long, indexLast As Long, lastCandidate As Long
+    Dim cellsTotal As Double, oldEvents As Boolean, oldAlerts As Boolean, oldCalculation As XlCalculation
+    Dim oldSecurity As Long, captured As Boolean, candidateOwned As Boolean, savedNumber As Long, savedMessage As String
+    Dim v As Variant, state As Variant
+    On Error GoTo Failed
+    If mBusy Or Not ThisWorkbook.ReadOnly Or Application.Workbooks.Count <> 1 Then Err.Raise vbObjectError + 985, , "隔離Excelで試験ブックだけを読取専用に開いてください。"
+    If ThisWorkbook.Name <> "MMF_反映試験_申告不可.xlsm" Then Err.Raise vbObjectError + 985, , "反映試験済みファイル名が必要です。"
+    Set marker = MMF銘柄_シート("反映試験・申告不可")
+    If marker Is Nothing Then Err.Raise vbObjectError + 985, , "申告不可マーカーがありません。"
+    If Not marker.ProtectContents Or CStr(marker.Range("A1").Value2) <> "検証専用：申告資料・正式台帳として使用禁止" Then Err.Raise vbObjectError + 985, , "申告不可マーカーが不正です。"
+    If Not MMF銘柄_シート("差分取込候補") Is Nothing Then Err.Raise vbObjectError + 985, , "旧候補が存在するため、新版で反映試験複製を再生成してください。"
+    Set ix = MMF銘柄_一覧取得()
+    If ix Is Nothing Then Err.Raise vbObjectError + 985, , "銘柄一覧がありません。"
+    Set roster = CreateObject("Scripting.Dictionary")
+    Set contents = CreateObject("Scripting.Dictionary")
+    For Each sh In ThisWorkbook.Sheets
+        If sh.Name Like "MMF_TMP_*" Then Err.Raise vbObjectError + 985, , "一時シートが残っています。"
+        roster.Add sh.Name, CLng(sh.Visible)
+    Next sh
+    Set activeBefore = ActiveSheet
+    oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts
+    oldCalculation = Application.Calculation: oldSecurity = Application.AutomationSecurity
+    captured = True
+    Application.EnableEvents = False: Application.DisplayAlerts = False
+    Application.Calculation = xlCalculationManual
+    ' 保存キャッシュを合格根拠にせず、UDFを含め実際に再計算する。
+    Application.CalculateFullRebuild
+    If Application.CalculationState <> xlDone Then Err.Raise vbObjectError + 985, , "再計算が完了していません。"
+    checked = MMF銘柄_差分既存照合()
+    If checked <= 0 Then Err.Raise vbObjectError + 985, , "照合済明細がありません。"
+    indexLast = ix.Cells(ix.Rows.Count, "A").End(xlUp).Row
+    For r = FIRST_INDEX To indexLast
+        Set gen = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(r, 4).Value2))
+        Set spec = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(r, 5).Value2))
+        Set ws = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(r, 6).Value2))
+        If gen Is Nothing Or spec Is Nothing Or ws Is Nothing Then Err.Raise vbObjectError + 985, , "登録シートがありません。"
+        Call MMF銘柄_差分まとめ行照合(gen, spec, ws)
+        For c = 4 To 5
+            Set ws = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(r, c).Value2))
+            lastRow = ws.Cells(ws.Rows.Count, "A").End(xlUp).Row
+            If lastRow < 11 Then lastRow = 11
+            state = MMF銘柄_差分試算残高(ws, lastRow)
+            If lastRow >= 12 Then
+                v = ws.Range("K12:Y" & lastRow).Value2
+                Call MMF銘柄_再取込計算エラー(v)
+            End If
+        Next c
+    Next r
+    ' 全登録台帳、履歴、まとめ等を含む既存シートの値・数式・保護を記録する。
+    For Each ws In ThisWorkbook.Worksheets
+        Call MMF銘柄_差分保全記録(ws, contents, cellsTotal)
+    Next ws
+    candidateOwned = True
+    ' 実際の原本ファイル選択・読取専用取込・多重集合比較を既存処理で実行する。
+    Call MMF銘柄_差分候補
+    Set out = MMF銘柄_シート("差分取込候補")
+    If out Is Nothing Then Err.Raise vbObjectError + 985, , "再取込が中止または失敗しました。"
+    If Not out.ProtectContents Or CStr(out.Range("Y1").Value2) <> "差分原本残高証跡 v1" Then Err.Raise vbObjectError + 985, , "再取込結果の形式が不正です。"
+    Call MMF銘柄_差分まとめ数値(out.Range("Y2").Value2, 0#)
+    lastCandidate = out.Cells(out.Rows.Count, "A").End(xlUp).Row
+    If lastCandidate - 4 <> checked Then Err.Raise vbObjectError + 985, , "再取込の明細件数が一致しません。"
+    For r = 5 To lastCandidate
+        If CStr(out.Cells(r, 1).Value2) <> "取込確認表一致候補" Then Err.Raise vbObjectError + 985, , "追加・過去訂正・同内容複数の要確認行が残っています。"
+    Next r
+    out.Delete
+    Set out = Nothing
+    candidateOwned = False
+    Application.CalculateFullRebuild
+    If Application.CalculationState <> xlDone Then Err.Raise vbObjectError + 985, , "再取込後の計算が完了していません。"
+    If MMF銘柄_差分既存照合() <> checked Then Err.Raise vbObjectError + 985, , "再取込後の履歴照合件数が不一致です。"
+    Call MMF銘柄_差分保全照合(roster, contents)
+    activeBefore.Activate
+    Application.Calculation = oldCalculation
+    Application.AutomationSecurity = oldSecurity
+    Application.DisplayAlerts = oldAlerts
+    Application.EnableEvents = oldEvents
+    MMFDeltaReimportSelfTest = "PASS"
+    Exit Function
+Failed:
+    savedNumber = Err.Number: savedMessage = Err.Description
+    If captured Then
+        On Error Resume Next
+        Application.EnableEvents = False: Application.DisplayAlerts = False
+        If candidateOwned Then
+            Set out = MMF銘柄_シート("差分取込候補")
+            If Not out Is Nothing Then out.Delete
+        End If
+        activeBefore.Activate
+        Application.Calculation = oldCalculation
+        Application.AutomationSecurity = oldSecurity
+        Application.DisplayAlerts = oldAlerts
+        Application.EnableEvents = oldEvents
+        On Error GoTo 0
+    End If
+    Err.Raise savedNumber, , savedMessage & "／試験ブックを保存せず閉じてください。"
+End Function
+
+Private Sub MMF銘柄_再取込計算エラー(ByVal values As Variant)
+    Dim r As Long, c As Long
+    For r = 1 To UBound(values, 1)
+        For c = 1 To UBound(values, 2)
+            If IsError(values(r, c)) Then Err.Raise vbObjectError + 985, , "台帳の計算結果にExcelエラーがあります。"
+        Next c
+    Next r
 End Sub
