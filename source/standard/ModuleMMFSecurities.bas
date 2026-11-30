@@ -118,6 +118,7 @@ Public Sub MMF銘柄_起動時設定()
     btn.TextFrame.Characters.Text = "有価証券取引台帳を取込"
     btn.OnAction = "'" & Replace(ThisWorkbook.Name, "'", "''") & "'!MMF銘柄_一括取込"
     Call MMF銘柄_確認ボタン(ix, "MMF_Review", ix.Range("C2"), "取込確認", "MMF銘柄_確認表示")
+    Call MMF銘柄_一括ボタン更新
     ix.Activate
     Exit Sub
 Failed:
@@ -629,7 +630,7 @@ Private Sub MMF銘柄_原本取込(ByVal source As Workbook)
     Set review = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
     review.Name = REVIEW_SHEET
     review.Range("A1").Value2 = REVIEW_TITLE
-    review.Range("A3").Value2 = "黄色欄を確認：D口座、K円貨またはL為替区分/M指定レート、P金額確認。Uは参考表示。取引行の削除・追加は不可。"
+    review.Range("A3").Value2 = "黄色欄：D口座、K円貨またはL為替区分/M指定レート、P金額確認。Uは参考。フィルター・選択行から一括設定できます。"
     review.Range("A4:W4").Value = Array("銘柄コード", "銘柄名", "通貨", "口座区分", "約定日", "取引区分", "買付数量", "買付単価", _
                                         "売付数量", "外貨約定額", "円貨約定額", "為替区分", "指定レート", "備考", "期首ゼロ確認", "金額確認", _
                                         "元シート", "原本行", "出典PDF", "PDF頁", "口座参考", "受渡日", "原本金額欄")
@@ -665,6 +666,7 @@ Private Sub MMF銘柄_原本取込(ByVal source As Workbook)
     Call MMF銘柄_確認ボタン(review, "MMF_ConfirmCalc", review.Range("A2:B2"), "確認済計算", "MMF銘柄_確認済計算")
     Call MMF銘柄_確認ボタン(review, "MMF_Opening", review.Range("C2:D2"), "期首残高確認へ", "MMF銘柄_期首表示")
     Call MMF銘柄_確認ボタン(review, "MMF_Index", review.Range("E2:F2"), "銘柄一覧へ", "MMF銘柄_一覧表示")
+    Call MMF銘柄_一括ボタン配置(review)
     review.Cells.Locked = True
     review.Range("D5:D" & outRow & ",K5:M" & outRow & ",P5:P" & outRow).Locked = False
     review.Protect Password:="1234", AllowFiltering:=True
@@ -790,4 +792,242 @@ Private Sub MMF銘柄_確認待ち表示解除()
         ix.Range("G4:I4").Font.ColorIndex = xlAutomatic
     End If
     On Error GoTo 0
+End Sub
+
+' 一括設定は表示中の取込確認だけを対象とし、入力済みの値は変更しない。
+Private Sub MMF銘柄_一括ボタン配置(ByVal ws As Worksheet)
+    Call MMF銘柄_確認ボタン(ws, "MMF_BulkAccount", ws.Range("G2:H2"), "口座一括設定", "MMF銘柄_口座一括")
+    Call MMF銘柄_確認ボタン(ws, "MMF_BulkFX", ws.Range("I2:J2"), "為替一括設定", "MMF銘柄_為替一括")
+    Call MMF銘柄_確認ボタン(ws, "MMF_BulkAmount", ws.Range("K2:M2"), "金額一括確認", "MMF銘柄_金額一括")
+    Call MMF銘柄_確認ボタン(ws, "MMF_BulkStatus", ws.Range("N2"), "未確認件数", "MMF銘柄_未確認集計")
+End Sub
+
+Private Sub MMF銘柄_一括ボタン更新()
+    Dim ws As Worksheet, wasProtected As Boolean, changedProtection As Boolean
+    On Error GoTo Finish
+    Set ws = MMF銘柄_シート(REVIEW_SHEET)
+    If ws Is Nothing Then Exit Sub
+    If CStr(ws.Range("A1").Value2) <> REVIEW_TITLE Then Exit Sub
+    wasProtected = ws.ProtectContents Or ws.ProtectDrawingObjects
+    If wasProtected Then
+        ws.Unprotect Password:="1234"
+        changedProtection = True
+    End If
+    Call MMF銘柄_一括ボタン配置(ws)
+Finish:
+    On Error Resume Next
+    If changedProtection Then ws.Protect Password:="1234", AllowFiltering:=True
+    On Error GoTo 0
+End Sub
+
+Private Function MMF銘柄_一括対象表() As Worksheet
+    Dim ws As Worksheet, ix As Worksheet
+    If Not (ActiveWorkbook Is ThisWorkbook) Then Exit Function
+    If TypeName(ActiveSheet) <> "Worksheet" Then Exit Function
+    Set ws = MMF銘柄_シート(REVIEW_SHEET)
+    If ws Is Nothing Then Exit Function
+    If Not (ActiveSheet Is ws) Then Exit Function
+    If CStr(ws.Range("A1").Value2) <> REVIEW_TITLE Then Exit Function
+    Set ix = MMF銘柄_一覧取得()
+    If ix Is Nothing Then Exit Function
+    ' 計算済みデータと取込確認の内容が分岐しないよう再設定を止める。
+    If Application.CountA(ix.Range("A5:F" & FIRST_INDEX + MAX_SECURITIES - 1)) > 0 Then
+        MsgBox "既に計算済みです。確認表からの一括変更はできません。", vbExclamation
+        Exit Function
+    End If
+    Set MMF銘柄_一括対象表 = ws
+End Function
+
+Public Sub MMF銘柄_口座一括()
+    Call MMF銘柄_一括設定("口座")
+End Sub
+
+Public Sub MMF銘柄_為替一括()
+    Call MMF銘柄_一括設定("為替")
+End Sub
+
+Public Sub MMF銘柄_金額一括()
+    Call MMF銘柄_一括設定("金額")
+End Sub
+
+Private Sub MMF銘柄_一括設定(ByVal mode As String)
+    Dim ws As Worksheet, sel As Range, hit As Range, area As Range, cell As Range
+    Dim rows As Object, targets As New Collection, k As Variant, v As Variant
+    Dim last As Long, r As Long, rr As Long, targetCol As Long, skipped As Long, written As Long
+    Dim answer As VbMsgBoxResult, chosen As String, scopeText As String, direction As String
+    Dim buy As Double, sell As Double, oldEvents As Boolean, captured As Boolean, msg As String
+    If mBusy Then Exit Sub
+    On Error GoTo Failed
+    Set ws = MMF銘柄_一括対象表()
+    If ws Is Nothing Then Exit Sub
+    last = ws.Cells(ws.Rows.Count, "A").End(xlUp).Row
+    If last < 5 Then Exit Sub
+    Set rows = CreateObject("Scripting.Dictionary")
+    answer = MsgBox("対象を選択してください。" & vbCrLf & _
+                    "はい：選択範囲の表示行のみ" & vbCrLf & _
+                    "いいえ：フィルター後の全表示行" & vbCrLf & _
+                    "キャンセル：中止" & vbCrLf & _
+                    "非表示行・入力済みセルは変更しません。", vbYesNoCancel + vbQuestion + vbDefaultButton3)
+    If answer = vbCancel Then Exit Sub
+    If answer = vbYes Then
+        If TypeName(Selection) <> "Range" Then Exit Sub
+        Set sel = Selection
+        Set hit = Application.Intersect(sel, ws.Range("A5:W" & last))
+        If hit Is Nothing Then Err.Raise vbObjectError + 969, , "明細行を選択してください。"
+        For Each area In hit.Areas
+            For rr = area.Row To area.Row + area.Rows.Count - 1
+                If Not ws.Rows(rr).Hidden Then
+                    If Not rows.Exists(CStr(rr)) Then rows.Add CStr(rr), rr
+                End If
+            Next rr
+        Next area
+        scopeText = "選択範囲の表示行"
+    Else
+        For rr = 5 To last
+            If Not ws.Rows(rr).Hidden Then rows.Add CStr(rr), rr
+        Next rr
+        scopeText = "フィルター後の全表示行"
+    End If
+    If rows.Count = 0 Then
+        MsgBox "対象となる表示行がありません。", vbInformation
+        Exit Sub
+    End If
+
+    Select Case mode
+        Case "口座"
+            answer = MsgBox("実際の口座を選択してください。" & vbCrLf & _
+                            "はい：一般口座／いいえ：特定口座" & vbCrLf & _
+                            "「特定対象」は参考であり、実際の口座を自動判定しません。", _
+                            vbYesNoCancel + vbQuestion + vbDefaultButton3)
+            If answer = vbCancel Then Exit Sub
+            If answer = vbYes Then chosen = "一般口座" Else chosen = "特定口座"
+            targetCol = 4
+        Case "為替"
+            v = Application.InputBox("適用区分を入力：TTS / TTB / TTM" & vbCrLf & _
+                                     "円貨約定額・指定レート・為替区分の入力済み行は除外します。", _
+                                     "為替区分の一括設定", Type:=2)
+            If VarType(v) = vbBoolean Then Exit Sub
+            chosen = UCase$(Trim$(CStr(v)))
+            Select Case chosen
+                Case "TTS", "TTB", "TTM"
+                Case Else: Err.Raise vbObjectError + 969, , "TTS・TTB・TTMから指定してください。"
+            End Select
+            answer = MsgBox("売買方向を選択してください。" & vbCrLf & _
+                            "はい：買付・再投資のみ／いいえ：売付のみ" & vbCrLf & _
+                            "キャンセル：中止", vbYesNoCancel + vbQuestion + vbDefaultButton3)
+            If answer = vbCancel Then Exit Sub
+            If answer = vbYes Then direction = "買付・再投資" Else direction = "売付"
+            targetCol = 12
+        Case "金額"
+            chosen = "確認済"
+            targetCol = 16
+        Case Else
+            Exit Sub
+    End Select
+
+    For Each k In rows.Keys
+        r = CLng(rows(k))
+        Set cell = ws.Cells(r, targetCol)
+        ' 式や既存入力を空欄として扱わない。
+        If cell.HasFormula Or Not IsEmpty(cell.Value2) Then GoTo SkipRow
+        If cell.Locked Then GoTo SkipRow
+        If mode = "為替" Then
+            If UCase$(MMF銘柄_文字(ws.Cells(r, 3).Value2)) = "JPY" Then GoTo SkipRow
+            If Not IsEmpty(ws.Cells(r, 11).Value2) Or Not IsEmpty(ws.Cells(r, 13).Value2) Then GoTo SkipRow
+            buy = MMF銘柄_数値(ws.Cells(r, 7).Value2)
+            sell = MMF銘柄_数値(ws.Cells(r, 9).Value2)
+            If direction = "買付・再投資" Then
+                If buy <= 0 Or sell <> 0 Then GoTo SkipRow
+            Else
+                If sell <= 0 Or buy <> 0 Then GoTo SkipRow
+            End If
+        ElseIf mode = "金額" Then
+            If MMF銘柄_数値(ws.Cells(r, 10).Value2) <= 0 Then GoTo SkipRow
+        End If
+        targets.Add cell
+        GoTo NextRow
+SkipRow:
+        skipped = skipped + 1
+NextRow:
+    Next k
+
+    If targets.Count = 0 Then
+        MsgBox "未設定の対象セルはありません（除外 " & skipped & " 行）。", vbInformation
+        Exit Sub
+    End If
+    msg = scopeText & "：" & rows.Count & " 行" & vbCrLf & _
+          "設定：" & mode & " = " & chosen & " " & direction & vbCrLf & _
+          "変更 " & targets.Count & " 行／除外 " & skipped & " 行"
+    If mode = "金額" Then msg = msg & vbCrLf & _
+        "対象全件について取得費・譲渡額への手数料等の反映を確認した場合のみ実行してください。"
+    If MsgBox(msg & vbCrLf & "実行しますか？", vbYesNo + vbQuestion + vbDefaultButton2) <> vbYes Then Exit Sub
+
+    mBusy = True
+    oldEvents = Application.EnableEvents
+    captured = True
+    Application.EnableEvents = False
+    For Each cell In targets
+        cell.Value2 = chosen
+        written = written + 1
+    Next cell
+    msg = written & " 行を設定しました。入力済みの値は保持しています。"
+Finish:
+    On Error Resume Next
+    If captured Then Application.EnableEvents = oldEvents
+    mBusy = False
+    On Error GoTo 0
+    If Len(msg) > 0 Then MsgBox msg, vbInformation
+    Exit Sub
+Failed:
+    msg = "一括設定を中止しました：" & Err.Description
+    If written > 0 Then
+        On Error Resume Next
+        For r = 1 To written
+            Set cell = targets(r)
+            cell.ClearContents
+        Next r
+        On Error GoTo 0
+        msg = msg & vbCrLf & "今回の入力を元の空欄に戻しました。"
+    End If
+    Resume Finish
+End Sub
+
+Public Sub MMF銘柄_未確認集計()
+    Dim ws As Worksheet, opening As Worksheet, last As Long, r As Long
+    Dim noAccount As Long, noFX As Long, noAmount As Long, noOpening As Long
+    Dim acct As String, fxType As String, ccy As String, v As Variant
+    On Error GoTo Failed
+    Set ws = MMF銘柄_一括対象表()
+    If ws Is Nothing Then Exit Sub
+    last = ws.Cells(ws.Rows.Count, "A").End(xlUp).Row
+    For r = 5 To last
+        acct = MMF銘柄_文字(ws.Cells(r, 4).Value2)
+        If acct <> "一般口座" And acct <> "特定口座" Then noAccount = noAccount + 1
+        ccy = UCase$(MMF銘柄_文字(ws.Cells(r, 3).Value2))
+        fxType = MMF銘柄_文字(ws.Cells(r, 12).Value2)
+        If MMF銘柄_数値(ws.Cells(r, 11).Value2) = 0 Then
+            If ccy = "JPY" Then
+                noFX = noFX + 1
+            ElseIf MMF銘柄_数値(ws.Cells(r, 13).Value2) = 0 Then
+                If fxType <> "TTS" And fxType <> "TTB" And fxType <> "TTM" Then noFX = noFX + 1
+            End If
+        End If
+        If MMF銘柄_文字(ws.Cells(r, 16).Value2) <> "確認済" Then noAmount = noAmount + 1
+    Next r
+    Set opening = MMF銘柄_シート(OPENING_SHEET)
+    If Not opening Is Nothing Then
+        For r = 5 To opening.Cells(opening.Rows.Count, "A").End(xlUp).Row
+            If Application.CountA(opening.Range("E" & r & ":G" & r)) <> 3 Or _
+               MMF銘柄_文字(opening.Cells(r, 8).Value2) <> "確認済" Then noOpening = noOpening + 1
+        Next r
+    End If
+    MsgBox "全明細（非表示行を含む）：" & Application.Max(0, last - 4) & " 件" & vbCrLf & _
+           "口座未確認：" & noAccount & " 件" & vbCrLf & _
+           "円貨額・換算条件未設定：" & noFX & " 件" & vbCrLf & _
+           "金額未確認：" & noAmount & " 件" & vbCrLf & _
+           "期首残高未確認：" & noOpening & " 口座" & vbCrLf & _
+           "※未確認件数は入力状況の目安です。確定時の数値・残高検証は別途実行します。", vbInformation
+    Exit Sub
+Failed:
+    MsgBox "未確認件数を集計できません：" & Err.Description, vbExclamation
 End Sub
