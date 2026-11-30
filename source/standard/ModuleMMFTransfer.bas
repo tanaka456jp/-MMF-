@@ -267,3 +267,119 @@ Public Function MMF移管_未対応行(ByVal ws As Worksheet) As Long
         End If
     Next r
 End Function
+
+' 時系列試算エンジン。シートには書き込まない。正式な税務丸めは未実装。
+' events の各項目: Array(日付, 同日順序, 種別, 口座, 数量, 外貨額, 円貨額, 確認根拠)
+' BUY/SELL: 費用反映済み実額。TRANSFER: 特定→一般の資料確認済み引継簿価、費用なし。
+' 呼出側は同日順序と移管の適用条件を資料で確認すること。推定や自動整列はしない。
+Public Function MMF移管_時系列試算(ByVal specific As Variant, ByVal general As Variant, _
+                                 ByVal events As Collection, ByVal currency As String) As Collection
+    Dim snapshots As New Collection, ev As Variant, s As Variant, g As Variant, state As Variant, moved As Variant
+    Dim day As Double, seq As Double, prevDay As Double, prevSeq As Double
+    Dim q As Double, fx As Double, yen As Double, removedFX As Double, removedJPY As Double
+    Dim profitFX As Variant, profitJPY As Variant, generalUnit As Variant
+    Dim kind As String, account As String, i As Long
+
+    If events Is Nothing Then GoTo Invalid
+    If Len(currency) <> 3 Or currency <> UCase$(currency) Then GoTo Invalid
+    s = MMF移管_試算残高検証(specific, currency)
+    g = MMF移管_試算残高検証(general, currency)
+    For Each ev In events
+        i = i + 1
+        If Not IsArray(ev) Then GoTo Invalid
+        If LBound(ev) <> 0 Or UBound(ev) <> 7 Then GoTo Invalid
+        day = MMF移管_数値(ev(0), "日付")
+        seq = MMF移管_数値(ev(1), "同日順序")
+        If day < 61# Or day > 2958465# Or day <> Fix(day) Then GoTo Invalid
+        If seq <= 0# Or seq <> Fix(seq) Then GoTo Invalid
+        If day < prevDay Or (day = prevDay And seq <= prevSeq) Then GoTo Invalid
+        prevDay = day: prevSeq = seq
+        kind = CStr(ev(2)): account = CStr(ev(3))
+        q = MMF移管_数値(ev(4), "数量")
+        fx = MMF移管_数値(ev(5), "外貨額")
+        yen = MMF移管_数値(ev(6), "円貨額")
+        If q <= 0# Or Len(Trim$(CStr(ev(7)))) = 0 Then GoTo Invalid
+        If currency = "JPY" And fx <> yen Then GoTo Invalid
+        profitFX = Empty: profitJPY = Empty
+
+        If kind = "TRANSFER" Then
+            If account <> "特定口座" Then GoTo Invalid
+            moved = MMF移管_試算本体(s, g, q, fx, yen)
+            s = moved(0): g = moved(1)
+        Else
+            Select Case account
+                Case "一般口座": state = g
+                Case "特定口座": state = s
+                Case Else: GoTo Invalid
+            End Select
+            Select Case kind
+                Case "BUY"
+                    If fx <= 0# Or yen <= 0# Then GoTo Invalid
+                    state = Array(CDbl(state(0)) + q, CDbl(state(1)) + fx, CDbl(state(2)) + yen)
+                Case "SELL"
+                    If q > CDbl(state(0)) Then GoTo Invalid
+                    If q = CDbl(state(0)) Then
+                        removedFX = CDbl(state(1)): removedJPY = CDbl(state(2))
+                        state = Array(0#, 0#, 0#)
+                    Else
+                        ' 丸め前の参考値。税務上の端数処理は確定しない。
+                        removedFX = CDbl(state(1)) * (q / CDbl(state(0)))
+                        removedJPY = CDbl(state(2)) * (q / CDbl(state(0)))
+                        state = Array(CDbl(state(0)) - q, CDbl(state(1)) - removedFX, CDbl(state(2)) - removedJPY)
+                    End If
+                    profitFX = fx - removedFX
+                    profitJPY = yen - removedJPY
+                Case Else: GoTo Invalid
+            End Select
+            If account = "一般口座" Then g = state Else s = state
+        End If
+        s = MMF移管_試算残高検証(s, currency)
+        g = MMF移管_試算残高検証(g, currency)
+        generalUnit = Empty
+        If CDbl(g(0)) > 0# Then generalUnit = CDbl(g(2)) / CDbl(g(0))
+        ' 日付、同日順、種別、口座、両口座残高、売却損益参考値、一般単価。
+        snapshots.Add Array(day, seq, kind, account, s, g, profitFX, profitJPY, generalUnit)
+    Next ev
+    Set MMF移管_時系列試算 = snapshots
+    Exit Function
+Invalid:
+    Err.Raise vbObjectError + 985, , "時系列試算を中止しました。確認済みイベント・順序・残高を確認してください。イベント番号：" & i
+End Function
+
+Private Function MMF移管_試算残高検証(ByVal balance As Variant, ByVal currency As String) As Variant
+    Dim q As Double, fx As Double, yen As Double
+    If Not IsArray(balance) Then GoTo Invalid
+    If LBound(balance) <> 0 Or UBound(balance) <> 2 Then GoTo Invalid
+    q = MMF移管_数値(balance(0), "残高数量")
+    fx = MMF移管_数値(balance(1), "外貨簿価")
+    yen = MMF移管_数値(balance(2), "円貨簿価")
+    If q = 0# And (fx <> 0# Or yen <> 0#) Then GoTo Invalid
+    If q > 0# And (fx <= 0# Or yen <= 0#) Then GoTo Invalid
+    If currency = "JPY" And fx <> yen Then GoTo Invalid
+    MMF移管_試算残高検証 = Array(q, fx, yen)
+    Exit Function
+Invalid:
+    Err.Raise vbObjectError + 986, , "時系列試算の口座残高が不整合です。"
+End Function
+
+' Windows Excel から Application.Run で呼べる合成データ試験。実データ不要。
+Public Function MMF移管_時系列自己試験() As String
+    Dim ev As New Collection, result As Collection, rec As Variant, s As Variant, g As Variant
+    ev.Add Array(45000#, 1#, "BUY", "特定口座", 100#, 100#, 10000#, "synthetic")
+    ev.Add Array(45001#, 1#, "TRANSFER", "特定口座", 40#, 40#, 4000#, "synthetic")
+    ev.Add Array(45001#, 2#, "SELL", "一般口座", 10#, 12#, 1500#, "synthetic")
+    ev.Add Array(45002#, 1#, "BUY", "一般口座", 10#, 12#, 1800#, "synthetic")
+    Set result = MMF移管_時系列試算(Array(0#, 0#, 0#), Array(0#, 0#, 0#), ev, "USD")
+    If result.Count <> 4 Then GoTo Failed
+    rec = result(2)
+    If Not IsEmpty(rec(6)) Or Not IsEmpty(rec(7)) Then GoTo Failed
+    rec = result(3)
+    If Abs(CDbl(rec(7)) - 500#) > 0.000001 Then GoTo Failed
+    rec = result(4): s = rec(4): g = rec(5)
+    If s(0) <> 60# Or s(2) <> 6000# Or g(0) <> 40# Then GoTo Failed
+    If Abs(CDbl(g(2)) - 4800#) > 0.000001 Or Abs(CDbl(rec(8)) - 120#) > 0.000001 Then GoTo Failed
+    MMF移管_時系列自己試験 = "PASS"
+    Exit Function
+Failed:
+    Err.Raise vbObjectError + 987, , "時系列自己試験 FAIL"
+End Function
