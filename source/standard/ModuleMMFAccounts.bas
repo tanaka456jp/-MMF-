@@ -441,6 +441,10 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
                       sourceWs.Name & "の期首残高が負の数です。"
         End If
 
+        If managed Then
+            rowNo = MMF移管_未対応行(sourceWs)
+            If rowNo > 0 Then Err.Raise vbObjectError + 831, , sourceWs.Name & "!" & rowNo & "：特殊取引は未対応です。通常売買として集計しません。"
+        End If
         sourceWs.Calculate
         lastAccountDate = 0#
         lastRow = MMF口座_最終入力行(sourceWs)

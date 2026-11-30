@@ -71,8 +71,7 @@ Private Function MMF移管_最新残高(ByVal ws As Worksheet, ByRef lastDate As
     For r = 12 To lastRow
         If Application.CountA(ws.Range("A" & r & ":J" & r)) > 0 Then
             kind = CStr(ws.Cells(r, "B").Value2)
-            If InStr(kind, "移管") > 0 Or InStr(kind, "払出") > 0 Or InStr(kind, "振替") > 0 Or _
-               InStr(kind, "分割") > 0 Or InStr(kind, "併合") > 0 Then GoTo Invalid
+            If MMF移管_要別処理(kind) Then GoTo Invalid
             If Not ws.Cells(r, "K").HasFormula Then GoTo Invalid
             If CStr(ws.Cells(r, "K").Value2) <> "OK" Then GoTo Invalid
             day = MMF移管_数値(ws.Cells(r, "A").Value2, "取引日")
@@ -242,3 +241,29 @@ Finish:
     On Error GoTo 0
     If message <> "" Then MsgBox message, vbInformation
 End Sub
+
+' 既知の特殊区分の明記は注意停止にのみ使う。売買の数量判定は変更しない。
+Public Function MMF移管_要別処理(ByVal label As Variant) As Boolean
+    Dim kind As String
+    If IsError(label) Or IsNull(label) Then Exit Function
+    kind = Trim$(Replace(CStr(label), "　", " "))
+    Select Case kind
+        Case "移管", "移管入庫", "移管出庫", "移管入", "移管出", "口座移管", "口座振替", _
+             "払出", "払出し", "払い出し", "振替", "分割", "株式分割", "併合", "株式併合", _
+             "特定→一般", "一般→特定", "特定口座→一般口座", "一般口座→特定口座", _
+             "NISA移管", "贈与", "相続"
+            MMF移管_要別処理 = True
+    End Select
+End Function
+
+Public Function MMF移管_未対応行(ByVal ws As Worksheet) As Long
+    Dim r As Long, lastRow As Long
+    If MMF銘柄_口座種別(ws) = "" Then Exit Function
+    lastRow = ws.Cells(ws.Rows.Count, "B").End(xlUp).Row
+    For r = 12 To Application.Min(5011, lastRow)
+        If MMF移管_要別処理(ws.Cells(r, "B").Value2) Then
+            MMF移管_未対応行 = r
+            Exit Function
+        End If
+    Next r
+End Function

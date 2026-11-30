@@ -37,6 +37,18 @@ class TransferContract(unittest.TestCase):
         self.assertNotIn("gen.Cells(", MOD)
         self.assertNotIn("MMF口座_まとめ更新", MOD)
 
+    def test_unsupported_explicit_labels_block_managed_summary_and_print(self):
+        for label in ("移管入庫", "移管出庫", "払出し", "株式分割", "一般→特定"):
+            self.assertIn('"' + label + '"', MOD)
+        self.assertIn("Select Case kind", MOD)
+        accounts = (ROOT / "source/standard/ModuleMMFAccounts.bas").read_text(encoding="utf-8")
+        printing = (ROOT / "source/standard/ModuleMMFPrint.bas").read_text(encoding="utf-8")
+        events = (ROOT / "source/document/ThisWorkbook.cls").read_text(encoding="utf-8")
+        self.assertIn("rowNo = MMF移管_未対応行(sourceWs)", accounts)
+        self.assertIn("rowNo = MMF移管_未対応行(src)", printing)
+        self.assertIn("MMF移管_未対応行(ActiveSheet)", events)
+        self.assertIn("If MMF銘柄_口座種別(ws) = \"\" Then Exit Function", MOD)
+
     def test_validated_latest_balance(self):
         self.assertIn('ws.Cells(r, "K").HasFormula', MOD)
         self.assertIn('ws.Cells(r, "K").Value2) <> "OK"', MOD)

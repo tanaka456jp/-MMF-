@@ -260,6 +260,13 @@ Private Sub Workbook_BeforePrint(Cancel As Boolean)
         If Not MMF口座_まとめ更新(False) Then Cancel = True
         Exit Sub
     End If
+    If MMF銘柄_口座種別(ActiveSheet) <> "" Then
+        If MMF移管_未対応行(ActiveSheet) > 0 Then
+            Cancel = True
+            MsgBox "未対応の特殊取引が記載されているため、印刷を中止しました。", vbExclamation
+        End If
+        Exit Sub
+    End If
     If ActiveSheet.Name <> "A4縦印刷" Then Exit Sub
 
     If Not MMF印刷_印刷直前更新() Then Cancel = True

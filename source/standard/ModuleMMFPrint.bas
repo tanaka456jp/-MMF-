@@ -295,7 +295,12 @@ Private Function MMF印刷_更新本体(ByVal quiet As Boolean) As Boolean
     End If
 
     accountLabel = MMF銘柄_口座種別(src)
-    If accountLabel = "" Then accountLabel = sourceName
+    If accountLabel = "" Then
+        accountLabel = sourceName
+    Else
+        rowNo = MMF移管_未対応行(src)
+        If rowNo > 0 Then Err.Raise vbObjectError + 424, , src.Name & "!" & rowNo & "：特殊取引は未対応です。通常売買として印刷しません。"
+    End If
 
     ' 日付欠落でも他の入力が存在する取引は除外しない。
     ' 511行を超えて追加した明細も範囲判定に含める。
