@@ -3400,6 +3400,7 @@ Public Function MMFDeltaSyntheticExportSelfTest() As String
     If candidate.Cells(8, 1).Value2 <> "追加候補・未確認" Then Err.Raise vbObjectError + 986, , "売却候補の判定が不一致です。"
     candidate.Range("S8").Value2 = "一般口座"
     candidate.Range("W8").Value2 = "確認済"
+    If MMFDeltaRollbackSelfTest() <> "PASS" Then Err.Raise vbObjectError + 986, , "合成差分の中断復元試験が不合格です。"
     Call MMF銘柄_差分試算本体(True, 0, outputPath, True)
     If Not fs.FileExists(outputPath) Then Err.Raise vbObjectError + 986, , "反映試験ファイルがありません。"
     If MMF銘柄_差分既存照合() <> 3 Then Err.Raise vbObjectError + 986, , "元の台帳が変化しました。"
