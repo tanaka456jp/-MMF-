@@ -5,7 +5,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 SEC = (ROOT / "source/standard/ModuleMMFSecurities.bas").read_text(encoding="utf-8")
 TRANSFER = (ROOT / "source/standard/ModuleMMFTransfer.bas").read_text(encoding="utf-8")
-PREVIEW = SEC.split("Public Sub MMF銘柄_繰越候補()", 1)[1]
+PREVIEW = SEC.split("Public Sub MMF銘柄_繰越候補()", 1)[1].split("End Sub", 1)[0]
 BALANCE = TRANSFER.split("Public Function MMF繰越_口座残高(", 1)[1].split("End Function", 1)[0]
 
 class CarryForwardContracts(unittest.TestCase):
