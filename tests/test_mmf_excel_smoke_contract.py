@@ -5,6 +5,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = (ROOT / "scripts/Test-MmfExcel.ps1").read_text(encoding="utf-8")
 WORKFLOW = (ROOT / ".github/workflows/mmf-excel-smoke.yml").read_text(encoding="utf-8")
+READINESS = (ROOT / "scripts/Test-MmfExcelReadiness.ps1").read_text(encoding="utf-8")
 
 class ExcelSmokeContracts(unittest.TestCase):
     def test_only_versioned_template_copy_is_opened(self):
@@ -27,11 +28,25 @@ class ExcelSmokeContracts(unittest.TestCase):
         self.assertIn("github.ref == 'refs/heads/fix/mmf-summary-validation-20261130'", WORKFLOW)
         self.assertIn("persist-credentials: false", WORKFLOW)
 
+    def test_readiness_checks_before_smoke(self):
+        self.assertLess(WORKFLOW.index("Test-MmfExcelReadiness.ps1"), WORKFLOW.index("Test-MmfExcel.ps1"))
+        for marker in ("WINDOWS_INTERACTIVE=PASS", "EXCEL_BLANK_WORKBOOK=PASS",
+                       "VBPROJECT_ACCESS=PASS", "VBE_COMPILE_COMMAND=AVAILABLE",
+                       "MMF_EXCEL_PREFLIGHT=BLOCKED", "MMF_EXCEL_PREFLIGHT=PASS"):
+            self.assertIn(marker, READINESS)
+        self.assertIn("$session -eq 0", READINESS)
+        self.assertIn("$excel.AutomationSecurity = 3", READINESS)
+        self.assertIn("$book.Close($false)", READINESS)
+        self.assertNotIn("Workbooks.Open", READINESS)
+        self.assertNotIn("Set-ItemProperty", READINESS)
+        self.assertNotIn("MMF_EXCEL_SMOKE=PASS", READINESS)
+
     def test_missing_opt_in_is_failure_not_runtime_pass(self):
         self.assertIn("vars.MMF_EXCEL_RUNNER_ENABLED", WORKFLOW)
         self.assertIn("Excel runtime NOT RUN", WORKFLOW)
         self.assertIn("exit 1", WORKFLOW)
         self.assertIn("needs: runner-gate", WORKFLOW)
+        self.assertIn("Excel runtime: BLOCKED (not executed)", WORKFLOW)
 
 if __name__ == "__main__":
     unittest.main()
