@@ -12,9 +12,25 @@ class SyntheticDeltaContracts(unittest.TestCase):
             self.assertIn(token,E)
         self.assertIn("既存の取込データを変更しません",E)
     def test_independent_expected_balances(self):
-        for token in ('gen.Range("V13").Value2, 12000#','spec.Range("V12").Value2, 18000#','out.Cells(last, "F").Value2, 200#','out.Cells(last, "G").Value2, 110#','out.Cells(last, "H").Value2, 30000#'):
+        for token in ('gen.Range("V14").Value2, 48000#','spec.Range("V12").Value2, 18000#','out.Cells(last, "F").Value2, 300#','out.Cells(last, "G").Value2, 210#','out.Cells(last, "H").Value2, 66000#'):
             self.assertIn(token,R)
         self.assertIn("MMFDeltaReimportSelfTest()",R)
+    def test_independent_moving_average_and_gain(self):
+        from decimal import Decimal as D
+        quantity = D(100) + D(100)
+        cost = D(20000) + D(40000)
+        sold = D(40)
+        proceeds = D(24000)
+        basis = cost / quantity * sold
+        self.assertEqual(basis, D(12000))
+        self.assertEqual(proceeds - basis, D(12000))
+        self.assertEqual(cost - basis, D(48000))
+        self.assertEqual((cost - basis) / (quantity - sold), D(300))
+        self.assertNotEqual(basis, (cost + D(18000)) / (quantity + D(50)) * sold)
+        for token in ('gen.Range("P14").Value2, 24000#', 'gen.Range("R14").Value2, 12000#', 'gen.Range("S14").Value2, 12000#', 'gen.Range("U14").Value2, 480#'):
+            self.assertIn(token, R)
+        self.assertEqual(E.count("Call MMF銘柄_合成売却前照合"), 2)
+        self.assertIn("Call MMF銘柄_合成売却前照合", R)
     def test_runner_reopens_read_only_and_verifies_disk_hash(self):
         self.assertIn("Workbooks.Open($fullStaged, 0, $true)",P)
         self.assertIn("Staged file hash changed",P)

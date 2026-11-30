@@ -3329,21 +3329,24 @@ Public Function MMFDeltaSyntheticExportSelfTest() As String
     If review Is Nothing Or opening Is Nothing Then Err.Raise vbObjectError + 986, , "合成取込確認がありません。"
     review.Range("D5").Value2 = "一般口座"
     review.Range("D6").Value2 = "特定口座"
-    review.Range("P5:P6").Value2 = "確認済"
+    review.Range("D7").Value2 = "一般口座"
+    review.Range("P5:P7").Value2 = "確認済"
     opening.Range("E5:G6").Value2 = 0#
     opening.Range("H5:H6").Value2 = "確認済"
     Call MMF銘柄_取込実行(True)
-    If MMF銘柄_差分既存照合() <> 2 Then Err.Raise vbObjectError + 986, , "初回合成取込が不一致です。"
+    If MMF銘柄_差分既存照合() <> 3 Then Err.Raise vbObjectError + 986, , "初回合成取込が不一致です。"
+    Call MMF銘柄_合成売却前照合
     mSmokeSource = updatedPath
     Call MMF銘柄_差分候補
     Set candidate = MMF銘柄_シート("差分取込候補")
     If candidate Is Nothing Then Err.Raise vbObjectError + 986, , "追加候補がありません。"
-    If candidate.Cells(7, 1).Value2 <> "追加候補・未確認" Then Err.Raise vbObjectError + 986, , "売却候補の判定が不一致です。"
-    candidate.Range("S7").Value2 = "一般口座"
-    candidate.Range("W7").Value2 = "確認済"
+    If candidate.Cells(8, 1).Value2 <> "追加候補・未確認" Then Err.Raise vbObjectError + 986, , "売却候補の判定が不一致です。"
+    candidate.Range("S8").Value2 = "一般口座"
+    candidate.Range("W8").Value2 = "確認済"
     Call MMF銘柄_差分試算本体(True, 0, outputPath, True)
     If Not fs.FileExists(outputPath) Then Err.Raise vbObjectError + 986, , "反映試験ファイルがありません。"
-    If MMF銘柄_差分既存照合() <> 2 Then Err.Raise vbObjectError + 986, , "元の台帳が変化しました。"
+    If MMF銘柄_差分既存照合() <> 3 Then Err.Raise vbObjectError + 986, , "元の台帳が変化しました。"
+    Call MMF銘柄_合成売却前照合
     MMFDeltaSyntheticExportSelfTest = outputPath
     mSmokeMode = False: mSmokeSource = ""
     Application.DisplayAlerts = oldAlerts: Application.EnableEvents = oldEvents
@@ -3370,12 +3373,13 @@ Private Sub MMF銘柄_合成原本(ByVal filePath As String, ByVal updated As Bo
     raw.Range("A5:L5").Value = Array("約定日", "取引区分", "買付数量", "買付単価", "売付数量", "外貨約定額", "円貨約定額", "受渡日", "原本の金額欄", "備考", "出典PDF", "PDF頁")
     raw.Range("A6:L6").Value = Array(CDbl(DateSerial(2025, 1, 10)), "買付", 100#, 2#, Empty, 200#, 20000#, CDbl(DateSerial(2025, 1, 10)), "fixture", "synthetic", "fixture.pdf", "1")
     raw.Range("A7:L7").Value = Array(CDbl(DateSerial(2025, 2, 10)), "買付", 50#, 3#, Empty, 150#, 18000#, CDbl(DateSerial(2025, 2, 10)), "fixture", "synthetic", "fixture.pdf", "2")
+    raw.Range("A8:L8").Value = Array(CDbl(DateSerial(2025, 3, 10)), "買付", 100#, 4#, Empty, 400#, 40000#, CDbl(DateSerial(2025, 3, 10)), "fixture", "synthetic", "fixture.pdf", "3")
     Set bal = wb.Worksheets.Add(After:=raw): bal.Name = "残高照合"
     bal.Range("A5:L5").Value = Array("基準日", "銘柄", "通貨", "期末数量（原本）", "前期末数量", "当期買付数量", "当期売付数量", "当期増減（口）", "差額（口）", "判定", "出典PDF", "PDF頁")
-    bal.Range("A6:L6").Value = Array(CDbl(DateSerial(2025, 3, 31)), raw.Name, "USD", 150#, 0#, 150#, 0#, 150#, 0#, "一致", "fixture.pdf", "3")
+    bal.Range("A6:L6").Value = Array(CDbl(DateSerial(2025, 3, 31)), raw.Name, "USD", 250#, 0#, 250#, 0#, 250#, 0#, "一致", "fixture.pdf", "4")
     If updated Then
-        raw.Range("A8:L8").Value = Array(CDbl(DateSerial(2025, 4, 10)), "売付", Empty, Empty, 40#, 160#, 24000#, CDbl(DateSerial(2025, 4, 10)), "fixture", "synthetic", "fixture.pdf", "4")
-        bal.Range("A7:L7").Value = Array(CDbl(DateSerial(2025, 6, 30)), raw.Name, "USD", 110#, 150#, 0#, 40#, -40#, 0#, "一致", "fixture.pdf", "5")
+        raw.Range("A9:L9").Value = Array(CDbl(DateSerial(2025, 4, 10)), "売付", Empty, Empty, 40#, 160#, 24000#, CDbl(DateSerial(2025, 4, 10)), "fixture", "synthetic", "fixture.pdf", "4")
+        bal.Range("A7:L7").Value = Array(CDbl(DateSerial(2025, 6, 30)), raw.Name, "USD", 210#, 250#, 0#, 40#, -40#, 0#, "一致", "fixture.pdf", "6")
     End If
     wb.SaveAs Filename:=filePath, FileFormat:=xlOpenXMLWorkbook
     wb.Close SaveChanges:=False
@@ -3405,16 +3409,21 @@ Public Function MMFDeltaSyntheticReimportSelfTest() As String
     Set spec = MMF銘柄_シート("S0001_特定口座")
     Set out = MMF銘柄_シート("S0001_口座別まとめ")
     If gen Is Nothing Or spec Is Nothing Or out Is Nothing Then Err.Raise vbObjectError + 986, , "合成口座がありません。"
-    Call MMF銘柄_差分まとめ数値(gen.Range("T13").Value2, 60#)
-    Call MMF銘柄_差分まとめ数値(gen.Range("U13").Value2, 120#)
-    Call MMF銘柄_差分まとめ数値(gen.Range("V13").Value2, 12000#)
+    ' 台帳・印刷列の対応：P=円貨売付額、R=円貨売却取得費、S=円貨譲渡損益。
+    Call MMF銘柄_合成売却前照合
+    Call MMF銘柄_差分まとめ数値(gen.Range("P14").Value2, 24000#)
+    Call MMF銘柄_差分まとめ数値(gen.Range("R14").Value2, 12000#)
+    Call MMF銘柄_差分まとめ数値(gen.Range("S14").Value2, 12000#)
+    Call MMF銘柄_差分まとめ数値(gen.Range("T14").Value2, 160#)
+    Call MMF銘柄_差分まとめ数値(gen.Range("U14").Value2, 480#)
+    Call MMF銘柄_差分まとめ数値(gen.Range("V14").Value2, 48000#)
     Call MMF銘柄_差分まとめ数値(spec.Range("T12").Value2, 50#)
     Call MMF銘柄_差分まとめ数値(spec.Range("V12").Value2, 18000#)
     Dim last As Long
     last = out.Cells(out.Rows.Count, "A").End(xlUp).Row
-    Call MMF銘柄_差分まとめ数値(out.Cells(last, "F").Value2, 200#)
-    Call MMF銘柄_差分まとめ数値(out.Cells(last, "G").Value2, 110#)
-    Call MMF銘柄_差分まとめ数値(out.Cells(last, "H").Value2, 30000#)
+    Call MMF銘柄_差分まとめ数値(out.Cells(last, "F").Value2, 300#)
+    Call MMF銘柄_差分まとめ数値(out.Cells(last, "G").Value2, 210#)
+    Call MMF銘柄_差分まとめ数値(out.Cells(last, "H").Value2, 66000#)
     mSmokeMode = False: mSmokeSource = ""
     MMFDeltaSyntheticReimportSelfTest = "PASS"
     Exit Function
@@ -3423,3 +3432,21 @@ Failed:
     mSmokeMode = False: mSmokeSource = ""
     Err.Raise errorNo, , errorText
 End Function
+
+
+' 初回買付時点・複製出力後の元台帳・再取込後の過年度明細で同じ期待値を使う。
+Private Sub MMF銘柄_合成売却前照合()
+    Dim gen As Worksheet, spec As Worksheet
+    Set gen = MMF銘柄_シート("S0001_一般口座")
+    Set spec = MMF銘柄_シート("S0001_特定口座")
+    If gen Is Nothing Or spec Is Nothing Then Err.Raise vbObjectError + 986, , "合成口座がありません。"
+    Call MMF銘柄_差分まとめ数値(gen.Range("T12").Value2, 100#)
+    Call MMF銘柄_差分まとめ数値(gen.Range("U12").Value2, 200#)
+    Call MMF銘柄_差分まとめ数値(gen.Range("V12").Value2, 20000#)
+    Call MMF銘柄_差分まとめ数値(gen.Range("T13").Value2, 200#)
+    Call MMF銘柄_差分まとめ数値(gen.Range("U13").Value2, 600#)
+    Call MMF銘柄_差分まとめ数値(gen.Range("V13").Value2, 60000#)
+    Call MMF銘柄_差分まとめ数値(spec.Range("T12").Value2, 50#)
+    Call MMF銘柄_差分まとめ数値(spec.Range("U12").Value2, 150#)
+    Call MMF銘柄_差分まとめ数値(spec.Range("V12").Value2, 18000#)
+End Sub
