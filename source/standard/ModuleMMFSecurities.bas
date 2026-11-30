@@ -14,6 +14,9 @@ Private Const FIRST_INDEX As Long = 5
 Private Const MAX_SECURITIES As Long = 200
 Private Const MAX_TRADES As Long = 5000
 Private mBusy As Boolean
+' テスト専用の状態。通常の操作では空欄・Falseのまま。
+Private mSmokeMode As Boolean
+Private mSmokeSource As String
 
 Private Function MMF銘柄_シート(ByVal sheetName As String) As Worksheet
     On Error Resume Next
@@ -260,7 +263,12 @@ Private Sub MMF銘柄_取込実行(ByVal reviewed As Boolean)
         If Not MMF銘柄_シート(REVIEW_SHEET) Is Nothing Or Not MMF銘柄_シート(OPENING_SHEET) Is Nothing Then
             Err.Raise vbObjectError + 966, , "取込確認が既にあります。確認済計算を使用してください。上書きしません。"
         End If
-        file = Application.GetOpenFilename("Excel ブック (*.xlsm;*.xlsx),*.xlsm;*.xlsx", , "有価証券取引台帳を選択")
+        If mSmokeMode Then
+            If mSmokeSource = "" Then Err.Raise vbObjectError + 986, , "合成原本の指定がありません。"
+            file = mSmokeSource
+        Else
+            file = Application.GetOpenFilename("Excel ブック (*.xlsm;*.xlsx),*.xlsm;*.xlsx", , "有価証券取引台帳を選択")
+        End If
         If VarType(file) = vbBoolean Then Exit Sub
         For Each openBook In Application.Workbooks
             If StrComp(openBook.FullName, CStr(file), vbTextCompare) = 0 Then
@@ -479,6 +487,12 @@ CleanExit:
     End If
     mBusy = False
     On Error GoTo 0
+    If mSmokeMode Then
+        If errorText <> "" Then Err.Raise vbObjectError + 986, , errorText
+        If Not staged And Not success Then Err.Raise vbObjectError + 986, , "合成取込が完了しませんでした。"
+        If success And reviewed Then Call MMF銘柄_確認待ち表示解除
+        Exit Sub
+    End If
     If staged Then
         Call MMF銘柄_確認表示
         MsgBox "取引明細を原本のまま読み取りました。口座・金額・為替と期首残高・履歴を確認してから「確認済計算」を押してください。", vbInformation
@@ -1513,7 +1527,12 @@ Public Sub MMF銘柄_差分候補()
             MMF銘柄_数値(review.Cells(r, 10).Value2), review.Cells(r, 19).Value2, review.Cells(r, 20).Value2, review.Cells(r, 22).Value2, review.Cells(r, 23).Value2))
         MMF銘柄_差分加算 oldCounts, key
     Next r
-    file = Application.GetOpenFilename("Excel ブック (*.xlsm;*.xlsx),*.xlsm;*.xlsx", , "追加・更新後の有価証券取引台帳を選択")
+    If mSmokeMode Then
+        If mSmokeSource = "" Then Err.Raise vbObjectError + 986, , "合成原本の指定がありません。"
+        file = mSmokeSource
+    Else
+        file = Application.GetOpenFilename("Excel ブック (*.xlsm;*.xlsx),*.xlsm;*.xlsx", , "追加・更新後の有価証券取引台帳を選択")
+    End If
     If VarType(file) = vbBoolean Then Exit Sub
     For Each openBook In Application.Workbooks
         If StrComp(openBook.FullName, CStr(file), vbTextCompare) = 0 Then Err.Raise vbObjectError + 972, , "元ブックを閉じてから実行してください。"
@@ -1688,6 +1707,7 @@ Finish:
     End If
     mBusy = False
     On Error GoTo 0
+    If mSmokeMode And msg <> "" Then Err.Raise vbObjectError + 986, , msg
     If msg <> "" Then MsgBox "差分候補の作成を中止しました：" & msg, vbExclamation
 End Sub
 
@@ -1980,6 +2000,10 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optiona
     If exportCopy And (Not prepareBackup Or injectStage <> 0) Then Err.Raise vbObjectError + 984, , "複製反映条件が不正です。"
     If prepareBackup Then
         If ThisWorkbook.Path = "" Or ThisWorkbook.ReadOnly Or ThisWorkbook.FileFormat <> xlOpenXMLWorkbookMacroEnabled Then Err.Raise vbObjectError + 976, , "保存済みの書込み可能なxlsmブックが必要です。"
+        If mSmokeMode Then
+            If Not exportCopy Then Err.Raise vbObjectError + 986, , "合成試験は複製反映に限定します。"
+            backupFolder = ThisWorkbook.Path
+        Else
         If exportCopy Then
             If MsgBox("検証専用の別xlsmへ差分を反映します。元ブックは保存せず、出力も申告資料には使用できません。同期対象外のローカル保存先を選んでください。続行しますか？", vbYesNo + vbDefaultButton2 + vbQuestion) <> vbYes Then Exit Sub
         Else
@@ -1991,6 +2015,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optiona
             If .Show <> -1 Then Exit Sub
             backupFolder = .SelectedItems(1)
         End With
+        End If
     End If
     checked = MMF銘柄_差分既存照合()
     Set ix = MMF銘柄_一覧取得()
@@ -2293,6 +2318,12 @@ Finish:
         Else
             probeResult = "FAIL：" & msg
         End If
+        Exit Sub
+    End If
+    If mSmokeMode Then
+        If msg <> "" Then Err.Raise vbObjectError + 986, , msg
+        If exportPath = "" Then Err.Raise vbObjectError + 986, , "合成試験の複製出力がありません。"
+        probeResult = exportPath
         Exit Sub
     End If
     If msg <> "" Then
@@ -3263,3 +3294,132 @@ Private Sub MMF銘柄_再取込計算エラー(ByVal values As Variant)
         Next c
     Next r
 End Sub
+
+
+' CI専用。顧客ファイルを受け取らず、専用の空のコピー内で架空データだけを作成する。
+Public Function MMFDeltaSyntheticExportSelfTest() As String
+    Dim ix As Worksheet, review As Worksheet, opening As Worksheet, candidate As Worksheet
+    Dim fs As Object, initialPath As String, updatedPath As String, outputPath As String
+    Dim oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean, errorNo As Long, errorText As String
+    On Error GoTo Failed
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    If mBusy Or mSmokeMode Or ThisWorkbook.ReadOnly Or Application.Workbooks.Count <> 1 Then Err.Raise vbObjectError + 986, , "隔離された合成試験ブックが必要です。"
+    If ThisWorkbook.Name <> "smoke.xlsm" Or Not fs.GetFileName(ThisWorkbook.Path) Like "mmf-excel-*" Then Err.Raise vbObjectError + 986, , "CI専用の一時コピーではありません。"
+    If Not MMF銘柄_シート(REVIEW_SHEET) Is Nothing Or Not MMF銘柄_シート(OPENING_SHEET) Is Nothing Then Err.Raise vbObjectError + 986, , "既存の取込データを変更しません。"
+    Set ix = MMF銘柄_一覧取得()
+    If Not ix Is Nothing Then
+        If Application.CountA(ix.Range("A5:F" & FIRST_INDEX + MAX_SECURITIES - 1)) > 0 Then Err.Raise vbObjectError + 986, , "既存銘柄を変更しません。"
+    End If
+    oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts
+    captured = True
+    Application.EnableEvents = False: Application.DisplayAlerts = False
+    ' CIはWorkbook_Openを実行しないので必要な初期設定を明示する。
+    Call MMF取引区分_起動時設定
+    Call MMF数量判定_起動時設定
+    Call MMF為替_起動時設定
+    Call MMF銘柄_起動時設定
+    initialPath = fs.BuildPath(ThisWorkbook.Path, "synthetic-initial.xlsx")
+    updatedPath = fs.BuildPath(ThisWorkbook.Path, "synthetic-updated.xlsx")
+    Call MMF銘柄_合成原本(initialPath, False)
+    Call MMF銘柄_合成原本(updatedPath, True)
+    mSmokeMode = True: mSmokeSource = initialPath
+    Call MMF銘柄_取込実行(False)
+    Set review = MMF銘柄_シート(REVIEW_SHEET)
+    Set opening = MMF銘柄_シート(OPENING_SHEET)
+    If review Is Nothing Or opening Is Nothing Then Err.Raise vbObjectError + 986, , "合成取込確認がありません。"
+    review.Range("D5").Value2 = "一般口座"
+    review.Range("D6").Value2 = "特定口座"
+    review.Range("P5:P6").Value2 = "確認済"
+    opening.Range("E5:G6").Value2 = 0#
+    opening.Range("H5:H6").Value2 = "確認済"
+    Call MMF銘柄_取込実行(True)
+    If MMF銘柄_差分既存照合() <> 2 Then Err.Raise vbObjectError + 986, , "初回合成取込が不一致です。"
+    mSmokeSource = updatedPath
+    Call MMF銘柄_差分候補
+    Set candidate = MMF銘柄_シート("差分取込候補")
+    If candidate Is Nothing Then Err.Raise vbObjectError + 986, , "追加候補がありません。"
+    If candidate.Cells(7, 1).Value2 <> "追加候補・未確認" Then Err.Raise vbObjectError + 986, , "売却候補の判定が不一致です。"
+    candidate.Range("S7").Value2 = "一般口座"
+    candidate.Range("W7").Value2 = "確認済"
+    Call MMF銘柄_差分試算本体(True, 0, outputPath, True)
+    If Not fs.FileExists(outputPath) Then Err.Raise vbObjectError + 986, , "反映試験ファイルがありません。"
+    If MMF銘柄_差分既存照合() <> 2 Then Err.Raise vbObjectError + 986, , "元の台帳が変化しました。"
+    MMFDeltaSyntheticExportSelfTest = outputPath
+    mSmokeMode = False: mSmokeSource = ""
+    Application.DisplayAlerts = oldAlerts: Application.EnableEvents = oldEvents
+    Exit Function
+Failed:
+    errorNo = Err.Number: errorText = Err.Description
+    mSmokeMode = False: mSmokeSource = ""
+    If captured Then
+        Application.DisplayAlerts = oldAlerts: Application.EnableEvents = oldEvents
+    End If
+    Err.Raise errorNo, , errorText
+End Function
+
+Private Sub MMF銘柄_合成原本(ByVal filePath As String, ByVal updated As Boolean)
+    Dim wb As Workbook, raw As Worksheet, bal As Worksheet, fs As Object
+    Dim errorNo As Long, errorText As String
+    On Error GoTo Failed
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    If fs.FileExists(filePath) Then Err.Raise vbObjectError + 986, , "合成原本を上書きしません。"
+    Set wb = Application.Workbooks.Add(xlWBATWorksheet)
+    Set raw = wb.Worksheets(1): raw.Name = "SyntheticUSD"
+    raw.Range("A1").Value2 = "Synthetic USD only"
+    raw.Range("A2").Value2 = "synthetic｜USD｜fixture"
+    raw.Range("A5:L5").Value = Array("約定日", "取引区分", "買付数量", "買付単価", "売付数量", "外貨約定額", "円貨約定額", "受渡日", "原本の金額欄", "備考", "出典PDF", "PDF頁")
+    raw.Range("A6:L6").Value = Array(CDbl(DateSerial(2025, 1, 10)), "買付", 100#, 2#, Empty, 200#, 20000#, CDbl(DateSerial(2025, 1, 10)), "fixture", "synthetic", "fixture.pdf", "1")
+    raw.Range("A7:L7").Value = Array(CDbl(DateSerial(2025, 2, 10)), "買付", 50#, 3#, Empty, 150#, 18000#, CDbl(DateSerial(2025, 2, 10)), "fixture", "synthetic", "fixture.pdf", "2")
+    Set bal = wb.Worksheets.Add(After:=raw): bal.Name = "残高照合"
+    bal.Range("A5:L5").Value = Array("基準日", "銘柄", "通貨", "期末数量（原本）", "前期末数量", "当期買付数量", "当期売付数量", "当期増減（口）", "差額（口）", "判定", "出典PDF", "PDF頁")
+    bal.Range("A6:L6").Value = Array(CDbl(DateSerial(2025, 3, 31)), raw.Name, "USD", 150#, 0#, 150#, 0#, 150#, 0#, "一致", "fixture.pdf", "3")
+    If updated Then
+        raw.Range("A8:L8").Value = Array(CDbl(DateSerial(2025, 4, 10)), "売付", Empty, Empty, 40#, 160#, 24000#, CDbl(DateSerial(2025, 4, 10)), "fixture", "synthetic", "fixture.pdf", "4")
+        bal.Range("A7:L7").Value = Array(CDbl(DateSerial(2025, 6, 30)), raw.Name, "USD", 110#, 150#, 0#, 40#, -40#, 0#, "一致", "fixture.pdf", "5")
+    End If
+    wb.SaveAs Filename:=filePath, FileFormat:=xlOpenXMLWorkbook
+    wb.Close SaveChanges:=False
+    Exit Sub
+Failed:
+    errorNo = Err.Number: errorText = Err.Description
+    On Error Resume Next
+    If Not wb Is Nothing Then wb.Close SaveChanges:=False
+    On Error GoTo 0
+    Err.Raise errorNo, , errorText
+End Sub
+
+' 実際の反映試験ファイルを再読込した後、独立期待値と再取込を検証する。
+Public Function MMFDeltaSyntheticReimportSelfTest() As String
+    Dim fs As Object, folder As String, gen As Worksheet, spec As Worksheet, out As Worksheet, result As String
+    Dim errorNo As Long, errorText As String
+    On Error GoTo Failed
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    folder = fs.GetParentFolderName(ThisWorkbook.Path)
+    If Not fs.GetFileName(folder) Like "mmf-excel-*" Or Not ThisWorkbook.ReadOnly Or Application.Workbooks.Count <> 1 Then Err.Raise vbObjectError + 986, , "隔離合成試験の読取専用複製が必要です。"
+    mSmokeSource = fs.BuildPath(folder, "synthetic-updated.xlsx")
+    If Not fs.FileExists(mSmokeSource) Then Err.Raise vbObjectError + 986, , "合成原本がありません。"
+    mSmokeMode = True
+    result = MMFDeltaReimportSelfTest()
+    If result <> "PASS" Then Err.Raise vbObjectError + 986, , "再取込試験が不合格です。"
+    Set gen = MMF銘柄_シート("S0001_一般口座")
+    Set spec = MMF銘柄_シート("S0001_特定口座")
+    Set out = MMF銘柄_シート("S0001_口座別まとめ")
+    If gen Is Nothing Or spec Is Nothing Or out Is Nothing Then Err.Raise vbObjectError + 986, , "合成口座がありません。"
+    Call MMF銘柄_差分まとめ数値(gen.Range("T13").Value2, 60#)
+    Call MMF銘柄_差分まとめ数値(gen.Range("U13").Value2, 120#)
+    Call MMF銘柄_差分まとめ数値(gen.Range("V13").Value2, 12000#)
+    Call MMF銘柄_差分まとめ数値(spec.Range("T12").Value2, 50#)
+    Call MMF銘柄_差分まとめ数値(spec.Range("V12").Value2, 18000#)
+    Dim last As Long
+    last = out.Cells(out.Rows.Count, "A").End(xlUp).Row
+    Call MMF銘柄_差分まとめ数値(out.Cells(last, "F").Value2, 200#)
+    Call MMF銘柄_差分まとめ数値(out.Cells(last, "G").Value2, 110#)
+    Call MMF銘柄_差分まとめ数値(out.Cells(last, "H").Value2, 30000#)
+    mSmokeMode = False: mSmokeSource = ""
+    MMFDeltaSyntheticReimportSelfTest = "PASS"
+    Exit Function
+Failed:
+    errorNo = Err.Number: errorText = Err.Description
+    mSmokeMode = False: mSmokeSource = ""
+    Err.Raise errorNo, , errorText
+End Function
