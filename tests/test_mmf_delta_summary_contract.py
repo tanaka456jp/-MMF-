@@ -23,7 +23,7 @@ class DeltaSummaryContracts(unittest.TestCase):
         self.assertIn('out.Range("K5").Value2 = oldMode',P)
         self.assertIn("rebuiltLedgers.Add k, trial",T)
         self.assertLess(T.index("summaryCount = MMF銘柄_差分まとめ検証"),T.index("trial.Delete"))
-        self.assertLess(T.index("summaryCount = MMF銘柄_差分まとめ検証"),T.index("Call MMF銘柄_差分バックアップ"))
+        self.assertLess(T.index("summaryCount = MMF銘柄_差分まとめ検証"),T.index("If Not exportCopy Then Call MMF銘柄_差分バックアップ"))
 
     def test_row_checks_use_general_only_and_combined_totals(self):
         self.assertIn("cost(1) / qty(1)",V)

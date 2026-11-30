@@ -59,7 +59,7 @@ class DeltaAppendContracts(unittest.TestCase):
         self.assertIn("一時台帳への直接参照を転記できません", APPEND)
         self.assertIn('MMF銘柄_差分追記検証(ws, trial, added, oldLast, "MMF_TMP_A"', TRIAL)
         self.assertLess(TRIAL.index("Call MMF銘柄_差分追記検証"), TRIAL.index("trial.Delete"))
-        self.assertLess(TRIAL.index("Call MMF銘柄_差分追記検証"), TRIAL.index("Call MMF銘柄_差分バックアップ"))
+        self.assertLess(TRIAL.index("Call MMF銘柄_差分追記検証"), TRIAL.index("If Not exportCopy Then Call MMF銘柄_差分バックアップ"))
 
 if __name__ == "__main__":
     unittest.main()

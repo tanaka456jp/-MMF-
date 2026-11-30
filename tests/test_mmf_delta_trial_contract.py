@@ -86,10 +86,10 @@ class TrialContracts(unittest.TestCase):
         self.assertIn('IIf(prepareBackup, "差分反映前再試算", "差分追加試算")', TRIAL)
         self.assertIn("vbDefaultButton2", TRIAL)
         self.assertIn("msoFileDialogFolderPicker", TRIAL)
-        self.assertLess(TRIAL.index("checked = MMF銘柄_差分既存照合()"), TRIAL.index("Call MMF銘柄_差分バックアップ"))
-        self.assertLess(TRIAL.index("Abs(combinedQty - CDbl(evidence(1)))"), TRIAL.index("Call MMF銘柄_差分バックアップ"))
-        self.assertLess(TRIAL.index("trial.Delete"), TRIAL.index("Call MMF銘柄_差分バックアップ"))
-        self.assertLess(TRIAL.index("Call MMF銘柄_差分バックアップ"), TRIAL.index("Set out = ThisWorkbook.Worksheets.Add"))
+        self.assertLess(TRIAL.index("checked = MMF銘柄_差分既存照合()"), TRIAL.index("If Not exportCopy Then Call MMF銘柄_差分バックアップ"))
+        self.assertLess(TRIAL.index("Abs(combinedQty - CDbl(evidence(1)))"), TRIAL.index("If Not exportCopy Then Call MMF銘柄_差分バックアップ"))
+        self.assertLess(TRIAL.index("trial.Delete"), TRIAL.index("If Not exportCopy Then Call MMF銘柄_差分バックアップ"))
+        self.assertLess(TRIAL.index("If Not exportCopy Then Call MMF銘柄_差分バックアップ"), TRIAL.index("Set out = ThisWorkbook.Worksheets.Add"))
         self.assertIn("正式反映時に再検証と新規バックアップが必要", TRIAL)
 
     def test_backup_local_new_folder_and_reopen(self):

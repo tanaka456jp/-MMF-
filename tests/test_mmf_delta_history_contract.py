@@ -16,7 +16,7 @@ class DeltaHistoryContracts(unittest.TestCase):
         self.assertNotIn('review.Unprotect', HISTORY)
         self.assertNotIn('ThisWorkbook.Save', HISTORY)
         self.assertLess(TRIAL.index("historyCount = MMF銘柄_差分履歴検証"), TRIAL.index("trial.Delete"))
-        self.assertLess(TRIAL.index("historyCount = MMF銘柄_差分履歴検証"), TRIAL.index("Call MMF銘柄_差分バックアップ"))
+        self.assertLess(TRIAL.index("historyCount = MMF銘柄_差分履歴検証"), TRIAL.index("If Not exportCopy Then Call MMF銘柄_差分バックアップ"))
 
     def test_history_keeps_inputs_and_provenance(self):
         self.assertIn('item(0), item(1), item(2), item(3), item(4), item(5), item(6), item(7), item(8), note', HISTORY)
