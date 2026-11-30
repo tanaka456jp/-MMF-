@@ -1965,7 +1965,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
     Dim headers As Variant, combinedQty As Double, status As String, oldEvents As Boolean, oldAlerts As Boolean, oldScreen As Boolean, captured As Boolean
     Dim oldVisibility As XlSheetVisibility, templateCaptured As Boolean, oldCalculation As XlCalculation, msg As String, cleanupFailed As Boolean
     Dim reportName As String, backupFolder As String, backupPath As String, historyCount As Long, summaryCount As Long
-    Dim rebuiltLedgers As Object
+    Dim rebuiltLedgers As Object, appendedLedgers As Object, appended As Worksheet, integratedCount As Long
     If mBusy Then Exit Sub
     On Error GoTo Failed
     reportName = IIf(prepareBackup, "差分反映前再試算", "差分追加試算")
@@ -1996,6 +1996,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
     If InStr(1, CStr(template.Range("K12").Formula), "売買数量が重複") = 0 Or InStr(1, CStr(template.Range("Y12").Formula), "MMF為替_取得") = 0 Then Err.Raise vbObjectError + 975, , "計算式ひな形を更新してください。"
     Set ledgers = CreateObject("Scripting.Dictionary")
     Set rebuiltLedgers = CreateObject("Scripting.Dictionary")
+    Set appendedLedgers = CreateObject("Scripting.Dictionary")
     Set additions = CreateObject("Scripting.Dictionary")
     Set dates = CreateObject("Scripting.Dictionary")
     Set names = CreateObject("Scripting.Dictionary")
@@ -2149,6 +2150,9 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
         results.Add result
         finalStates(k) = current
         rebuiltLedgers.Add k, trial
+        Set appended = MMF銘柄_シート("MMF_TMP_A" & Format$(n, "0000"))
+        If appended Is Nothing Then Err.Raise vbObjectError + 981, , "末尾追記台帳がありません。"
+        appendedLedgers.Add k, appended
     Next k
     ' 追加なしの口座・銘柄も含めて原本最終残高を検証する。
     For Each k In names.Keys
@@ -2161,8 +2165,10 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
         If Abs(combinedQty - CDbl(evidence(1))) > 0.000001 Then Err.Raise vbObjectError + 975, , "原本期末数量と両口座合計が不一致：" & code
         reconciled.Add Array("'" & code, "'" & CStr(names(code)), CStr(currencies(code)), evidence(0), evidence(1), genState(0), specState(0), combinedQty, combinedQty - CDbl(evidence(1)), "'" & evidence(2), "'" & evidence(3), "数量一致")
     Next k
-    summaryCount = MMF銘柄_差分まとめ検証(ix, ledgers, rebuiltLedgers, created)
     historyCount = MMF銘柄_差分履歴検証(review, candidate, additions, created)
+    ' 末尾追記した実体を使用し、履歴・全件再計算・集計を同じ状態で検証する。
+    integratedCount = MMF銘柄_差分一体照合(ledgers, appendedLedgers, rebuiltLedgers, finalStates, checked + historyCount)
+    summaryCount = MMF銘柄_差分まとめ検証(ix, ledgers, appendedLedgers, created)
     ' 一時台帳をすべて削除してから結果表を作成する。
     ix.Activate
     For Each trial In created
@@ -2190,6 +2196,8 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
     out.Range("AA6").Value2 = historyCount
     out.Range("AA7").Value2 = "一時まとめ表の全3表示単位・照合済銘柄数（未反映）"
     out.Range("AA8").Value2 = summaryCount
+    out.Range("AA9").Value2 = "一体照合済みの全履歴件数（未反映）"
+    out.Range("AA10").Value2 = integratedCount
     out.Columns("AA").ColumnWidth = 65
     out.Range("A4:L4").Value = Array("銘柄コード", "銘柄名", "通貨", "口座", "追加件数", "従前数量", "従前外貨簿価", "従前円貨簿価", "試算数量", "試算外貨簿価", "試算円貨簿価", "一般口座取得単価（円）")
     ReDim data(1 To results.Count, 1 To 12)
@@ -2361,7 +2369,6 @@ Private Sub MMF銘柄_差分追記検証(ByVal original As Worksheet, ByVal rebu
     ByVal added As Collection, ByVal oldLast As Long, ByVal tmpName As String, ByVal created As Collection)
     Dim target As Worksheet, oldFormulas As Variant, afterFormulas As Variant, r As Long, col As Long, lastRow As Long
     Dim probeError As Long, originalInput As Variant, originalResult As Variant
-    If original.Visible <> xlSheetVisible Then Err.Raise vbObjectError + 977, , "登録台帳を表示してから追記検証してください。"
     lastRow = oldLast + added.Count
     If oldLast < 11 Or added.Count < 1 Or lastRow > 11 + MAX_TRADES Then Err.Raise vbObjectError + 977, , "追記範囲が不正です。"
     If oldLast >= 12 Then
@@ -2369,9 +2376,11 @@ Private Sub MMF銘柄_差分追記検証(ByVal original As Worksheet, ByVal rebu
         originalResult = original.Range("K12:Y" & oldLast).Value2
     End If
     original.Copy After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
-    Set target = ActiveSheet
+    Set target = ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
+    If target Is original Then Err.Raise vbObjectError + 977, , "元台帳を複製できませんでした。"
     created.Add target
     target.Name = tmpName
+    target.Visible = xlSheetVisible
     If target.ProtectContents Then target.Unprotect Password:="1234"
     oldFormulas = target.Range("K" & oldLast + 1 & ":Y" & lastRow).FormulaR1C1
     ' 意図的な中断で書込後の復元経路を試験してから、正常追記を実施する。
@@ -2519,10 +2528,11 @@ Private Function MMF銘柄_差分履歴検証(ByVal review As Worksheet, ByVal c
         If CLng(offsets(k)) <> added.Count Then Err.Raise vbObjectError + 979, , "口座別履歴追加件数が不一致です。"
     Next k
     review.Copy After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
-    Set target = ActiveSheet
+    Set target = ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
+    If target Is review Then Err.Raise vbObjectError + 979, , "正式確認表への書込は禁止です。"
     created.Add target
     target.Name = "MMF_TMP_H0001"
-    If target Is review Then Err.Raise vbObjectError + 979, , "正式確認表への書込は禁止です。"
+    target.Visible = xlSheetVisible
     If target.ProtectContents Then target.Unprotect Password:="1234"
     If Application.CountA(target.Range("A" & lastOld + 1 & ":W" & lastOld + total)) <> 0 Then Err.Raise vbObjectError + 979, , "履歴追記先が空欄ではありません。"
     target.Range("A" & lastOld + 1).Resize(total, 23).Value2 = data
@@ -2705,3 +2715,90 @@ Private Sub MMF銘柄_差分まとめ数値(ByVal v As Variant, ByVal expected A
     If Not IsNumeric(v) Or VarType(v) = vbString Or VarType(v) = vbBoolean Then Err.Raise vbObjectError + 980, , "まとめ表の数値形式が不正です。"
     If Abs(CDbl(v) - expected) > Application.Max(0.0000001, Abs(expected) * 0.000000000001) Then Err.Raise vbObjectError + 980, , "まとめ表の数値が台帳と不一致です。"
 End Sub
+
+' 一体照合は更新済み一時履歴を実際の末尾追記コピーに対して全件照合する。
+' 未変更口座は読取りのみ。変更口座は全件再計算コピーとも比較する。
+Private Function MMF銘柄_差分一体照合(ByVal ledgers As Object, ByVal appendedLedgers As Object, _
+    ByVal rebuiltLedgers As Object, ByVal finalStates As Object, ByVal expectedCount As Long) As Long
+    Dim history As Worksheet, ws As Worksheet, original As Worksheet, rebuilt As Worksheet
+    Dim actualLedgers As Object, nextRows As Object, key As String, k As Variant, r As Long, c As Long, rowNo As Long, last As Long
+    Dim item As Variant, state As Variant, expected As Variant, ccy As String, acct As String, kind As String, note As String
+    Dim buy As Double, sell As Double, unitPrice As Double, fx As Double, yen As Double, rate As Double, fxType As String
+    Set history = MMF銘柄_シート("MMF_TMP_H0001")
+    If history Is Nothing Then Err.Raise vbObjectError + 981, , "更新済み一時履歴がありません。"
+    If Not history.ProtectContents Then Err.Raise vbObjectError + 981, , "一時履歴の保護が不正です。"
+    If appendedLedgers.Count <> rebuiltLedgers.Count Or appendedLedgers.Count = 0 Then Err.Raise vbObjectError + 981, , "追記と再計算の口座数が不一致です。"
+    Set actualLedgers = CreateObject("Scripting.Dictionary")
+    Set nextRows = CreateObject("Scripting.Dictionary")
+    For Each k In ledgers.Keys
+        Set original = ledgers(k)
+        Set ws = original
+        If appendedLedgers.Exists(k) Then
+            If Not rebuiltLedgers.Exists(k) Then Err.Raise vbObjectError + 981, , "全件再計算台帳がありません。"
+            Set ws = appendedLedgers(k)
+            Set rebuilt = rebuiltLedgers(k)
+            If Not ws.Name Like "MMF_TMP_A####" Or Not rebuilt.Name Like "MMF_TMP_D####" Or MMF銘柄_登録行(ws) <> 0 Then Err.Raise vbObjectError + 981, , "一体照合の台帳が不正です。"
+            If ws Is original Then Err.Raise vbObjectError + 981, , "正式台帳への反映は禁止です。"
+            For Each item In Array("B3", "F3", "B4", "D4", "F4")
+                Call MMF銘柄_差分セル照合(ws.Range(CStr(item)), original.Range(CStr(item)).Value2)
+            Next item
+        ElseIf rebuiltLedgers.Exists(k) Then
+            Err.Raise vbObjectError + 981, , "末尾追記台帳がありません。"
+        End If
+        actualLedgers.Add k, ws
+        nextRows.Add k, 12&
+    Next k
+    last = history.Cells(history.Rows.Count, "A").End(xlUp).Row
+    If last - 4 <> expectedCount Then Err.Raise vbObjectError + 981, , "一体照合の履歴件数が不一致です。"
+    For r = 5 To last
+        acct = MMF銘柄_文字(history.Cells(r, 4).Value2)
+        key = MMF銘柄_文字(history.Cells(r, 1).Value2) & Chr$(30) & acct
+        If Not actualLedgers.Exists(key) Then Err.Raise vbObjectError + 981, , "一時履歴に未登録口座があります。"
+        Set ws = actualLedgers(key)
+        rowNo = CLng(nextRows(key))
+        If rowNo > 11 + MAX_TRADES Then Err.Raise vbObjectError + 981, , "一体照合の口座明細が上限超過です。"
+        Call MMF銘柄_差分セル照合(ws.Range("B3"), history.Cells(r, 2).Value2)
+        Call MMF銘柄_差分セル照合(ws.Range("F3"), history.Cells(r, 3).Value2)
+        ccy = MMF銘柄_文字(history.Cells(r, 3).Value2)
+        kind = MMF銘柄_文字(history.Cells(r, 6).Value2)
+        buy = MMF銘柄_数値(history.Cells(r, 7).Value2): unitPrice = MMF銘柄_数値(history.Cells(r, 8).Value2)
+        sell = MMF銘柄_数値(history.Cells(r, 9).Value2): fx = MMF銘柄_数値(history.Cells(r, 10).Value2)
+        yen = MMF銘柄_数値(history.Cells(r, 11).Value2): fxType = MMF銘柄_文字(history.Cells(r, 12).Value2)
+        rate = MMF銘柄_数値(history.Cells(r, 13).Value2): note = MMF銘柄_文字(history.Cells(r, 14).Value2)
+        If MMF銘柄_差分入力状態(ccy, acct, fx, yen, fxType, rate, MMF銘柄_文字(history.Cells(r, 16).Value2)) <> "入力確認済候補" Then Err.Raise vbObjectError + 981, , "一時履歴の確認入力が不正です。"
+        If ccy = "JPY" Then rate = 1#
+        item = Array(MMF銘柄_差分日(history.Cells(r, 5).Value2), kind, Empty, Empty, Empty, fx, Empty, Empty, Empty, Empty)
+        If buy > 0# Then item(2) = buy
+        If unitPrice > 0# Then item(3) = unitPrice
+        If sell > 0# Then item(4) = sell
+        If yen > 0# Then item(6) = yen
+        If fxType <> "" Then item(7) = fxType
+        If rate > 0# Then item(8) = rate
+        If note <> "" Then item(9) = note
+        For c = 1 To 10
+            Call MMF銘柄_差分セル照合(ws.Cells(rowNo, c), item(c - 1))
+        Next c
+        If MMF銘柄_文字(ws.Cells(rowNo, "K").Value2) <> "OK" Then Err.Raise vbObjectError + 981, , "一体照合の入力判定が不正です。"
+        If appendedLedgers.Exists(key) Then
+            Set rebuilt = rebuiltLedgers(key)
+            For c = 1 To 25
+                If Not MMF銘柄_差分計算一致(ws.Cells(rowNo, c).Value2, rebuilt.Cells(rowNo, c).Value2) Then Err.Raise vbObjectError + 981, , "一体照合の全件再計算結果が不一致です。"
+            Next c
+        End If
+        nextRows(key) = rowNo + 1
+        MMF銘柄_差分一体照合 = MMF銘柄_差分一体照合 + 1
+    Next r
+    For Each k In actualLedgers.Keys
+        Set ws = actualLedgers(k)
+        last = 11
+        For c = 1 To 10
+            last = Application.Max(last, ws.Cells(ws.Rows.Count, c).End(xlUp).Row)
+        Next c
+        If last <> CLng(nextRows(k)) - 1 Then Err.Raise vbObjectError + 981, , "一時履歴と台帳の件数が不一致です。"
+        state = MMF銘柄_差分試算残高(ws, last)
+        expected = finalStates(k)
+        For c = 0 To 2
+            If Not MMF銘柄_差分計算一致(state(c), expected(c)) Then Err.Raise vbObjectError + 981, , "一体照合の最終残高が不一致です。"
+        Next c
+    Next k
+End Function
