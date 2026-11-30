@@ -498,10 +498,21 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
         If n > 0 Then
             eventDate = d(1) - 1#
         Else
-            eventDate = CDbl(Date)
+            eventDate = 0#
+            If managed Then eventDate = MMF銘柄_無取引基準日(gen)
+            If eventDate = 0# Then eventDate = CDbl(Date)
         End If
         MMF口座_行追加 records, eventDate, 0#, "期首残高（口座別簿価）", _
                            qty(2), qty(1), cost(1) + cost(2), cost(1), valuePerUnit, True
+    End If
+
+    ' 原本の無取引基準日に限り、当日の残高を表示する。年末以外を年末と表示しない。
+    If n = 0 And managed Then
+        eventDate = MMF銘柄_無取引基準日(gen)
+        If eventDate > 0# Then
+            MMF口座_行追加 records, eventDate, 0#, "無取引・原本基準日現在", _
+                qty(2), qty(1), cost(1) + cost(2), cost(1), valuePerUnit, True
+        End If
     End If
 
     prevYear = 0
