@@ -330,6 +330,21 @@ PrintFailed:
 End Sub
 
 ' Ctrl+Pで直接印刷する場合にも最新データへ更新する。
+' 旧集計を最新の申告資料と誤認しないための表示。入力・設定値は変更しない。
+Public Sub MMF口座_まとめ未更新(ByVal reason As String)
+    Dim ws As Worksheet
+    On Error Resume Next
+    Set ws = MMF口座_シート取得(SUMMARY_SHEET)
+    If ws Is Nothing Then Exit Sub
+    ws.Range("A4").Value = "未更新：旧集計の可能性があります。まとめ表更新を実行してください。口座移管は別途確認。"
+    ws.Range("A4").Font.Color = RGB(159, 39, 33)
+    ws.Range("J8").Value = "集計状態"
+    ws.Range("K8").Value = reason
+    ws.Range("K8").Font.Color = RGB(159, 39, 33)
+    ws.Range("K8").ShrinkToFit = True
+    On Error GoTo 0
+End Sub
+
 Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True) As Boolean
     Dim gen As Worksheet, spec As Worksheet, out As Worksheet
     Dim d() As Double, acct() As Long, sourceRows() As Long
@@ -338,11 +353,11 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
     Dim rowIndex As Long, col As Long
     Dim sourceWs As Worksheet, eventDate As Double, lastAccountDate As Double
     Dim qty(1 To 2) As Double, cost(1 To 2) As Double
-    Dim delta As Double, amount As Double, unitValue As Double
+    Dim delta As Double, amount As Double, unitValue As Double, expectedQty As Double
     Dim opening As Variant, v As Variant, contents As Variant
     Dim records As Collection, printedRecords As Collection
     Dim output() As Variant, rowValues As Variant
-    Dim lastOut As Long, invalidRow As String, errText As String
+    Dim lastOut As Long, invalidRow As String, errText As String, invalidReason As String
     Dim name1 As String, name2 As String, ccy1 As String, ccy2 As String
     Dim oldEvents As Boolean, oldScreen As Boolean
     Dim valuePerUnit As Double, displayMode As String
@@ -419,22 +434,35 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
         End If
         For rowNo = FIRST_TRADE To lastRow
             If Application.CountA(sourceWs.Range("A" & rowNo & ":J" & rowNo)) > 0 Then
+                invalidReason = "K列の入力判定の数式がありません。計算式修復を実行してください。"
+                If Not sourceWs.Cells(rowNo, "K").HasFormula Then GoTo InvalidTransaction
                 v = sourceWs.Cells(rowNo, "K").Value2
+                invalidReason = "K列の入力判定がExcelエラーです。計算式修復または入力を確認してください。"
                 If IsError(v) Then GoTo InvalidTransaction
+                invalidReason = "K列の入力判定：" & CStr(v)
                 If CStr(v) <> "OK" Then GoTo InvalidTransaction
+                invalidReason = "A列の日付が正しいExcel日付ではありません。"
                 v = sourceWs.Cells(rowNo, "A").Value2
+                If IsError(v) Then GoTo InvalidTransaction
                 If Not IsNumeric(v) Then GoTo InvalidTransaction
                 If CDbl(v) < 61# Then GoTo InvalidTransaction
+                If CDbl(v) > 2958465# Then GoTo InvalidTransaction
                 If CDbl(v) < lastAccountDate Then
                     Err.Raise vbObjectError + 829, , _
                               sourceWs.Name & "!" & CStr(rowNo) & _
                               "の日付が前行よりも前です。日付順に入力してください。"
                 End If
                 lastAccountDate = CDbl(v)
+                invalidReason = "T列（残高数量）またはV列（円貨簿価）の数式がありません。計算式修復を実行してください。"
+                If Not sourceWs.Cells(rowNo, "T").HasFormula Or _
+                   Not sourceWs.Cells(rowNo, "V").HasFormula Then GoTo InvalidTransaction
+                invalidReason = "T列（残高数量）またはV列（円貨簿価）が数値ではありません。"
                 If Not IsNumeric(sourceWs.Cells(rowNo, "T").Value2) Or _
                    Not IsNumeric(sourceWs.Cells(rowNo, "V").Value2) Then
                     GoTo InvalidTransaction
                 End If
+                invalidReason = "V列（円貨簿価）が負の数です。"
+                If CDbl(sourceWs.Cells(rowNo, "V").Value2) < 0# Then GoTo InvalidTransaction
                 n = n + 1
                 d(n) = CDbl(Fix(CDbl(v)))
                 acct(n) = accountNo
@@ -482,8 +510,14 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
             If CDbl(v) > 0 Then delta = -CDbl(v)
         End If
 
+        expectedQty = qty(accountNo) + delta
         qty(accountNo) = CDbl(sourceWs.Cells(rowNo, "T").Value2)
         cost(accountNo) = CDbl(sourceWs.Cells(rowNo, "V").Value2)
+        If Abs(qty(accountNo) - expectedQty) > _
+           Application.Max(0.0000001, Abs(expectedQty) * 0.000000000001) Then
+            Err.Raise vbObjectError + 830, , sourceWs.Name & "!" & rowNo & _
+                      "の残高数量（T列）が前残高＋買付－売付と一致しません。計算式修復を実行してください。"
+        End If
         If qty(accountNo) < -0.00000001 Then
             Err.Raise vbObjectError + 826, , sourceWs.Name & "!" & rowNo & "の残高数量が負です。"
         End If
@@ -600,6 +634,8 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
         .Range("J5").Value = "表示単位"
         .Range("K5").Value = displayMode
         .Range("K5").Interior.Color = RGB(255, 244, 202)
+        .Range("J8").Value = "集計状態"
+        .Range("K8").Value = "更新済み"
         With .Range("K5").Validation
             .Delete
             .Add Type:=xlValidateList, AlertStyle:=xlValidAlertStop, _
@@ -694,10 +730,11 @@ Finish:
 InvalidTransaction:
     Err.Raise vbObjectError + 828, , _
               sourceWs.Name & "!" & CStr(rowNo) & _
-              "の入力判定を確認してください。K列がOKでなければ集計しません。"
+              "： " & invalidReason
 
 Failure:
     errText = Err.Description
+    Call MMF口座_まとめ未更新(errText)
     If Not quiet Then
         MsgBox "口座別まとめ表を更新できませんでした。" & vbCrLf & errText, _
                vbExclamation, "外貨建MMF"

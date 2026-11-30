@@ -38,7 +38,7 @@ Private Sub MMF台帳_選択行編集(ByVal addMode As Boolean)
     Dim oldEvents As Boolean, oldScreen As Boolean, oldCalc As XlCalculation
     Dim wasProtected As Boolean, stateTaken As Boolean, success As Boolean
     Dim actionName As String, errDetail As String
-    Dim inputsBefore As Variant, dataChanged As Boolean
+    Dim inputsBefore As Variant, dataChanged As Boolean, summaryUpdated As Boolean
 
     If mRowHandling Then Exit Sub
     On Error GoTo Failed
@@ -172,7 +172,7 @@ CleanExit:
     On Error GoTo 0
     If success Then
         ' まとめ表の更新は任意。異常な別口座の取引があっても行編集を巻き戻さない。
-        Call MMF口座_まとめ更新(True)
+        summaryUpdated = MMF口座_まとめ更新(False)
         ' まとめ表の再集計後も操作元の台帳に戻す。
         ws.Activate
         If addMode Then
@@ -180,8 +180,13 @@ CleanExit:
         Else
             ws.Cells(selectedRows(n), 1).Select
         End If
-        MsgBox "安全な行" & actionName & "を実行しました。" & vbCrLf & _
-               "入力データと移動平均取得費を再計算しました。", vbInformation, "外貨建MMF"
+        If summaryUpdated Then
+            MsgBox "安全な行" & actionName & "を実行しました。" & vbCrLf & _
+                   "入力データと移動平均取得費を再計算しました。", vbInformation, "外貨建MMF"
+        Else
+            MsgBox "行" & actionName & "は実行済みです。ただし口座別まとめは未更新です。" & vbCrLf & _
+                   "入力・計算式を確認し、まとめ表更新を実行してください。", vbExclamation, "外貨建MMF"
+        End If
     End If
     Exit Sub
 

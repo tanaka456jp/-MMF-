@@ -305,7 +305,11 @@ Private Function MMF印刷_更新本体(ByVal quiet As Boolean) As Boolean
     For rowNo = FIRST_SOURCE_ROW To lastSource
         If Application.CountA(src.Range("A" & rowNo & ":J" & rowNo)) > 0 Then
             n = n + 1
-            If CStr(src.Cells(rowNo, "K").Value2) <> "OK" Then bad = bad + 1
+            If IsError(src.Cells(rowNo, "K").Value2) Then
+                bad = bad + 1
+            ElseIf CStr(src.Cells(rowNo, "K").Value2) <> "OK" Then
+                bad = bad + 1
+            End If
         End If
     Next rowNo
 
@@ -362,7 +366,8 @@ Private Function MMF印刷_更新本体(ByVal quiet As Boolean) As Boolean
         .Range("A2:F2").Merge
         .Range("G2:J2").Merge
         .Range("K2:L2").Merge
-        .Range("A2").Formula = "=""銘柄・口座：""&" & MMF印刷_参照(sourceName, "B", 3)
+        .Range("A2").Formula = "=""銘柄・口座：""&" & MMF印刷_参照(sourceName, "B", 3) & _
+            "&" & Chr$(34) & "／" & Replace(sourceName, Chr$(34), Chr$(34) & Chr$(34)) & Chr$(34)
         .Range("G2").Formula = "=""通貨：""&" & MMF印刷_参照(sourceName, "F", 3)
         .Range("K2").Formula = "=""出力：""&TEXT(TODAY(),""yy/m/d"")"
         .Range("A2:L2").Interior.Color = RGB(219, 234, 243)

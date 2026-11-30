@@ -276,6 +276,19 @@ End Sub
 Private Sub Workbook_SheetChange(ByVal Sh As Object, ByVal Target As Range)
     On Error GoTo ChangeFailed
     Call MMF台帳_構造変更時修復(Sh, Target)
+    If TypeName(Sh) <> "Worksheet" Then Exit Sub
+    Select Case Sh.Name
+        Case "一般口座", "特定口座"
+            If Not Application.Intersect(Target, Sh.Range("B3:F4,A12:Y" & Sh.Rows.Count)) Is Nothing Then
+                Call MMF口座_まとめ未更新("台帳変更：" & Sh.Name)
+            End If
+        Case "為替データ"
+            Call MMF口座_まとめ未更新("為替データ変更")
+        Case "口座別まとめ"
+            If Not Application.Intersect(Target, Sh.Range("K2,K5")) Is Nothing Then
+                Call MMF口座_まとめ未更新("集計設定変更")
+            End If
+    End Select
     Exit Sub
 
 ChangeFailed:
