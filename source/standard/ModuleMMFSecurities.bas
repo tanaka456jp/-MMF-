@@ -1565,6 +1565,8 @@ Public Sub MMF銘柄_差分候補()
                                 If fx <= 0# Then Err.Raise vbObjectError + 972, , "外貨約定額が不足しています。"
                                 If MMF銘柄_文字(a(r, 11)) = "" Or MMF銘柄_文字(a(r, 12)) = "" Then Err.Raise vbObjectError + 972, , "出典PDF・頁が不足しています。"
                                 key = MMF銘柄_差分署名(Array(code, label, ccy, dayNo, kind, buy, MMF銘柄_数値(a(r, 4)), sell, fx, a(r, 11), a(r, 12), a(r, 8), a(r, 9)))
+                                If MMF銘柄_文字(a(r, 7)) <> "" Then a(r, 7) = MMF銘柄_数値(a(r, 7))
+                                If MMF銘柄_文字(a(r, 8)) <> "" Then a(r, 8) = MMF銘柄_差分日(a(r, 8))
                                 MMF銘柄_差分加算 newCounts, key
                                 rows.Add Array(key, "'" & code, "'" & label, ccy, dayNo, kind, buy, sell, fx, "'" & MMF銘柄_文字(a(r, 11)), "'" & MMF銘柄_文字(a(r, 12)), _
                                     MMF銘柄_数値(a(r, 4)), a(r, 7), a(r, 8), "'" & MMF銘柄_文字(a(r, 9)), "'" & MMF銘柄_文字(a(r, 10)), "'" & raw.Name, r + 5)
@@ -1601,7 +1603,7 @@ Public Sub MMF銘柄_差分候補()
     Set out = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
     out.Name = "差分取込候補"
     out.Range("A1").Value2 = "差分取込候補（未反映・申告資料不可）"
-    out.Range("A2").Value2 = "既存取込確認表との比較です。現行台帳との一致・口座・円貨額・取得費は未確認です。"
+    out.Range("A2").Value2 = "既存取込確認表との比較です。現行台帳との一致・口座・円貨額・取得費は未確認です。黄色欄のみ入力できます。"
     out.Range("A3").Value2 = "今回原本にない既存明細：" & countMissing & "件（期間限定資料・訂正等を要確認）。既存明細を削除しません。"
     out.Range("A4:W4").Value = Array("判定", "銘柄コード", "銘柄名", "通貨", "約定日", "取引区分", "買付数量", "売付数量", "外貨約定額", "出典PDF", "PDF頁", _
         "買付単価", "原本円貨額", "受渡日", "原本金額欄", "原本備考", "元シート", "原本行", "口座区分", "確認円貨額", "為替区分", "指定レート", "金額確認")
