@@ -6,7 +6,7 @@
 
 1. Draft PR #1 の検証対象SHAを確認し、専用テスト環境へチェックアウトする。
 2. デスクトップ版Excelの起動、ライセンス、VBProjectへのアクセス許可を確認する。組織の設定・セキュリティ製品を回避しない。
-3. リポジトリのルートから PowerShell で `& .\scripts\Test-MmfExcel.ps1` を実行する。顧客ファイルは指定しない。
+3. リポジトリのルートから PowerShell で `& .\scripts\Test-MmfExcelReadiness.ps1` を実行する。MMF_EXCEL_PREFLIGHT=PASS の場合のみ `& .\scripts\Test-MmfExcel.ps1` を実行する。顧客ファイルは指定しない。
 4. 結果に VBA_COMPILE=PASS、TRANSFER_CHRONOLOGY=PASS、GENERAL_SUMMARY=PASS、SAVE_REOPEN=PASS、MMF_EXCEL_SMOKE=PASS が揃い、終了コードが0のときだけ対象SHAのスモーク合格とする。検証SHA、Excelバージョン、日時、結果を記録する（顧客情報不要）。
 
 ## Actions
@@ -22,3 +22,14 @@
 このスモークはコンパイル・移管試算・保存再読込のみ。起動イベントは無効化されているため、通常起動・取込操作・印刷・正式な台帳反映・VBAUpdaterそのものを検証したことにはならない。
 
 一般口座単価の実行時自己試験は、合成データで期首・特定口座買付・一般口座買付・全売却・年末、年次／月次／明細のF/G/H値を確認する。実シート描画・印刷は別途検証する。
+
+## 事前診断の判定
+
+- Windows interactive session: Session 0 のサービス実行や対話デスクトップを利用できない状態を拒否。
+- Excel COM startup / Excel blank workbook: デスクトップExcelの起動と空ブック作成。
+- VBProject access / VBComponents access: VBAプロジェクトへの読み取りアクセス。
+- VBE compile command access: コンパイルコマンドの存在確認。コンパイル実行は別工程。
+
+事前診断は空ブックのみ使用し、保存しない。設定変更・Runner登録・組織セキュリティの回避を行わない。BLOCKED の場合は表示された段階と HRESULT を確認する。PASS は準備完了のみを意味し、実機スモーク合格ではない。
+
+Runnerの有効化には隔離環境の準備と管理者による明示的な設定が必要。GitHub Actionsの gate が BLOCKED を返す場合、Excelは実行されていない。赤表示を消す目的で安全条件を解除しない。
