@@ -1964,7 +1964,8 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
     Dim item As Variant, opening As Variant, previous As Variant, current As Variant, historical As Variant, result As Variant, k As Variant, data() As Variant
     Dim headers As Variant, combinedQty As Double, status As String, oldEvents As Boolean, oldAlerts As Boolean, oldScreen As Boolean, captured As Boolean
     Dim oldVisibility As XlSheetVisibility, templateCaptured As Boolean, oldCalculation As XlCalculation, msg As String, cleanupFailed As Boolean
-    Dim reportName As String, backupFolder As String, backupPath As String, historyCount As Long
+    Dim reportName As String, backupFolder As String, backupPath As String, historyCount As Long, summaryCount As Long
+    Dim rebuiltLedgers As Object
     If mBusy Then Exit Sub
     On Error GoTo Failed
     reportName = IIf(prepareBackup, "差分反映前再試算", "差分追加試算")
@@ -1994,6 +1995,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
     Next col
     If InStr(1, CStr(template.Range("K12").Formula), "売買数量が重複") = 0 Or InStr(1, CStr(template.Range("Y12").Formula), "MMF為替_取得") = 0 Then Err.Raise vbObjectError + 975, , "計算式ひな形を更新してください。"
     Set ledgers = CreateObject("Scripting.Dictionary")
+    Set rebuiltLedgers = CreateObject("Scripting.Dictionary")
     Set additions = CreateObject("Scripting.Dictionary")
     Set dates = CreateObject("Scripting.Dictionary")
     Set names = CreateObject("Scripting.Dictionary")
@@ -2146,6 +2148,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
         If acct = "一般口座" And CDbl(current(0)) > 0# Then result(11) = CDbl(current(2)) / CDbl(current(0))
         results.Add result
         finalStates(k) = current
+        rebuiltLedgers.Add k, trial
     Next k
     ' 追加なしの口座・銘柄も含めて原本最終残高を検証する。
     For Each k In names.Keys
@@ -2158,6 +2161,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
         If Abs(combinedQty - CDbl(evidence(1))) > 0.000001 Then Err.Raise vbObjectError + 975, , "原本期末数量と両口座合計が不一致：" & code
         reconciled.Add Array("'" & code, "'" & CStr(names(code)), CStr(currencies(code)), evidence(0), evidence(1), genState(0), specState(0), combinedQty, combinedQty - CDbl(evidence(1)), "'" & evidence(2), "'" & evidence(3), "数量一致")
     Next k
+    summaryCount = MMF銘柄_差分まとめ検証(ix, ledgers, rebuiltLedgers, created)
     historyCount = MMF銘柄_差分履歴検証(review, candidate, additions, created)
     ' 一時台帳をすべて削除してから結果表を作成する。
     ix.Activate
@@ -2184,6 +2188,8 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
     out.Range("A3").Value2 = "全件再計算と複製台帳への末尾追記・復元試験を比較。既存台帳を変更・保存しません。"
     out.Range("AA5").Value2 = "複製取込確認表の履歴追加・再取込照合件数（未反映）"
     out.Range("AA6").Value2 = historyCount
+    out.Range("AA7").Value2 = "一時まとめ表の全3表示単位・照合済銘柄数（未反映）"
+    out.Range("AA8").Value2 = summaryCount
     out.Columns("AA").ColumnWidth = 65
     out.Range("A4:L4").Value = Array("銘柄コード", "銘柄名", "通貨", "口座", "追加件数", "従前数量", "従前外貨簿価", "従前円貨簿価", "試算数量", "試算外貨簿価", "試算円貨簿価", "一般口座取得単価（円）")
     ReDim data(1 To results.Count, 1 To 12)
@@ -2558,3 +2564,144 @@ Private Function MMF銘柄_差分履歴検証(ByVal review As Worksheet, ByVal c
     target.Protect Password:="1234", AllowFiltering:=True
     MMF銘柄_差分履歴検証 = total
 End Function
+
+' 変更銘柄だけを対象に、両口座の複製と専用出力で既存まとめ処理を試す。
+Private Function MMF銘柄_差分まとめ検証(ByVal ix As Worksheet, ByVal ledgers As Object, _
+    ByVal rebuiltLedgers As Object, ByVal created As Collection) As Long
+    Dim r As Long, n As Long, code As String, genKey As String, specKey As String, suffix As String
+    Dim gen As Worksheet, spec As Worksheet, sourceWs As Worksheet, out As Worksheet, originalOut As Worksheet
+    Dim mode As Variant, oldMode As String, oldData As Variant, addr As String, afterData As Variant, i As Long, c As Long
+    For r = FIRST_INDEX To ix.Cells(ix.Rows.Count, "A").End(xlUp).Row
+        code = MMF銘柄_文字(ix.Cells(r, 1).Value2)
+        genKey = code & Chr$(30) & "一般口座"
+        specKey = code & Chr$(30) & "特定口座"
+        If rebuiltLedgers.Exists(genKey) Or rebuiltLedgers.Exists(specKey) Then
+            n = n + 1
+            suffix = Format$(n, "0000")
+            Set originalOut = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(r, 6).Value2))
+            If originalOut Is Nothing Then Err.Raise vbObjectError + 980, , "既存まとめ表がありません。"
+            If Not MMF銘柄_まとめ対象(originalOut) Then Err.Raise vbObjectError + 980, , "既存まとめ表の登録が不正です。"
+            addr = originalOut.UsedRange.Address
+            oldData = originalOut.Range(addr).Formula
+            oldMode = MMF銘柄_文字(originalOut.Range("K5").Value2)
+            If oldMode <> "年次" And oldMode <> "月次" And oldMode <> "明細" Then Err.Raise vbObjectError + 980, , "既存まとめ表の表示単位が不正です。"
+            Set sourceWs = ledgers(genKey)
+            If rebuiltLedgers.Exists(genKey) Then Set sourceWs = rebuiltLedgers(genKey)
+            Set gen = MMF銘柄_差分まとめ複製(sourceWs, "MMF_TMP_G" & suffix, created)
+            Set sourceWs = ledgers(specKey)
+            If rebuiltLedgers.Exists(specKey) Then Set sourceWs = rebuiltLedgers(specKey)
+            Set spec = MMF銘柄_差分まとめ複製(sourceWs, "MMF_TMP_S" & suffix, created)
+            If Not MMF銘柄_シート("MMF_TMP_M" & suffix) Is Nothing Then Err.Raise vbObjectError + 980, , "一時まとめ表名が衝突しています。"
+            Set out = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+            created.Add out
+            out.Name = "MMF_TMP_M" & suffix
+            For Each mode In Array("年次", "月次", "明細")
+                out.Range("K5").Value2 = CStr(mode)
+                If Not MMF口座_まとめ更新(True, Nothing, gen, spec, out) Then Err.Raise vbObjectError + 980, , "一時まとめ表の再生成に失敗：" & code
+                If CStr(out.Range("K5").Value2) <> CStr(mode) Then Err.Raise vbObjectError + 980, , "まとめ表の表示単位が不一致です。"
+                Call MMF銘柄_差分まとめ行照合(gen, spec, out)
+            Next mode
+            ' 最後に利用者の既存表示単位を復元して検証。正式まとめ表は書き換えない。
+            out.Range("K5").Value2 = oldMode
+            If Not MMF口座_まとめ更新(True, Nothing, gen, spec, out) Then Err.Raise vbObjectError + 980, , "既存表示単位の再生成に失敗しました。"
+            Call MMF銘柄_差分まとめ行照合(gen, spec, out)
+            If originalOut.UsedRange.Address <> addr Then Err.Raise vbObjectError + 980, , "正式まとめ表の範囲が変化しました。"
+            afterData = originalOut.Range(addr).Formula
+            For i = 1 To UBound(oldData, 1)
+                For c = 1 To UBound(oldData, 2)
+                    If Not MMF銘柄_差分計算一致(oldData(i, c), afterData(i, c)) Then Err.Raise vbObjectError + 980, , "正式まとめ表の内容が変化しました。"
+                Next c
+            Next i
+        End If
+    Next r
+    If n = 0 Then Err.Raise vbObjectError + 980, , "まとめ試算対象がありません。"
+    MMF銘柄_差分まとめ検証 = n
+End Function
+
+Private Function MMF銘柄_差分まとめ複製(ByVal sourceWs As Worksheet, ByVal tmpName As String, ByVal created As Collection) As Worksheet
+    Dim target As Worksheet
+    If Not (sourceWs.Parent Is ThisWorkbook) Then Err.Raise vbObjectError + 980, , "まとめ試算元が不正です。"
+    If Not MMF銘柄_シート(tmpName) Is Nothing Then Err.Raise vbObjectError + 980, , "一時口座名が衝突しています。"
+    sourceWs.Copy After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
+    Set target = ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
+    created.Add target
+    target.Name = tmpName
+    target.Visible = xlSheetVisible
+    Set MMF銘柄_差分まとめ複製 = target
+End Function
+
+' まとめの全行を、口座台帳の時系列（同日一般→特定）を独立に消費して照合する。
+Private Sub MMF銘柄_差分まとめ行照合(ByVal gen As Worksheet, ByVal spec As Worksheet, ByVal out As Worksheet)
+    Dim ws As Worksheet, nextRow(1 To 2) As Long, lastRow(1 To 2) As Long, qty(1 To 2) As Double, cost(1 To 2) As Double
+    Dim dates(1 To 2) As Double, inc(1 To 2) As Double, wanted(1 To 2) As Double
+    Dim r As Long, i As Long, c As Long, chosen As Long, consumed As Long, dayStart As Double, dayEnd As Double
+    Dim d As Double, firstDay As Double, lastDay As Double, v As Variant, delta As Double
+    For i = 1 To 2
+        If i = 1 Then Set ws = gen Else Set ws = spec
+        qty(i) = MMF銘柄_数値(ws.Range("B4").Value2)
+        cost(i) = MMF銘柄_数値(ws.Range("F4").Value2)
+        nextRow(i) = 12: lastRow(i) = 11
+        For c = 1 To 10
+            lastRow(i) = Application.Max(lastRow(i), ws.Cells(ws.Rows.Count, c).End(xlUp).Row)
+        Next c
+    Next i
+    If CStr(out.Range("H5").Value2) <> "合計取得費（円）" Then Err.Raise vbObjectError + 980, , "H列の集計仕様が不一致です。"
+    For r = 6 To out.Cells(out.Rows.Count, "A").End(xlUp).Row
+        dayStart = MMF銘柄_差分日(out.Cells(r, "A").Value2)
+        If IsEmpty(out.Cells(r, "B").Value2) Then
+            For i = 1 To 2
+                If i = 1 Then Set ws = gen Else Set ws = spec
+                If nextRow(i) <= lastRow(i) Then
+                    If MMF銘柄_差分日(ws.Cells(nextRow(i), "A").Value2) <= dayStart Then Err.Raise vbObjectError + 980, , "まとめ基準日に未集計の取引があります。"
+                End If
+            Next i
+            Call MMF銘柄_差分まとめ数値(out.Cells(r, "D").Value2, qty(2))
+            Call MMF銘柄_差分まとめ数値(out.Cells(r, "E").Value2, qty(1))
+        Else
+            dayEnd = MMF銘柄_差分日(out.Cells(r, "B").Value2)
+            wanted(1) = CDbl(out.Cells(r, "E").Value2): wanted(2) = CDbl(out.Cells(r, "D").Value2)
+            inc(1) = 0#: inc(2) = 0#: firstDay = 0#: lastDay = 0#
+            Do
+                For i = 1 To 2
+                    dates(i) = 3000000#
+                    If i = 1 Then Set ws = gen Else Set ws = spec
+                    If nextRow(i) <= lastRow(i) Then dates(i) = MMF銘柄_差分日(ws.Cells(nextRow(i), "A").Value2)
+                Next i
+                chosen = 1
+                If dates(2) < dates(1) Then chosen = 2
+                d = dates(chosen)
+                If d > dayEnd Or d < dayStart Then Err.Raise vbObjectError + 980, , "まとめ取引日が台帳と不一致です。"
+                If chosen = 1 Then Set ws = gen Else Set ws = spec
+                delta = MMF銘柄_数値(ws.Cells(nextRow(chosen), "C").Value2) - MMF銘柄_数値(ws.Cells(nextRow(chosen), "E").Value2)
+                If delta * wanted(chosen) <= 0# Then Err.Raise vbObjectError + 980, , "まとめの口座別増減方向が不一致です。"
+                inc(chosen) = inc(chosen) + delta
+                If Abs(inc(chosen)) > Abs(wanted(chosen)) + 0.0000001 Then Err.Raise vbObjectError + 980, , "まとめの口座別増減数量が不一致です。"
+                qty(chosen) = MMF銘柄_数値(ws.Cells(nextRow(chosen), "T").Value2)
+                cost(chosen) = MMF銘柄_数値(ws.Cells(nextRow(chosen), "V").Value2)
+                nextRow(chosen) = nextRow(chosen) + 1
+                consumed = consumed + 1
+                If firstDay = 0# Then firstDay = d
+                lastDay = d
+                If Abs(inc(1) - wanted(1)) <= 0.0000001 And Abs(inc(2) - wanted(2)) <= 0.0000001 Then Exit Do
+            Loop
+            If firstDay <> dayStart Or lastDay <> dayEnd Then Err.Raise vbObjectError + 980, , "まとめの開始・終了日が不一致です。"
+        End If
+        v = out.Cells(r, "F").Value2
+        If qty(1) = 0# Then
+            If IsError(v) Then Err.Raise vbObjectError + 980, , "F列がエラーです。"
+            If Len(CStr(v)) <> 0 Then Err.Raise vbObjectError + 980, , "一般口座数量ゼロ時のF列が空欄ではありません。"
+        Else
+            Call MMF銘柄_差分まとめ数値(v, cost(1) / qty(1))
+        End If
+        Call MMF銘柄_差分まとめ数値(out.Cells(r, "G").Value2, qty(1) + qty(2))
+        Call MMF銘柄_差分まとめ数値(out.Cells(r, "H").Value2, cost(1) + cost(2))
+    Next r
+    If consumed <> lastRow(1) + lastRow(2) - 22 Then Err.Raise vbObjectError + 980, , "まとめ表の集計件数が不一致です。"
+    Call MMF銘柄_差分まとめ数値(out.Range("K4").Value2, CDbl(consumed))
+End Sub
+
+Private Sub MMF銘柄_差分まとめ数値(ByVal v As Variant, ByVal expected As Double)
+    If IsError(v) Or IsEmpty(v) Or IsNull(v) Then Err.Raise vbObjectError + 980, , "まとめ表の数値が不足しています。"
+    If Not IsNumeric(v) Or VarType(v) = vbString Or VarType(v) = vbBoolean Then Err.Raise vbObjectError + 980, , "まとめ表の数値形式が不正です。"
+    If Abs(CDbl(v) - expected) > Application.Max(0.0000001, Abs(expected) * 0.000000000001) Then Err.Raise vbObjectError + 980, , "まとめ表の数値が台帳と不一致です。"
+End Sub

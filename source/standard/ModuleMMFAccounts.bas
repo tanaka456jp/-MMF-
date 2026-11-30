@@ -348,7 +348,8 @@ Public Sub MMF口座_まとめ未更新(ByVal reason As String, Optional ByVal c
     On Error GoTo 0
 End Sub
 
-Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True, Optional ByVal context As Worksheet = Nothing) As Boolean
+Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True, Optional ByVal context As Worksheet = Nothing, _
+    Optional ByVal trialGen As Worksheet = Nothing, Optional ByVal trialSpec As Worksheet = Nothing, Optional ByVal trialOut As Worksheet = Nothing) As Boolean
     Dim gen As Worksheet, spec As Worksheet, out As Worksheet
     Dim d() As Double, acct() As Long, sourceRows() As Long
     Dim allRows As Long, n As Long, idx As Long, lastRow As Long
@@ -364,6 +365,7 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
     Dim name1 As String, name2 As String, ccy1 As String, ccy2 As String
     Dim oldEvents As Boolean, oldScreen As Boolean
     Dim valuePerUnit As Double, displayMode As String, managed As Boolean, summaryName As String
+    Dim trialMode As Boolean
 
     If mSummaryRunning Then
         MMF口座_まとめ更新 = True
@@ -374,6 +376,16 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
     oldScreen = Application.ScreenUpdating
     On Error GoTo Failure
 
+    trialMode = Not (trialGen Is Nothing And trialSpec Is Nothing And trialOut Is Nothing)
+    If trialMode Then
+        If trialGen Is Nothing Or trialSpec Is Nothing Or trialOut Is Nothing Then Err.Raise vbObjectError + 832, , "一時まとめ表の3シートが必要です。"
+        If Not (trialGen.Parent Is ThisWorkbook) Or Not (trialSpec.Parent Is ThisWorkbook) Or Not (trialOut.Parent Is ThisWorkbook) Then Err.Raise vbObjectError + 832, , "一時まとめ表のブックが不正です。"
+        If Not trialGen.Name Like "MMF_TMP_G####" Or Not trialSpec.Name Like "MMF_TMP_S####" Or Not trialOut.Name Like "MMF_TMP_M####" Then Err.Raise vbObjectError + 832, , "正式シートへの試算出力は禁止です。"
+        If Right$(trialGen.Name, 4) <> Right$(trialOut.Name, 4) Or Right$(trialSpec.Name, 4) <> Right$(trialOut.Name, 4) Then Err.Raise vbObjectError + 832, , "一時まとめ表の組合せが不正です。"
+        managed = True
+        Set gen = trialGen: Set spec = trialSpec: Set out = trialOut
+        summaryName = trialOut.Name
+    Else
     If context Is Nothing Then
         If ActiveWorkbook Is ThisWorkbook Then
             If TypeName(ActiveSheet) = "Worksheet" Then Set context = ActiveSheet
@@ -387,6 +399,7 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
     Else
         Set gen = MMF口座_シート取得(GENERAL_LEDGER)
         Set spec = MMF口座_シート取得(SPECIFIC_LEDGER)
+    End If
     End If
     If gen Is Nothing Or spec Is Nothing Then
         Err.Raise vbObjectError + 821, , _
@@ -402,7 +415,7 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
                   "2口座のB3（銘柄）・F3（通貨）を同じ値に設定してください。"
     End If
 
-    Set out = MMF口座_シート取得(summaryName)
+    If Not trialMode Then Set out = MMF口座_シート取得(summaryName)
     valuePerUnit = 0.01
     displayMode = "年次"
     If Not out Is Nothing Then
@@ -753,6 +766,7 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
         End With
     End With
 
+    If Not trialMode Then
     MMF口座_ボタン out, out.Range("J6:K7"), "MMF_SummaryRefresh", _
                        "まとめ表更新", "MMF口座_まとめ表更新"
     MMF口座_ボタン out, out.Range("J9:K10"), "MMF_SummaryPrint", _
@@ -765,6 +779,7 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
                            "別ブック取込", "MMF口座_別ブックから取込"
     End If
 
+    End If
     MMF口座_まとめ更新 = True
 
 Finish:
@@ -782,7 +797,7 @@ InvalidTransaction:
 
 Failure:
     errText = Err.Description
-    Call MMF口座_まとめ未更新(errText, context)
+    If Not trialMode Then Call MMF口座_まとめ未更新(errText, context)
     If Not quiet Then
         MsgBox "口座別まとめ表を更新できませんでした。" & vbCrLf & errText, _
                vbExclamation, "外貨建MMF"
