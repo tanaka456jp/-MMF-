@@ -78,6 +78,10 @@ try {
     $macro = "'" + $book.Name + "'!ModuleMMFTransfer." + $match.Groups[1].Value
     if ([string]$excel.Run($macro) -cne 'PASS') { throw 'Synthetic chronology self-test failed' }
     Write-Output 'TRANSFER_CHRONOLOGY=PASS'
+    $stage = 'synthetic general account summary'
+    $summaryMacro = "'" + $book.Name + "'!ModuleMMFAccounts.MMFSummarySelfTest"
+    if ([string]$excel.Run($summaryMacro) -cne 'PASS') { throw 'Summary self-test failed' }
+    Write-Output 'GENERAL_SUMMARY=PASS'
     $stage = 'save/reopen working copy'
     $book.Save()
     $book.Close($false)
@@ -86,6 +90,7 @@ try {
     $book = $excel.Workbooks.Open($copy, 0, $false)
     $excel.AutomationSecurity = 3
     if ([string]$excel.Run($macro) -cne 'PASS') { throw 'Reopened workbook self-test failed' }
+    if ([string]$excel.Run($summaryMacro) -cne 'PASS') { throw 'Reopened summary self-test failed' }
     Write-Output 'SAVE_REOPEN=PASS'
 } catch {
     # Never log worksheet contents, paths from client data, or raw COM messages.

@@ -982,3 +982,33 @@ Private Sub MMF口座_ボタン(ByVal ws As Worksheet, ByVal place As Range, _
         End With
     End With
 End Sub
+
+' Synthetic runtime check: no worksheets or client data modified.
+Public Function MMFSummarySelfTest() As String
+    Dim rec As Collection, grouped As Collection, r As Variant, mode As Variant
+    Dim dt As Double
+    dt = CDbl(DateSerial(2025, 1, 1))
+    Set rec = New Collection
+    Call MMF口座_行追加(rec, dt, 0#, "opening", 200#, 100#, 550#, 150#, -1#, True)
+    Call MMF口座_行追加(rec, dt, dt, "specific buy", 100#, 0#, 1050#, 150#, -1#, False, 300#, 100#)
+    Call MMF口座_行追加(rec, dt + 1#, dt + 1#, "general buy", 0#, 100#, 1300#, 400#, -1#, False, 300#, 200#)
+    Call MMF口座_行追加(rec, dt + 2#, dt + 2#, "general sell", 0#, -200#, 900#, 0#, -1#, False, 300#, 0#)
+    Call MMF口座_行追加(rec, CDbl(DateSerial(2025, 12, 31)), 0#, "closing", 300#, 0#, 900#, 0#, -1#, True)
+    r = rec(2)
+    If r(6) <> 1.5 Or r(7) <> 400# Or r(8) <> 1050# Then GoTo Failed
+    For Each mode In Array("年次", "月次", "明細")
+        Set grouped = MMF口座_表示単位集約(rec, CStr(mode))
+        r = grouped(1)
+        If r(6) <> 1.5 Then GoTo Failed
+        r = grouped(grouped.Count - 2)
+        If r(6) <> 2# Or r(7) <> 500# Or r(8) <> 1300# Then GoTo Failed
+        r = grouped(grouped.Count - 1)
+        If CStr(r(6)) <> "" Or r(7) <> 300# Or r(8) <> 900# Then GoTo Failed
+        r = grouped(grouped.Count)
+        If CStr(r(6)) <> "" Or r(7) <> 300# Or r(8) <> 900# Then GoTo Failed
+    Next mode
+    MMFSummarySelfTest = "PASS"
+    Exit Function
+Failed:
+    Err.Raise vbObjectError + 988, , "General account summary self-test FAIL"
+End Function
