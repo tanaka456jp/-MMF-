@@ -1,0 +1,244 @@
+Attribute VB_Name = "ModuleMMFTransfer"
+Option Explicit
+
+' 取得価額を引き継ぐ特定口座から一般口座への払出しを試算する。
+' 通常売買に変換せず、原本・取引行・確定済みまとめ表へ一切書き込まない。
+' 証券会社の払出し資料の取得費を使用。費用・NISA・他社・異名義等は対象外。
+Private Const INDEX_NAME As String = "銘柄一覧"
+Private Const PREVIEW_NAME As String = "移管試算"
+Private Const PREVIEW_TITLE As String = "移管試算（未反映・申告資料不可）"
+
+Private Function MMF移管_数値(ByVal v As Variant, ByVal caption As String) As Double
+    If IsError(v) Or IsEmpty(v) Or IsNull(v) Then GoTo Invalid
+    If VarType(v) = vbBoolean Then GoTo Invalid
+    If Not IsNumeric(v) Then GoTo Invalid
+    MMF移管_数値 = CDbl(v)
+    If MMF移管_数値 < 0# Then GoTo Invalid
+    Exit Function
+Invalid:
+    Err.Raise vbObjectError + 981, , caption & "：ゼロ以上の数値が必要です。"
+End Function
+
+' 配列は数量、外貨取得費、円貨取得費。引継額は払出資料で確認した実額。
+Public Function MMF移管_試算本体(ByVal specific As Variant, ByVal general As Variant, _
+                              ByVal movedQty As Double, ByVal movedFX As Double, ByVal movedJPY As Double) As Variant
+    Dim sq As Double, sf As Double, sy As Double, gq As Double, gf As Double, gy As Double
+    Dim afterS As Variant, afterG As Variant, estimate As Variant
+    sq = MMF移管_数値(specific(0), "特定数量")
+    sf = MMF移管_数値(specific(1), "特定外貨簿価")
+    sy = MMF移管_数値(specific(2), "特定円貨簿価")
+    gq = MMF移管_数値(general(0), "一般数量")
+    gf = MMF移管_数値(general(1), "一般外貨簿価")
+    gy = MMF移管_数値(general(2), "一般円貨簿価")
+    If sq <= 0# Or sf <= 0# Or sy <= 0# Then GoTo Invalid
+    If gq = 0# And (gf <> 0# Or gy <> 0#) Then GoTo Invalid
+    If gq > 0# And (gf <= 0# Or gy <= 0#) Then GoTo Invalid
+    If movedQty <= 0# Or movedQty > sq Or movedFX <= 0# Or movedFX > sf Or movedJPY <= 0# Or movedJPY > sy Then GoTo Invalid
+    If movedQty = sq Then
+        If movedFX <> sf Or movedJPY <> sy Then GoTo Invalid
+    Else
+        If movedFX >= sf Or movedJPY >= sy Then GoTo Invalid
+    End If
+    afterS = Array(sq - movedQty, sf - movedFX, sy - movedJPY)
+    afterG = Array(gq + movedQty, gf + movedFX, gy + movedJPY)
+    ' 丸めは勝手に決定しない。参考比例値と証券会社の取得費を別表示する。
+    estimate = Array(movedQty, sf * (movedQty / sq), sy * (movedQty / sq))
+    MMF移管_試算本体 = Array(afterS, afterG, estimate)
+    Exit Function
+Invalid:
+    Err.Raise vbObjectError + 982, , "移管数量・取得費が特定口座残高と整合しません。払出資料と簿価を再確認してください。"
+End Function
+
+' 最新残高のみを取得し、既存売買の時系列途中に移管を挿入したかのような試算を防止する。
+Private Function MMF移管_最新残高(ByVal ws As Worksheet, ByRef lastDate As Double) As Variant
+    Dim qty As Double, fx As Double, yen As Double, day As Double, buy As Double, sell As Double
+    Dim lastRow As Long, r As Long, c As Long, expected As Double, v As Variant, kind As String
+    If ws.Range("T11").Value2 <> "残高数量" Or ws.Range("V11").Value2 <> "残高・円" Then _
+        Err.Raise vbObjectError + 983, , "台帳の計算列が想定と異なります。"
+    If ThisWorkbook.Date1904 Then Err.Raise vbObjectError + 983, , "1904日付方式は未対応です。"
+    qty = MMF移管_数値(ws.Range("B4").Value2, "期首数量")
+    fx = MMF移管_数値(ws.Range("D4").Value2, "期首外貨簿価")
+    yen = MMF移管_数値(ws.Range("F4").Value2, "期首円貨簿価")
+    If qty = 0# And (fx <> 0# Or yen <> 0#) Then GoTo Invalid
+    If qty > 0# And (fx <= 0# Or yen <= 0#) Then GoTo Invalid
+    lastDate = 0#
+    lastRow = 11
+    For c = 1 To 10
+        lastRow = Application.Max(lastRow, ws.Cells(ws.Rows.Count, c).End(xlUp).Row)
+    Next c
+    If lastRow > 5011 Then GoTo Invalid
+    ws.Calculate
+    For r = 12 To lastRow
+        If Application.CountA(ws.Range("A" & r & ":J" & r)) > 0 Then
+            kind = CStr(ws.Cells(r, "B").Value2)
+            If InStr(kind, "移管") > 0 Or InStr(kind, "払出") > 0 Or InStr(kind, "振替") > 0 Or _
+               InStr(kind, "分割") > 0 Or InStr(kind, "併合") > 0 Then GoTo Invalid
+            If Not ws.Cells(r, "K").HasFormula Then GoTo Invalid
+            If CStr(ws.Cells(r, "K").Value2) <> "OK" Then GoTo Invalid
+            day = MMF移管_数値(ws.Cells(r, "A").Value2, "取引日")
+            If day < 61# Or day > 2958465# Or day <> Fix(day) Or day < lastDate Then GoTo Invalid
+            lastDate = day
+            buy = 0#: sell = 0#
+            v = ws.Cells(r, "C").Value2
+            If Not IsEmpty(v) Then buy = MMF移管_数値(v, "買付数量")
+            v = ws.Cells(r, "E").Value2
+            If Not IsEmpty(v) Then sell = MMF移管_数値(v, "売付数量")
+            If (buy > 0#) = (sell > 0#) Then GoTo Invalid
+            expected = qty + buy - sell
+            For c = 20 To 22
+                If Not ws.Cells(r, c).HasFormula Then GoTo Invalid
+            Next c
+            qty = MMF移管_数値(ws.Cells(r, "T").Value2, "残高数量")
+            fx = MMF移管_数値(ws.Cells(r, "U").Value2, "外貨残高")
+            yen = MMF移管_数値(ws.Cells(r, "V").Value2, "円貨残高")
+            If Abs(qty - expected) > Application.Max(0.0000001, Abs(expected) * 0.000000000001) Then GoTo Invalid
+            If qty = 0# And (fx <> 0# Or yen <> 0#) Then GoTo Invalid
+            If qty > 0# And (fx <= 0# Or yen <= 0#) Then GoTo Invalid
+        End If
+    Next r
+    MMF移管_最新残高 = Array(qty, fx, yen)
+    Exit Function
+Invalid:
+    Err.Raise vbObjectError + 983, , ws.Name & "!" & r & "：残高・日付・計算式または未対応取引を確認してください。"
+End Function
+
+Public Sub MMF移管_試算表示()
+    Dim ix As Worksheet, spec As Worksheet, gen As Worksheet, out As Worksheet
+    Dim r As Long, c As Long, ds As Double, dg As Double, day As Double
+    Dim s As Variant, g As Variant, v As Variant, result As Variant, afterS As Variant, afterG As Variant, est As Variant
+    Dim q As Double, fx As Double, yen As Double, evidence As String, label As String, ccy As String
+    Dim oldEvents As Boolean, captured As Boolean, created As Boolean, oldAlerts As Boolean, message As String
+    On Error GoTo Failed
+    If Not (ActiveWorkbook Is ThisWorkbook) Then Exit Sub
+    If TypeName(ActiveSheet) <> "Worksheet" Then Exit Sub
+    Set ix = ThisWorkbook.Worksheets(INDEX_NAME)
+    If Not (ActiveSheet Is ix) Then GoTo SelectRow
+    If TypeName(Selection) <> "Range" Then GoTo SelectRow
+    r = ActiveCell.Row
+    If r < 5 Or r > 204 Then GoTo SelectRow
+    If Len(CStr(ix.Cells(r, 4).Value2)) = 0 Or Len(CStr(ix.Cells(r, 5).Value2)) = 0 Then GoTo SelectRow
+    Set gen = ThisWorkbook.Worksheets(CStr(ix.Cells(r, 4).Value2))
+    Set spec = ThisWorkbook.Worksheets(CStr(ix.Cells(r, 5).Value2))
+    If MMF銘柄_口座種別(gen) <> "一般口座" Or MMF銘柄_口座種別(spec) <> "特定口座" Then GoTo SelectRow
+    If MMF銘柄_関連名("一般口座", spec) <> gen.Name Then GoTo SelectRow
+    label = CStr(spec.Range("B3").Value2): ccy = CStr(spec.Range("F3").Value2)
+    If label = "" Or ccy = "" Or label <> CStr(gen.Range("B3").Value2) Or ccy <> CStr(gen.Range("F3").Value2) Then GoTo SelectRow
+    If MsgBox("対象：" & label & vbCrLf & _
+        "同一名義・同一金融機関の特定口座から一般口座への実際の払出しで、" & vbCrLf & _
+        "取得価額引継ぎを証券会社の資料で確認でき、移管費用がない場合のみ対象です。" & vbCrLf & _
+        "一般→特定、NISA、他社、贈与、分割、単なる売買は対象外です。" & vbCrLf & _
+        "試算のみ行いますか？", vbYesNo + vbQuestion + vbDefaultButton2) <> vbYes Then Exit Sub
+    s = MMF移管_最新残高(spec, ds)
+    g = MMF移管_最新残高(gen, dg)
+    If s(0) <= 0# Then Err.Raise vbObjectError + 984, , "特定口座に残高がありません。"
+    v = Application.InputBox("払出日（例：2026/11/30）。両口座の最終取引日の翌日以降に限ります。", "移管試算", Type:=2)
+    If VarType(v) = vbBoolean Then Exit Sub
+    If Not IsDate(v) Then Err.Raise vbObjectError + 984, , "払出日が不正です。"
+    day = CDbl(CDate(v))
+    If day <> Fix(day) Or day < 61# Or day <= Application.Max(ds, dg) Then _
+        Err.Raise vbObjectError + 984, , "履歴途中・同日の移管は未対応です。"
+    v = Application.InputBox("移管数量（特定口座残高：" & s(0) & "）", "移管試算", Type:=1)
+    If VarType(v) = vbBoolean Then Exit Sub
+    q = CDbl(v)
+    v = Application.InputBox("引き継ぐ外貨取得費（" & ccy & "）。証券会社資料の確認額を入力。", "移管試算", Type:=1)
+    If VarType(v) = vbBoolean Then Exit Sub
+    fx = CDbl(v)
+    v = Application.InputBox("引き継ぐ円貨取得費（円）。証券会社資料の確認額を入力。", "移管試算", Type:=1)
+    If VarType(v) = vbBoolean Then Exit Sub
+    yen = CDbl(v)
+    If ccy = "JPY" And fx <> yen Then Err.Raise vbObjectError + 984, , "円建ての外貨欄と円貨額が一致しません。"
+    v = Application.InputBox("払出資料名・日付・番号等（根拠を記録）", "移管試算", Type:=2)
+    If VarType(v) = vbBoolean Then Exit Sub
+    evidence = Trim$(CStr(v))
+    If evidence = "" Then Err.Raise vbObjectError + 984, , "根拠資料の記載が必要です。"
+    result = MMF移管_試算本体(s, g, q, fx, yen)
+    afterS = result(0): afterG = result(1): est = result(2)
+    On Error Resume Next
+    Set out = ThisWorkbook.Worksheets(PREVIEW_NAME)
+    On Error GoTo Failed
+    If Not out Is Nothing Then
+        If CStr(out.Range("A1").Value2) <> PREVIEW_TITLE Then Err.Raise vbObjectError + 984, , "既存シートを上書きしません。"
+        If MsgBox("前回の試算を置き換えますか？ 取引台帳は変更しません。", vbYesNo + vbQuestion + vbDefaultButton2) <> vbYes Then Exit Sub
+    End If
+    oldEvents = Application.EnableEvents
+    oldAlerts = Application.DisplayAlerts
+    captured = True
+    Application.EnableEvents = False
+    If out Is Nothing Then
+        Set out = ThisWorkbook.Worksheets.Add(After:=ix)
+        created = True
+        out.Name = PREVIEW_NAME
+    End If
+    With out
+        .Cells.Clear
+        .Range("A1").Value2 = PREVIEW_TITLE
+        .Range("A2").Value2 = "銘柄：" & label & "／" & ccy
+        .Range("A3").Value2 = "特定口座 → 一般口座（同一名義・同一金融機関、費用なし）"
+        .Range("A4").Value2 = "資料：" & evidence
+        .Range("A5").Value2 = "払出日"
+        .Range("B5").Value2 = day
+        .Range("B5").NumberFormat = "yyyy/mm/dd"
+        .Range("A7:D7").Value = Array("項目", "数量", "外貨取得費", "円貨取得費")
+        .Range("A8").Value2 = "特定・移管前"
+        .Range("B8:D8").Value = s
+        .Range("A9").Value2 = "一般・移管前"
+        .Range("B9:D9").Value = g
+        .Range("A10").Value2 = "移管額（資料確認値）"
+        .Range("B10:D10").Value = Array(q, fx, yen)
+        .Range("A11").Value2 = "特定・移管後"
+        .Range("B11:D11").Value = afterS
+        .Range("A12").Value2 = "一般・移管後"
+        .Range("B12:D12").Value = afterG
+        .Range("A13").Value2 = "合計・移管前"
+        .Range("A14").Value2 = "合計・移管後"
+        .Range("A15").Value2 = "差額（後－前）"
+        For c = 2 To 4
+            .Cells(13, c).Value2 = CDbl(s(c - 2)) + CDbl(g(c - 2))
+            .Cells(14, c).Value2 = CDbl(afterS(c - 2)) + CDbl(afterG(c - 2))
+            .Cells(15, c).Value2 = CDbl(.Cells(14, c).Value2) - CDbl(.Cells(13, c).Value2)
+        Next c
+        .Range("A17").Value2 = "参考：比例取得費（丸め前）"
+        .Range("B17:D17").Value = est
+        .Range("A18").Value2 = "資料確認値－比例参考値"
+        .Range("B18:D18").Value = Array(0#, fx - CDbl(est(1)), yen - CDbl(est(2)))
+        .Range("A20").Value2 = "売却代金・譲渡損益は計上しません。台帳未反映の参考資料です。"
+        .Range("A21").Value2 = "実際の払出し・取得費は証券会社の資料と照合してください。履歴途中・同日・費用ありは未対応。"
+        .Range("A1:D1").Interior.Color = RGB(159, 39, 33)
+        .Range("A1:D1").Font.Color = vbWhite
+        .Range("A1:D1").Font.Bold = True
+        .Range("A7:D7").Interior.Color = RGB(31, 70, 95)
+        .Range("A7:D7").Font.Color = vbWhite
+        .Range("A13:D15").Interior.Color = RGB(238, 247, 251)
+        .Columns("A").ColumnWidth = 39
+        .Columns("B:D").ColumnWidth = 22
+        .Range("B8:D18").NumberFormat = "#,##0.########"
+        .PageSetup.PrintArea = "$A$1:$D$21"
+        .PageSetup.Orientation = xlLandscape
+        .PageSetup.PaperSize = xlPaperA4
+        .PageSetup.Zoom = False
+        .PageSetup.FitToPagesWide = 1
+        .PageSetup.FitToPagesTall = 1
+        .Activate
+    End With
+    message = "試算を表示しました。一般・特定口座の実台帳と確定まとめは変更していません。"
+    GoTo Finish
+SelectRow:
+    MsgBox "銘柄一覧の計算済み銘柄行を選択してから移管試算を押してください。", vbExclamation
+    Exit Sub
+Failed:
+    message = "移管試算を中止しました：" & Err.Description
+    If created Then
+        On Error Resume Next
+        Application.DisplayAlerts = False
+        out.Delete
+        On Error GoTo 0
+    End If
+Finish:
+    On Error Resume Next
+    If captured Then
+        Application.EnableEvents = oldEvents
+        Application.DisplayAlerts = oldAlerts
+    End If
+    On Error GoTo 0
+    If message <> "" Then MsgBox message, vbInformation
+End Sub

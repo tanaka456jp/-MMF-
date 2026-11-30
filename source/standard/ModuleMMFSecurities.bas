@@ -119,6 +119,7 @@ Public Sub MMF銘柄_起動時設定()
     btn.OnAction = "'" & Replace(ThisWorkbook.Name, "'", "''") & "'!MMF銘柄_一括取込"
     Call MMF銘柄_確認ボタン(ix, "MMF_Review", ix.Range("C2"), "取込確認", "MMF銘柄_確認表示")
     Call MMF銘柄_一括ボタン更新
+    Call MMF銘柄_確認ボタン(ix, "MMF_TransferPreview", ix.Range("G2:H2"), "移管試算（銘柄行選択）", "MMF移管_試算表示")
     ix.Activate
     Exit Sub
 Failed:
