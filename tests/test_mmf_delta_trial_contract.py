@@ -1,0 +1,61 @@
+"""Append-only trial contracts and independent quantity examples; not Excel execution."""
+from pathlib import Path
+import unittest
+from decimal import Decimal as D
+SRC = (Path(__file__).resolve().parents[1] / "source/standard/ModuleMMFSecurities.bas").read_text(encoding="utf-8")
+TRIAL = SRC.split("Public Sub MMF銘柄_差分試算()", 1)[1].split("End Sub", 1)[0]
+STATE = SRC.split("Private Function MMF銘柄_差分試算残高(", 1)[1].split("End Function", 1)[0]
+
+def simulate(qty, yen, events):
+    qty, yen = D(qty), D(yen)
+    for buy, sell, amount in events:
+        if (buy > 0) == (sell > 0) or sell > qty:
+            raise ValueError("invalid trade")
+        if buy:
+            qty += buy
+            yen += amount
+        else:
+            yen -= yen * D(sell) / qty
+            qty -= sell
+    return qty, yen
+
+class TrialContracts(unittest.TestCase):
+    def test_independent_moving_average_and_full_disposal(self):
+        self.assertEqual(simulate(100, 15000, [(100, 0, 17000), (0, 50, 10000)]), (150, 24000))
+        self.assertEqual(simulate(100, 15000, [(0, 100, 20000)]), (0, 0))
+        with self.assertRaises(ValueError):
+            simulate(100, 15000, [(0, 101, 20000)])
+
+    def test_only_append_to_known_account_after_cutoff(self):
+        for marker in ("checked = MMF銘柄_差分既存照合()", "If Not ledgers.Exists(key)", "dayNo <= cutoff",
+                       "dayNo <= MMF銘柄_無取引基準日(ws)", "追加候補の日付順が不正",
+                       "追加候補の確認入力が未完了", "要確認明細が残っています"):
+            self.assertIn(marker, TRIAL)
+
+    def test_rebuild_and_compare_history(self):
+        self.assertIn("MMF銘柄_作成台帳(template, tmpName, label, ccy, rows, created, opening)", TRIAL)
+        self.assertIn('historical = ws.Range("K12:Y" & oldLast).Value2', TRIAL)
+        self.assertIn("MMF銘柄_差分計算一致(historical", TRIAL)
+        self.assertIn("Abs(qty - CDbl(current(0))) > 0.000001", TRIAL)
+        self.assertIn("qty = 0# And (fx <> 0# Or yen <> 0#)", STATE)
+        self.assertIn("added.Count > MAX_TRADES", TRIAL)
+
+    def test_no_formal_write_and_cleanup(self):
+        self.assertIn('If Not MMF銘柄_シート("差分追加試算") Is Nothing', TRIAL)
+        self.assertLess(TRIAL.index("trial.Delete"), TRIAL.index("Set out = ThisWorkbook.Worksheets.Add"))
+        self.assertIn("For Each trial In created", TRIAL)
+        self.assertIn("If cleanupFailed Then", TRIAL)
+        self.assertIn("Application.Calculation = oldCalculation", TRIAL)
+        self.assertIn("Application.EnableEvents = oldEvents", TRIAL)
+        self.assertNotIn("ThisWorkbook.Save", TRIAL)
+        self.assertNotIn("ws.Range(\"A12", TRIAL)
+        self.assertIn("原本期末残高との最終照合・正式反映は未実施", TRIAL)
+
+    def test_general_only_unit(self):
+        self.assertIn('If acct = "一般口座" And CDbl(current(0)) > 0#', TRIAL)
+        self.assertIn("CDbl(current(2)) / CDbl(current(0))", TRIAL)
+        self.assertIn('result = Array(', TRIAL)
+        self.assertIn('"MMF_DeltaTrial"', SRC)
+
+if __name__ == "__main__":
+    unittest.main()
