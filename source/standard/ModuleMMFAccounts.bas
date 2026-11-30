@@ -180,6 +180,9 @@ Public Sub MMF口座_別ブックから取込()
     Dim dataWritten As Boolean, errorText As String, appStateSaved As Boolean
 
     On Error GoTo Failed
+    If MMF銘柄_関連名(GENERAL_LEDGER) <> GENERAL_LEDGER Then
+        Err.Raise vbObjectError + 850, , "銘柄別台帳は銘柄一覧から取り込みます。従来の別ブック取込は使用できません。"
+    End If
     If MMF口座_シート取得(GENERAL_LEDGER) Is Nothing Or _
        MMF口座_シート取得(SPECIFIC_LEDGER) Is Nothing Then
         Err.Raise vbObjectError + 841, , _
@@ -303,7 +306,7 @@ End Sub
 
 Public Sub MMF口座_まとめ表更新()
     If MMF口座_まとめ更新(False) Then
-        ThisWorkbook.Worksheets(SUMMARY_SHEET).Activate
+        ThisWorkbook.Worksheets(MMF銘柄_関連名(SUMMARY_SHEET)).Activate
         MsgBox "一般口座・特定口座の取引からまとめ表を更新しました。", vbInformation
     End If
 End Sub
@@ -315,7 +318,7 @@ Public Sub MMF口座_まとめ表印刷()
         If TypeName(ActiveSheet) = "Worksheet" Then Set returnSheet = ActiveSheet
     End If
     If Not MMF口座_まとめ更新(False) Then Exit Sub
-    Set ws = ThisWorkbook.Worksheets(SUMMARY_SHEET)
+    Set ws = ThisWorkbook.Worksheets(MMF銘柄_関連名(SUMMARY_SHEET))
     ws.Select Replace:=True
     Application.Dialogs(xlDialogPrint).Show
 CleanExit:
@@ -331,10 +334,10 @@ End Sub
 
 ' Ctrl+Pで直接印刷する場合にも最新データへ更新する。
 ' 旧集計を最新の申告資料と誤認しないための表示。入力・設定値は変更しない。
-Public Sub MMF口座_まとめ未更新(ByVal reason As String)
+Public Sub MMF口座_まとめ未更新(ByVal reason As String, Optional ByVal context As Worksheet = Nothing)
     Dim ws As Worksheet
     On Error Resume Next
-    Set ws = MMF口座_シート取得(SUMMARY_SHEET)
+    Set ws = MMF口座_シート取得(MMF銘柄_関連名(SUMMARY_SHEET, context))
     If ws Is Nothing Then Exit Sub
     ws.Range("A4").Value = "未更新：旧集計の可能性があります。まとめ表更新を実行してください。口座移管は別途確認。"
     ws.Range("A4").Font.Color = RGB(159, 39, 33)
@@ -345,7 +348,7 @@ Public Sub MMF口座_まとめ未更新(ByVal reason As String)
     On Error GoTo 0
 End Sub
 
-Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True) As Boolean
+Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True, Optional ByVal context As Worksheet = Nothing) As Boolean
     Dim gen As Worksheet, spec As Worksheet, out As Worksheet
     Dim d() As Double, acct() As Long, sourceRows() As Long
     Dim allRows As Long, n As Long, idx As Long, lastRow As Long
@@ -360,7 +363,7 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
     Dim lastOut As Long, invalidRow As String, errText As String, invalidReason As String
     Dim name1 As String, name2 As String, ccy1 As String, ccy2 As String
     Dim oldEvents As Boolean, oldScreen As Boolean
-    Dim valuePerUnit As Double, displayMode As String
+    Dim valuePerUnit As Double, displayMode As String, managed As Boolean, summaryName As String
 
     If mSummaryRunning Then
         MMF口座_まとめ更新 = True
@@ -371,8 +374,15 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
     oldScreen = Application.ScreenUpdating
     On Error GoTo Failure
 
-    Set gen = MMF口座_シート取得(GENERAL_LEDGER)
-    Set spec = MMF口座_シート取得(SPECIFIC_LEDGER)
+    summaryName = MMF銘柄_関連名(SUMMARY_SHEET, context)
+    managed = (summaryName <> SUMMARY_SHEET)
+    If managed Then
+        Set gen = MMF口座_シート取得(MMF銘柄_関連名(GENERAL_LEDGER, context))
+        Set spec = MMF口座_シート取得(MMF銘柄_関連名(SPECIFIC_LEDGER, context))
+    Else
+        Set gen = MMF口座_シート取得(GENERAL_LEDGER)
+        Set spec = MMF口座_シート取得(SPECIFIC_LEDGER)
+    End If
     If gen Is Nothing Or spec Is Nothing Then
         Err.Raise vbObjectError + 821, , _
                   "口座シートがありません。「MMF口座_2口座シート作成」を先に実行してください。"
@@ -387,7 +397,7 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
                   "2口座のB3（銘柄）・F3（通貨）を同じ値に設定してください。"
     End If
 
-    Set out = MMF口座_シート取得(SUMMARY_SHEET)
+    Set out = MMF口座_シート取得(summaryName)
     valuePerUnit = 0.01
     displayMode = "年次"
     If Not out Is Nothing Then
@@ -402,6 +412,7 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
         End If
     End If
 
+    If managed Then valuePerUnit = -1#  ' H列は固定額換算ではなく円貨取得費
     ReDim d(1 To 2 * MAX_TRADE_ROWS)
     ReDim acct(1 To 2 * MAX_TRADE_ROWS)
     ReDim sourceRows(1 To 2 * MAX_TRADE_ROWS)
@@ -555,7 +566,7 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
 
     If out Is Nothing Then
         Set out = ThisWorkbook.Worksheets.Add(After:=spec)
-        out.Name = SUMMARY_SHEET
+        out.Name = summaryName
     End If
     If out.ProtectContents Then
         Err.Raise vbObjectError + 827, , _
@@ -613,6 +624,7 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
         .Range("A5:H5").Value = Array("取引開始日", "終了日", "備考／取引区分", _
                     "特定口座（口）", "一般口座（口）", "取得単価（円）", _
                     "合計残高（口）", "合計残高（外貨）")
+        If managed Then .Range("H5").Value = "合計取得費（円）"
         .Range("A5:H5").Interior.Color = RGB(31, 70, 95)
         .Range("A5:H5").Font.Color = vbWhite
         .Range("A5:H5").Font.Bold = True
@@ -627,6 +639,10 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
         .Range("K2").Value2 = valuePerUnit
         .Range("K2").NumberFormat = "0.########"
         .Range("K2").Interior.Color = RGB(255, 244, 202)
+        If managed Then
+            .Range("J2").Value = "H列表示"
+            .Range("K2").Value = "合計円貨取得費"
+        End If
         .Range("J3").Value = "集計元"
         .Range("K3").Value = "特定口座 ＋ 一般口座"
         .Range("J4").Value = "集計取引件数"
@@ -714,8 +730,13 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
                        "まとめ表更新", "MMF口座_まとめ表更新"
     MMF口座_ボタン out, out.Range("J9:K10"), "MMF_SummaryPrint", _
                        "A4まとめ印刷", "MMF口座_まとめ表印刷"
-    MMF口座_ボタン out, out.Range("J12:K13"), "MMF_SummaryImport", _
-                       "別ブック取込", "MMF口座_別ブックから取込"
+    If managed Then
+        MMF口座_ボタン out, out.Range("J12:K13"), "MMF_SummaryImport", _
+                           "銘柄一覧へ", "MMF銘柄_一覧表示"
+    Else
+        MMF口座_ボタン out, out.Range("J12:K13"), "MMF_SummaryImport", _
+                           "別ブック取込", "MMF口座_別ブックから取込"
+    End If
 
     MMF口座_まとめ更新 = True
 
@@ -734,7 +755,7 @@ InvalidTransaction:
 
 Failure:
     errText = Err.Description
-    Call MMF口座_まとめ未更新(errText)
+    Call MMF口座_まとめ未更新(errText, context)
     If Not quiet Then
         MsgBox "口座別まとめ表を更新できませんでした。" & vbCrLf & errText, _
                vbExclamation, "外貨建MMF"
@@ -842,7 +863,7 @@ Private Sub MMF口座_行追加(ByVal records As Collection, ByVal dateStart As 
                           ByVal snapshot As Boolean, _
                           Optional ByVal specificBalance As Double = -1#, _
                           Optional ByVal generalBalance As Double = -1#)
-    Dim total As Double, avgPrice As Variant
+    Dim total As Double, avgPrice As Variant, lastAmount As Double
     If snapshot Then
         total = specific + general
     Else
@@ -850,12 +871,17 @@ Private Sub MMF口座_行追加(ByVal records As Collection, ByVal dateStart As 
     End If
     avgPrice = ""
     If total > 0 Then avgPrice = Round(totalCost / total, 9)
+    If valuePerUnit < 0 Then
+        lastAmount = totalCost
+    Else
+        lastAmount = Application.WorksheetFunction.Round(total * valuePerUnit, 0)
+    End If
     If snapshot Then
         records.Add Array(True, CDate(dateStart), Empty, notes, specific, general, _
-                          avgPrice, total, Application.WorksheetFunction.Round(total * valuePerUnit, 0))
+                          avgPrice, total, lastAmount)
     Else
         records.Add Array(False, CDate(dateStart), CDate(dateEnd), notes, specific, general, _
-                          avgPrice, total, Application.WorksheetFunction.Round(total * valuePerUnit, 0))
+                          avgPrice, total, lastAmount)
     End If
 End Sub
 

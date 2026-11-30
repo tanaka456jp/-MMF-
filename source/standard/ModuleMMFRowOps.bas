@@ -17,6 +17,7 @@ Public Function MMF台帳_対象(ByVal ws As Worksheet) As Boolean
         Case "MMF取引台帳", "一般口座", "特定口座"
             MMF台帳_対象 = True
     End Select
+    If MMF銘柄_口座種別(ws) <> "" Then MMF台帳_対象 = True
 End Function
 
 ' F7専用: 選択行の入力データを削除し、その下の入力だけを上へ詰める。
@@ -278,6 +279,7 @@ Public Sub MMF台帳_計算式修復()
         Exit Sub
     End If
     If MMF台帳_数式復元(ws, False) Then
+        Call MMF口座_まとめ未更新("計算式修復：" & ws.Name, ws)
         MsgBox "K:Yの計算式を修復しました。" & vbCrLf & _
                "A:Jの入力データは変更していません。", vbInformation, "外貨建MMF"
     End If
@@ -486,6 +488,9 @@ Private Function MMF操作_台帳バー(ByVal ws As Worksheet) As String
     If ws.Name = "MMF取引台帳" Then
         MMF操作_図形 ws, ws.Range("I9:J9"), "MMF_UI_Import", _
             "2口座作成", "MMF操作_口座作成", RGB(31, 90, 130)
+    ElseIf MMF銘柄_口座種別(ws) <> "" Then
+        MMF操作_図形 ws, ws.Range("I9:J9"), "MMF_UI_Import", _
+            "銘柄一覧へ", "MMF銘柄_一覧表示", RGB(31, 90, 130)
     Else
         MMF操作_図形 ws, ws.Range("I9:J9"), "MMF_UI_Import", _
             "別ブック取込", "MMF口座_別ブックから取込", RGB(31, 90, 130)

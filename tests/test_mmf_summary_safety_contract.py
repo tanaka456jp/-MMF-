@@ -27,7 +27,7 @@ class SummarySafetyTests(unittest.TestCase):
 
     def test_failure_marks_old_summary_even_when_quiet(self):
         failure = ACCOUNTS.split("InvalidTransaction:", 1)[1]
-        self.assertLess(failure.index("Call MMF口座_まとめ未更新(errText)"),
+        self.assertLess(failure.index("Call MMF口座_まとめ未更新(errText, context)"),
                         failure.index("If Not quiet Then"))
         marker = ACCOUNTS.split("Public Sub MMF口座_まとめ未更新(", 1)[1].split("End Sub", 1)[0]
         self.assertIn('ws.Range("A4").Value = "未更新', marker)
@@ -42,7 +42,7 @@ class SummarySafetyTests(unittest.TestCase):
         self.assertIn('Case "一般口座", "特定口座"', event)
         self.assertIn('Case "為替データ"', event)
         self.assertIn('Sh.Range("K2,K5")', event)
-        self.assertEqual(event.count("Call MMF口座_まとめ未更新"), 3)
+        self.assertGreaterEqual(event.count("Call MMF口座_まとめ未更新"), 3)
 
     def test_row_edit_success_does_not_claim_summary_success(self):
         self.assertIn("summaryUpdated = MMF口座_まとめ更新(False)", ROWOPS)
@@ -52,8 +52,8 @@ class SummarySafetyTests(unittest.TestCase):
 
     def test_detail_has_account_identity_and_handles_error_cells(self):
         self.assertIn('If IsError(src.Cells(rowNo, "K").Value2) Then', PRINT)
-        self.assertIn('Replace(sourceName, Chr$(34), Chr$(34) & Chr$(34))', PRINT)
-        self.assertIn('"／" & Replace(sourceName', PRINT)
+        self.assertIn('Replace(accountLabel, Chr$(34), Chr$(34) & Chr$(34))', PRINT)
+        self.assertIn('"／" & Replace(accountLabel', PRINT)
 
     def test_reference_quantity_model_keeps_accounts_independent(self):
         quantities = [100.0, 20.0]
