@@ -1140,12 +1140,14 @@ Finish:
 End Sub
 
 ' 単一年の新規取込確認に限り、前年度の保存済み繰越候補をE:Gへ仮転記する。
-' H確認済は設定しない。新規銘柄・無取引銘柄など集合不一致は自動推測しない。
+' H確認済は設定しない。新規ゼロ・前年末ゼロ以外の集合不一致は自動推測しない。
 Public Sub MMF銘柄_繰越読込()
     Dim ws As Worksheet, review As Worksheet, ix As Worksheet, src As Worksheet
     Dim priorBook As Workbook, openBook As Workbook, file As Variant, headers As Variant
-    Dim records As Object, totals As Object, used As Object, entry As Variant
+    Dim records As Object, totals As Object, used As Object, targetCodes As Object
+    Dim entry As Variant, other As Variant, k As Variant
     Dim r As Long, c As Long, last As Long, srcLast As Long, yearNo As Long
+    Dim newCount As Long, retiredCount As Long
     Dim dayNo As Double, closingDay As Double, qty As Double, fx As Double, yen As Double, refQty As Double
     Dim code As String, label As String, ccy As String, acct As String, key As String
     Dim oldEvents As Boolean, oldSecurity As Long, captured As Boolean, unprotected As Boolean
@@ -1190,10 +1192,11 @@ Public Sub MMF銘柄_繰越読込()
         If MMF銘柄_文字(src.Cells(4, c).Value2) <> CStr(headers(c - 1)) Then Err.Raise vbObjectError + 970, , "繰越候補の列構成が異なります。"
     Next c
     srcLast = src.Cells(src.Rows.Count, "A").End(xlUp).Row
-    If srcLast <> last Then Err.Raise vbObjectError + 970, , "前年・翌年の銘柄口座集合が異なります。手動確認が必要です。"
+    If srcLast < 6 Or srcLast > 4 + 2 * MAX_SECURITIES Or (srcLast - 4) Mod 2 <> 0 Then Err.Raise vbObjectError + 970, , "前年の銘柄口座行数が不正です。"
     Set records = CreateObject("Scripting.Dictionary")
     Set totals = CreateObject("Scripting.Dictionary")
     Set used = CreateObject("Scripting.Dictionary")
+    Set targetCodes = CreateObject("Scripting.Dictionary")
     For r = 5 To srcLast
         For c = 1 To 11
             If src.Cells(r, c).HasFormula Then Err.Raise vbObjectError + 970, , "数式を含む繰越候補は読み込みません。"
@@ -1224,26 +1227,66 @@ Public Sub MMF銘柄_繰越読込()
         If Not totals.Exists(code) Then totals.Add code, 0#
         totals(code) = CDbl(totals(code)) + qty
     Next r
+    ' 前年側に両口座が存在することと銘柄メタデータの一致を確認。
+    For Each k In totals.Keys
+        code = CStr(k)
+        If Not records.Exists(code & Chr$(30) & "一般口座") Or Not records.Exists(code & Chr$(30) & "特定口座") Then _
+            Err.Raise vbObjectError + 970, , "前年の両口座が揃っていません。"
+        entry = records(code & Chr$(30) & "一般口座")
+        other = records(code & Chr$(30) & "特定口座")
+        If entry(0) <> other(0) Or entry(1) <> other(1) Then Err.Raise vbObjectError + 970, , "前年の両口座で銘柄名・通貨が不一致です。"
+    Next k
     ReDim staged(1 To last - 4, 1 To 3)
     For r = 5 To last
         code = MMF銘柄_文字(ws.Cells(r, 1).Value2)
         acct = MMF銘柄_文字(ws.Cells(r, 4).Value2)
+        label = MMF銘柄_文字(ws.Cells(r, 2).Value2)
+        ccy = MMF銘柄_文字(ws.Cells(r, 3).Value2)
+        If code = "" Or label = "" Or Not ccy Like "[A-Z][A-Z][A-Z]" Then Err.Raise vbObjectError + 970, , "翌年の銘柄情報が不正です。"
+        If acct <> "一般口座" And acct <> "特定口座" Then Err.Raise vbObjectError + 970, , "翌年の口座区分が不正です。"
         key = code & Chr$(30) & acct
-        If used.Exists(key) Or Not records.Exists(key) Then Err.Raise vbObjectError + 970, , "前年・翌年の銘柄口座が一致しません。"
+        If used.Exists(key) Then Err.Raise vbObjectError + 970, , "翌年の銘柄・口座が重複しています。"
         used.Add key, True
-        entry = records(key)
-        If MMF銘柄_文字(ws.Cells(r, 2).Value2) <> entry(0) Or MMF銘柄_文字(ws.Cells(r, 3).Value2) <> entry(1) Then Err.Raise vbObjectError + 970, , "銘柄名または通貨が一致しません。"
         If MMF銘柄_文字(ws.Cells(r, 9).Value2) = "" Then Err.Raise vbObjectError + 970, , "翌年原本期首数量がありません。"
         refQty = MMF銘柄_数値(ws.Cells(r, 9).Value2)
-        If Abs(CDbl(totals(code)) - refQty) > 0.000001 Then Err.Raise vbObjectError + 970, , "前年末数量と翌年原本期首数量が一致しません。"
+        If Not targetCodes.Exists(code) Then
+            targetCodes.Add code, Array(label, ccy, refQty)
+            If Not totals.Exists(code) Then newCount = newCount + 1
+        Else
+            other = targetCodes(code)
+            If other(0) <> label Or other(1) <> ccy Or other(2) <> refQty Then Err.Raise vbObjectError + 970, , "翌年の両口座で銘柄情報が不一致です。"
+        End If
+        If totals.Exists(code) Then
+            If Not records.Exists(key) Then Err.Raise vbObjectError + 970, , "前年の対応口座がありません。"
+            entry = records(key)
+            If label <> entry(0) Or ccy <> entry(1) Then Err.Raise vbObjectError + 970, , "銘柄名または通貨が一致しません。"
+            If Abs(CDbl(totals(code)) - refQty) > 0.000001 Then Err.Raise vbObjectError + 970, , "前年末数量と翌年原本期首数量が一致しません。"
+        Else
+            ' 新規銘柄は原本期首数量が厳密にゼロの場合のみゼロ候補。
+            If refQty <> 0# Then Err.Raise vbObjectError + 970, , "前年にない銘柄の期首数量がゼロではありません。手動確認が必要です。"
+            entry = Array(label, ccy, 0#, 0#, 0#)
+        End If
         For c = 1 To 3
             staged(r - 4, c) = entry(c + 1)
         Next c
     Next r
-    If used.Count <> records.Count Then Err.Raise vbObjectError + 970, , "未照合の前年口座があります。"
+    For Each k In targetCodes.Keys
+        code = CStr(k)
+        If Not used.Exists(code & Chr$(30) & "一般口座") Or Not used.Exists(code & Chr$(30) & "特定口座") Then _
+            Err.Raise vbObjectError + 970, , "翌年の両口座が揃っていません。"
+    Next k
+    For Each k In totals.Keys
+        code = CStr(k)
+        If Not targetCodes.Exists(code) Then
+            ' 前年残高が非ゼロの無取引銘柄を落とさない。自動追加機能は別工程。
+            If CDbl(totals(code)) <> 0# Then Err.Raise vbObjectError + 970, , "前年保有銘柄が翌年台帳にありません：" & code & "。無取引銘柄の残高確認が必要です。"
+            retiredCount = retiredCount + 1
+        End If
+    Next k
     priorBook.Close SaveChanges:=False
     Set priorBook = Nothing
     If MsgBox("前年の候補は最新の台帳から再作成したものですか？" & vbCrLf & _
+              "新規ゼロ候補：" & newCount & "銘柄／前年末ゼロ・翌年未掲載：" & retiredCount & "銘柄" & vbCrLf & _
               "照合済みの数量・簿価だけを仮入力します。履歴と簿価の確認は別途必要です。", vbYesNo + vbDefaultButton2 + vbQuestion) <> vbYes Then GoTo Finish
     If ws.ProtectContents Or ws.ProtectDrawingObjects Then
         ws.Unprotect Password:="1234"
