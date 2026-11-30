@@ -1,0 +1,34 @@
+"""New-security copy-only registration; static source contracts."""
+from pathlib import Path
+import unittest
+S=(Path(__file__).resolve().parents[1]/"source/standard/ModuleMMFSecurities.bas").read_text(encoding="utf-8")
+T=S.split("Private Function MMF銘柄_新規差分試算本体()",1)[1].split("End Function",1)[0]
+E=S.split("Private Sub MMF銘柄_新規反映複製(",1)[1].split("End Sub",1)[0]
+G=S.split("Private Sub MMF銘柄_新規反映既存確認(",1)[1].split("End Sub",1)[0]
+class NewSecurityExport(unittest.TestCase):
+    def test_back_up_and_reuse_history(self):
+        self.assertLess(T.index("MMF銘柄_差分バックアップ(mNewExportFolder"),T.index("MMF銘柄_作成台帳(template"))
+        self.assertLess(T.index("historyCount = MMF銘柄_差分履歴検証"),T.index("Call MMF銘柄_新規反映複製"))
+        self.assertLess(T.index("Call MMF銘柄_新規反映複製"),T.index("MMF銘柄_差分保全照合(roster, contents)"))
+    def test_only_unchanged_existing_full_history(self):
+        self.assertIn("If scopeYear <> 0 Then",T)
+        self.assertIn("既存銘柄の追加・訂正との混在は未対応",G)
+        self.assertIn("matches <> MMF銘柄_差分既存照合()",G)
+        self.assertIn("candidate.Cells(evidenceRow, 32).Value2, openingQty",G)
+        self.assertIn("candidate.Cells(evidenceRow, 29).Value2, closeQty",G)
+    def test_copy_only_registry_opening_history(self):
+        for token in ("ThisWorkbook.SaveCopyAs partialPath","If copyBook Is ThisWorkbook Then","registry.Parent Is copyBook","opening.Parent Is copyBook","history.Parent Is copyBook","target.Name = CStr(k)","registry.Hyperlinks.Add","0#, 0#, 0#, \"確認済\", 0#","history.Protect Password","opening.Protect Password"):
+            self.assertIn(token,E)
+        self.assertNotIn("ThisWorkbook.SaveAs",E)
+        self.assertNotIn("review.Unprotect",E)
+        self.assertNotIn("openingWs.Unprotect",E)
+    def test_readback_before_final_name(self):
+        self.assertIn("Application.AutomationSecurity = 3",E)
+        self.assertIn("ReadOnly:=True",E)
+        self.assertIn("MMF銘柄_差分保全配列(src.Range(addr).FormulaR1C1",E)
+        self.assertIn("MMF銘柄_差分セル照合(registry.Cells(idx, 1)",E)
+        self.assertIn("MMF銘柄_差分セル照合(opening.Cells(opRow, 10), Empty)",E)
+        self.assertLess(E.index("ReadOnly:=True"),E.index("fs.MoveFile partialPath, finalPath"))
+        self.assertIn("検証専用：申告資料・正式台帳として使用禁止",E)
+if __name__=="__main__":
+    unittest.main()

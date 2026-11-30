@@ -20,6 +20,8 @@ Private mNextYearPreview As Boolean
 Private mCurrentYearPreview As Boolean
 Private mSmokeChain As Boolean
 Private mSmokeSource As String
+Private mNewExportFolder As String
+Private mNewExportPath As String
 
 Private Function MMF銘柄_シート(ByVal sheetName As String) As Worksheet
     On Error Resume Next
@@ -1774,7 +1776,10 @@ Public Sub MMF銘柄_差分候補()
     Call MMF銘柄_確認ボタン(out, "MMF_DeltaLedgerCheck", out.Range("L2:R2"), "既存台帳の照合", "MMF銘柄_差分台帳確認")
     Call MMF銘柄_確認ボタン(out, "MMF_DeltaTrial", out.Range("G2:K2"), "差分追加試算", "MMF銘柄_差分試算")
     Call MMF銘柄_確認ボタン(out, "MMF_DeltaPrepare", out.Range("B2:F2"), "反映準備・バックアップ", "MMF銘柄_差分反映準備")
-    If newCount > 0 Then Call MMF銘柄_確認ボタン(out, "MMF_NewSecurityTrial", out.Range("AJ2:AL2"), "新規銘柄のみ試算", "MMF銘柄_新規差分試算")
+    If newCount > 0 Then
+        Call MMF銘柄_確認ボタン(out, "MMF_NewSecurityTrial", out.Range("AJ2:AL2"), "新規銘柄のみ試算", "MMF銘柄_新規差分試算")
+        Call MMF銘柄_確認ボタン(out, "MMF_NewSecurityExport", out.Range("AM2:AO2"), "新規銘柄の反映試験", "MMF銘柄_新規差分複製試験")
+    End If
     out.Protect Password:="1234", AllowFiltering:=True
     out.Activate
     GoTo Finish
@@ -3928,10 +3933,33 @@ Failed:
 End Sub
 
 ' 新規銘柄のみ独立試算。既存銘柄との一体反映・登録は行わない。
+Public Sub MMF銘柄_新規差分複製試験()
+    Dim picker As FileDialog, result As String, msg As String
+    If mBusy Or mNewExportFolder <> "" Then Exit Sub
+    If MsgBox("全期間原本で、既存銘柄の追加・訂正がなく、新規銘柄の両口座の期首数量・取得費がゼロであることを確認済みですか？申告不可の別ファイルだけを作成します。", vbYesNo + vbDefaultButton2 + vbQuestion) <> vbYes Then Exit Sub
+    On Error GoTo Failed
+    Set picker = Application.FileDialog(msoFileDialogFolderPicker)
+    picker.Title = "新規銘柄反映試験・固定ローカル保存先"
+    If picker.Show <> -1 Then Exit Sub
+    mNewExportFolder = picker.SelectedItems(1)
+    mNewExportPath = ""
+    result = MMF銘柄_新規差分試算本体()
+    If mNewExportPath = "" Then Err.Raise vbObjectError + 990, , "反映試験の出力がありません。"
+    msg = result & vbCrLf & mNewExportPath
+Finish:
+    mNewExportFolder = "": mNewExportPath = ""
+    MsgBox msg, vbInformation
+    Exit Sub
+Failed:
+    msg = "新規銘柄反映試験中止：" & Err.Description & vbCrLf & "作業中ファイル・バックアップは申告に使用しないでください。"
+    Resume Finish
+End Sub
+
 Private Function MMF銘柄_新規差分試算本体() As String
     Dim ix As Worksheet, review As Worksheet, candidate As Worksheet, template As Worksheet
     Dim gen As Worksheet, spec As Worksheet, out As Worksheet, ws As Worksheet, report As Worksheet
-    Dim roster As Object, contents As Object, seen As Object, newProof As Object
+    Dim roster As Object, contents As Object, seen As Object, newProof As Object, additions As Object
+    Dim backupPath As String, historyCount As Long, openingWs As Worksheet
     Dim created As New Collection, results As New Collection, genRows As Collection, specRows As Collection
     Dim sh As Object, activeBefore As Object, k As Variant, v As Variant, mode As Variant, data() As Variant
     Dim code As String, label As String, ccy As String, status As String, suffix As String, msg As String
@@ -3946,7 +3974,9 @@ Private Function MMF銘柄_新規差分試算本体() As String
     Set candidate = MMF銘柄_シート("差分取込候補")
     Set template = MMF銘柄_シート("MMF取引台帳")
     If ix Is Nothing Or review Is Nothing Or candidate Is Nothing Or template Is Nothing Then Err.Raise vbObjectError + 989, , "必要なシートがありません。"
-    If Not MMF銘柄_シート("新規銘柄試算") Is Nothing Then Err.Raise vbObjectError + 989, , "既存試算結果を上書きしません。"
+    If mNewExportFolder = "" Then
+        If Not MMF銘柄_シート("新規銘柄試算") Is Nothing Then Err.Raise vbObjectError + 989, , "既存試算結果を上書きしません。"
+    End If
     If Not candidate.ProtectContents Or CStr(candidate.Range("AI1").Value2) <> "新規銘柄証跡 v1" Or CStr(candidate.Range("Y1").Value2) <> "差分原本残高証跡 v1" Then Err.Raise vbObjectError + 989, , "新形式の保護済候補が必要です。"
     If candidate.Range("Y2").HasFormula Or candidate.Range("AI2").HasFormula Or Not candidate.Range("Y2").Locked Or Not candidate.Range("AI2").Locked Then Err.Raise vbObjectError + 989, , "証跡の保護が不正です。"
     Call MMF銘柄_差分まとめ数値(candidate.Range("Y2").Value2, 0#)
@@ -3984,6 +4014,13 @@ Private Function MMF銘柄_新規差分試算本体() As String
     Next r
     If newProof.Count = 0 Then Err.Raise vbObjectError + 989, , "新規銘柄がありません。"
     Call MMF銘柄_差分まとめ数値(candidate.Range("AI2").Value2, CDbl(newProof.Count))
+    If mNewExportFolder <> "" Then
+        If scopeYear <> 0 Then Err.Raise vbObjectError + 990, , "新規反映試験は全期間原本に限定します。"
+        If Not MMF銘柄_シート("反映試験・申告不可") Is Nothing Then Err.Raise vbObjectError + 990, , "既存試験ブックの再反映は禁止です。"
+        Call MMF銘柄_新規反映既存確認(ix, candidate, newProof)
+        Set openingWs = MMF銘柄_シート(OPENING_SHEET)
+        Set additions = CreateObject("Scripting.Dictionary")
+    End If
     Set roster = CreateObject("Scripting.Dictionary"): Set contents = CreateObject("Scripting.Dictionary")
     For Each sh In ThisWorkbook.Sheets
         If sh.Name Like "MMF_TMP_*" Then Err.Raise vbObjectError + 989, , "既存一時シートは削除しません。"
@@ -3998,6 +4035,7 @@ Private Function MMF銘柄_新規差分試算本体() As String
     captured = True: mBusy = True
     Application.EnableEvents = False: Application.DisplayAlerts = False: Application.ScreenUpdating = False
     Application.Calculation = xlCalculationManual
+    If mNewExportFolder <> "" Then Call MMF銘柄_差分バックアップ(mNewExportFolder, backupPath)
     template.Visible = xlSheetVisible
     opening = Array(0#, 0#, 0#)
     For Each k In newProof.Keys
@@ -4005,7 +4043,11 @@ Private Function MMF銘柄_新規差分試算本体() As String
         n = n + 1: suffix = Format$(n, "0000")
         Set genRows = New Collection: Set specRows = New Collection
         Call MMF銘柄_新規明細(candidate, code, v, cutoff, scopeYear, genRows, specRows)
-        If genRows.Count + specRows.Count = 0 Then Err.Raise vbObjectError + 989, , "新規銘柄の明細がありません。"
+    If genRows.Count + specRows.Count = 0 Then Err.Raise vbObjectError + 989, , "新規銘柄の明細がありません。"
+        If mNewExportFolder <> "" Then
+            If genRows.Count > 0 Then additions.Add code & Chr$(30) & "一般口座", genRows
+            If specRows.Count > 0 Then additions.Add code & Chr$(30) & "特定口座", specRows
+        End If
         Call MMF銘柄_作成台帳(template, "MMF_TMP_G" & suffix, CStr(v(0)), CStr(v(1)), genRows, created, opening)
         Set gen = MMF銘柄_シート("MMF_TMP_G" & suffix)
         genState = MMF銘柄_新規口座残高(gen, genRows.Count)
@@ -4020,16 +4062,29 @@ Private Function MMF銘柄_新規差分試算本体() As String
             If Not MMF口座_まとめ更新(True, Nothing, gen, spec, out) Then Err.Raise vbObjectError + 989, , "新規まとめ表の試算に失敗しました。"
             Call MMF銘柄_差分まとめ行照合(gen, spec, out)
         Next mode
+        If mNewExportFolder <> "" Then
+            out.Range("K5").Value2 = "年次"
+            If Not MMF口座_まとめ更新(True, Nothing, gen, spec, out) Then Err.Raise vbObjectError + 990, , "年次まとめの生成に失敗しました。"
+            Call MMF銘柄_差分まとめ行照合(gen, spec, out)
+        End If
         v = Array("'" & code, "'" & CStr(v(0)), CStr(v(1)), genState(0), genState(2), Empty, specState(0), specState(2), CDbl(genState(0)) + CDbl(specState(0)), CDbl(genState(2)) + CDbl(specState(2)))
         If CDbl(genState(0)) > 0# Then v(5) = CDbl(genState(2)) / CDbl(genState(0))
         results.Add v
     Next k
+    If mNewExportFolder <> "" Then
+        historyCount = MMF銘柄_差分履歴検証(review, candidate, additions, created)
+        Call MMF銘柄_新規反映複製(ix, review, openingWs, newProof, historyCount, backupPath, oldVisibility, mNewExportPath)
+    End If
     activeBefore.Activate
     For Each ws In created
         If Not MMF銘柄_差分一時削除(ws) Then Err.Raise vbObjectError + 989, , "一時試算の削除に失敗しました。"
     Next ws
     template.Visible = oldVisibility
     Call MMF銘柄_差分保全照合(roster, contents)
+    If mNewExportFolder <> "" Then
+        MMF銘柄_新規差分試算本体 = "新規銘柄反映試験：別ファイルのみ作成。元台帳・履歴は未変更。正式登録は未実施。"
+        GoTo Finish
+    End If
     Set report = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
     report.Name = "新規銘柄試算"
     report.Range("A1").Value2 = "新規銘柄のみ試算（未登録・申告資料不可）"
@@ -4142,3 +4197,212 @@ Private Function MMF銘柄_新規口座残高(ByVal ws As Worksheet, ByVal count
     Next r
     MMF銘柄_新規口座残高 = state
 End Function
+
+
+' 新規のみの反映を許す。既存銘柄の全取引・期首・期末を独立照合。
+Private Sub MMF銘柄_新規反映既存確認(ByVal ix As Worksheet, ByVal candidate As Worksheet, ByVal newProof As Object)
+    Dim r As Long, c As Long, last As Long, indexLast As Long, matches As Long, code As String, status As String
+    Dim rows As Object, ws As Worksheet, state As Variant, evidenceRow As Long, openingQty As Double, closeQty As Double, dayNo As Double
+    Set rows = CreateObject("Scripting.Dictionary")
+    last = candidate.Cells(candidate.Rows.Count, "Y").End(xlUp).Row
+    For r = 5 To last
+        rows.Add MMF銘柄_文字(candidate.Cells(r, 25).Value2), r
+    Next r
+    last = candidate.Cells(candidate.Rows.Count, "A").End(xlUp).Row
+    For r = 5 To last
+        code = MMF銘柄_文字(candidate.Cells(r, 2).Value2)
+        status = MMF銘柄_文字(candidate.Cells(r, 1).Value2)
+        If Not rows.Exists(code) Then Err.Raise vbObjectError + 990, , "証跡のない銘柄があります。"
+        If newProof.Exists(code) Then
+            If status <> "追加候補・未確認" Then Err.Raise vbObjectError + 990, , "新規明細の判定が不正です。"
+        Else
+            If status <> "取込確認表一致候補" Then Err.Raise vbObjectError + 990, , "既存銘柄の追加・訂正との混在は未対応です。"
+            If Application.CountA(candidate.Range("S" & r & ":W" & r)) <> 0 Then Err.Raise vbObjectError + 990, , "既存明細の確認入力が不正です。"
+            matches = matches + 1
+        End If
+    Next r
+    If matches <> MMF銘柄_差分既存照合() Then Err.Raise vbObjectError + 990, , "既存明細の一致件数が不正です。"
+    indexLast = ix.Cells(ix.Rows.Count, "A").End(xlUp).Row
+    If indexLast - 4 + newProof.Count > MAX_SECURITIES Then Err.Raise vbObjectError + 990, , "銘柄登録上限です。"
+    For r = FIRST_INDEX To indexLast
+        code = MMF銘柄_文字(ix.Cells(r, 1).Value2)
+        evidenceRow = CLng(rows(code))
+        openingQty = 0#: closeQty = 0#: dayNo = 0#
+        For c = 4 To 5
+            Set ws = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(r, c).Value2))
+            openingQty = openingQty + MMF銘柄_数値(ws.Range("B4").Value2)
+            last = Application.Max(11, ws.Cells(ws.Rows.Count, "A").End(xlUp).Row)
+            state = MMF銘柄_差分試算残高(ws, last)
+            closeQty = closeQty + CDbl(state(0))
+            dayNo = Application.Max(dayNo, MMF銘柄_無取引基準日(ws))
+            If last > 11 Then dayNo = Application.Max(dayNo, MMF銘柄_差分日(ws.Cells(last, 1).Value2))
+        Next c
+        Call MMF銘柄_差分まとめ数値(candidate.Cells(evidenceRow, 32).Value2, openingQty)
+        Call MMF銘柄_差分まとめ数値(candidate.Cells(evidenceRow, 29).Value2, closeQty)
+        If MMF銘柄_差分日(candidate.Cells(evidenceRow, 28).Value2) < dayNo Then Err.Raise vbObjectError + 990, , "既存銘柄の原本基準日が不足しています。"
+    Next r
+End Sub
+
+' 一時台帳を含むSaveCopyAsから、コピー内だけで登録を構成。マクロ無効で保存・再読込。
+Private Sub MMF銘柄_新規反映複製(ByVal ix As Worksheet, ByVal review As Worksheet, ByVal openingWs As Worksheet, _
+    ByVal newProof As Object, ByVal historyCount As Long, ByVal backupPath As String, ByVal oldVisibility As XlSheetVisibility, ByRef exportPath As String)
+    Dim fs As Object, copyBook As Workbook, target As Worksheet, src As Worksheet, marker As Worksheet, sh As Worksheet
+    Dim registry As Worksheet, history As Worksheet, opening As Worksheet, plan As Object, k As Variant, item As Variant, v As Variant
+    Dim folder As String, partialPath As String, finalPath As String, prefix As String, suffix As String, name As String, addr As String
+    Dim oldSecurity As Long, oldBeforeSave As Boolean, captured As Boolean, msg As String
+    Dim indexLast As Long, historyLast As Long, openingLast As Long, n As Long, c As Long, r As Long, idx As Long, opRow As Long
+    On Error GoTo Failed
+    If Application.EnableEvents Or Application.DisplayAlerts Or Application.Calculation <> xlCalculationManual Then Err.Raise vbObjectError + 990, , "複製出力の安全条件が未達です。"
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    If Not fs.FileExists(backupPath) Then Err.Raise vbObjectError + 990, , "反映前バックアップがありません。"
+    folder = fs.GetParentFolderName(backupPath)
+    partialPath = fs.BuildPath(folder, "MMF_新規反映_作業中_申告不可.xlsm")
+    finalPath = fs.BuildPath(folder, "MMF_反映試験_申告不可.xlsm")
+    If fs.FileExists(partialPath) Or fs.FileExists(finalPath) Then Err.Raise vbObjectError + 990, , "既存試験ファイルを上書きしません。"
+    indexLast = ix.Cells(ix.Rows.Count, "A").End(xlUp).Row
+    historyLast = review.Cells(review.Rows.Count, "A").End(xlUp).Row
+    openingLast = openingWs.Cells(openingWs.Rows.Count, "A").End(xlUp).Row
+    If historyCount < 1 Or openingLast <> 4 + 2 * (indexLast - 4) Then Err.Raise vbObjectError + 990, , "追記範囲が不正です。"
+    Set plan = CreateObject("Scripting.Dictionary")
+    n = 0
+    For Each k In newProof.Keys
+        n = n + 1: prefix = "S" & Format$(indexLast - 4 + n, "0000") & "_": suffix = Format$(n, "0000")
+        For c = 1 To 3
+            Select Case c
+                Case 1: name = prefix & "一般口座": Set src = MMF銘柄_シート("MMF_TMP_G" & suffix)
+                Case 2: name = prefix & "特定口座": Set src = MMF銘柄_シート("MMF_TMP_S" & suffix)
+                Case 3: name = prefix & "口座別まとめ": Set src = MMF銘柄_シート("MMF_TMP_M" & suffix)
+            End Select
+            If src Is Nothing Or Not MMF銘柄_シート(name) Is Nothing Then Err.Raise vbObjectError + 990, , "新規シート名の衝突または試算不足です。"
+            plan.Add name, Array(src.Name, src.UsedRange.Address)
+        Next c
+    Next k
+    oldSecurity = Application.AutomationSecurity: oldBeforeSave = Application.CalculateBeforeSave
+    captured = True
+    Application.AutomationSecurity = 3: Application.CalculateBeforeSave = False
+    ThisWorkbook.SaveCopyAs partialPath
+    Set copyBook = Application.Workbooks.Open(Filename:=partialPath, UpdateLinks:=0, ReadOnly:=False)
+    If copyBook Is ThisWorkbook Then Err.Raise vbObjectError + 990, , "元ブックへの書込は禁止です。"
+    If copyBook.ReadOnly Or StrComp(copyBook.FullName, partialPath, vbTextCompare) <> 0 Then Err.Raise vbObjectError + 990, , "書込先が不正です。"
+    Set registry = copyBook.Worksheets(INDEX_NAME)
+    Set history = copyBook.Worksheets(REVIEW_SHEET)
+    Set opening = copyBook.Worksheets(OPENING_SHEET)
+    If Not (registry.Parent Is copyBook) Or Not (history.Parent Is copyBook) Or Not (opening.Parent Is copyBook) Then Err.Raise vbObjectError + 990, , "登録先が不正です。"
+    If registry.ProtectContents Then Err.Raise vbObjectError + 990, , "銘柄一覧が保護されています。"
+    If Application.CountA(registry.Range("A" & indexLast + 1 & ":F" & indexLast + newProof.Count)) <> 0 Then Err.Raise vbObjectError + 990, , "銘柄一覧の追記先が空欄ではありません。"
+    If Application.CountA(opening.Range("A" & openingLast + 1 & ":J" & openingLast + 2 * newProof.Count)) <> 0 Then Err.Raise vbObjectError + 990, , "期首追記先が空欄ではありません。"
+    If Application.CountA(history.Range("A" & historyLast + 1 & ":W" & historyLast + historyCount)) <> 0 Then Err.Raise vbObjectError + 990, , "履歴追記先が空欄ではありません。"
+    opening.Unprotect Password:="1234"
+    history.Unprotect Password:="1234"
+    registry.Activate
+    For Each k In plan.Keys
+        item = plan(k)
+        Set target = copyBook.Worksheets(CStr(item(0)))
+        If Not (target.Parent Is copyBook) Then Err.Raise vbObjectError + 990, , "新規台帳の書込先が不正です。"
+        target.Name = CStr(k)
+        target.Visible = xlSheetHidden
+    Next k
+    n = 0
+    For Each k In newProof.Keys
+        n = n + 1: idx = indexLast + n: prefix = "S" & Format$(idx - 4, "0000") & "_"
+        v = newProof(k)
+        registry.Range("A" & idx & ":F" & idx).NumberFormat = "@"
+        registry.Range("A" & idx & ":F" & idx).Value2 = Array("'" & CStr(k), "'" & CStr(v(0)), CStr(v(1)), prefix & "一般口座", prefix & "特定口座", prefix & "口座別まとめ")
+        registry.Hyperlinks.Add Anchor:=registry.Cells(idx, 2), Address:="", SubAddress:="'" & INDEX_NAME & "'!A1"
+        For c = 1 To 2
+            opRow = openingLast + (n - 1) * 2 + c
+            opening.Range("A" & opRow & ":I" & opRow).Value2 = Array("'" & CStr(k), "'" & CStr(v(0)), CStr(v(1)), IIf(c = 1, "一般口座", "特定口座"), 0#, 0#, 0#, "確認済", 0#)
+        Next c
+    Next k
+    opening.Protect Password:="1234"
+    addr = "A" & historyLast + 1 & ":W" & historyLast + historyCount
+    Set target = copyBook.Worksheets("MMF_TMP_H0001")
+    If Not (target.Parent Is copyBook) Then Err.Raise vbObjectError + 990, , "履歴の転記元が不正です。"
+    target.Range(addr).Copy Destination:=history.Range(addr)
+    If history.AutoFilterMode Then history.AutoFilterMode = False
+    history.Range("A4:W" & historyLast + historyCount).AutoFilter
+    history.Protect Password:="1234", AllowFiltering:=True
+    target.Delete
+    Set target = copyBook.Worksheets("差分取込候補")
+    If Not (target.Parent Is copyBook) Then Err.Raise vbObjectError + 990, , "候補削除先が不正です。"
+    target.Delete
+    copyBook.Worksheets("MMF取引台帳").Visible = oldVisibility
+    Set marker = copyBook.Worksheets.Add(Before:=copyBook.Worksheets(1))
+    marker.Name = "反映試験・申告不可"
+    marker.Range("A1").Value2 = "検証専用：申告資料・正式台帳として使用禁止"
+    marker.Range("A2").Value2 = "新規銘柄の登録・履歴追加試験。実機再計算・再取込・印刷検証は未実施。"
+    marker.Columns("A").ColumnWidth = 100
+    marker.Protect Password:="1234"
+    marker.Activate
+    copyBook.Save
+    copyBook.Close SaveChanges:=False
+    Set copyBook = Nothing
+    Set copyBook = Application.Workbooks.Open(Filename:=partialPath, UpdateLinks:=0, ReadOnly:=True)
+    If Not copyBook.ReadOnly Then Err.Raise vbObjectError + 990, , "読取専用再読込に失敗しました。"
+    Set registry = copyBook.Worksheets(INDEX_NAME)
+    Set opening = copyBook.Worksheets(OPENING_SHEET)
+    Set history = copyBook.Worksheets(REVIEW_SHEET)
+    If Not opening.ProtectContents Or Not history.ProtectContents Then Err.Raise vbObjectError + 990, , "確認表の保護が不足しています。"
+    If registry.Cells(registry.Rows.Count, "A").End(xlUp).Row <> indexLast + newProof.Count Or opening.Cells(opening.Rows.Count, "A").End(xlUp).Row <> openingLast + 2 * newProof.Count Or history.Cells(history.Rows.Count, "A").End(xlUp).Row <> historyLast + historyCount Then Err.Raise vbObjectError + 990, , "登録・期首・履歴件数が不一致です。"
+    Call MMF銘柄_差分保全配列(ix.Range("A5:F" & indexLast).Value2, registry.Range("A5:F" & indexLast).Value2)
+    Call MMF銘柄_差分保全配列(openingWs.Range("A5:J" & openingLast).Value2, opening.Range("A5:J" & openingLast).Value2)
+    Set src = MMF銘柄_シート("MMF_TMP_H0001")
+    Call MMF銘柄_差分保全配列(src.Range("A5:W" & historyLast + historyCount).FormulaR1C1, history.Range("A5:W" & historyLast + historyCount).FormulaR1C1)
+    For Each k In plan.Keys
+        item = plan(k): addr = CStr(item(1))
+        Set src = ThisWorkbook.Worksheets(CStr(item(0)))
+        Set target = copyBook.Worksheets(CStr(k))
+        Call MMF銘柄_差分保全配列(src.Range(addr).FormulaR1C1, target.Range(addr).FormulaR1C1)
+    Next k
+    n = 0
+    For Each k In newProof.Keys
+        n = n + 1: idx = indexLast + n: prefix = "S" & Format$(idx - 4, "0000") & "_": v = newProof(k)
+        Call MMF銘柄_差分セル照合(registry.Cells(idx, 1), CStr(k))
+        Call MMF銘柄_差分セル照合(registry.Cells(idx, 2), CStr(v(0)))
+        Call MMF銘柄_差分セル照合(registry.Cells(idx, 3), CStr(v(1)))
+        For c = 1 To 3
+            Select Case c
+                Case 1: name = prefix & "一般口座"
+                Case 2: name = prefix & "特定口座"
+                Case 3: name = prefix & "口座別まとめ"
+            End Select
+            Call MMF銘柄_差分セル照合(registry.Cells(idx, c + 3), name)
+        Next c
+        For c = 1 To 2
+            opRow = openingLast + (n - 1) * 2 + c
+            Call MMF銘柄_差分セル照合(opening.Cells(opRow, 1), CStr(k))
+            Call MMF銘柄_差分セル照合(opening.Cells(opRow, 2), CStr(v(0)))
+            Call MMF銘柄_差分セル照合(opening.Cells(opRow, 3), CStr(v(1)))
+            Call MMF銘柄_差分セル照合(opening.Cells(opRow, 4), IIf(c = 1, "一般口座", "特定口座"))
+            For r = 5 To 7
+                Call MMF銘柄_差分セル照合(opening.Cells(opRow, r), 0#)
+            Next r
+            Call MMF銘柄_差分セル照合(opening.Cells(opRow, 8), "確認済")
+            Call MMF銘柄_差分セル照合(opening.Cells(opRow, 9), 0#)
+            Call MMF銘柄_差分セル照合(opening.Cells(opRow, 10), Empty)
+        Next c
+    Next k
+    For Each sh In copyBook.Worksheets
+        If sh.Name Like "MMF_TMP_*" Or sh.Name = "差分取込候補" Then Err.Raise vbObjectError + 990, , "一時シートが残っています。"
+    Next sh
+    Set marker = copyBook.Worksheets("反映試験・申告不可")
+    If Not marker.ProtectContents Or CStr(marker.Range("A1").Value2) <> "検証専用：申告資料・正式台帳として使用禁止" Then Err.Raise vbObjectError + 990, , "試験警告が不正です。"
+    copyBook.Close SaveChanges:=False
+    Set copyBook = Nothing
+    If fs.FileExists(finalPath) Then Err.Raise vbObjectError + 990, , "既存ファイルを上書きしません。"
+    fs.MoveFile partialPath, finalPath
+    exportPath = finalPath
+    Application.CalculateBeforeSave = oldBeforeSave: Application.AutomationSecurity = oldSecurity
+    Exit Sub
+Failed:
+    msg = Err.Description
+    On Error Resume Next
+    If Not copyBook Is Nothing Then
+        If Not (copyBook Is ThisWorkbook) Then copyBook.Close SaveChanges:=False
+    End If
+    If captured Then
+        Application.CalculateBeforeSave = oldBeforeSave: Application.AutomationSecurity = oldSecurity
+    End If
+    On Error GoTo 0
+    Err.Raise vbObjectError + 990, , "新規銘柄複製の出力失敗：" & msg
+End Sub
