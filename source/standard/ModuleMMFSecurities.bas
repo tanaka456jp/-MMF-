@@ -2090,6 +2090,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
     If additions.Count = 0 Then Err.Raise vbObjectError + 975, , "追加対象がありません。"
     For n = 1 To additions.Count
         If Not MMF銘柄_シート("MMF_TMP_D" & Format$(n, "0000")) Is Nothing Then Err.Raise vbObjectError + 975, , "一時台帳名が衝突しています。"
+        If Not MMF銘柄_シート("MMF_TMP_A" & Format$(n, "0000")) Is Nothing Then Err.Raise vbObjectError + 975, , "追記検証台帳名が衝突しています。"
     Next n
     mBusy = True
     oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts
@@ -2138,6 +2139,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
             current = MMF銘柄_差分試算残高(trial, r)
             If Abs(qty - CDbl(current(0))) > 0.000001 Then Err.Raise vbObjectError + 975, , "試算の残高数量が一致しません。"
         Next r
+        Call MMF銘柄_差分追記検証(ws, trial, added, oldLast, "MMF_TMP_A" & Format$(n, "0000"), created)
         acct = MMF銘柄_口座種別(ws)
         code = CStr(ix.Cells(MMF銘柄_登録行(ws), 1).Value2)
         result = Array("'" & code, "'" & label, ccy, acct, added.Count, previous(0), previous(1), previous(2), current(0), current(1), current(2), Empty)
@@ -2178,7 +2180,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
         out.Columns("AA").ColumnWidth = 65
     End If
     out.Range("A2").Value2 = "追加対象口座の試算と全銘柄の原本期末数量照合を表示。円貨簿価の外部照合・正式反映は未実施です。"
-    out.Range("A3").Value2 = "試算時点の為替データを使用。既存台帳を変更・保存しません。"
+    out.Range("A3").Value2 = "全件再計算と複製台帳への末尾追記・復元試験を比較。既存台帳を変更・保存しません。"
     out.Range("A4:L4").Value = Array("銘柄コード", "銘柄名", "通貨", "口座", "追加件数", "従前数量", "従前外貨簿価", "従前円貨簿価", "試算数量", "試算外貨簿価", "試算円貨簿価", "一般口座取得単価（円）")
     ReDim data(1 To results.Count, 1 To 12)
     For r = 1 To results.Count
@@ -2342,4 +2344,113 @@ Failed:
     If captured Then Application.AutomationSecurity = oldSecurity
     On Error GoTo 0
     Err.Raise vbObjectError + 976, , "バックアップの作成・再読込確認に失敗：" & msg
+End Sub
+
+' 追記の試験は登録済み台帳の複製だけで実行する。実機検証前に本番へ接続しない。
+Private Sub MMF銘柄_差分追記検証(ByVal original As Worksheet, ByVal rebuilt As Worksheet, _
+    ByVal added As Collection, ByVal oldLast As Long, ByVal tmpName As String, ByVal created As Collection)
+    Dim target As Worksheet, oldFormulas As Variant, afterFormulas As Variant, r As Long, col As Long, lastRow As Long
+    Dim probeError As Long, originalInput As Variant, originalResult As Variant
+    If original.Visible <> xlSheetVisible Then Err.Raise vbObjectError + 977, , "登録台帳を表示してから追記検証してください。"
+    lastRow = oldLast + added.Count
+    If oldLast < 11 Or added.Count < 1 Or lastRow > 11 + MAX_TRADES Then Err.Raise vbObjectError + 977, , "追記範囲が不正です。"
+    If oldLast >= 12 Then
+        originalInput = original.Range("A12:J" & oldLast).Value2
+        originalResult = original.Range("K12:Y" & oldLast).Value2
+    End If
+    original.Copy After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
+    Set target = ActiveSheet
+    created.Add target
+    target.Name = tmpName
+    If target.ProtectContents Then target.Unprotect Password:="1234"
+    oldFormulas = target.Range("K" & oldLast + 1 & ":Y" & lastRow).FormulaR1C1
+    ' 意図的な中断で書込後の復元経路を試験してから、正常追記を実施する。
+    On Error Resume Next
+    Call MMF銘柄_差分追記本体(target, rebuilt, added, oldLast, True)
+    probeError = Err.Number
+    Err.Clear
+    On Error GoTo 0
+    If probeError <> vbObjectError + 978 Then Err.Raise vbObjectError + 977, , "追記の中断・復元試験が成立しません。"
+    If Application.CountA(target.Range("A" & oldLast + 1 & ":J" & lastRow)) <> 0 Then Err.Raise vbObjectError + 977, , "中断後に入力値が残っています。"
+    afterFormulas = target.Range("K" & oldLast + 1 & ":Y" & lastRow).FormulaR1C1
+    For r = 1 To added.Count
+        For col = 1 To 15
+            If Not MMF銘柄_差分計算一致(oldFormulas(r, col), afterFormulas(r, col)) Then Err.Raise vbObjectError + 977, , "中断後に計算式が復元されていません。"
+        Next col
+    Next r
+    Call MMF銘柄_差分追記本体(target, rebuilt, added, oldLast, False)
+    ' 原本を変更せず、全行について全件再計算方式と照合する。
+    For r = 12 To lastRow
+        For col = 1 To 25
+            If Not MMF銘柄_差分計算一致(rebuilt.Cells(r, col).Value2, target.Cells(r, col).Value2) Then _
+                Err.Raise vbObjectError + 977, , "末尾追記と全件再計算が不一致：" & target.Cells(r, col).Address(False, False)
+        Next col
+    Next r
+    For r = 12 To oldLast
+        For col = 1 To 10
+            If Not MMF銘柄_差分計算一致(originalInput(r - 11, col), original.Cells(r, col).Value2) Then Err.Raise vbObjectError + 977, , "元台帳の入力値が変化しました。"
+        Next col
+        For col = 11 To 25
+            If Not MMF銘柄_差分計算一致(originalResult(r - 11, col - 10), original.Cells(r, col).Value2) Then Err.Raise vbObjectError + 977, , "元台帳の計算結果が変化しました。"
+        Next col
+    Next r
+End Sub
+
+' 追記対象は一時複製に限定。既存登録台帳への書込を拒否する。
+' 書込範囲は空のA:Jと、対応するK:Yだけ。エラー時は入力消去と式復元を行う。
+Private Sub MMF銘柄_差分追記本体(ByVal target As Worksheet, ByVal rebuilt As Worksheet, _
+    ByVal added As Collection, ByVal oldLast As Long, ByVal injectFailure As Boolean)
+    Dim inputRange As Range, calcRange As Range, oldFormulas As Variant, newFormulas As Variant
+    Dim data() As Variant, item As Variant, r As Long, col As Long, lastRow As Long
+    Dim writeStarted As Boolean, savedError As Long, savedMessage As String, restoreFailed As Boolean
+    On Error GoTo Failed
+    If Not (target.Parent Is ThisWorkbook) Or Not (rebuilt.Parent Is ThisWorkbook) Then Err.Raise vbObjectError + 977, , "追記検証ブックが不正です。"
+    If Not target.Name Like "MMF_TMP_A####" Or MMF銘柄_登録行(target) <> 0 Then Err.Raise vbObjectError + 977, , "正式台帳への追記はまだ許可されていません。"
+    If Not rebuilt.Name Like "MMF_TMP_D####" Then Err.Raise vbObjectError + 977, , "全件再計算台帳が不正です。"
+    lastRow = oldLast + added.Count
+    If oldLast < 11 Or added.Count < 1 Or lastRow > 11 + MAX_TRADES Then Err.Raise vbObjectError + 977, , "追記範囲が不正です。"
+    Set inputRange = target.Range("A" & oldLast + 1 & ":J" & lastRow)
+    Set calcRange = target.Range("K" & oldLast + 1 & ":Y" & lastRow)
+    If Application.CountA(inputRange) <> 0 Then Err.Raise vbObjectError + 977, , "追記先に既存入力があります。"
+    oldFormulas = calcRange.FormulaR1C1
+    newFormulas = rebuilt.Range("K" & oldLast + 1 & ":Y" & lastRow).FormulaR1C1
+    ReDim data(1 To added.Count, 1 To 10)
+    For r = 1 To added.Count
+        item = added(r)
+        For col = 1 To 10
+            data(r, col) = item(col - 1)
+        Next col
+        For col = 1 To 15
+            If InStr(1, CStr(newFormulas(r, col)), rebuilt.Name, vbTextCompare) > 0 Then Err.Raise vbObjectError + 977, , "一時台帳への直接参照を転記できません。"
+        Next col
+    Next r
+    writeStarted = True
+    inputRange.Value2 = data
+    calcRange.FormulaR1C1 = newFormulas
+    If injectFailure Then Err.Raise vbObjectError + 978, , "意図的な追記中断試験"
+    target.Calculate
+    For r = oldLast + 1 To lastRow
+        For col = 1 To 10
+            If target.Cells(r, col).HasFormula Then Err.Raise vbObjectError + 977, , "追記入力に数式があります。"
+        Next col
+        If MMF銘柄_文字(target.Cells(r, "K").Value2) <> "OK" Then Err.Raise vbObjectError + 977, , "追記先の計算に失敗しました。"
+    Next r
+    Exit Sub
+Failed:
+    savedError = Err.Number: savedMessage = Err.Description
+    If writeStarted Then
+        On Error Resume Next
+        Err.Clear
+        inputRange.ClearContents
+        If Err.Number <> 0 Then restoreFailed = True
+        Err.Clear
+        calcRange.FormulaR1C1 = oldFormulas
+        If Err.Number <> 0 Then restoreFailed = True
+        Err.Clear
+        target.Calculate
+        If Err.Number <> 0 Then restoreFailed = True
+        On Error GoTo 0
+    End If
+    If restoreFailed Then Err.Raise vbObjectError + 977, , "追記範囲の復元に失敗しました。"
+    Err.Raise savedError, , savedMessage
 End Sub
