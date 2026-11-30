@@ -1,0 +1,59 @@
+"""Native ledger layout regression; all examples synthetic, no client data."""
+import unittest
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[1]
+MOD = (ROOT / "source/standard/ModuleMMFSecurities.bas").read_text(encoding="utf-8")
+
+class NativeImportContracts(unittest.TestCase):
+    def test_native_file_extensions_and_fallback(self):
+        self.assertIn("*.xlsm;*.xlsx", MOD)
+        self.assertIn("Call MMF銘柄_原本取込(source)", MOD)
+        self.assertIn("ReadOnly:=True", MOD)
+        self.assertIn("Application.AutomationSecurity = 3", MOD)
+
+    def test_actual_twelve_column_layout_and_metadata(self):
+        for field in ("約定日", "取引区分", "買付数量", "買付単価", "売付数量",
+                      "外貨約定額", "円貨約定額", "受渡日", "原本の金額欄", "備考", "出典PDF", "PDF頁"):
+            self.assertIn(field, MOD)
+        self.assertIn('raw.Range("A6:L" & last).Value2', MOD)
+        self.assertIn('Split(MMF銘柄_文字(raw.Range("A2").Value2), "｜")', MOD)
+
+    def test_dedup_and_distributions_not_trades(self):
+        for name in ("取引一覧（統合）", "分配金（参考）", "今回追加（*）"):
+            self.assertIn(name, MOD)
+        self.assertIn('Case "買", "買付", "再投資", "累投"', MOD)
+        self.assertIn("allTrades.Add item", MOD)
+
+    def test_native_stage_preserves_uncertainties(self):
+        self.assertIn('ccy, Empty, dt, kind', MOD)
+        self.assertIn('a(r, 6), a(r, 7), Empty, Empty', MOD)
+        self.assertIn('特定対象（参考）', MOD)
+        self.assertIn('取込確認が既にあります', MOD)
+        self.assertIn('If staged Then', MOD)
+
+    def test_opening_not_zero_filled_for_reviewed_data(self):
+        self.assertIn("If reviewed Then Set openings = MMF銘柄_期首読込", MOD)
+        self.assertIn("If reviewed Then opening = openings(key)", MOD)
+        for cell, pos in (("B4",0), ("D4",1), ("F4",2)):
+            self.assertIn(f'ws.Range("{cell}").Value2 = opening({pos})', MOD)
+        self.assertIn("qty > 0 And (fx <= 0 Or yen <= 0)", MOD)
+        self.assertIn("期首口座別数量合計と原本逆算数量が不一致", MOD)
+
+    def test_snapshot_model(self):
+        trades = [(1,10,0),(2,5,0),(3,0,8),(4,3,0)]
+        snapshots = [(2,115),(4,110)]
+        opening = snapshots[0][1] - sum(b-s for d,b,s in trades if d<=snapshots[0][0])
+        self.assertEqual(opening,100)
+        for date, reported in snapshots:
+            self.assertEqual(opening + sum(b-s for d,b,s in trades if d<=date), reported)
+        self.assertIn("baseQty = MMF銘柄_数値(balance.Cells(r, 4).Value2) - CDbl(balance.Cells(r, 8).Value2)", MOD)
+        self.assertIn("Abs(expected - MMF銘柄_数値(balance.Cells(r, 4).Value2))", MOD)
+
+    def test_reviewed_calculation_requires_explicit_confirmation(self):
+        self.assertIn('MMF銘柄_文字(a(r, 16)) <> "確認済"', MOD)
+        self.assertIn('MMF銘柄_文字(ws.Cells(r, 8).Value2) <> "確認済"', MOD)
+        self.assertIn('If acct <> "一般口座" And acct <> "特定口座"', MOD)
+        self.assertIn('円貨額、指定レートまたは為替区分が必要', MOD)
+
+if __name__ == "__main__":
+    unittest.main()
