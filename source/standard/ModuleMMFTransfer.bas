@@ -273,7 +273,7 @@ End Function
 ' BUY/SELL: 費用反映済み実額。TRANSFER: 特定→一般の資料確認済み引継簿価、費用なし。
 ' 呼出側は同日順序と移管の適用条件を資料で確認すること。推定や自動整列はしない。
 Public Function MMF移管_時系列試算(ByVal specific As Variant, ByVal general As Variant, _
-                                 ByVal events As Collection, ByVal currency As String) As Collection
+                                 ByVal events As Collection, ByVal currencyCode As String) As Collection
     Dim snapshots As New Collection, ev As Variant, s As Variant, g As Variant, state As Variant, moved As Variant
     Dim day As Double, seq As Double, prevDay As Double, prevSeq As Double
     Dim q As Double, fx As Double, yen As Double, removedFX As Double, removedJPY As Double
@@ -281,9 +281,9 @@ Public Function MMF移管_時系列試算(ByVal specific As Variant, ByVal gener
     Dim kind As String, account As String, i As Long
 
     If events Is Nothing Then GoTo Invalid
-    If Len(currency) <> 3 Or currency <> UCase$(currency) Then GoTo Invalid
-    s = MMF移管_試算残高検証(specific, currency)
-    g = MMF移管_試算残高検証(general, currency)
+    If Len(currencyCode) <> 3 Or currencyCode <> UCase$(currencyCode) Then GoTo Invalid
+    s = MMF移管_試算残高検証(specific, currencyCode)
+    g = MMF移管_試算残高検証(general, currencyCode)
     For Each ev In events
         i = i + 1
         If Not IsArray(ev) Then GoTo Invalid
@@ -299,7 +299,7 @@ Public Function MMF移管_時系列試算(ByVal specific As Variant, ByVal gener
         fx = MMF移管_数値(ev(5), "外貨額")
         yen = MMF移管_数値(ev(6), "円貨額")
         If q <= 0# Or Len(Trim$(CStr(ev(7)))) = 0 Then GoTo Invalid
-        If currency = "JPY" And fx <> yen Then GoTo Invalid
+        If currencyCode = "JPY" And fx <> yen Then GoTo Invalid
         profitFX = Empty: profitJPY = Empty
 
         If kind = "TRANSFER" Then
@@ -333,8 +333,8 @@ Public Function MMF移管_時系列試算(ByVal specific As Variant, ByVal gener
             End Select
             If account = "一般口座" Then g = state Else s = state
         End If
-        s = MMF移管_試算残高検証(s, currency)
-        g = MMF移管_試算残高検証(g, currency)
+        s = MMF移管_試算残高検証(s, currencyCode)
+        g = MMF移管_試算残高検証(g, currencyCode)
         generalUnit = Empty
         If CDbl(g(0)) > 0# Then generalUnit = CDbl(g(2)) / CDbl(g(0))
         ' 日付、同日順、種別、口座、両口座残高、売却損益参考値、一般単価。
@@ -346,7 +346,7 @@ Invalid:
     Err.Raise vbObjectError + 985, , "時系列試算を中止しました。確認済みイベント・順序・残高を確認してください。イベント番号：" & i
 End Function
 
-Private Function MMF移管_試算残高検証(ByVal balance As Variant, ByVal currency As String) As Variant
+Private Function MMF移管_試算残高検証(ByVal balance As Variant, ByVal currencyCode As String) As Variant
     Dim q As Double, fx As Double, yen As Double
     If Not IsArray(balance) Then GoTo Invalid
     If LBound(balance) <> 0 Or UBound(balance) <> 2 Then GoTo Invalid
@@ -355,7 +355,7 @@ Private Function MMF移管_試算残高検証(ByVal balance As Variant, ByVal cu
     yen = MMF移管_数値(balance(2), "円貨簿価")
     If q = 0# And (fx <> 0# Or yen <> 0#) Then GoTo Invalid
     If q > 0# And (fx <= 0# Or yen <= 0#) Then GoTo Invalid
-    If currency = "JPY" And fx <> yen Then GoTo Invalid
+    If currencyCode = "JPY" And fx <> yen Then GoTo Invalid
     MMF移管_試算残高検証 = Array(q, fx, yen)
     Exit Function
 Invalid:
