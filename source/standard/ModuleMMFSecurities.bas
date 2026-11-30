@@ -1953,7 +1953,11 @@ Public Sub MMF銘柄_差分反映準備()
     Call MMF銘柄_差分試算本体(True)
 End Sub
 
-Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optional ByVal injectStage As Long = 0, Optional ByRef probeResult As String = "")
+Public Sub MMF銘柄_差分反映複製試験()
+    Call MMF銘柄_差分試算本体(True, 0, , True)
+End Sub
+
+Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optional ByVal injectStage As Long = 0, Optional ByRef probeResult As String = "", Optional ByVal exportCopy As Boolean = False)
     Dim ix As Worksheet, review As Worksheet, candidate As Worksheet, template As Worksheet, ws As Worksheet, trial As Worksheet, out As Worksheet
     Dim ledgers As Object, additions As Object, dates As Object, names As Object, currencies As Object
     Dim snapshots As Object, finalStates As Object, openingTotals As Object, coverageDates As Object, evidence As Variant, genState As Variant, specState As Variant
@@ -1966,15 +1970,21 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optiona
     Dim oldVisibility As XlSheetVisibility, templateCaptured As Boolean, oldCalculation As XlCalculation, msg As String, cleanupFailed As Boolean
     Dim reportName As String, backupFolder As String, backupPath As String, historyCount As Long, summaryCount As Long
     Dim rebuiltLedgers As Object, appendedLedgers As Object, appended As Worksheet, integratedCount As Long
-    Dim failureNumber As Long
+    Dim failureNumber As Long, exportPath As String, sh As Object
     If mBusy Then Exit Sub
     On Error GoTo Failed
     probeResult = ""
     If injectStage < 0 Or injectStage > 3 Or (prepareBackup And injectStage <> 0) Then Err.Raise vbObjectError + 983, , "中断試験条件が不正です。"
     reportName = IIf(prepareBackup, "差分反映前再試算", "差分追加試算")
+    If exportCopy Then reportName = "差分反映複製試験結果"
+    If exportCopy And (Not prepareBackup Or injectStage <> 0) Then Err.Raise vbObjectError + 984, , "複製反映条件が不正です。"
     If prepareBackup Then
         If ThisWorkbook.Path = "" Or ThisWorkbook.ReadOnly Or ThisWorkbook.FileFormat <> xlOpenXMLWorkbookMacroEnabled Then Err.Raise vbObjectError + 976, , "保存済みの書込み可能なxlsmブックが必要です。"
-        If MsgBox("現在の入力値から全件再試算を行い、合格時のみローカルにバックアップを作成します。正式反映は行いません。続行しますか？", vbYesNo + vbDefaultButton2 + vbQuestion) <> vbYes Then Exit Sub
+        If exportCopy Then
+            If MsgBox("検証専用の別xlsmへ差分を反映します。元ブックは保存せず、出力も申告資料には使用できません。同期対象外のローカル保存先を選んでください。続行しますか？", vbYesNo + vbDefaultButton2 + vbQuestion) <> vbYes Then Exit Sub
+        Else
+            If MsgBox("現在の入力値から全件再試算を行い、合格時のみローカルにバックアップを作成します。正式反映は行いません。続行しますか？", vbYesNo + vbDefaultButton2 + vbQuestion) <> vbYes Then Exit Sub
+        End If
         With Application.FileDialog(msoFileDialogFolderPicker)
             .Title = "顧客情報を含むバックアップの保存先を選択"
             .AllowMultiSelect = False
@@ -2106,6 +2116,12 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optiona
     captured = True
     Application.EnableEvents = False: Application.DisplayAlerts = False: Application.ScreenUpdating = False
     Application.Calculation = xlCalculationManual
+    If exportCopy Then
+        For Each sh In ThisWorkbook.Sheets
+            If sh.Name Like "MMF_TMP_*" Then Err.Raise vbObjectError + 984, , "既存一時シートが残っています。"
+        Next sh
+        Call MMF銘柄_差分バックアップ(backupFolder, backupPath)
+    End If
     oldVisibility = template.Visible: templateCaptured = True
     template.Visible = xlSheetVisible
     n = 0
@@ -2178,6 +2194,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optiona
     summaryCount = MMF銘柄_差分まとめ検証(ix, ledgers, appendedLedgers, created)
     Call MMF銘柄_差分中断地点(injectStage, 3)
     If injectStage <> 0 Then Err.Raise vbObjectError + 983, , "指定中断地点に到達しませんでした。"
+    If exportCopy Then Call MMF銘柄_差分複製出力(ix, review, ledgers, appendedLedgers, created, backupPath, oldVisibility, exportPath)
     ' 一時台帳をすべて削除してから結果表を作成する。
     ix.Activate
     For Each trial In created
@@ -2188,7 +2205,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optiona
         ' 一時台帳を含めない。元の表示状態に戻してからバックアップする。
         template.Visible = oldVisibility
         templateCaptured = False
-        Call MMF銘柄_差分バックアップ(backupFolder, backupPath)
+        If Not exportCopy Then Call MMF銘柄_差分バックアップ(backupFolder, backupPath)
     End If
     Set out = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
     out.Name = reportName
@@ -2207,6 +2224,10 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optiona
     out.Range("AA8").Value2 = summaryCount
     out.Range("AA9").Value2 = "一体照合済みの全履歴件数（未反映）"
     out.Range("AA10").Value2 = integratedCount
+    If exportCopy Then
+        out.Range("AA11").Value2 = "反映試験ファイル（申告不可・マクロ実行再検証待ち）"
+        out.Range("AA12").Value2 = "'" & exportPath
+    End If
     out.Columns("AA").ColumnWidth = 65
     out.Range("A4:L4").Value = Array("銘柄コード", "銘柄名", "通貨", "口座", "追加件数", "従前数量", "従前外貨簿価", "従前円貨簿価", "試算数量", "試算外貨簿価", "試算円貨簿価", "一般口座取得単価（円）")
     ReDim data(1 To results.Count, 1 To 12)
@@ -2276,7 +2297,10 @@ Finish:
     End If
     If msg <> "" Then
         If backupPath <> "" Then msg = msg & vbCrLf & "バックアップ候補は削除しません：" & backupPath
+        If exportPath <> "" Then msg = msg & vbCrLf & "試験出力候補（申告不可）：" & exportPath
         MsgBox "差分追加試算を中止しました：" & msg, vbExclamation
+    ElseIf exportCopy Then
+        MsgBox "反映試験ファイルを作成しました。元ブックの正式台帳は未反映です。申告資料不可：" & vbCrLf & exportPath, vbInformation
     ElseIf prepareBackup Then
         MsgBox "再試算とバックアップの再読込確認が完了しました。正式反映は行っていません。", vbInformation
     End If
@@ -2977,4 +3001,138 @@ Private Sub MMF銘柄_差分保全値(ByVal priorValue As Variant, ByVal laterVa
         Exit Sub
     End If
     Err.Raise vbObjectError + 983, , "中断後の既存セル内容が不一致です。"
+End Sub
+
+' 元ブックは一時シートを含む状態で SaveCopyAs するだけ。登録シートの書込み先は別ブックに限定。
+' マクロ無効・手動計算で保存構造を検証する。再読込後のUDF計算は別途実機検証が必要。
+Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As Worksheet, ByVal ledgers As Object, _
+    ByVal appendedLedgers As Object, ByVal created As Collection, ByVal backupPath As String, _
+    ByVal oldVisibility As XlSheetVisibility, ByRef exportPath As String)
+    Dim fs As Object, copyBook As Workbook, target As Worksheet, src As Worksheet, original As Worksheet, marker As Worksheet
+    Dim plan As Object, k As Variant, record As Variant, sh As Worksheet, copied As Worksheet
+    Dim folder As String, partialPath As String, finalPath As String, srcAddr As String, destName As String
+    Dim oldSecurity As Long, oldBeforeSave As Boolean, captured As Boolean, r As Long, c As Long, n As Long, lastOld As Long, lastNew As Long
+    Dim code As String, genKey As String, specKey As String, msg As String, lastSummary As Long
+    On Error GoTo Failed
+    If backupPath = "" Or Application.EnableEvents Or Application.Calculation <> xlCalculationManual Or Application.DisplayAlerts Then Err.Raise vbObjectError + 984, , "複製出力の安全条件が未達です。"
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    If Not fs.FileExists(backupPath) Then Err.Raise vbObjectError + 984, , "反映前バックアップがありません。"
+    folder = fs.GetParentFolderName(backupPath)
+    partialPath = fs.BuildPath(folder, "MMF_反映試験_作業中_申告不可.xlsm")
+    finalPath = fs.BuildPath(folder, "MMF_反映試験_申告不可.xlsm")
+    If fs.FileExists(partialPath) Or fs.FileExists(finalPath) Then Err.Raise vbObjectError + 984, , "既存試験ファイルを上書きしません。"
+    If Not MMF銘柄_シート("反映試験・申告不可") Is Nothing Then Err.Raise vbObjectError + 984, , "既存試験ブックを再反映できません。"
+    Set plan = CreateObject("Scripting.Dictionary")
+    For Each k In appendedLedgers.Keys
+        Set src = appendedLedgers(k)
+        Set original = ledgers(k)
+        lastOld = 11: lastNew = 11
+        For c = 1 To 10
+            lastOld = Application.Max(lastOld, original.Cells(original.Rows.Count, c).End(xlUp).Row)
+            lastNew = Application.Max(lastNew, src.Cells(src.Rows.Count, c).End(xlUp).Row)
+        Next c
+        If lastNew <= lastOld Then Err.Raise vbObjectError + 984, , "反映試験の追記範囲が不正です。"
+        plan.Add original.Name, Array(src.Name, "A" & lastOld + 1 & ":Y" & lastNew, "ledger")
+    Next k
+    Set src = MMF銘柄_シート("MMF_TMP_H0001")
+    If src Is Nothing Then Err.Raise vbObjectError + 984, , "一時履歴がありません。"
+    lastOld = review.Cells(review.Rows.Count, "A").End(xlUp).Row
+    lastNew = src.Cells(src.Rows.Count, "A").End(xlUp).Row
+    If lastNew <= lastOld Then Err.Raise vbObjectError + 984, , "反映試験の履歴範囲が不正です。"
+    plan.Add review.Name, Array(src.Name, "A" & lastOld + 1 & ":W" & lastNew, "history")
+    For r = FIRST_INDEX To ix.Cells(ix.Rows.Count, "A").End(xlUp).Row
+        code = MMF銘柄_文字(ix.Cells(r, 1).Value2)
+        genKey = code & Chr$(30) & "一般口座": specKey = code & Chr$(30) & "特定口座"
+        If appendedLedgers.Exists(genKey) Or appendedLedgers.Exists(specKey) Then
+            n = n + 1
+            Set src = MMF銘柄_シート("MMF_TMP_M" & Format$(n, "0000"))
+            If src Is Nothing Then Err.Raise vbObjectError + 984, , "一時まとめ表がありません。"
+            lastSummary = Application.Max(13, src.Cells(src.Rows.Count, "A").End(xlUp).Row)
+            plan.Add MMF銘柄_文字(ix.Cells(r, 6).Value2), Array(src.Name, "A1:K" & lastSummary, "summary")
+        End If
+    Next r
+    oldSecurity = Application.AutomationSecurity: oldBeforeSave = Application.CalculateBeforeSave
+    captured = True
+    Application.AutomationSecurity = 3
+    Application.CalculateBeforeSave = False
+    ThisWorkbook.SaveCopyAs partialPath
+    exportPath = partialPath
+    Set copyBook = Application.Workbooks.Open(Filename:=partialPath, UpdateLinks:=0, ReadOnly:=False)
+    If copyBook Is ThisWorkbook Then Err.Raise vbObjectError + 984, , "元ブックへの反映は禁止です。"
+    If copyBook.ReadOnly Or StrComp(copyBook.FullName, partialPath, vbTextCompare) <> 0 Then Err.Raise vbObjectError + 984, , "試験複製の書込み先が不正です。"
+    For Each k In plan.Keys
+        destName = CStr(k): record = plan(k)
+        Set target = copyBook.Worksheets(destName)
+        Set copied = copyBook.Worksheets(CStr(record(0)))
+        If Not (target.Parent Is copyBook) Or Not (copied.Parent Is copyBook) Then Err.Raise vbObjectError + 984, , "試験複製のシートが不正です。"
+        srcAddr = CStr(record(1))
+        If target.ProtectContents Then target.Unprotect Password:="1234"
+        If CStr(record(2)) = "summary" Then
+            target.UsedRange.UnMerge
+            target.UsedRange.Clear
+        End If
+        copied.Range(srcAddr).Copy Destination:=target.Range(srcAddr)
+        If CStr(record(2)) = "history" Then
+            If target.AutoFilterMode Then target.AutoFilterMode = False
+            target.Range("A4:W" & target.Cells(target.Rows.Count, "A").End(xlUp).Row).AutoFilter
+            target.Protect Password:="1234", AllowFiltering:=True
+        ElseIf CStr(record(2)) = "summary" Then
+            target.PageSetup.PrintArea = copied.PageSetup.PrintArea
+            target.PageSetup.PrintTitleRows = copied.PageSetup.PrintTitleRows
+        ElseIf ThisWorkbook.Worksheets(destName).ProtectContents Then
+            target.Protect Password:="1234"
+        End If
+        Set src = ThisWorkbook.Worksheets(CStr(record(0)))
+        Call MMF銘柄_差分保全配列(src.Range(srcAddr).FormulaR1C1, target.Range(srcAddr).FormulaR1C1)
+    Next k
+    copyBook.Worksheets(INDEX_NAME).Activate
+    For Each sh In created
+        Set target = copyBook.Worksheets(sh.Name)
+        If Not (target.Parent Is copyBook) Or Not target.Name Like "MMF_TMP_*" Then Err.Raise vbObjectError + 984, , "削除対象が不正です。"
+        target.Delete
+    Next sh
+    copyBook.Worksheets("MMF取引台帳").Visible = oldVisibility
+    Set marker = copyBook.Worksheets.Add(Before:=copyBook.Worksheets(1))
+    marker.Name = "反映試験・申告不可"
+    marker.Range("A1").Value2 = "検証専用：申告資料・正式台帳として使用禁止"
+    marker.Range("A2").Value2 = "差分反映後の数式・入力値の保存試験。再計算・実際の再取込・印刷検証は未実施。"
+    marker.Columns("A").ColumnWidth = 100
+    marker.Range("A1").Font.Color = vbRed
+    marker.Protect Password:="1234"
+    marker.Activate
+    copyBook.Save
+    copyBook.Close SaveChanges:=False
+    Set copyBook = Nothing
+    Set copyBook = Application.Workbooks.Open(Filename:=partialPath, UpdateLinks:=0, ReadOnly:=True)
+    If Not copyBook.ReadOnly Then Err.Raise vbObjectError + 984, , "試験複製の再読込が不正です。"
+    For Each sh In copyBook.Worksheets
+        If sh.Name Like "MMF_TMP_*" Then Err.Raise vbObjectError + 984, , "試験複製に一時シートが残っています。"
+    Next sh
+    For Each k In plan.Keys
+        record = plan(k): srcAddr = CStr(record(1))
+        Set src = ThisWorkbook.Worksheets(CStr(record(0)))
+        Set target = copyBook.Worksheets(CStr(k))
+        Call MMF銘柄_差分保全配列(src.Range(srcAddr).FormulaR1C1, target.Range(srcAddr).FormulaR1C1)
+    Next k
+    If CStr(copyBook.Worksheets("反映試験・申告不可").Range("A1").Value2) <> "検証専用：申告資料・正式台帳として使用禁止" Then Err.Raise vbObjectError + 984, , "試験表示が不正です。"
+    copyBook.Close SaveChanges:=False
+    Set copyBook = Nothing
+    If fs.FileExists(finalPath) Then Err.Raise vbObjectError + 984, , "既存試験ファイルを上書きしません。"
+    fs.MoveFile partialPath, finalPath
+    exportPath = finalPath
+    Application.CalculateBeforeSave = oldBeforeSave
+    Application.AutomationSecurity = oldSecurity
+    Exit Sub
+Failed:
+    msg = Err.Description
+    On Error Resume Next
+    If Not copyBook Is Nothing Then
+        If Not (copyBook Is ThisWorkbook) Then copyBook.Close SaveChanges:=False
+    End If
+    If captured Then
+        Application.CalculateBeforeSave = oldBeforeSave
+        Application.AutomationSecurity = oldSecurity
+    End If
+    On Error GoTo 0
+    Err.Raise vbObjectError + 984, , "反映試験複製の出力失敗：" & msg
 End Sub
