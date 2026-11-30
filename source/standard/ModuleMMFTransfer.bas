@@ -101,6 +101,21 @@ Invalid:
     Err.Raise vbObjectError + 983, , ws.Name & "!" & r & "：残高・日付・計算式または未対応取引を確認してください。"
 End Function
 
+' 翌年繰越候補の取得。既存計算の簿価をそのまま使用し、税務丸めを変更しない。
+' 期末以降の取引がある場合、最新版を過年度末残高に流用しない。
+Public Function MMF繰越_口座残高(ByVal ws As Worksheet, ByVal closingDay As Double, ByRef lastDate As Double) As Variant
+    Dim state As Variant, ccy As String
+    If MMF銘柄_口座種別(ws) = "" Then Err.Raise vbObjectError + 988, , "登録口座ではありません。"
+    If closingDay < 61# Or closingDay > 2958465# Or closingDay <> Fix(closingDay) Then Err.Raise vbObjectError + 988, , "基準日が不正です。"
+    If Month(CDate(closingDay)) <> 12 Or Day(CDate(closingDay)) <> 31 Then Err.Raise vbObjectError + 988, , "年末基準日が必要です。"
+    state = MMF移管_最新残高(ws, lastDate)
+    If lastDate > closingDay Then Err.Raise vbObjectError + 988, , "基準日より後の取引があります。過年度末残高への流用を中止しました。"
+    ccy = CStr(ws.Range("F3").Value2)
+    If Not ccy Like "[A-Z][A-Z][A-Z]" Then Err.Raise vbObjectError + 988, , "通貨コードが不正です。"
+    If ccy = "JPY" And state(1) <> state(2) Then Err.Raise vbObjectError + 988, , "円建ての簿価が不一致です。"
+    MMF繰越_口座残高 = state
+End Function
+
 Public Sub MMF移管_試算表示()
     Dim ix As Worksheet, spec As Worksheet, gen As Worksheet, out As Worksheet
     Dim r As Long, c As Long, ds As Double, dg As Double, day As Double
