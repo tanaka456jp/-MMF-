@@ -120,6 +120,7 @@ Public Sub MMF銘柄_起動時設定()
     Call MMF銘柄_確認ボタン(ix, "MMF_Review", ix.Range("C2"), "取込確認", "MMF銘柄_確認表示")
     Call MMF銘柄_一括ボタン更新
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferPreview", ix.Range("G2:H2"), "移管試算（銘柄行選択）", "MMF移管_試算表示")
+    Call MMF銘柄_確認ボタン(ix, "MMF_CarryPreview", ix.Range("I2:K2"), "翌年繰越候補", "MMF銘柄_繰越候補")
     ix.Activate
     Exit Sub
 Failed:
@@ -1031,4 +1032,89 @@ Public Sub MMF銘柄_未確認集計()
     Exit Sub
 Failed:
     MsgBox "未確認件数を集計できません：" & Err.Description, vbExclamation
+End Sub
+
+' 全銘柄の口座別期末候補を新規シートへ出す。既存台帳・期首確認欄は上書きしない。
+Public Sub MMF銘柄_繰越候補()
+    Dim ix As Worksheet, ws As Worksheet, out As Worksheet
+    Dim inputYear As Variant, yearNo As Long, closingDay As Double, lastDate As Double
+    Dim r As Long, c As Long, n As Long, last As Long, i As Long
+    Dim code As String, label As String, ccy As String, acct As String, sheetName As String
+    Dim state As Variant, rows As New Collection, item As Variant, data() As Variant
+    Dim oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean, message As String
+    If mBusy Then Exit Sub
+    On Error GoTo Failed
+    Set ix = MMF銘柄_一覧取得()
+    If ix Is Nothing Then Err.Raise vbObjectError + 969, , "銘柄一覧がありません。"
+    last = ix.Cells(ix.Rows.Count, "A").End(xlUp).Row
+    If last < FIRST_INDEX Or last >= FIRST_INDEX + MAX_SECURITIES Then Err.Raise vbObjectError + 969, , "確定済み銘柄一覧を確認してください。"
+    inputYear = Application.InputBox("繰越先の西暦を入力してください（前年12月31日時点の候補を作成）", Type:=1)
+    If VarType(inputYear) = vbBoolean Then Exit Sub
+    If CDbl(inputYear) < 1902# Or CDbl(inputYear) > 9999# Or CDbl(inputYear) <> Fix(CDbl(inputYear)) Then _
+        Err.Raise vbObjectError + 969, , "西暦年を確認してください。"
+    yearNo = CLng(inputYear)
+    closingDay = CDbl(DateSerial(yearNo - 1, 12, 31))
+    sheetName = "繰越候補_" & CStr(yearNo)
+    If Not MMF銘柄_シート(sheetName) Is Nothing Then Err.Raise vbObjectError + 969, , "同年の候補シートが既にあります。自動上書きしません。"
+    mBusy = True
+    oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts
+    captured = True
+    Application.EnableEvents = False
+    ' 全口座を先に検証し、一部の銘柄だけの出力を防止する。
+    For r = FIRST_INDEX To last
+        code = MMF銘柄_文字(ix.Cells(r, 1).Value2)
+        label = MMF銘柄_文字(ix.Cells(r, 2).Value2)
+        ccy = MMF銘柄_文字(ix.Cells(r, 3).Value2)
+        If code = "" Or label = "" Or Not ccy Like "[A-Z][A-Z][A-Z]" Then Err.Raise vbObjectError + 969, , "銘柄一覧の情報が不足しています。"
+        For c = 4 To 5
+            acct = IIf(c = 4, "一般口座", "特定口座")
+            Set ws = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(r, c).Value2))
+            If ws Is Nothing Then Err.Raise vbObjectError + 969, , "口座シートが不足しています。"
+            If MMF銘柄_登録行(ws) <> r Or MMF銘柄_口座種別(ws) <> acct Then Err.Raise vbObjectError + 969, , "銘柄・口座の関連付けが不整合です。"
+            If MMF銘柄_文字(ws.Range("B3").Value2) <> label Or MMF銘柄_文字(ws.Range("F3").Value2) <> ccy Then Err.Raise vbObjectError + 969, , "銘柄名・通貨が一致しません。"
+            state = MMF繰越_口座残高(ws, closingDay, lastDate)
+            item = Array("'" & code, "'" & label, ccy, acct, state(0), state(1), state(2), Empty, closingDay, Empty, "未確認・候補")
+            If lastDate > 0# Then item(9) = lastDate
+            rows.Add item
+        Next c
+    Next r
+    Set out = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    out.Name = sheetName
+    out.Range("A1").Value2 = "翌年繰越候補（未反映・申告資料不可）"
+    out.Range("A2").Value2 = "前年末までの資料収録・口座別残高・簿価を確認してください。作成時点の静的候補です。"
+    out.Range("A3").Value2 = "期首確認欄へは自動転記しません。台帳を変更した場合は候補を再作成してください。"
+    out.Range("A4:K4").Value = Array("銘柄コード", "銘柄名", "通貨", "口座区分", "期首数量候補", "期首外貨簿価候補", "期首円貨簿価候補", "履歴・簿価確認", "基準日", "最終取引日", "状態")
+    ReDim data(1 To rows.Count, 1 To 11)
+    For n = 1 To rows.Count
+        item = rows(n)
+        For i = 1 To 11
+            data(n, i) = item(i - 1)
+        Next i
+    Next n
+    out.Range("A5").Resize(rows.Count, 11).Value2 = data
+    out.Range("I5:J" & 4 + rows.Count).NumberFormat = "yyyy/mm/dd"
+    out.Columns("A").ColumnWidth = 22: out.Columns("B").ColumnWidth = 48
+    out.Columns("C:K").ColumnWidth = 19
+    out.Range("A4:K4").Interior.Color = RGB(31, 70, 95)
+    out.Range("A4:K4").Font.Color = vbWhite
+    out.Range("A4:K" & 4 + rows.Count).AutoFilter
+    out.Protect Password:="1234", AllowFiltering:=True
+    out.Activate
+    GoTo Finish
+Failed:
+    message = Err.Description
+    On Error Resume Next
+    If Not out Is Nothing Then
+        Application.DisplayAlerts = False
+        out.Delete
+    End If
+Finish:
+    On Error Resume Next
+    If captured Then
+        Application.EnableEvents = oldEvents
+        Application.DisplayAlerts = oldAlerts
+    End If
+    mBusy = False
+    On Error GoTo 0
+    If message <> "" Then MsgBox "翌年繰越候補の作成を中止しました：" & message, vbExclamation
 End Sub
