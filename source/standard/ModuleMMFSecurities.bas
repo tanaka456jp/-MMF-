@@ -1667,6 +1667,7 @@ Public Sub MMF銘柄_差分候補()
     Call MMF銘柄_確認ボタン(out, "MMF_DeltaCheck", out.Range("S2:W2"), "追加候補の入力チェック", "MMF銘柄_差分入力確認")
     Call MMF銘柄_確認ボタン(out, "MMF_DeltaLedgerCheck", out.Range("L2:R2"), "既存台帳の照合", "MMF銘柄_差分台帳確認")
     Call MMF銘柄_確認ボタン(out, "MMF_DeltaTrial", out.Range("G2:K2"), "差分追加試算", "MMF銘柄_差分試算")
+    Call MMF銘柄_確認ボタン(out, "MMF_DeltaPrepare", out.Range("B2:F2"), "反映準備・バックアップ", "MMF銘柄_差分反映準備")
     out.Protect Password:="1234", AllowFiltering:=True
     out.Activate
     GoTo Finish
@@ -1945,6 +1946,14 @@ End Function
 
 ' 既存銘柄・既存口座への追加入力だけを一時台帳で再現する。正式反映・保存はしない。
 Public Sub MMF銘柄_差分試算()
+    Call MMF銘柄_差分試算本体(False)
+End Sub
+
+Public Sub MMF銘柄_差分反映準備()
+    Call MMF銘柄_差分試算本体(True)
+End Sub
+
+Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean)
     Dim ix As Worksheet, review As Worksheet, candidate As Worksheet, template As Worksheet, ws As Worksheet, trial As Worksheet, out As Worksheet
     Dim ledgers As Object, additions As Object, dates As Object, names As Object, currencies As Object
     Dim snapshots As Object, finalStates As Object, openingTotals As Object, coverageDates As Object, evidence As Variant, genState As Variant, specState As Variant
@@ -1955,8 +1964,20 @@ Public Sub MMF銘柄_差分試算()
     Dim item As Variant, opening As Variant, previous As Variant, current As Variant, historical As Variant, result As Variant, k As Variant, data() As Variant
     Dim headers As Variant, combinedQty As Double, status As String, oldEvents As Boolean, oldAlerts As Boolean, oldScreen As Boolean, captured As Boolean
     Dim oldVisibility As XlSheetVisibility, templateCaptured As Boolean, oldCalculation As XlCalculation, msg As String, cleanupFailed As Boolean
+    Dim reportName As String, backupFolder As String, backupPath As String
     If mBusy Then Exit Sub
     On Error GoTo Failed
+    reportName = IIf(prepareBackup, "差分反映前再試算", "差分追加試算")
+    If prepareBackup Then
+        If ThisWorkbook.Path = "" Or ThisWorkbook.ReadOnly Or ThisWorkbook.FileFormat <> xlOpenXMLWorkbookMacroEnabled Then Err.Raise vbObjectError + 976, , "保存済みの書込み可能なxlsmブックが必要です。"
+        If MsgBox("現在の入力値から全件再試算を行い、合格時のみローカルにバックアップを作成します。正式反映は行いません。続行しますか？", vbYesNo + vbDefaultButton2 + vbQuestion) <> vbYes Then Exit Sub
+        With Application.FileDialog(msoFileDialogFolderPicker)
+            .Title = "顧客情報を含むバックアップの保存先を選択"
+            .AllowMultiSelect = False
+            If .Show <> -1 Then Exit Sub
+            backupFolder = .SelectedItems(1)
+        End With
+    End If
     checked = MMF銘柄_差分既存照合()
     Set ix = MMF銘柄_一覧取得()
     Set review = MMF銘柄_シート(REVIEW_SHEET)
@@ -1965,7 +1986,7 @@ Public Sub MMF銘柄_差分試算()
     If candidate Is Nothing Or template Is Nothing Then Err.Raise vbObjectError + 975, , "差分候補または計算式ひな形がありません。"
     If ThisWorkbook.ProtectStructure Then Err.Raise vbObjectError + 975, , "ブック構成保護を確認してください。"
     If Not candidate.ProtectContents Or CStr(candidate.Range("A1").Value2) <> "差分取込候補（未反映・申告資料不可）" Then Err.Raise vbObjectError + 975, , "差分候補の形式・保護が異なります。"
-    If Not MMF銘柄_シート("差分追加試算") Is Nothing Then Err.Raise vbObjectError + 975, , "既存の試算を上書きしません。"
+    If Not MMF銘柄_シート(reportName) Is Nothing Then Err.Raise vbObjectError + 975, , "既存の試算を上書きしません。"
     headers = Array("判定", "銘柄コード", "銘柄名", "通貨", "約定日", "取引区分", "買付数量", "売付数量", "外貨約定額", "出典PDF", "PDF頁", _
         "買付単価", "原本円貨額", "受渡日", "原本金額欄", "原本備考", "元シート", "原本行", "口座区分", "確認円貨額", "為替区分", "指定レート", "金額確認")
     For col = 1 To 23
@@ -2141,9 +2162,21 @@ Public Sub MMF銘柄_差分試算()
         trial.Delete
     Next trial
     Set created = New Collection
+    If prepareBackup Then
+        ' 一時台帳を含めない。元の表示状態に戻してからバックアップする。
+        template.Visible = oldVisibility
+        templateCaptured = False
+        Call MMF銘柄_差分バックアップ(backupFolder, backupPath)
+    End If
     Set out = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
-    out.Name = "差分追加試算"
-    out.Range("A1").Value2 = "差分追加試算（未反映・申告資料不可）"
+    out.Name = reportName
+    out.Range("A1").Value2 = reportName & "（未反映・申告資料不可）"
+    If prepareBackup Then
+        out.Range("AA1").Value2 = "バックアップ作成・再読込確認（正式反映不可）"
+        out.Range("AA2").Value2 = "'" & backupPath
+        out.Range("AA3").Value2 = "再試算後の変更は未確認。正式反映時に再検証と新規バックアップが必要です。"
+        out.Columns("AA").ColumnWidth = 65
+    End If
     out.Range("A2").Value2 = "追加対象口座の試算と全銘柄の原本期末数量照合を表示。円貨簿価の外部照合・正式反映は未実施です。"
     out.Range("A3").Value2 = "試算時点の為替データを使用。既存台帳を変更・保存しません。"
     out.Range("A4:L4").Value = Array("銘柄コード", "銘柄名", "通貨", "口座", "追加件数", "従前数量", "従前外貨簿価", "従前円貨簿価", "試算数量", "試算外貨簿価", "試算円貨簿価", "一般口座取得単価（円）")
@@ -2201,7 +2234,12 @@ Finish:
     mBusy = False
     On Error GoTo 0
     If cleanupFailed Then msg = msg & "／一時台帳の削除失敗。保存せず状態を確認してください。"
-    If msg <> "" Then MsgBox "差分追加試算を中止しました：" & msg, vbExclamation
+    If msg <> "" Then
+        If backupPath <> "" Then msg = msg & vbCrLf & "バックアップ候補は削除しません：" & backupPath
+        MsgBox "差分追加試算を中止しました：" & msg, vbExclamation
+    ElseIf prepareBackup Then
+        MsgBox "再試算とバックアップの再読込確認が完了しました。正式反映は行っていません。", vbInformation
+    End If
 End Sub
 
 ' 既に明細と残高を照合した原本から、最後の残高の実値と出典を保持する。
@@ -2251,3 +2289,57 @@ Private Function MMF銘柄_差分証跡読込(ByVal candidate As Worksheet, ByVa
     Next r
     Set MMF銘柄_差分証跡読込 = result
 End Function
+
+' バックアップはユーザー指定の固定ローカルドライブ上に新規フォルダを作成。
+' SaveCopyAs で現在の未保存入力も含む複製を作る。元ブックの Save/SaveAs は行わない。
+Private Sub MMF銘柄_差分バックアップ(ByVal folder As String, ByRef backupPath As String)
+    Dim fs As Object, drive As Object, newFolder As Object
+    Dim copyBook As Workbook, checkSheet As Worksheet, ws As Worksheet
+    Dim targetFolder As String, fileName As String, stem As String, oldSecurity As Long, captured As Boolean
+    Dim n As Long, msg As String
+    On Error GoTo Failed
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    If Not folder Like "[A-Za-z]:\*" Then Err.Raise vbObjectError + 976, , "固定ローカルドライブを選択してください。"
+    If Not fs.FolderExists(folder) Then Err.Raise vbObjectError + 976, , "保存先がありません。"
+    Set drive = fs.GetDrive(fs.GetDriveName(folder))
+    If drive.DriveType <> 2 Then Err.Raise vbObjectError + 976, , "ネットワーク・リムーバブルドライブは対象外です。"
+    stem = "MMF_差分反映前_" & Format$(Now, "yyyymmdd_hhnnss")
+    For n = 0 To 99
+        targetFolder = fs.BuildPath(folder, stem & "_" & Format$(n, "00"))
+        If Not fs.FolderExists(targetFolder) And Not fs.FileExists(targetFolder) Then Exit For
+    Next n
+    If n > 99 Then Err.Raise vbObjectError + 976, , "バックアップ用フォルダを作成できません。"
+    ' CreateFolder は既存フォルダに対して失敗する。上書きしない。
+    Set newFolder = fs.CreateFolder(targetFolder)
+    fileName = "MMF_差分反映前_" & Format$(Now, "yyyymmdd_hhnnss") & "_" & Format$(n, "00") & ".xlsm"
+    If StrComp(fileName, ThisWorkbook.Name, vbTextCompare) = 0 Then fileName = "copy_" & fileName
+    backupPath = fs.BuildPath(newFolder.Path, fileName)
+    If fs.FileExists(backupPath) Then Err.Raise vbObjectError + 976, , "既存ファイルを上書きしません。"
+    ThisWorkbook.SaveCopyAs backupPath
+    If Not fs.FileExists(backupPath) Then Err.Raise vbObjectError + 976, , "バックアップファイルが作成されていません。"
+    If fs.GetFile(backupPath).Size <= 0 Then Err.Raise vbObjectError + 976, , "バックアップファイルが空です。"
+    oldSecurity = Application.AutomationSecurity
+    captured = True
+    Application.AutomationSecurity = 3
+    Set copyBook = Application.Workbooks.Open(Filename:=backupPath, UpdateLinks:=0, ReadOnly:=True)
+    If Not copyBook.ReadOnly Or copyBook.Date1904 <> ThisWorkbook.Date1904 Or copyBook.FileFormat <> ThisWorkbook.FileFormat Then Err.Raise vbObjectError + 976, , "バックアップ形式が一致しません。"
+    If copyBook.Worksheets.Count <> ThisWorkbook.Worksheets.Count Then Err.Raise vbObjectError + 976, , "バックアップのシート数が不一致です。"
+    For Each ws In ThisWorkbook.Worksheets
+        Set checkSheet = copyBook.Worksheets(ws.Name)
+    Next ws
+    Set checkSheet = copyBook.Worksheets(INDEX_NAME)
+    If CStr(checkSheet.Range("A1").Value2) <> INDEX_TITLE Then Err.Raise vbObjectError + 976, , "バックアップの銘柄一覧が不正です。"
+    Set checkSheet = copyBook.Worksheets(REVIEW_SHEET)
+    If CStr(checkSheet.Range("A1").Value2) <> REVIEW_TITLE Then Err.Raise vbObjectError + 976, , "バックアップの取込確認表が不正です。"
+    copyBook.Close SaveChanges:=False
+    Set copyBook = Nothing
+    Application.AutomationSecurity = oldSecurity
+    Exit Sub
+Failed:
+    msg = Err.Description
+    On Error Resume Next
+    If Not copyBook Is Nothing Then copyBook.Close SaveChanges:=False
+    If captured Then Application.AutomationSecurity = oldSecurity
+    On Error GoTo 0
+    Err.Raise vbObjectError + 976, , "バックアップの作成・再読込確認に失敗：" & msg
+End Sub
