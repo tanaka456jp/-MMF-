@@ -84,6 +84,17 @@ class ChronologyContract(unittest.TestCase):
     def test_jpy_inconsistent_is_rejected(self):
         with self.assertRaises(ValueError):
             replay([event(45000,1,"BUY","S",1,100,101)],currency="JPY")
+    def test_vba_runtime_self_test_covers_full_disposal_and_rejections(self):
+        seg=MOD.split("Public Function MMF移管_時系列自己試験()",1)[1]
+        for marker in ('If Not IsEmpty(rec(8)) Or rec(7) <> 5000#',
+                       'If rec(8) <> 300#',
+                       'MMF移管_試験拒否(ev, "USD", 982)',
+                       'MMF移管_試験拒否(ev, "123", 985)',
+                       'Err.Number = vbObjectError + expectedError'):
+            self.assertIn(marker,seg)
+        self.assertEqual(4,seg.count('If Not MMF移管_試験拒否(ev, "USD",'))
+        self.assertIn('currencyCode Like "[A-Z][A-Z][A-Z]"',MOD)
+
     def test_vba_is_preview_only_and_self_test_available(self):
         seg=MOD.split("Public Function MMF移管_時系列試算(",1)[1]
         for fragment in ("seq <= prevSeq","moved = MMF移管_試算本体(s, g, q, fx, yen)",
