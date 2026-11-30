@@ -1882,15 +1882,15 @@ Failed:
 End Sub
 
 ' 既存の計算結果と一時台帳の過去計算結果を厳密に比較する。
-Private Function MMF銘柄_差分計算一致(ByVal before As Variant, ByVal after As Variant) As Boolean
-    If IsError(before) Or IsError(after) Or IsNull(before) Or IsNull(after) Then Exit Function
-    If VarType(before) <> VarType(after) Then Exit Function
-    If IsEmpty(before) Then
+Private Function MMF銘柄_差分計算一致(ByVal oldValue As Variant, ByVal newValue As Variant) As Boolean
+    If IsError(oldValue) Or IsError(newValue) Or IsNull(oldValue) Or IsNull(newValue) Then Exit Function
+    If VarType(oldValue) <> VarType(newValue) Then Exit Function
+    If IsEmpty(oldValue) Then
         MMF銘柄_差分計算一致 = True
-    ElseIf VarType(before) = vbString Then
-        MMF銘柄_差分計算一致 = (StrComp(CStr(before), CStr(after), vbBinaryCompare) = 0)
-    ElseIf IsNumeric(before) Then
-        MMF銘柄_差分計算一致 = (CDbl(before) = CDbl(after))
+    ElseIf VarType(oldValue) = vbString Then
+        MMF銘柄_差分計算一致 = (StrComp(CStr(oldValue), CStr(newValue), vbBinaryCompare) = 0)
+    ElseIf IsNumeric(oldValue) Then
+        MMF銘柄_差分計算一致 = (CDbl(oldValue) = CDbl(newValue))
     End If
 End Function
 
@@ -2073,7 +2073,8 @@ Public Sub MMF銘柄_差分試算()
             If Abs(qty - CDbl(current(0))) > 0.000001 Then Err.Raise vbObjectError + 975, , "試算の残高数量が一致しません。"
         Next r
         acct = MMF銘柄_口座種別(ws)
-        result = Array("'" & CStr(k), "'" & label, ccy, acct, added.Count, previous(0), previous(1), previous(2), current(0), current(1), current(2), Empty)
+        code = CStr(ix.Cells(MMF銘柄_登録行(ws), 1).Value2)
+        result = Array("'" & code, "'" & label, ccy, acct, added.Count, previous(0), previous(1), previous(2), current(0), current(1), current(2), Empty)
         If acct = "一般口座" And CDbl(current(0)) > 0# Then result(11) = CDbl(current(2)) / CDbl(current(0))
         results.Add result
     Next k
@@ -2088,7 +2089,7 @@ Public Sub MMF銘柄_差分試算()
     out.Range("A1").Value2 = "差分追加試算（未反映・申告資料不可）"
     out.Range("A2").Value2 = "追加対象口座のみ。過去計算値の再現・数量を確認。原本期末残高との最終照合・正式反映は未実施です。"
     out.Range("A3").Value2 = "試算時点の為替データを使用。既存台帳を変更・保存しません。"
-    out.Range("A4:L4").Value = Array("銘柄口座キー", "銘柄名", "通貨", "口座", "追加件数", "従前数量", "従前外貨簿価", "従前円貨簿価", "試算数量", "試算外貨簿価", "試算円貨簿価", "一般口座取得単価（円）")
+    out.Range("A4:L4").Value = Array("銘柄コード", "銘柄名", "通貨", "口座", "追加件数", "従前数量", "従前外貨簿価", "従前円貨簿価", "試算数量", "試算外貨簿価", "試算円貨簿価", "一般口座取得単価（円）")
     ReDim data(1 To results.Count, 1 To 12)
     For r = 1 To results.Count
         result = results(r)
