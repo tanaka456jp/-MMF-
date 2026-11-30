@@ -1566,7 +1566,8 @@ Public Sub MMF銘柄_差分候補()
                                 If MMF銘柄_文字(a(r, 11)) = "" Or MMF銘柄_文字(a(r, 12)) = "" Then Err.Raise vbObjectError + 972, , "出典PDF・頁が不足しています。"
                                 key = MMF銘柄_差分署名(Array(code, label, ccy, dayNo, kind, buy, MMF銘柄_数値(a(r, 4)), sell, fx, a(r, 11), a(r, 12), a(r, 8), a(r, 9)))
                                 MMF銘柄_差分加算 newCounts, key
-                                rows.Add Array(key, "'" & code, "'" & label, ccy, dayNo, kind, buy, sell, fx, "'" & MMF銘柄_文字(a(r, 11)), "'" & MMF銘柄_文字(a(r, 12)))
+                                rows.Add Array(key, "'" & code, "'" & label, ccy, dayNo, kind, buy, sell, fx, "'" & MMF銘柄_文字(a(r, 11)), "'" & MMF銘柄_文字(a(r, 12)), _
+                                    MMF銘柄_数値(a(r, 4)), a(r, 7), a(r, 8), "'" & MMF銘柄_文字(a(r, 9)), "'" & MMF銘柄_文字(a(r, 10)), "'" & raw.Name, r + 5)
                                 If rows.Count > 100000 Then Err.Raise vbObjectError + 972, , "差分明細上限を超えました。"
                             Next r
                             expected = MMF銘柄_原本期首(balance, raw.Name, ccy, a)
@@ -1578,14 +1579,15 @@ Public Sub MMF銘柄_差分候補()
         End Select
     Next raw
     If rows.Count = 0 Then Err.Raise vbObjectError + 972, , "比較対象明細がありません。"
-    ReDim data(1 To rows.Count, 1 To 11)
+    ReDim data(1 To rows.Count, 1 To 23)
     For n = 1 To rows.Count
         item = rows(n)
         key = CStr(item(0))
         data(n, 1) = MMF銘柄_差分分類(oldCounts, seen, newCounts, key, CDbl(item(4)), cutoff)
-        For c = 1 To 10
+        For c = 1 To 17
             data(n, c + 1) = item(c)
         Next c
+        If data(n, 1) = "追加候補・未確認" Then data(n, 20) = item(12)
     Next n
     For Each k In oldCounts.Keys
         If Not seen.Exists(k) Then
@@ -1601,14 +1603,38 @@ Public Sub MMF銘柄_差分候補()
     out.Range("A1").Value2 = "差分取込候補（未反映・申告資料不可）"
     out.Range("A2").Value2 = "既存取込確認表との比較です。現行台帳との一致・口座・円貨額・取得費は未確認です。"
     out.Range("A3").Value2 = "今回原本にない既存明細：" & countMissing & "件（期間限定資料・訂正等を要確認）。既存明細を削除しません。"
-    out.Range("A4:K4").Value = Array("判定", "銘柄コード", "銘柄名", "通貨", "約定日", "取引区分", "買付数量", "売付数量", "外貨約定額", "出典PDF", "PDF頁")
-    out.Range("A5").Resize(rows.Count, 11).Value2 = data
+    out.Range("A4:W4").Value = Array("判定", "銘柄コード", "銘柄名", "通貨", "約定日", "取引区分", "買付数量", "売付数量", "外貨約定額", "出典PDF", "PDF頁", _
+        "買付単価", "原本円貨額", "受渡日", "原本金額欄", "原本備考", "元シート", "原本行", "口座区分", "確認円貨額", "為替区分", "指定レート", "金額確認")
+    out.Range("A5").Resize(rows.Count, 23).Value2 = data
+    out.Range("N5:N" & 4 + rows.Count).NumberFormat = "yyyy/mm/dd"
     out.Range("E5:E" & 4 + rows.Count).NumberFormat = "yyyy/mm/dd"
     out.Columns("A:B").ColumnWidth = 25: out.Columns("C").ColumnWidth = 48
     out.Columns("D:I").ColumnWidth = 16: out.Columns("J").ColumnWidth = 40
-    out.Range("A4:K4").Interior.Color = RGB(31, 70, 95)
-    out.Range("A4:K4").Font.Color = vbWhite
-    out.Range("A4:K" & 4 + rows.Count).AutoFilter
+    out.Range("A4:W4").Interior.Color = RGB(31, 70, 95)
+    out.Range("A4:W4").Font.Color = vbWhite
+    out.Columns("L:W").ColumnWidth = 16
+    out.Columns("P").ColumnWidth = 40
+    out.Cells.Locked = True
+    For n = 1 To rows.Count
+        If data(n, 1) = "追加候補・未確認" Then
+            With out.Range("S" & n + 4 & ":W" & n + 4)
+                .Locked = False
+                .Interior.Color = RGB(255, 244, 202)
+            End With
+        End If
+    Next n
+    With out.Range("S5:S" & 4 + rows.Count).Validation
+        .Add Type:=xlValidateList, AlertStyle:=xlValidAlertStop, Formula1:="一般口座,特定口座"
+    End With
+    With out.Range("U5:U" & 4 + rows.Count).Validation
+        .Add Type:=xlValidateList, AlertStyle:=xlValidAlertStop, Formula1:="TTS,TTB,TTM"
+    End With
+    With out.Range("W5:W" & 4 + rows.Count).Validation
+        .Add Type:=xlValidateList, AlertStyle:=xlValidAlertStop, Formula1:="確認済"
+    End With
+    out.Range("A4:W" & 4 + rows.Count).AutoFilter
+    out.Rows(2).RowHeight = 30
+    Call MMF銘柄_確認ボタン(out, "MMF_DeltaCheck", out.Range("S2:W2"), "追加候補の入力チェック", "MMF銘柄_差分入力確認")
     out.Protect Password:="1234", AllowFiltering:=True
     out.Activate
     GoTo Finish
@@ -1630,4 +1656,70 @@ Finish:
     mBusy = False
     On Error GoTo 0
     If msg <> "" Then MsgBox "差分候補の作成を中止しました：" & msg, vbExclamation
+End Sub
+
+' 追加候補だけを検証する。結果は件数表示のみで、取込済・正式確定には変更しない。
+Private Function MMF銘柄_差分入力状態(ByVal ccy As String, ByVal acct As String, _
+    ByVal fx As Double, ByVal yen As Double, ByVal fxType As String, ByVal rate As Double, _
+    ByVal confirmed As String) As String
+    If acct <> "一般口座" And acct <> "特定口座" Then
+        MMF銘柄_差分入力状態 = "口座未確認"
+    ElseIf Not ccy Like "[A-Z][A-Z][A-Z]" Or fx <= 0# Or yen < 0# Or rate < 0# Then
+        MMF銘柄_差分入力状態 = "金額・通貨不正"
+    ElseIf fxType <> "" And fxType <> "TTS" And fxType <> "TTB" And fxType <> "TTM" Then
+        MMF銘柄_差分入力状態 = "為替区分不正"
+    ElseIf ccy = "JPY" Then
+        If yen <> fx Or (rate <> 0# And rate <> 1#) Then
+            MMF銘柄_差分入力状態 = "円建て不整合"
+        End If
+    ElseIf yen = 0# And rate = 0# And fxType = "" Then
+        MMF銘柄_差分入力状態 = "為替条件未確認"
+    End If
+    If MMF銘柄_差分入力状態 <> "" Then Exit Function
+    If confirmed <> "確認済" Then
+        MMF銘柄_差分入力状態 = "金額未確認"
+    Else
+        MMF銘柄_差分入力状態 = "入力確認済候補"
+    End If
+End Function
+
+Public Sub MMF銘柄_差分入力確認()
+    Dim ws As Worksheet, r As Long, col As Long, last As Long, status As String
+    Dim ready As Long, pending As Long, excluded As Long, firstIssue As String
+    Dim headers As Variant
+    On Error GoTo Failed
+    Set ws = MMF銘柄_シート("差分取込候補")
+    If ws Is Nothing Then Err.Raise vbObjectError + 973, , "先に差分候補を再作成してください。"
+    If Not ws.ProtectContents Or CStr(ws.Range("A1").Value2) <> "差分取込候補（未反映・申告資料不可）" Then Err.Raise vbObjectError + 973, , "差分候補の形式・保護が異なります。"
+    headers = Array("口座区分", "確認円貨額", "為替区分", "指定レート", "金額確認")
+    For col = 19 To 23
+        If MMF銘柄_文字(ws.Cells(4, col).Value2) <> headers(col - 19) Then Err.Raise vbObjectError + 973, , "新形式の差分候補を作成してください。"
+    Next col
+    last = ws.Cells(ws.Rows.Count, "A").End(xlUp).Row
+    If last < 5 Or last > 100004 Then Err.Raise vbObjectError + 973, , "差分候補行数が不正です。"
+    For r = 5 To last
+        If MMF銘柄_文字(ws.Cells(r, 1).Value2) = "追加候補・未確認" Then
+            For col = 19 To 23
+                If ws.Cells(r, col).HasFormula Then Err.Raise vbObjectError + 973, , "確認入力に数式を使用しないでください。"
+            Next col
+            status = MMF銘柄_差分入力状態(MMF銘柄_文字(ws.Cells(r, 4).Value2), MMF銘柄_文字(ws.Cells(r, 19).Value2), _
+                MMF銘柄_数値(ws.Cells(r, 9).Value2), MMF銘柄_数値(ws.Cells(r, 20).Value2), MMF銘柄_文字(ws.Cells(r, 21).Value2), _
+                MMF銘柄_数値(ws.Cells(r, 22).Value2), MMF銘柄_文字(ws.Cells(r, 23).Value2))
+            If status = "入力確認済候補" Then
+                ready = ready + 1
+            Else
+                pending = pending + 1
+                If firstIssue = "" Then firstIssue = CStr(r) & "行：" & status
+            End If
+        Else
+            If Application.CountA(ws.Range("S" & r & ":W" & r)) <> 0 Then Err.Raise vbObjectError + 973, , "対象外の行に確認入力があります。"
+            excluded = excluded + 1
+        End If
+    Next r
+    MsgBox "入力確認済候補：" & ready & "件" & vbCrLf & "未確認：" & pending & "件" & vbCrLf & _
+        "照合済候補・要確認：" & excluded & "件" & vbCrLf & firstIssue & vbCrLf & _
+        "現行台帳との照合・再計算・正式反映は未実施です。", vbInformation
+    Exit Sub
+Failed:
+    MsgBox "差分入力確認を中止しました：" & Err.Description, vbExclamation
 End Sub
