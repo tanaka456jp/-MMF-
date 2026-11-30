@@ -537,25 +537,40 @@ Private Function MMF銘柄_原本期首(ByVal balance As Worksheet, ByVal sheetN
                                 ByVal ccy As String, ByVal a As Variant) As Double
     Dim r As Long, i As Long, last As Long, baseQty As Double, expected As Double
     Dim day As Double, prevDay As Double, hits As Long, delta As Double
+    Dim grossBuy As Double, grossSell As Double, reportedQty As Double
     last = balance.Cells(balance.Rows.Count, "A").End(xlUp).Row
     i = 1
     For r = 6 To last
         If MMF銘柄_文字(balance.Cells(r, 2).Value2) = sheetName And _
            MMF銘柄_文字(balance.Cells(r, 3).Value2) = ccy Then
             day = MMF銘柄_数値(balance.Cells(r, 1).Value2)
-            If day <= prevDay Or day < 61# Then Err.Raise vbObjectError + 967, , "残高照合の日付が不正：" & sheetName
+            If day <= prevDay Or day < 61# Or day > 2958465# Or day <> Fix(day) Then Err.Raise vbObjectError + 967, , "残高照合の日付が不正：" & sheetName
+            If MMF銘柄_文字(balance.Cells(r, 4).Value2) = "" Or MMF銘柄_文字(balance.Cells(r, 6).Value2) = "" Or _
+               MMF銘柄_文字(balance.Cells(r, 7).Value2) = "" Or MMF銘柄_文字(balance.Cells(r, 8).Value2) = "" Then _
+                Err.Raise vbObjectError + 967, , "原本の期末数量・買付・売付・増減欄が不足：" & sheetName
+            If Not IsNumeric(balance.Cells(r, 8).Value2) Then Err.Raise vbObjectError + 967, , "原本増減が数値ではありません。"
+            reportedQty = MMF銘柄_数値(balance.Cells(r, 4).Value2)
             If hits = 0 Then
                 If Not IsNumeric(balance.Cells(r, 8).Value2) Then Err.Raise vbObjectError + 967, , "期首計算に必要な当期増減がありません。"
                 baseQty = MMF銘柄_数値(balance.Cells(r, 4).Value2) - CDbl(balance.Cells(r, 8).Value2)
                 If baseQty < 0 Then Err.Raise vbObjectError + 967, , "期首数量が負です。"
                 expected = baseQty
+            Else
+                If MMF銘柄_文字(balance.Cells(r, 5).Value2) = "" Then Err.Raise vbObjectError + 967, , "前期末数量が不足：" & sheetName
+                If Abs(expected - MMF銘柄_数値(balance.Cells(r, 5).Value2)) > 0.000001 Then Err.Raise vbObjectError + 967, , "前期末数量が不一致：" & sheetName
             End If
-            delta = 0#
+            grossBuy = 0#: grossSell = 0#
             Do While i <= UBound(a, 1)
                 If CDbl(a(i, 1)) > day Then Exit Do
-                delta = delta + MMF銘柄_数値(a(i, 3)) - MMF銘柄_数値(a(i, 5))
+                grossBuy = grossBuy + MMF銘柄_数値(a(i, 3))
+                grossSell = grossSell + MMF銘柄_数値(a(i, 5))
                 i = i + 1
             Loop
+            delta = grossBuy - grossSell
+            If Abs(grossBuy - MMF銘柄_数値(balance.Cells(r, 6).Value2)) > 0.000001 Or _
+               Abs(grossSell - MMF銘柄_数値(balance.Cells(r, 7).Value2)) > 0.000001 Or _
+               Abs(delta - CDbl(balance.Cells(r, 8).Value2)) > 0.000001 Then _
+                Err.Raise vbObjectError + 967, , "原本の買付・売付・増減数量が不一致：" & sheetName & "／残高照合" & r & "行"
             expected = expected + delta
             If Abs(expected - MMF銘柄_数値(balance.Cells(r, 4).Value2)) > 0.000001 Then
                 Err.Raise vbObjectError + 967, , "原本期末数量と明細増減が不一致：" & sheetName & "／残高照合" & r & "行"
