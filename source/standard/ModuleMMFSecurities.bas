@@ -122,6 +122,7 @@ Public Sub MMF銘柄_起動時設定()
     Call MMF銘柄_繰越ボタン更新
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferPreview", ix.Range("G2:H2"), "移管試算（銘柄行選択）", "MMF移管_試算表示")
     Call MMF銘柄_確認ボタン(ix, "MMF_CarryPreview", ix.Range("I2:K2"), "翌年繰越候補", "MMF銘柄_繰越候補")
+    Call MMF銘柄_確認ボタン(ix, "MMF_DeltaPreview", ix.Range("L2:N2"), "差分取込候補", "MMF銘柄_差分候補")
     ix.Activate
     Exit Sub
 Failed:
@@ -1431,3 +1432,202 @@ Public Function MMF銘柄_無取引基準日(ByVal context As Worksheet) As Doub
     Next i
     If MMF銘柄_無取引基準日 > 0# And hits <> 2 Then Err.Raise vbObjectError + 971, , "無取引銘柄の両口座が揃っていません。"
 End Function
+
+' 原本の取込時に保存した変更不可欄だけを比較する。口座・円貨補正等は別途確認。
+Private Function MMF銘柄_差分署名(ByVal fields As Variant) As String
+    Dim i As Long, valueText As String, result As String
+    For i = LBound(fields) To UBound(fields)
+        valueText = MMF銘柄_文字(fields(i))
+        result = result & CStr(Len(valueText)) & ":" & valueText
+    Next i
+    MMF銘柄_差分署名 = result
+End Function
+
+Private Function MMF銘柄_差分日(ByVal v As Variant) As Double
+    Dim d As Double
+    d = MMF銘柄_数値(v)
+    If d < 61# Or d > 2958465# Or d <> Fix(d) Then Err.Raise vbObjectError + 972, , "差分候補の約定日が不正です。"
+    MMF銘柄_差分日 = d
+End Function
+
+Private Sub MMF銘柄_差分加算(ByVal counts As Object, ByVal key As String)
+    If Not counts.Exists(key) Then counts.Add key, 0&
+    counts(key) = CLng(counts(key)) + 1
+End Sub
+
+' 同じ署名の件数を消費して比較する。1件一致を根拠に全重複を除外しない。
+Private Function MMF銘柄_差分分類(ByVal oldCounts As Object, ByVal seen As Object, _
+                                ByVal newCounts As Object, ByVal key As String, _
+                                ByVal dayNo As Double, ByVal cutoff As Double) As String
+    MMF銘柄_差分加算 seen, key
+    If oldCounts.Exists(key) Then
+        If CLng(seen(key)) <= CLng(oldCounts(key)) Then
+            MMF銘柄_差分分類 = "取込確認表一致候補"
+            Exit Function
+        End If
+    End If
+    If dayNo <= cutoff Then
+        MMF銘柄_差分分類 = "過去日付・要確認"
+    ElseIf CLng(newCounts(key)) > 1 Then
+        MMF銘柄_差分分類 = "同内容複数・要確認"
+    Else
+        MMF銘柄_差分分類 = "追加候補・未確認"
+    End If
+End Function
+
+' 原本比較のプレビューのみ。既存計算、確認表、出典、元ファイルを変更しない。
+Public Sub MMF銘柄_差分候補()
+    Dim ix As Worksheet, review As Worksheet, raw As Worksheet, balance As Worksheet, out As Worksheet
+    Dim source As Workbook, openBook As Workbook, file As Variant, a As Variant, meta As Variant
+    Dim oldCounts As Object, newCounts As Object, seen As Object, rows As New Collection
+    Dim headers As Variant, balanceHeaders As Variant, oldHeaders As Variant, item As Variant, data() As Variant
+    Dim r As Long, c As Long, n As Long, last As Long, lastOld As Long, lastRaw As Long, countMissing As Long
+    Dim code As String, ccy As String, label As String, kind As String, key As String, k As Variant
+    Dim dayNo As Double, cutoff As Double, buy As Double, sell As Double, expected As Double, prior As Double, fx As Double
+    Dim oldEvents As Boolean, oldAlerts As Boolean, oldSecurity As Long, captured As Boolean, msg As String
+    If mBusy Then Exit Sub
+    On Error GoTo Failed
+    Set ix = MMF銘柄_一覧取得()
+    Set review = MMF銘柄_シート(REVIEW_SHEET)
+    If ix Is Nothing Or review Is Nothing Then Err.Raise vbObjectError + 972, , "原本取込済みの計算ブックが必要です。"
+    If ThisWorkbook.Date1904 Or ThisWorkbook.ProtectStructure Then Err.Raise vbObjectError + 972, , "1904日付方式・構成保護は未対応です。"
+    If Application.CountA(ix.Range("A5:F" & FIRST_INDEX + MAX_SECURITIES - 1)) = 0 Then Err.Raise vbObjectError + 972, , "先に既存取引の確認済計算を行ってください。"
+    If CStr(review.Range("A1").Value2) <> REVIEW_TITLE Or Not review.ProtectContents Then Err.Raise vbObjectError + 972, , "原本取込確認表の保護・形式を確認してください。"
+    If Not MMF銘柄_シート("差分取込候補") Is Nothing Then Err.Raise vbObjectError + 972, , "既存の差分候補を自動上書きしません。"
+    oldHeaders = Array("銘柄コード", "銘柄名", "通貨", "口座区分", "約定日", "取引区分", "買付数量", "買付単価", "売付数量", "外貨約定額", "円貨約定額", "為替区分", "指定レート", "備考", "期首ゼロ確認", "金額確認", "元シート", "原本行", "出典PDF", "PDF頁", "口座参考", "受渡日", "原本金額欄")
+    For c = 1 To 23
+        If MMF銘柄_文字(review.Cells(4, c).Value2) <> CStr(oldHeaders(c - 1)) Then Err.Raise vbObjectError + 972, , "既存確認表の見出しが不一致です。"
+    Next c
+    lastOld = review.Cells(review.Rows.Count, "A").End(xlUp).Row
+    If lastOld < 5 Or lastOld > 100004 Then Err.Raise vbObjectError + 972, , "既存の照合可能な取引がありません。"
+    Set oldCounts = CreateObject("Scripting.Dictionary")
+    Set newCounts = CreateObject("Scripting.Dictionary")
+    Set seen = CreateObject("Scripting.Dictionary")
+    For r = 5 To lastOld
+        dayNo = MMF銘柄_差分日(review.Cells(r, 5).Value2)
+        cutoff = Application.Max(cutoff, dayNo)
+        key = MMF銘柄_差分署名(Array(review.Cells(r, 1).Value2, review.Cells(r, 2).Value2, review.Cells(r, 3).Value2, dayNo, review.Cells(r, 6).Value2, _
+            MMF銘柄_数値(review.Cells(r, 7).Value2), MMF銘柄_数値(review.Cells(r, 8).Value2), MMF銘柄_数値(review.Cells(r, 9).Value2), _
+            MMF銘柄_数値(review.Cells(r, 10).Value2), review.Cells(r, 19).Value2, review.Cells(r, 20).Value2, review.Cells(r, 22).Value2, review.Cells(r, 23).Value2))
+        MMF銘柄_差分加算 oldCounts, key
+    Next r
+    file = Application.GetOpenFilename("Excel ブック (*.xlsm;*.xlsx),*.xlsm;*.xlsx", , "追加・更新後の有価証券取引台帳を選択")
+    If VarType(file) = vbBoolean Then Exit Sub
+    For Each openBook In Application.Workbooks
+        If StrComp(openBook.FullName, CStr(file), vbTextCompare) = 0 Then Err.Raise vbObjectError + 972, , "元ブックを閉じてから実行してください。"
+    Next openBook
+    mBusy = True
+    oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts: oldSecurity = Application.AutomationSecurity
+    captured = True
+    Application.EnableEvents = False: Application.AutomationSecurity = 3
+    Set source = Application.Workbooks.Open(Filename:=CStr(file), UpdateLinks:=0, ReadOnly:=True)
+    If source.Date1904 Then Err.Raise vbObjectError + 972, , "原本の日付方式が異なります。"
+    headers = Array("約定日", "取引区分", "買付数量", "買付単価", "売付数量", "外貨約定額", "円貨約定額", "受渡日", "原本の金額欄", "備考", "出典PDF", "PDF頁")
+    balanceHeaders = Array("基準日", "銘柄", "通貨", "期末数量（原本）", "前期末数量", "当期買付数量", "当期売付数量", "当期増減（口）", "差額（口）", "判定", "出典PDF", "PDF頁")
+    Set balance = source.Worksheets("残高照合")
+    If Not MMF銘柄_原本見出し(balance, balanceHeaders) Then Err.Raise vbObjectError + 972, , "残高照合の列構成が異なります。"
+    For Each raw In source.Worksheets
+        Select Case raw.Name
+            Case "取引一覧（統合）", "分配金（参考）", "残高照合", "資料収録状況", "原本検証", "集計・注記"
+                ' 集計・参考シートを重複取込しない。
+            Case Else
+                If Not raw.Name Like "今回追加（*）" Then
+                    If MMF銘柄_原本見出し(raw, headers) Then
+                        meta = Split(MMF銘柄_文字(raw.Range("A2").Value2), "｜")
+                        If UBound(meta) < 2 Then Err.Raise vbObjectError + 972, , "銘柄情報が不足しています。"
+                        ccy = UCase$(Trim$(CStr(meta(1))))
+                        label = MMF銘柄_文字(raw.Range("A1").Value2)
+                        If label = "" Or Not ccy Like "[A-Z][A-Z][A-Z]" Then Err.Raise vbObjectError + 972, , "銘柄名・通貨が不正です。"
+                        code = raw.Name & "|" & ccy
+                        lastRaw = 5
+                        For c = 1 To 12
+                            lastRaw = Application.Max(lastRaw, raw.Cells(raw.Rows.Count, c).End(xlUp).Row)
+                        Next c
+                        If lastRaw - 5 > 2 * MAX_TRADES Then Err.Raise vbObjectError + 972, , "原本明細が上限超過です。"
+                        If lastRaw > 5 Then
+                            a = raw.Range("A6:L" & lastRaw).Value2
+                            prior = 0#
+                            For r = 1 To UBound(a, 1)
+                                dayNo = MMF銘柄_差分日(a(r, 1))
+                                If dayNo < prior Then Err.Raise vbObjectError + 972, , "原本明細が日付逆順です。"
+                                prior = dayNo
+                                kind = MMF銘柄_文字(a(r, 2))
+                                buy = MMF銘柄_数値(a(r, 3)): sell = MMF銘柄_数値(a(r, 5))
+                                fx = MMF銘柄_数値(a(r, 6))
+                                Select Case kind
+                                    Case "買", "買付", "再投資", "累投"
+                                        If buy <= 0# Or sell <> 0# Then Err.Raise vbObjectError + 972, , "買付数量が不整合です。"
+                                    Case "売", "売付", "売却"
+                                        If sell <= 0# Or buy <> 0# Then Err.Raise vbObjectError + 972, , "売付数量が不整合です。"
+                                    Case Else
+                                        Err.Raise vbObjectError + 972, , "特殊取引は差分対象外です。"
+                                End Select
+                                If fx <= 0# Then Err.Raise vbObjectError + 972, , "外貨約定額が不足しています。"
+                                If MMF銘柄_文字(a(r, 11)) = "" Or MMF銘柄_文字(a(r, 12)) = "" Then Err.Raise vbObjectError + 972, , "出典PDF・頁が不足しています。"
+                                key = MMF銘柄_差分署名(Array(code, label, ccy, dayNo, kind, buy, MMF銘柄_数値(a(r, 4)), sell, fx, a(r, 11), a(r, 12), a(r, 8), a(r, 9)))
+                                MMF銘柄_差分加算 newCounts, key
+                                rows.Add Array(key, "'" & code, "'" & label, ccy, dayNo, kind, buy, sell, fx, "'" & MMF銘柄_文字(a(r, 11)), "'" & MMF銘柄_文字(a(r, 12)))
+                                If rows.Count > 100000 Then Err.Raise vbObjectError + 972, , "差分明細上限を超えました。"
+                            Next r
+                            expected = MMF銘柄_原本期首(balance, raw.Name, ccy, a)
+                        End If
+                    ElseIf MMF銘柄_文字(raw.Cells(5, 1).Value2) = "約定日" Then
+                        Err.Raise vbObjectError + 972, , "未知の明細形式です。"
+                    End If
+                End If
+        End Select
+    Next raw
+    If rows.Count = 0 Then Err.Raise vbObjectError + 972, , "比較対象明細がありません。"
+    ReDim data(1 To rows.Count, 1 To 11)
+    For n = 1 To rows.Count
+        item = rows(n)
+        key = CStr(item(0))
+        data(n, 1) = MMF銘柄_差分分類(oldCounts, seen, newCounts, key, CDbl(item(4)), cutoff)
+        For c = 1 To 10
+            data(n, c + 1) = item(c)
+        Next c
+    Next n
+    For Each k In oldCounts.Keys
+        If Not seen.Exists(k) Then
+            countMissing = countMissing + CLng(oldCounts(k))
+        ElseIf CLng(seen(k)) < CLng(oldCounts(k)) Then
+            countMissing = countMissing + CLng(oldCounts(k)) - CLng(seen(k))
+        End If
+    Next k
+    source.Close SaveChanges:=False
+    Set source = Nothing
+    Set out = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    out.Name = "差分取込候補"
+    out.Range("A1").Value2 = "差分取込候補（未反映・申告資料不可）"
+    out.Range("A2").Value2 = "既存取込確認表との比較です。現行台帳との一致・口座・円貨額・取得費は未確認です。"
+    out.Range("A3").Value2 = "今回原本にない既存明細：" & countMissing & "件（期間限定資料・訂正等を要確認）。既存明細を削除しません。"
+    out.Range("A4:K4").Value = Array("判定", "銘柄コード", "銘柄名", "通貨", "約定日", "取引区分", "買付数量", "売付数量", "外貨約定額", "出典PDF", "PDF頁")
+    out.Range("A5").Resize(rows.Count, 11).Value2 = data
+    out.Range("E5:E" & 4 + rows.Count).NumberFormat = "yyyy/mm/dd"
+    out.Columns("A:B").ColumnWidth = 25: out.Columns("C").ColumnWidth = 48
+    out.Columns("D:I").ColumnWidth = 16: out.Columns("J").ColumnWidth = 40
+    out.Range("A4:K4").Interior.Color = RGB(31, 70, 95)
+    out.Range("A4:K4").Font.Color = vbWhite
+    out.Range("A4:K" & 4 + rows.Count).AutoFilter
+    out.Protect Password:="1234", AllowFiltering:=True
+    out.Activate
+    GoTo Finish
+Failed:
+    msg = Err.Description
+    On Error Resume Next
+    If Not out Is Nothing Then
+        Application.DisplayAlerts = False
+        out.Delete
+    End If
+Finish:
+    On Error Resume Next
+    If Not source Is Nothing Then source.Close SaveChanges:=False
+    If captured Then
+        Application.AutomationSecurity = oldSecurity
+        Application.EnableEvents = oldEvents
+        Application.DisplayAlerts = oldAlerts
+    End If
+    mBusy = False
+    On Error GoTo 0
+    If msg <> "" Then MsgBox "差分候補の作成を中止しました：" & msg, vbExclamation
+End Sub
