@@ -457,6 +457,7 @@ CleanExit:
         Call MMF銘柄_確認表示
         MsgBox "取引明細を原本のまま読み取りました。口座・金額・為替と期首残高・履歴を確認してから「確認済計算」を押してください。", vbInformation
     ElseIf success Then
+        If reviewed Then Call MMF銘柄_確認待ち表示解除
         MsgBox CStr(names.Count) & "銘柄・" & tradeCount & "件を取り込みました。銘柄名をクリックしてください。", vbInformation
     ElseIf errorText <> "" Then
         MsgBox "一括取込を中止しました。元台帳は変更しません。" & vbCrLf & errorText, vbExclamation
@@ -543,7 +544,7 @@ Private Function MMF銘柄_原本期首(ByVal balance As Worksheet, ByVal sheetN
 End Function
 
 Private Sub MMF銘柄_原本取込(ByVal source As Workbook)
-    Dim raw As Worksheet, balance As Worksheet, review As Worksheet, opening As Worksheet
+    Dim raw As Worksheet, balance As Worksheet, review As Worksheet, opening As Worksheet, ix As Worksheet
     Dim headers As Variant, balanceHeaders As Variant, meta As Variant, a As Variant, data() As Variant
     Dim allTrades As New Collection, allOpening As New Collection, item As Variant
     Dim c As Long, r As Long, k As Long, last As Long, outRow As Long, n As Long
@@ -663,6 +664,10 @@ Private Sub MMF銘柄_原本取込(ByVal source As Workbook)
     review.Rows(2).RowHeight = 30
     Call MMF銘柄_確認ボタン(review, "MMF_ConfirmCalc", review.Range("A2:B2"), "確認済計算", "MMF銘柄_確認済計算")
     Call MMF銘柄_確認ボタン(review, "MMF_Opening", review.Range("C2:D2"), "期首残高確認へ", "MMF銘柄_期首表示")
+    Call MMF銘柄_確認ボタン(review, "MMF_Index", review.Range("E2:F2"), "銘柄一覧へ", "MMF銘柄_一覧表示")
+    review.Cells.Locked = True
+    review.Range("D5:D" & outRow & ",K5:M" & outRow & ",P5:P" & outRow).Locked = False
+    review.Protect Password:="1234", AllowFiltering:=True
 
     Set opening = ThisWorkbook.Worksheets.Add(After:=review)
     opening.Name = OPENING_SHEET
@@ -687,11 +692,35 @@ Private Sub MMF銘柄_原本取込(ByVal source As Workbook)
     End With
     opening.Rows(2).RowHeight = 30
     Call MMF銘柄_確認ボタン(opening, "MMF_BackReview", opening.Range("A2:B2"), "取込確認へ戻る", "MMF銘柄_確認表示")
+    Call MMF銘柄_確認ボタン(opening, "MMF_ConfirmCalc", opening.Range("C2:D2"), "確認済計算", "MMF銘柄_確認済計算")
+    opening.Cells.Locked = True
+    opening.Range("E5:H" & 4 + allOpening.Count).Locked = False
+    opening.Protect Password:="1234"
+    Set ix = MMF銘柄_一覧取得()
+    If Not ix Is Nothing Then
+        ' 正式計算のA:Fは未生成のまま、右側に確認待ち銘柄を示す。
+        If Application.CountA(ix.Range("G4:I" & FIRST_INDEX + MAX_SECURITIES - 1)) = 0 Then
+            ix.Range("G4:I4").Value = Array("取込確認中の銘柄コード", "銘柄名", "計算状態")
+            ix.Range("G4:I4").Interior.Color = RGB(31, 70, 95)
+            ix.Range("G4:I4").Font.Color = vbWhite
+            ix.Columns("G").ColumnWidth = 24
+            ix.Columns("H").ColumnWidth = 48
+            ix.Columns("I").ColumnWidth = 14
+            For r = 1 To allOpening.Count Step 2
+                item = allOpening(r)
+                outRow = FIRST_INDEX + (r - 1) \ 2
+                ix.Cells(outRow, 7).Value2 = item(0)
+                ix.Cells(outRow, 8).Value2 = item(1)
+                ix.Cells(outRow, 9).Value2 = "確認待ち"
+            Next r
+        End If
+    End If
     Exit Sub
 Failed:
     detail = detail & "：" & Err.Description
     On Error Resume Next
     Application.DisplayAlerts = False
+    Call MMF銘柄_確認待ち表示解除
     If Not opening Is Nothing Then opening.Delete
     If Not review Is Nothing Then review.Delete
     Application.DisplayAlerts = oldAlerts
@@ -749,3 +778,16 @@ Private Function MMF銘柄_期首読込(ByVal names As Object, ByVal currencies 
     Next k
     Set MMF銘柄_期首読込 = result
 End Function
+
+Private Sub MMF銘柄_確認待ち表示解除()
+    Dim ix As Worksheet
+    On Error Resume Next
+    Set ix = MMF銘柄_一覧取得()
+    If ix Is Nothing Then Exit Sub
+    If CStr(ix.Range("G4").Value2) = "取込確認中の銘柄コード" Then
+        ix.Range("G4:I" & FIRST_INDEX + MAX_SECURITIES - 1).ClearContents
+        ix.Range("G4:I4").Interior.Pattern = xlNone
+        ix.Range("G4:I4").Font.ColorIndex = xlAutomatic
+    End If
+    On Error GoTo 0
+End Sub

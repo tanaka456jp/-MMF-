@@ -39,6 +39,15 @@ class NativeImportContracts(unittest.TestCase):
         self.assertIn("qty > 0 And (fx <= 0 Or yen <= 0)", MOD)
         self.assertIn("期首口座別数量合計と原本逆算数量が不一致", MOD)
 
+    def test_review_protects_source_fields_and_lists_pending_securities(self):
+        self.assertIn('review.Cells.Locked = True', MOD)
+        self.assertIn('review.Protect Password:="1234", AllowFiltering:=True', MOD)
+        self.assertIn('opening.Cells.Locked = True', MOD)
+        self.assertIn('opening.Range("E5:H" & 4 + allOpening.Count).Locked = False', MOD)
+        self.assertIn('取込確認中の銘柄コード', MOD)
+        self.assertIn('確認待ち', MOD)
+        self.assertIn('If reviewed Then Call MMF銘柄_確認待ち表示解除', MOD)
+
     def test_snapshot_model(self):
         trades = [(1,10,0),(2,5,0),(3,0,8),(4,3,0)]
         snapshots = [(2,115),(4,110)]
