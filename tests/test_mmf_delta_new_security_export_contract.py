@@ -12,10 +12,10 @@ class NewSecurityExport(unittest.TestCase):
         self.assertLess(T.index("Call MMF銘柄_新規反映複製"),T.index("MMF銘柄_差分保全照合(roster, contents)"))
     def test_only_unchanged_existing_full_history(self):
         self.assertIn("If scopeYear <> 0 Then",T)
-        self.assertIn("既存銘柄の追加・訂正との混在は未対応",G)
+        self.assertIn("既存銘柄の訂正・重複候補は対象外",G)
         self.assertIn("matches <> MMF銘柄_差分既存照合()",G)
         self.assertIn("candidate.Cells(evidenceRow, 32).Value2, openingQty",G)
-        self.assertIn("candidate.Cells(evidenceRow, 29).Value2, closeQty",G)
+        self.assertIn("candidate.Cells(er, 29).Value2, total",S)
     def test_copy_only_registry_opening_history(self):
         for token in ("ThisWorkbook.SaveCopyAs partialPath","If copyBook Is ThisWorkbook Then","registry.Parent Is copyBook","opening.Parent Is copyBook","history.Parent Is copyBook","target.Name = CStr(k)","registry.Hyperlinks.Add","0#, 0#, 0#, \"確認済\", 0#","history.Protect Password","opening.Protect Password"):
             self.assertIn(token,E)
