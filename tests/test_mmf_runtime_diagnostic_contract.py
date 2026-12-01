@@ -21,6 +21,8 @@ class RuntimeDiagnostic(unittest.TestCase):
     def test_failed_marker_not_path_or_pass(self):
         self.assertIn("ModuleMMFSecurities.MMFDeltaSyntheticExportDiagnostic",P)
         self.assertIn("Write-Output $staged",P)
+        self.assertEqual(P.count("Write-Output 'MMF_EXCEL_SMOKE=PASS'"),1)
+        self.assertIn("REASON=[a-z_]+$') {",P)
         self.assertLess(P.index("throw 'Synthetic native import or delta export failed'"),P.index("$fullStaged = [IO.Path]::GetFullPath($staged)"))
         self.assertLess(P.index("Malformed synthetic diagnostic marker"),P.index("DELTA_EXPORT=PASS"))
 if __name__=="__main__":
