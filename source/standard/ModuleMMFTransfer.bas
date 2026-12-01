@@ -511,12 +511,12 @@ End Sub
 Public Function MMF移管_履歴候補あり() As Boolean
     Dim ws As Worksheet
     For Each ws In ThisWorkbook.Worksheets
-        If ws.Name = JOURNAL_NAME Or ws.Name Like "移管繰越候補_*" Then
+        If ws.Name = JOURNAL_NAME Or ws.Name = "移管まとめ候補" Or ws.Name Like "移管繰越候補_*" Then
             MMF移管_履歴候補あり = True
             Exit Function
         End If
         If VarType(ws.Range("A1").Value2) = vbString Then
-            If CStr(ws.Range("A1").Value2) = JOURNAL_TITLE Then
+            If CStr(ws.Range("A1").Value2) = JOURNAL_TITLE Or CStr(ws.Range("A1").Value2) = "移管まとめ候補（未反映・申告資料不可）" Then
                 MMF移管_履歴候補あり = True
                 Exit Function
             End If
@@ -612,6 +612,56 @@ Public Function MMF移管_統合残高候補() As Variant
     rec = result(result.Count)
     MMF移管_統合残高候補 = Array(code, label, ccy, baseline, rec(0), rec(4), rec(5), rec(8))
 End Function
+
+' 独立した確認用シート。正式まとめ表は上書きしない。
+Public Sub MMF移管_まとめ候補作成()
+    Dim data As Variant, rowData As Variant, out As Worksheet, existing As Worksheet
+    Dim i As Long, oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean, success As Boolean, msg As String
+    On Error GoTo Failed
+    If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Or ThisWorkbook.ProtectStructure Or ThisWorkbook.Date1904 Then Exit Sub
+    data = MMF移管_統合残高候補()
+    rowData = MMF口座_移管残高行(CDbl(data(4)), data(5), data(6))
+    For Each existing In ThisWorkbook.Worksheets
+        If existing.Name = "移管まとめ候補" Then Err.Raise vbObjectError + 995, , "既存候補を上書きしません。"
+    Next existing
+    oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts: captured = True
+    Application.EnableEvents = False
+    Set out = ThisWorkbook.Worksheets.Add
+    out.Name = "移管まとめ候補"
+    With out
+        .Range("A1").Value2 = "移管まとめ候補（未反映・申告資料不可）"
+        .Range("A2").Value2 = "'" & CStr(data(1))
+        .Range("A3").Value2 = CStr(data(2))
+        .Range("A5:H5").Value = Array("基準日", "終了日", "備考", "特定口座数量", "一般口座数量", "一般取得単価（円）", "合計数量", "合計取得費（円）")
+        For i = 1 To 8
+            .Cells(6, i).Value = rowData(i)
+        Next i
+        .Range("A6:B6").NumberFormat = "yyyy/mm/dd"
+        .Range("D6:H6").NumberFormat = "#,##0.########"
+        .Columns("A:H").ColumnWidth = 20
+        .Columns("C").ColumnWidth = 30
+        .Range("A5:H5").Font.Bold = True
+        .Cells.Locked = True
+        .Protect Password:="1234"
+    End With
+    out.Activate
+    success = True
+    msg = "移管まとめ候補を作成しました。正式台帳は未反映です。"
+    GoTo Finish
+Failed:
+    msg = "移管まとめ候補作成中止：" & Err.Description
+Finish:
+    On Error Resume Next
+    If captured Then
+        If Not success Then
+            Application.DisplayAlerts = False
+            If Not out Is Nothing Then out.Delete
+        End If
+        Application.DisplayAlerts = oldAlerts: Application.EnableEvents = oldEvents
+    End If
+    On Error GoTo 0
+    MsgBox msg, vbInformation
+End Sub
 
 Public Sub MMF移管_履歴候補作成()
     Dim src As Worksheet, journal As Worksheet

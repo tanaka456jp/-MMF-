@@ -41,6 +41,12 @@ class TransferJournal(unittest.TestCase):
         self.assertIn("CDbl(specific(2)) + CDbl(general(2)), CDbl(general(2)), -1#, True",f)
         self.assertIn("summaryRow(6) <> 120#",S)
         self.assertIn('summaryRow(6) <> ""',S)
+    def test_transfer_summary_candidate_is_separate_and_guarded(self):
+        f=S.split("Public Sub MMF移管_まとめ候補作成()",1)[1].split("End Sub",1)[0]
+        for token in ("MMF移管_統合残高候補()", "MMF口座_移管残高行", "既存候補を上書きしません", ".Cells(6, i).Value = rowData(i)", ".Protect Password", "If Not out Is Nothing Then out.Delete"):
+            self.assertIn(token,f)
+        self.assertNotIn("ThisWorkbook.Save",f)
+        self.assertIn('ws.Name = "移管まとめ候補"',S)
     def test_reference_rollover(self):
         general=(D(180),D(540),D(55200))
         specific=(D(30),D(90),D(10800))
