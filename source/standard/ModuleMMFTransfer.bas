@@ -614,6 +614,45 @@ Public Function MMF移管_統合残高候補() As Variant
 End Function
 
 ' 独立した確認用シート。正式まとめ表は上書きしない。
+' Read-only projection of validated pre-transfer ledger snapshots.
+Private Function MMF移管_既存履歴投影(ByVal spec As Worksheet, ByVal gen As Worksheet, ByVal baseline As Double) As Collection
+    Dim result As New Collection, ws As Worksheet, states(1 To 2) As Variant
+    Dim pos(1 To 2) As Long, last(1 To 2) As Long, days(1 To 2) As Double
+    Dim a As Long, c As Long, chosen As Long, r As Long, day As Double, checked As Variant, lastDay As Double
+    For a = 1 To 2
+        If a = 1 Then Set ws = spec Else Set ws = gen
+        checked = MMF移管_最新残高(ws, lastDay)
+        If lastDay > baseline Then Err.Raise vbObjectError + 995, , "開始基準日後の既存取引があります。"
+        states(a) = Array(ws.Range("B4").Value2, ws.Range("D4").Value2, ws.Range("F4").Value2)
+        pos(a) = 12: last(a) = 11
+        For c = 1 To 10
+            last(a) = Application.Max(last(a), ws.Cells(ws.Rows.Count, c).End(xlUp).Row)
+        Next c
+    Next a
+    Do
+        For a = 1 To 2
+            If a = 1 Then Set ws = spec Else Set ws = gen
+            days(a) = 2958466#
+            Do While pos(a) <= last(a)
+                If Application.CountA(ws.Range("A" & pos(a) & ":J" & pos(a))) > 0 Then
+                    days(a) = CDbl(ws.Cells(pos(a), "A").Value2)
+                    Exit Do
+                End If
+                pos(a) = pos(a) + 1
+            Loop
+        Next a
+        If days(1) = 2958466# And days(2) = 2958466# Then Exit Do
+        chosen = 1
+        If days(2) < days(1) Then chosen = 2
+        If chosen = 1 Then Set ws = spec Else Set ws = gen
+        r = pos(chosen): day = days(chosen)
+        states(chosen) = Array(ws.Cells(r, "T").Value2, ws.Cells(r, "U").Value2, ws.Cells(r, "V").Value2)
+        result.Add Array(day, r, "既存取引", MMF銘柄_口座種別(ws), states(1), states(2))
+        pos(chosen) = r + 1
+    Loop
+    Set MMF移管_既存履歴投影 = result
+End Function
+
 Private Sub MMF移管_まとめ行出力(ByVal out As Worksheet, ByVal baseline As Double, ByVal openingS As Variant, ByVal openingG As Variant, ByVal result As Collection)
     Dim r As Long, i As Long, rowData As Variant, rec As Variant
     With out
