@@ -3209,7 +3209,7 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
     Dim fs As Object, copyBook As Workbook, target As Worksheet, src As Worksheet, original As Worksheet, marker As Worksheet
     Dim plan As Object, k As Variant, record As Variant, sh As Worksheet, copied As Worksheet
     Dim folder As String, partialPath As String, finalPath As String, srcAddr As String, destName As String
-    Dim oldSecurity As Long, oldBeforeSave As Boolean, captured As Boolean, r As Long, c As Long, n As Long, lastOld As Long, lastNew As Long
+    Dim copyExcel As Excel.Application, ownedExcel As Boolean, r As Long, c As Long, n As Long, lastOld As Long, lastNew As Long
     Dim code As String, genKey As String, specKey As String, msg As String, lastSummary As Long
     On Error GoTo Failed
     If backupPath = "" Or Application.EnableEvents Or Application.Calculation <> xlCalculationManual Or Application.DisplayAlerts Then Err.Raise vbObjectError + 984, , "複製出力の安全条件が未達です。"
@@ -3258,19 +3258,30 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
             plan.Add MMF銘柄_文字(ix.Cells(r, 6).Value2), Array(src.Name, "A1:K" & lastSummary, "summary")
         End If
     Next r
-    oldSecurity = Application.AutomationSecurity: oldBeforeSave = Application.CalculateBeforeSave
-    captured = True
-    Application.AutomationSecurity = 3
-    Application.CalculateBeforeSave = False
     If mSmokeDiagnostic Then mSmokeStage = "copy_save_as"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     ThisWorkbook.SaveCopyAs partialPath
     exportPath = partialPath
+    If mSmokeDiagnostic Then mSmokeStage = "copy_new_instance"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    ' Never edit a macro-bearing copy in the caller's Excel process.
+    Set copyExcel = CreateObject("Excel.Application")
+    If copyExcel Is Application Then Err.Raise vbObjectError + 984, , "元Excelの再利用は禁止です。"
+    If copyExcel.Hwnd = Application.Hwnd Or copyExcel.Workbooks.Count <> 0 Then Err.Raise vbObjectError + 984, , "専用Excelを確保できません。"
+    ownedExcel = True
+    copyExcel.Visible = False
+    copyExcel.DisplayAlerts = False
+    copyExcel.EnableEvents = False
+    copyExcel.AskToUpdateLinks = False
+    copyExcel.AutomationSecurity = 3
     If mSmokeDiagnostic Then mSmokeStage = "copy_open_write"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
-    Set copyBook = Application.Workbooks.Open(Filename:=partialPath, UpdateLinks:=0, ReadOnly:=False)
+    Set copyBook = copyExcel.Workbooks.Open(Filename:=partialPath, UpdateLinks:=0, ReadOnly:=False)
     If copyBook Is ThisWorkbook Then Err.Raise vbObjectError + 984, , "元ブックへの反映は禁止です。"
     If copyBook.ReadOnly Or StrComp(copyBook.FullName, partialPath, vbTextCompare) <> 0 Then Err.Raise vbObjectError + 984, , "試験複製の書込み先が不正です。"
+    If Not (copyBook.Application Is copyExcel) Or copyBook.ProtectStructure Then Err.Raise vbObjectError + 984, , "試験複製の隔離・構造保護が不正です。"
+    copyExcel.Calculation = xlCalculationManual
+    copyExcel.CalculateBeforeSave = False
     If mSmokeDiagnostic Then mSmokeStage = "copy_apply"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     For Each k In plan.Keys
@@ -3304,11 +3315,24 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
     Next k
     If mSmokeDiagnostic Then mSmokeStage = "copy_remove_temp"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    If mSmokeDiagnostic Then mSmokeStage = "copy_clear_clipboard"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    copyExcel.CutCopyMode = False
+    Set target = Nothing: Set copied = Nothing
+    If mSmokeDiagnostic Then mSmokeStage = "copy_activate_index"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     copyBook.Worksheets(INDEX_NAME).Activate
     For Each sh In created
+        If mSmokeDiagnostic Then mSmokeStage = "copy_lookup_temp"
+        If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
         Set target = copyBook.Worksheets(sh.Name)
         If Not (target.Parent Is copyBook) Or Not target.Name Like "MMF_TMP_*" Then Err.Raise vbObjectError + 984, , "削除対象が不正です。"
+        If mSmokeDiagnostic Then mSmokeStage = "copy_delete_temp"
+        If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
         target.Delete
+        Set target = Nothing
+        If mSmokeDiagnostic Then mSmokeStage = "copy_deleted_temp"
+        If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Next sh
     ' 旧候補は反映済み。再取込診断に使う新候補と混同しないよう、複製側だけ削除する。
     If mSmokeDiagnostic Then mSmokeStage = "copy_remove_candidate"
@@ -3338,15 +3362,15 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
     copyBook.Save
     If mSmokeDiagnostic Then mSmokeStage = "copy_close_write"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
-    ' Keep the calling VBA workbook active before closing the macro-disabled copy.
-    ThisWorkbook.Activate
     If copyBook Is ThisWorkbook Then Err.Raise vbObjectError + 984, , "元ブックの終了は禁止です。"
+    If Not (copyBook.Application Is copyExcel) Then Err.Raise vbObjectError + 984, , "別Excelの終了は禁止です。"
+    Set target = Nothing: Set copied = Nothing: Set marker = Nothing
     copyBook.Close SaveChanges:=False
     Set copyBook = Nothing
     If mSmokeDiagnostic Then mSmokeStage = "copy_open_read"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
-    Set copyBook = Application.Workbooks.Open(Filename:=partialPath, UpdateLinks:=0, ReadOnly:=True)
-    If Not copyBook.ReadOnly Then Err.Raise vbObjectError + 984, , "試験複製の再読込が不正です。"
+    Set copyBook = copyExcel.Workbooks.Open(Filename:=partialPath, UpdateLinks:=0, ReadOnly:=True)
+    If Not copyBook.ReadOnly Or Not (copyBook.Application Is copyExcel) Then Err.Raise vbObjectError + 984, , "試験複製の再読込が不正です。"
     If mSmokeDiagnostic Then mSmokeStage = "copy_verify_read"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     For Each sh In copyBook.Worksheets
@@ -3361,11 +3385,16 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
     If CStr(copyBook.Worksheets("反映試験・申告不可").Range("A1").Value2) <> "検証専用：申告資料・正式台帳として使用禁止" Then Err.Raise vbObjectError + 984, , "試験表示が不正です。"
     If mSmokeDiagnostic Then mSmokeStage = "copy_close_read"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
-    ' Keep the calling VBA workbook active before closing the macro-disabled copy.
-    ThisWorkbook.Activate
     If copyBook Is ThisWorkbook Then Err.Raise vbObjectError + 984, , "元ブックの終了は禁止です。"
+    If Not (copyBook.Application Is copyExcel) Then Err.Raise vbObjectError + 984, , "別Excelの終了は禁止です。"
+    Set target = Nothing: Set copied = Nothing: Set marker = Nothing
     copyBook.Close SaveChanges:=False
     Set copyBook = Nothing
+    If mSmokeDiagnostic Then mSmokeStage = "copy_shutdown"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    copyExcel.Quit
+    ownedExcel = False
+    Set copyExcel = Nothing
     If fs.FileExists(finalPath) Then Err.Raise vbObjectError + 984, , "既存試験ファイルを上書きしません。"
     If mSmokeDiagnostic Then mSmokeStage = "copy_publish"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
@@ -3373,23 +3402,19 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
     exportPath = finalPath
     If mSmokeDiagnostic Then mSmokeStage = "copy_restore"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
-    Application.CalculateBeforeSave = oldBeforeSave
-    Application.AutomationSecurity = oldSecurity
     Exit Sub
 Failed:
     If mSmokeDiagnostic Then mSmokeOriginalError = Err.Number
     msg = Err.Description
     On Error Resume Next
-    If Not copyBook Is Nothing Then
-        If Not (copyBook Is ThisWorkbook) Then
-            ThisWorkbook.Activate
-            copyBook.Close SaveChanges:=False
+    If ownedExcel Then
+        If Not copyBook Is Nothing Then
+            If Not (copyBook Is ThisWorkbook) And (copyBook.Application Is copyExcel) Then copyBook.Close SaveChanges:=False
         End If
+        copyExcel.Quit
     End If
-    If captured Then
-        Application.CalculateBeforeSave = oldBeforeSave
-        Application.AutomationSecurity = oldSecurity
-    End If
+    Set copyBook = Nothing
+    Set copyExcel = Nothing
     On Error GoTo 0
     Err.Raise vbObjectError + 984, , "反映試験複製の出力失敗：" & msg
 End Sub
