@@ -35,6 +35,12 @@ class TransferJournal(unittest.TestCase):
             self.assertIn(token,f)
         for token in (".Save", ".Delete", ".Value2 =", ".Unprotect", ".Add(", "EnableEvents"):
             self.assertNotIn(token,f)
+    def test_transfer_summary_projection_uses_existing_row_builder(self):
+        f=A.split("Public Function MMF口座_移管残高行(",1)[1].split("End Function",1)[0]
+        self.assertIn("MMF口座_行追加(records",f)
+        self.assertIn("CDbl(specific(2)) + CDbl(general(2)), CDbl(general(2)), -1#, True",f)
+        self.assertIn("summaryRow(6) <> 120#",S)
+        self.assertIn('summaryRow(6) <> ""',S)
     def test_reference_rollover(self):
         general=(D(180),D(540),D(55200))
         specific=(D(30),D(90),D(10800))

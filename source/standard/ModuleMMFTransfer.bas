@@ -849,7 +849,7 @@ End Function
 
 ' Windows Excel から Application.Run で呼べる合成データ試験。実データ不要。
 Public Function MMF移管_時系列自己試験() As String
-    Dim ev As New Collection, result As Collection, rec As Variant, s As Variant, g As Variant
+    Dim ev As New Collection, result As Collection, rec As Variant, s As Variant, g As Variant, summaryRow As Variant
     ev.Add Array(45000#, 1#, "BUY", "特定口座", 100#, 100#, 10000#, "synthetic")
     ev.Add Array(45001#, 1#, "TRANSFER", "特定口座", 40#, 40#, 4000#, "synthetic")
     ev.Add Array(45001#, 2#, "SELL", "一般口座", 10#, 12#, 1500#, "synthetic")
@@ -863,6 +863,8 @@ Public Function MMF移管_時系列自己試験() As String
     rec = result(4): s = rec(4): g = rec(5)
     If s(0) <> 60# Or s(2) <> 6000# Or g(0) <> 40# Then GoTo Failed
     If Abs(CDbl(g(2)) - 4800#) > 0.000001 Or Abs(CDbl(rec(8)) - 120#) > 0.000001 Then GoTo Failed
+    summaryRow = MMF口座_移管残高行(CDbl(rec(0)), s, g)
+    If summaryRow(4) <> 60# Or summaryRow(5) <> 40# Or summaryRow(6) <> 120# Or summaryRow(7) <> 100# Or summaryRow(8) <> 10800# Then GoTo Failed
     ' 全量移管・全量売却では両口座の残高ゼロ、一般単価は空欄。
     Set ev = New Collection
     ev.Add Array(45000#, 1#, "TRANSFER", "特定口座", 100#, 100#, 10000#, "synthetic")
@@ -874,6 +876,8 @@ Public Function MMF移管_時系列自己試験() As String
     rec = result(2): g = rec(5)
     If g(0) <> 0# Or g(1) <> 0# Or g(2) <> 0# Then GoTo Failed
     If Not IsEmpty(rec(8)) Or rec(7) <> 5000# Then GoTo Failed
+    summaryRow = MMF口座_移管残高行(CDbl(rec(0)), s, g)
+    If summaryRow(6) <> "" Or summaryRow(7) <> 0# Or summaryRow(8) <> 0# Then GoTo Failed
 
     ' 特定口座だけの売買では一般口座の単価を変えない。
     Set ev = New Collection

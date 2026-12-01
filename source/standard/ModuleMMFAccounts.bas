@@ -899,6 +899,14 @@ End Function
 
 ' dateEnd=0: 年末現在行、dateEnd=dateStart: 取引行。
 ' 資産数量（第7列）は直近の口座別残高の合計で表示する。
+' 移管時系列の検証済み最終残高を既存まとめ表の行形式に変換する。シート変更なし。
+Public Function MMF口座_移管残高行(ByVal day As Double, ByVal specific As Variant, ByVal general As Variant) As Variant
+    Dim records As New Collection
+    Call MMF口座_行追加(records, day, 0#, "移管後残高（候補）", _
+        CDbl(specific(0)), CDbl(general(0)), CDbl(specific(2)) + CDbl(general(2)), CDbl(general(2)), -1#, True)
+    MMF口座_移管残高行 = records(1)
+End Function
+
 Private Sub MMF口座_行追加(ByVal records As Collection, ByVal dateStart As Double, _
                           ByVal dateEnd As Double, ByVal notes As String, _
                           ByVal specific As Double, ByVal general As Double, _
