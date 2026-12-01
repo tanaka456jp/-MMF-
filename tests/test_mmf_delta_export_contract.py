@@ -33,5 +33,25 @@ class DeltaExportContracts(unittest.TestCase):
         self.assertLess(E.index("ReadOnly:=True"),E.index("fs.MoveFile partialPath, finalPath"))
         self.assertIn("申告資料・正式台帳として使用禁止",E)
 
+    def test_macro_caller_activated_before_copy_close(self):
+        self.assertEqual(E.count('If copyBook Is ThisWorkbook Then Err.Raise vbObjectError + 984, , "元ブックの終了は禁止です。"'), 2)
+        normal = E.split("Failed:", 1)[0]
+        self.assertEqual(normal.count("ThisWorkbook.Activate"), 2)
+        for part in normal.split("copyBook.Close SaveChanges:=False")[:-1]:
+            self.assertIn("ThisWorkbook.Activate", part)
+        cleanup = E.split("Failed:", 1)[1]
+        self.assertLess(cleanup.index("If Not (copyBook Is ThisWorkbook) Then"), cleanup.index("ThisWorkbook.Activate"))
+        self.assertLess(cleanup.index("ThisWorkbook.Activate"), cleanup.index("copyBook.Close SaveChanges:=False"))
+
+    def test_copy_checkpoints_are_ordered_and_keep_original_error(self):
+        labels = ("copy_preflight", "copy_plan", "copy_save_as", "copy_open_write",
+                  "copy_apply", "copy_range", "copy_compare", "copy_remove_temp",
+                  "copy_remove_candidate", "copy_warning", "copy_save", "copy_close_write",
+                  "copy_open_read", "copy_verify_read", "copy_close_read", "copy_publish", "copy_restore")
+        offsets = [E.index('mSmokeStage = "' + label + '"') for label in labels]
+        self.assertEqual(offsets, sorted(offsets))
+        self.assertIn("If mSmokeDiagnostic Then mSmokeOriginalError = Err.Number", E)
+        self.assertIn('mSmokeStage = "copy_returned"', T)
+
 if __name__ == "__main__":
     unittest.main()
