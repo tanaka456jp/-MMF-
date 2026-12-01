@@ -305,6 +305,7 @@ Private Sub MMF銘柄_取込実行(ByVal reviewed As Boolean)
         headerRow = 4
     Else
         If mSmokeDiagnostic Then mSmokeStage = "native_open"
+        If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
         Set source = Application.Workbooks.Open(Filename:=CStr(file), UpdateLinks:=0, ReadOnly:=True)
         If source.Date1904 Then Err.Raise vbObjectError + 966, , "1904日付システムの元台帳は未対応です。"
         On Error Resume Next
@@ -312,6 +313,7 @@ Private Sub MMF銘柄_取込実行(ByVal reviewed As Boolean)
         On Error GoTo Failed
         If src Is Nothing Then
             If mSmokeDiagnostic Then mSmokeStage = "native_parse"
+            If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
             Call MMF銘柄_原本取込(source)
             staged = True
             GoTo CleanExit
@@ -428,8 +430,10 @@ Private Sub MMF銘柄_取込実行(ByVal reviewed As Boolean)
         Next openingRow
     End If
     If mSmokeDiagnostic Then mSmokeStage = "opening_read"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     If reviewed Then Set openings = MMF銘柄_期首読込(names, currencies)
     If mSmokeDiagnostic Then mSmokeStage = "template_check"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set template = MMF銘柄_シート("MMF取引台帳")
     If template Is Nothing Then Err.Raise vbObjectError + 966, , "計算式ひな形がありません。"
     If InStr(1, CStr(template.Range("K12").Formula), "売買数量が重複") = 0 Or _
@@ -469,6 +473,7 @@ Private Sub MMF銘柄_取込実行(ByVal reviewed As Boolean)
             opening = Array(0#, 0#, 0#)
             If reviewed Then opening = openings(key)
             If mSmokeDiagnostic Then mSmokeStage = "ledger_create"
+            If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
             Call MMF銘柄_作成台帳(template, prefix & acct, CStr(names(code)), CStr(currencies(code)), rows, created, opening)
         Next c
         Set gen = MMF銘柄_シート(prefix & "一般口座")
@@ -477,6 +482,7 @@ Private Sub MMF銘柄_取込実行(ByVal reviewed As Boolean)
         created.Add ws
         ws.Name = prefix & "口座別まとめ"
         If mSmokeDiagnostic Then mSmokeStage = "summary_create"
+        If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
         If Not MMF口座_まとめ更新(False, gen) Then Err.Raise vbObjectError + 966, , "まとめ表の作成に失敗：" & code
         ix.Hyperlinks.Add Anchor:=ix.Cells(ixRow, 2), Address:="", SubAddress:="'" & INDEX_NAME & "'!A1"
         ix.Activate
@@ -512,6 +518,7 @@ CleanExit:
         If errorText <> "" Then Err.Raise vbObjectError + 986, , errorText
         If Not staged And Not success Then Err.Raise vbObjectError + 986, , "合成取込が完了しませんでした。"
         If mSmokeDiagnostic Then mSmokeStage = "confirmed_cleanup"
+        If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
         If success And reviewed Then Call MMF銘柄_確認待ち表示解除
         Exit Sub
     End If
@@ -641,6 +648,7 @@ Private Sub MMF銘柄_原本取込(ByVal source As Workbook)
                            "当期買付数量", "当期売付数量", "当期増減（口）", "差額（口）", "判定", "出典PDF", "PDF頁")
     On Error Resume Next
     If mSmokeDiagnostic Then mSmokeStage = "native_balance"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set balance = source.Worksheets("残高照合")
     On Error GoTo Failed
     If balance Is Nothing Then Err.Raise vbObjectError + 967, , "原本の残高照合シートがありません。"
@@ -712,6 +720,7 @@ Private Sub MMF銘柄_原本取込(ByVal source As Workbook)
     If n = 0 Then Err.Raise vbObjectError + 967, , "対応する銘柄別台帳がありません。"
 
     If mSmokeDiagnostic Then mSmokeStage = "native_review"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set review = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
     review.Name = REVIEW_SHEET
     review.Range("A1").Value2 = REVIEW_TITLE
@@ -762,6 +771,7 @@ Private Sub MMF銘柄_原本取込(ByVal source As Workbook)
     review.Protect Password:="1234", AllowFiltering:=True
 
     If mSmokeDiagnostic Then mSmokeStage = "native_opening"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set opening = ThisWorkbook.Worksheets.Add(After:=review)
     opening.Name = OPENING_SHEET
     opening.Range("A1").Value2 = OPENING_TITLE
@@ -2133,6 +2143,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optiona
         End If
     End If
     If mSmokeDiagnostic Then mSmokeStage = "delta_existing_check"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     checked = MMF銘柄_差分既存照合()
     Set ix = MMF銘柄_一覧取得()
     Set review = MMF銘柄_シート(REVIEW_SHEET)
@@ -2203,6 +2214,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optiona
         Next k
     End If
     If mSmokeDiagnostic Then mSmokeStage = "delta_evidence"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set snapshots = MMF銘柄_差分証跡読込(candidate, names, currencies, openingTotals)
     last = candidate.Cells(candidate.Rows.Count, "A").End(xlUp).Row
     If last < 5 Or last > 100004 Then Err.Raise vbObjectError + 975, , "差分候補行数が不正です。"
@@ -2282,6 +2294,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optiona
             If sh.Name Like "MMF_TMP_*" Then Err.Raise vbObjectError + 984, , "既存一時シートが残っています。"
         Next sh
         If mSmokeDiagnostic Then mSmokeStage = "delta_backup"
+        If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
         Call MMF銘柄_差分バックアップ(backupFolder, backupPath)
     End If
     oldVisibility = template.Visible: templateCaptured = True
@@ -2312,6 +2325,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optiona
         tmpName = "MMF_TMP_D" & Format$(n, "0000")
         label = CStr(ws.Range("B3").Value2): ccy = CStr(ws.Range("F3").Value2)
         If mSmokeDiagnostic Then mSmokeStage = "delta_rebuild"
+        If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
         Call MMF銘柄_作成台帳(template, tmpName, label, ccy, rows, created, opening)
         Set trial = MMF銘柄_シート(tmpName)
         If trial Is Nothing Then Err.Raise vbObjectError + 975, , "一時台帳の生成に失敗しました。"
@@ -2327,6 +2341,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optiona
             If Abs(qty - CDbl(current(0))) > 0.000001 Then Err.Raise vbObjectError + 975, , "試算の残高数量が一致しません。"
         Next r
         If mSmokeDiagnostic Then mSmokeStage = "delta_append"
+        If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
         Call MMF銘柄_差分追記検証(ws, trial, added, oldLast, "MMF_TMP_A" & Format$(n, "0000"), created)
         acct = MMF銘柄_口座種別(ws)
         code = CStr(ix.Cells(MMF銘柄_登録行(ws), 1).Value2)
@@ -2352,16 +2367,20 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optiona
         reconciled.Add Array("'" & code, "'" & CStr(names(code)), CStr(currencies(code)), evidence(0), evidence(1), genState(0), specState(0), combinedQty, combinedQty - CDbl(evidence(1)), "'" & evidence(2), "'" & evidence(3), "数量一致")
     Next k
     If mSmokeDiagnostic Then mSmokeStage = "delta_history"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     historyCount = MMF銘柄_差分履歴検証(review, candidate, additions, created)
     Call MMF銘柄_差分中断地点(injectStage, 2)
     ' 末尾追記した実体を使用し、履歴・全件再計算・集計を同じ状態で検証する。
     If mSmokeDiagnostic Then mSmokeStage = "delta_integrated"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     integratedCount = MMF銘柄_差分一体照合(ledgers, appendedLedgers, rebuiltLedgers, finalStates, checked + historyCount)
     If mSmokeDiagnostic Then mSmokeStage = "delta_summary"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     summaryCount = MMF銘柄_差分まとめ検証(ix, ledgers, appendedLedgers, created)
     Call MMF銘柄_差分中断地点(injectStage, 3)
     If injectStage <> 0 Then Err.Raise vbObjectError + 983, , "指定中断地点に到達しませんでした。"
     If mSmokeDiagnostic Then mSmokeStage = "delta_copy"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     If exportCopy Then Call MMF銘柄_差分複製出力(ix, review, ledgers, appendedLedgers, created, backupPath, oldVisibility, exportPath)
     ' 一時台帳をすべて削除してから結果表を作成する。
     ix.Activate
@@ -3493,6 +3512,7 @@ Public Function MMFDeltaSyntheticExportSelfTest() As String
     Dim oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean, errorNo As Long, errorText As String
     On Error GoTo Failed
     If mSmokeDiagnostic Then mSmokeStage = "isolation"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set fs = CreateObject("Scripting.FileSystemObject")
     If mBusy Or mSmokeMode Or ThisWorkbook.ReadOnly Or Application.Workbooks.Count <> 1 Then Err.Raise vbObjectError + 986, , "隔離された合成試験ブックが必要です。"
     If ThisWorkbook.Name <> "smoke.xlsm" Or Not fs.GetFileName(ThisWorkbook.Path) Like "mmf-excel-*" Then Err.Raise vbObjectError + 986, , "CI専用の一時コピーではありません。"
@@ -3506,6 +3526,7 @@ Public Function MMFDeltaSyntheticExportSelfTest() As String
     Application.EnableEvents = False: Application.DisplayAlerts = False
     ' CIはWorkbook_Openを実行しないので必要な初期設定を明示する。
     If mSmokeDiagnostic Then mSmokeStage = "startup"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Call MMF取引区分_起動時設定
     Call MMF数量判定_起動時設定
     Call MMF為替_起動時設定
@@ -3513,13 +3534,17 @@ Public Function MMFDeltaSyntheticExportSelfTest() As String
     initialPath = fs.BuildPath(ThisWorkbook.Path, "synthetic-initial.xlsx")
     updatedPath = fs.BuildPath(ThisWorkbook.Path, "synthetic-updated.xlsx")
     If mSmokeDiagnostic Then mSmokeStage = "fixture_initial"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Call MMF銘柄_合成原本(initialPath, False)
     If mSmokeDiagnostic Then mSmokeStage = "fixture_updated"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Call MMF銘柄_合成原本(updatedPath, True)
     mSmokeMode = True: mSmokeSource = initialPath
     If mSmokeDiagnostic Then mSmokeStage = "native_import"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Call MMF銘柄_取込実行(False)
     If mSmokeDiagnostic Then mSmokeStage = "review_input"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set review = MMF銘柄_シート(REVIEW_SHEET)
     Set opening = MMF銘柄_シート(OPENING_SHEET)
     If review Is Nothing Or opening Is Nothing Then Err.Raise vbObjectError + 986, , "合成取込確認がありません。"
@@ -3530,24 +3555,31 @@ Public Function MMFDeltaSyntheticExportSelfTest() As String
     opening.Range("E5:G6").Value2 = 0#
     opening.Range("H5:H6").Value2 = "確認済"
     If mSmokeDiagnostic Then mSmokeStage = "confirmed_calculation"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Call MMF銘柄_取込実行(True)
     If mSmokeDiagnostic Then mSmokeStage = "initial_history_check"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     If MMF銘柄_差分既存照合() <> 3 Then Err.Raise vbObjectError + 986, , "初回合成取込が不一致です。"
     Call MMF銘柄_合成売却前照合
     If mSmokeDiagnostic Then mSmokeStage = "delta_candidate"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     mSmokeSource = updatedPath
     Call MMF銘柄_差分候補
     If mSmokeDiagnostic Then mSmokeStage = "delta_confirmation"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set candidate = MMF銘柄_シート("差分取込候補")
     If candidate Is Nothing Then Err.Raise vbObjectError + 986, , "追加候補がありません。"
     If candidate.Cells(8, 1).Value2 <> "追加候補・未確認" Then Err.Raise vbObjectError + 986, , "売却候補の判定が不一致です。"
     candidate.Range("S8").Value2 = "一般口座"
     candidate.Range("W8").Value2 = "確認済"
     If mSmokeDiagnostic Then mSmokeStage = "rollback"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     If MMFDeltaRollbackSelfTest() <> "PASS" Then Err.Raise vbObjectError + 986, , "合成差分の中断復元試験が不合格です。"
     If mSmokeDiagnostic Then mSmokeStage = "delta_export"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Call MMF銘柄_差分試算本体(True, 0, outputPath, True)
     If mSmokeDiagnostic Then mSmokeStage = "export_readback"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     If Not fs.FileExists(outputPath) Then Err.Raise vbObjectError + 986, , "反映試験ファイルがありません。"
     If MMF銘柄_差分既存照合() <> 3 Then Err.Raise vbObjectError + 986, , "元の台帳が変化しました。"
     Call MMF銘柄_合成売却前照合
@@ -4862,6 +4894,7 @@ Public Function MMFDeltaSyntheticExportDiagnostic() As String
     If mSmokeDiagnostic Then Err.Raise vbObjectError + 986, , "別の診断が実行中です。"
     On Error GoTo Failed
     mSmokeDiagnostic = True: mSmokeStage = "entry": mSmokeOriginalError = 0
+    MMFDeltaWriteCheckpoint
     path = MMFDeltaSyntheticExportSelfTest()
     mSmokeDiagnostic = False: mSmokeStage = "": mSmokeOriginalError = 0
     MMFDeltaSyntheticExportDiagnostic = path
@@ -4893,4 +4926,29 @@ Failed:
     End Select
     MMFDeltaSyntheticExportDiagnostic = "MMF_DELTA_FAILURE=" & mSmokeStage & "; VBA_ERROR=" & CStr(n) & "; ORIGINAL_ERROR=" & CStr(original) & "; REASON=" & reason
     mSmokeDiagnostic = False: mSmokeStage = "": mSmokeOriginalError = 0
+End Function
+
+' Diagnostic only: append a fixed token to a pre-created synthetic test sidecar.
+Private Sub MMFDeltaWriteCheckpoint()
+    Dim fs As Object, tracePath As String, f As Integer, opened As Boolean
+    On Error GoTo Finish
+    If Not mSmokeDiagnostic Then Exit Sub
+    If ThisWorkbook.Name <> "smoke.xlsm" Or ThisWorkbook.ReadOnly Then Exit Sub
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    If Not fs.GetFileName(ThisWorkbook.Path) Like "mmf-excel-*" Then Exit Sub
+    tracePath = fs.BuildPath(ThisWorkbook.Path, "mmf-delta-trace.txt")
+    If Not fs.FileExists(tracePath) Then Exit Sub
+    If mSmokeStage = "" Or mSmokeStage Like "*[!a-z_]*" Then Exit Sub
+    f = FreeFile
+    Open tracePath For Append As #f
+    opened = True
+    Print #f, "MMF_DELTA_CHECKPOINT=" & mSmokeStage
+Finish:
+    On Error Resume Next
+    If opened Then Close #f
+End Sub
+
+' A non-mutating probe distinguishes macro lookup from execution failure.
+Public Function MMFDeltaProbe() As String
+    MMFDeltaProbe = "PASS"
 End Function
