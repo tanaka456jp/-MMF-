@@ -135,6 +135,8 @@ Public Sub MMF銘柄_起動時設定()
     Call MMF銘柄_確認ボタン(ix, "MMF_CurrentYearPreview", ix.Range("R2:T2"), "同一年の更新原本", "MMF銘柄_年内差分候補")
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferTimelineInput", ix.Range("U2:W2"), "移管・売買入力表", "MMF移管_時系列入力作成")
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferTimelineTrial", ix.Range("X2:Z2"), "移管後の連続試算", "MMF移管_時系列入力試算")
+    Call MMF銘柄_確認ボタン(ix, "MMF_TransferJournal", ix.Range("AA2:AC2"), "移管履歴候補を保存", "MMF移管_履歴候補作成")
+    Call MMF銘柄_確認ボタン(ix, "MMF_TransferCarry", ix.Range("AD2:AF2"), "移管後の繰越候補", "MMF移管_繰越候補作成")
     ix.Activate
     Exit Sub
 Failed:
@@ -262,6 +264,7 @@ Private Sub MMF銘柄_取込実行(ByVal reviewed As Boolean)
 
     If mBusy Then Exit Sub
     On Error GoTo Failed
+    Call MMF移管_通常処理停止
     Set ix = MMF銘柄_一覧取得()
     If ix Is Nothing Then Err.Raise vbObjectError + 966, , "銘柄一覧がありません。"
     If Application.CountA(ix.Range("A5:F" & FIRST_INDEX + MAX_SECURITIES - 1)) > 0 Then
@@ -1119,6 +1122,7 @@ Public Sub MMF銘柄_繰越候補()
     Dim oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean, message As String
     If mBusy Then Exit Sub
     On Error GoTo Failed
+    Call MMF移管_通常処理停止
     Set ix = MMF銘柄_一覧取得()
     If ix Is Nothing Then Err.Raise vbObjectError + 969, , "銘柄一覧がありません。"
     last = ix.Cells(ix.Rows.Count, "A").End(xlUp).Row
@@ -1544,6 +1548,7 @@ Public Sub MMF銘柄_差分候補()
     Dim oldEvents As Boolean, oldAlerts As Boolean, oldSecurity As Long, captured As Boolean, msg As String
     If mBusy Then Exit Sub
     On Error GoTo Failed
+    Call MMF移管_通常処理停止
     Set ix = MMF銘柄_一覧取得()
     Set review = MMF銘柄_シート(REVIEW_SHEET)
     If ix Is Nothing Or review Is Nothing Then Err.Raise vbObjectError + 972, , "原本取込済みの計算ブックが必要です。"
@@ -2088,6 +2093,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optiona
     Dim failureNumber As Long, exportPath As String, sh As Object, scopeYear As Long
     If mBusy Then Exit Sub
     On Error GoTo Failed
+    Call MMF移管_通常処理停止
     probeResult = ""
     If injectStage < 0 Or injectStage > 3 Or (prepareBackup And injectStage <> 0) Then Err.Raise vbObjectError + 983, , "中断試験条件が不正です。"
     reportName = IIf(prepareBackup, "差分反映前再試算", "差分追加試算")
@@ -3970,6 +3976,7 @@ Private Function MMF銘柄_新規差分試算本体() As String
     Dim oldEvents As Boolean, oldAlerts As Boolean, oldScreen As Boolean, oldCalc As XlCalculation, oldVisibility As XlSheetVisibility
     Dim captured As Boolean, cleanupFailed As Boolean
     On Error GoTo Failed
+    Call MMF移管_通常処理停止
     If mBusy Or ThisWorkbook.ReadOnly Or ThisWorkbook.ProtectStructure Or ThisWorkbook.Date1904 Then Err.Raise vbObjectError + 989, , "試算可能なブックが必要です。"
     Set ix = MMF銘柄_一覧取得()
     Set review = MMF銘柄_シート(REVIEW_SHEET)

@@ -1,0 +1,41 @@
+"""Transfer candidate journal and rollover; source contracts, not an Excel run."""
+from pathlib import Path
+from decimal import Decimal as D
+import unittest
+ROOT=Path(__file__).resolve().parents[1]
+S=(ROOT/"source/standard/ModuleMMFTransfer.bas").read_text(encoding="utf-8")
+SEC=(ROOT/"source/standard/ModuleMMFSecurities.bas").read_text(encoding="utf-8")
+A=(ROOT/"source/standard/ModuleMMFAccounts.bas").read_text(encoding="utf-8")
+P=(ROOT/"source/standard/ModuleMMFPrint.bas").read_text(encoding="utf-8")
+W=(ROOT/"source/document/ThisWorkbook.cls").read_text(encoding="utf-8")
+J=S.split("Public Sub MMF移管_履歴候補作成()",1)[1].split("End Sub",1)[0]
+V=S.split("Private Function MMF移管_履歴検証(",1)[1].split("End Function",1)[0]
+R=S.split("Public Sub MMF移管_繰越候補作成()",1)[1].split("End Sub",1)[0]
+class TransferJournal(unittest.TestCase):
+    def test_paired_balances_and_replay(self):
+        for token in ("MMF移管_履歴再計算(src",".Cells.Locked = True",".Protect Password","MMF移管_履歴検証(journal"):
+            self.assertIn(token,J)
+        self.assertIn("MMF移管_履歴再計算(journal",V)
+        self.assertIn("MMF移管_履歴値照合",V)
+        self.assertIn("移管損益が計上されています",S)
+        self.assertNotIn("ThisWorkbook.Save",J)
+    def test_guard_blocks_legacy_paths(self):
+        for proc in ("Private Sub MMF銘柄_取込実行(", "Public Sub MMF銘柄_繰越候補()", "Public Sub MMF銘柄_差分候補()", "Private Sub MMF銘柄_差分試算本体(", "Private Function MMF銘柄_新規差分試算本体()"):
+            self.assertIn("Call MMF移管_通常処理停止",SEC.split(proc,1)[1].split("End "+("Function" if "Function" in proc else "Sub"),1)[0])
+        self.assertIn("Call MMF移管_通常処理停止",A.split("Public Function MMF口座_まとめ更新(",1)[1].split("End Function",1)[0])
+        self.assertIn("Call MMF移管_通常処理停止",P.split("Private Function MMF印刷_更新本体(",1)[1].split("End Function",1)[0])
+        self.assertIn("Call MMF移管_通常処理停止",W.split("Private Sub Workbook_BeforePrint(",1)[1].split("End Sub",1)[0])
+    def test_rollover_requires_year_end_and_replay(self):
+        for token in ("MMF移管_履歴検証(journal","DateSerial(yearNo - 1, 12, 31)","CDbl(rec(0)) > closing","対象銘柄のみ","b(0), b(1), b(2), rec(8)","a(0), a(1), a(2), Empty"):
+            self.assertIn(token,R)
+        self.assertNotIn("ThisWorkbook.Save",R)
+    def test_reference_rollover(self):
+        general=(D(180),D(540),D(55200))
+        specific=(D(30),D(90),D(10800))
+        basis=general[2]*D(30)/general[0]
+        carried=(general[0]-30,general[2]-basis)
+        self.assertEqual(carried,(D(150),D(46000)))
+        self.assertEqual(carried[1]+specific[2],D(56800))
+        self.assertEqual(D(12000)-basis,D(2800))
+if __name__=="__main__":
+    unittest.main()

@@ -375,6 +375,7 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
     oldEvents = Application.EnableEvents
     oldScreen = Application.ScreenUpdating
     On Error GoTo Failure
+    Call MMF移管_通常処理停止
 
     trialMode = Not (trialGen Is Nothing And trialSpec Is Nothing And trialOut Is Nothing)
     If trialMode Then

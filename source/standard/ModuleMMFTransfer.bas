@@ -7,6 +7,8 @@ Option Explicit
 Private Const INDEX_NAME As String = "銘柄一覧"
 Private Const PREVIEW_NAME As String = "移管試算"
 Private Const PREVIEW_TITLE As String = "移管試算（未反映・申告資料不可）"
+Private Const JOURNAL_NAME As String = "移管履歴候補"
+Private Const JOURNAL_TITLE As String = "移管履歴候補 v1（通常台帳未反映・申告不可）"
 
 Private Function MMF移管_数値(ByVal v As Variant, ByVal caption As String) As Double
     If IsError(v) Or IsEmpty(v) Or IsNull(v) Then GoTo Invalid
@@ -499,6 +501,240 @@ Finish:
     On Error Resume Next
     If captured Then
         Application.EnableEvents = oldEvents: Application.DisplayAlerts = oldAlerts
+    End If
+    On Error GoTo 0
+    MsgBox msg, vbInformation
+End Sub
+
+
+' 履歴候補がある間は旧方式で申告・更新を進めない。
+Public Function MMF移管_履歴候補あり() As Boolean
+    Dim ws As Worksheet
+    For Each ws In ThisWorkbook.Worksheets
+        If ws.Name = JOURNAL_NAME Or ws.Name Like "移管繰越候補_*" Then
+            MMF移管_履歴候補あり = True
+            Exit Function
+        End If
+        If VarType(ws.Range("A1").Value2) = vbString Then
+            If CStr(ws.Range("A1").Value2) = JOURNAL_TITLE Then
+                MMF移管_履歴候補あり = True
+                Exit Function
+            End If
+        End If
+    Next ws
+End Function
+
+Public Sub MMF移管_通常処理停止()
+    If MMF移管_履歴候補あり() Then Err.Raise vbObjectError + 995, , "移管履歴候補が存在します。通常台帳未反映のため、通常集計・印刷・取込・繰越を停止しました。"
+End Sub
+
+' 元台帳の現在残高と保護済み開始証跡を照合し、全イベントを再計算する。
+Private Function MMF移管_履歴再計算(ByVal src As Worksheet, ByVal title As String, ByRef ev As Collection, _
+    ByRef s As Variant, ByRef g As Variant, ByRef baseline As Double, ByRef code As String, ByRef label As String, ByRef ccy As String) As Collection
+    Dim spec As Worksheet, gen As Worksheet, r As Long, c As Long
+    If Not (src.Parent Is ThisWorkbook) Or Not src.ProtectContents Then Err.Raise vbObjectError + 995, , "保護済み履歴・入力表が必要です。"
+    If CStr(src.Range("A1").Value2) <> title Or src.Range("A1").HasFormula Or Not src.Range("A1").Locked Then Err.Raise vbObjectError + 995, , "履歴形式が不正です。"
+    For r = 2 To 5
+        If src.Cells(r, 2).HasFormula Or Not src.Cells(r, 2).Locked Then Err.Raise vbObjectError + 995, , "開始証跡の保護が不正です。"
+    Next r
+    code = CStr(src.Range("B2").Value2)
+    Call MMF移管_登録口座取得(code, spec, gen, label, ccy)
+    baseline = MMF移管_時系列基準(spec, gen, s, g)
+    If CStr(src.Range("B3").Value2) <> label Or CStr(src.Range("B4").Value2) <> ccy Or MMF移管_数値(src.Range("B5").Value2, "基準日") <> baseline Then Err.Raise vbObjectError + 995, , "元台帳の開始情報が変化しました。"
+    For c = 2 To 4
+        For r = 7 To 8
+            If src.Cells(r, c).HasFormula Or Not src.Cells(r, c).Locked Then Err.Raise vbObjectError + 995, , "開始残高の保護が不正です。"
+        Next r
+        If MMF移管_数値(src.Cells(7, c).Value2, "特定開始残高") <> CDbl(s(c - 2)) Or MMF移管_数値(src.Cells(8, c).Value2, "一般開始残高") <> CDbl(g(c - 2)) Then Err.Raise vbObjectError + 995, , "元台帳の開始残高が変化しました。"
+    Next c
+    Set ev = MMF移管_入力イベント(src, baseline)
+    Set MMF移管_履歴再計算 = MMF移管_時系列試算(s, g, ev, ccy)
+End Function
+
+Private Function MMF移管_履歴結果列(ByVal rec As Variant) As Variant
+    Dim a As Variant, b As Variant
+    a = rec(4): b = rec(5)
+    If CStr(rec(2)) = "TRANSFER" Then
+        If Not IsEmpty(rec(6)) Or Not IsEmpty(rec(7)) Then Err.Raise vbObjectError + 995, , "移管損益が計上されています。"
+    End If
+    MMF移管_履歴結果列 = Array(a(0), a(1), a(2), b(0), b(1), b(2), rec(8), rec(6), rec(7), CDbl(a(0)) + CDbl(b(0)), CDbl(a(1)) + CDbl(b(1)), CDbl(a(2)) + CDbl(b(2)))
+End Function
+
+Private Sub MMF移管_履歴値照合(ByVal cell As Range, ByVal expected As Variant)
+    Dim actual As Variant, delta As Double
+    If cell.HasFormula Or Not cell.Locked Then GoTo Invalid
+    actual = cell.Value2
+    If IsError(actual) Then GoTo Invalid
+    If IsEmpty(expected) Then
+        If Not IsEmpty(actual) Then GoTo Invalid
+    Else
+        If IsEmpty(actual) Or VarType(actual) = vbBoolean Or VarType(actual) = vbString Then GoTo Invalid
+        If Not IsNumeric(actual) Then GoTo Invalid
+        delta = Abs(CDbl(actual) - CDbl(expected))
+        ' 倍精度値の保存差のみ。税務丸めは決めない。
+        If delta > Application.Max(0.00000001, Abs(CDbl(expected)) * 0.00000000000001) Then GoTo Invalid
+    End If
+    Exit Sub
+Invalid:
+    Err.Raise vbObjectError + 995, , "履歴の保存値と再計算結果が不一致：" & cell.Address(False, False)
+End Sub
+
+Private Function MMF移管_履歴検証(ByVal journal As Worksheet, ByRef code As String, ByRef label As String, ByRef ccy As String, ByRef baseline As Double) As Collection
+    Dim ev As Collection, result As Collection, s As Variant, g As Variant, rec As Variant, values As Variant
+    Dim r As Long, c As Long, last As Long
+    Set result = MMF移管_履歴再計算(journal, JOURNAL_TITLE, ev, s, g, baseline, code, label, ccy)
+    last = 10
+    For c = 1 To 21
+        last = Application.Max(last, journal.Cells(journal.Rows.Count, c).End(xlUp).Row)
+    Next c
+    If last <> 10 + result.Count Then Err.Raise vbObjectError + 995, , "移管履歴件数が不正です。"
+    For r = 11 To last
+        For c = 1 To 9
+            If journal.Cells(r, c).HasFormula Or Not journal.Cells(r, c).Locked Then Err.Raise vbObjectError + 995, , "履歴入力値の保護が不正です。"
+        Next c
+        rec = result(r - 10): values = MMF移管_履歴結果列(rec)
+        For c = 0 To 11
+            Call MMF移管_履歴値照合(journal.Cells(r, 10 + c), values(c))
+        Next c
+    Next r
+    Set MMF移管_履歴検証 = result
+End Function
+
+Public Sub MMF移管_履歴候補作成()
+    Dim src As Worksheet, journal As Worksheet
+    Dim ev As Collection, result As Collection, checked As Collection
+    Dim s As Variant, g As Variant, item As Variant, rec As Variant, values As Variant, data() As Variant
+    Dim code As String, label As String, ccy As String, baseline As Double, r As Long, c As Long, msg As String
+    Dim oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean, success As Boolean
+    On Error GoTo Failed
+    If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Or ThisWorkbook.ProtectStructure Or ThisWorkbook.Date1904 Then Exit Sub
+    Call MMF移管_通常処理停止
+    Set src = ThisWorkbook.Worksheets("移管売買入力")
+    If MsgBox("同一名義・同一金融機関の特定→一般の払出資料・引継取得費・費用なし・売買金額・順序を確認済みですか？通常台帳には未反映です。以後、通常集計・印刷・取込・繰越を停止します。", vbYesNo + vbQuestion + vbDefaultButton2) <> vbYes Then Exit Sub
+    Set result = MMF移管_履歴再計算(src, "移管・売買時系列入力（未反映・申告資料不可）", ev, s, g, baseline, code, label, ccy)
+    ReDim data(1 To ev.Count, 1 To 21)
+    For r = 1 To ev.Count
+        For c = 1 To 9
+            item = src.Cells(10 + r, c).Value2
+            If VarType(item) = vbString Then
+                If Len(CStr(item)) > 0 Then data(r, c) = "'" & CStr(item)
+            Else
+                data(r, c) = item
+            End If
+        Next c
+        rec = result(r): values = MMF移管_履歴結果列(rec)
+        For c = 0 To 11
+            data(r, 10 + c) = values(c)
+        Next c
+    Next r
+    oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts: captured = True
+    Application.EnableEvents = False
+    Set journal = ThisWorkbook.Worksheets.Add(After:=src)
+    journal.Name = JOURNAL_NAME
+    With journal
+        .Range("A1").Value2 = JOURNAL_TITLE
+        .Range("A2").Value2 = "銘柄コード": .Range("B2").Value2 = "'" & code
+        .Range("A3").Value2 = "銘柄名": .Range("B3").Value2 = "'" & label
+        .Range("A4").Value2 = "通貨": .Range("B4").Value2 = ccy
+        .Range("A5").Value2 = "開始基準日": .Range("B5").Value2 = baseline
+        .Range("B5").NumberFormat = "yyyy/mm/dd"
+        .Range("A6:D6").Value = Array("開始残高", "数量", "外貨取得費", "円貨取得費")
+        .Range("A7").Value2 = "特定口座": .Range("B7:D7").Value = s
+        .Range("A8").Value2 = "一般口座": .Range("B8:D8").Value = g
+        .Range("A9").Value2 = "履歴候補。旧台帳未反映。売買は丸め前参考値。申告資料として使用禁止。"
+        .Range("A10:U10").Value = Array("日付", "同日順序", "取引種別", "口座", "数量", "外貨額", "円貨額", "確認資料・明細番号", "確認", "特定数量", "特定外貨簿価", "特定円貨簿価", "一般数量", "一般外貨簿価", "一般円貨簿価", "一般取得単価（円）", "外貨譲渡損益", "円貨譲渡損益", "合計数量", "合計外貨簿価", "合計円貨簿価")
+        .Range("A11").Resize(ev.Count, 21).Value2 = data
+        .Range("A11:A" & 10 + ev.Count).NumberFormat = "yyyy/mm/dd"
+        .Range("J11:U" & 10 + ev.Count).NumberFormat = "#,##0.########"
+        .Columns("A:U").ColumnWidth = 19
+        .Columns("H").ColumnWidth = 38
+        .Range("A1:U1").Interior.Color = RGB(159, 39, 33)
+        .Range("A1:U1").Font.Color = vbWhite
+        .Range("A10:U10").Interior.Color = RGB(31, 70, 95)
+        .Range("A10:U10").Font.Color = vbWhite
+        .Cells.Locked = True
+        .Range("A10:U" & 10 + ev.Count).AutoFilter
+        .Protect Password:="1234", AllowFiltering:=True
+    End With
+    Set checked = MMF移管_履歴検証(journal, code, label, ccy, baseline)
+    If checked.Count <> ev.Count Then Err.Raise vbObjectError + 995, , "移管履歴再計算件数が不一致です。"
+    journal.Activate
+    success = True
+    msg = "履歴候補を作成しました。ブックの通常保存で保持できます。正式台帳は未反映です。"
+    GoTo Finish
+Failed:
+    msg = "移管履歴候補作成中止：" & Err.Description
+Finish:
+    On Error Resume Next
+    If captured Then
+        If Not success Then
+            Application.DisplayAlerts = False
+            If Not journal Is Nothing Then journal.Delete
+        End If
+        Application.DisplayAlerts = oldAlerts: Application.EnableEvents = oldEvents
+    End If
+    On Error GoTo 0
+    MsgBox msg, vbInformation
+End Sub
+
+Public Sub MMF移管_繰越候補作成()
+    Dim journal As Worksheet, out As Worksheet, result As Collection
+    Dim code As String, label As String, ccy As String, sheetName As String, msg As String
+    Dim baseline As Double, closing As Double, inputYear As Variant, yearNo As Long
+    Dim rec As Variant, a As Variant, b As Variant, oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean, success As Boolean
+    On Error GoTo Failed
+    If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Or ThisWorkbook.ProtectStructure Or ThisWorkbook.Date1904 Then Exit Sub
+    Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
+    Set result = MMF移管_履歴検証(journal, code, label, ccy, baseline)
+    inputYear = Application.InputBox("繰越先の西暦（前年末までの移管・売買の候補）", Type:=1)
+    If VarType(inputYear) = vbBoolean Then Exit Sub
+    If CDbl(inputYear) < 1902# Or CDbl(inputYear) > 9999# Or CDbl(inputYear) <> Fix(CDbl(inputYear)) Then Err.Raise vbObjectError + 995, , "対象年が不正です。"
+    yearNo = CLng(inputYear): closing = CDbl(DateSerial(yearNo - 1, 12, 31))
+    rec = result(result.Count)
+    If closing < baseline Or CDbl(rec(0)) > closing Then Err.Raise vbObjectError + 995, , "期末以後の取引を過年度末へ流用できません。"
+    If MsgBox("対象銘柄の前年末までの全売買・移管が収録され、口座別数量・取得費を確認しましたか？繰越候補のみ作成します。", vbYesNo + vbQuestion + vbDefaultButton2) <> vbYes Then Exit Sub
+    sheetName = "移管繰越候補_" & yearNo
+    On Error Resume Next
+    Set out = ThisWorkbook.Worksheets(sheetName)
+    On Error GoTo Failed
+    If Not out Is Nothing Then
+        Set out = Nothing
+        Err.Raise vbObjectError + 995, , "同年候補を上書きしません。"
+    End If
+    a = rec(4): b = rec(5)
+    oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts: captured = True
+    Application.EnableEvents = False
+    Set out = ThisWorkbook.Worksheets.Add(After:=journal): out.Name = sheetName
+    With out
+        .Range("A1").Value2 = "移管後の翌年繰越候補（未反映・申告資料不可）"
+        .Range("A2").Value2 = "対象銘柄のみ。全銘柄の正式繰越ではありません。履歴候補から再計算。"
+        .Range("A3").Value2 = "前年末基準日": .Range("B3").Value2 = closing
+        .Range("B3").NumberFormat = "yyyy/mm/dd"
+        .Range("A5:J5").Value = Array("銘柄コード", "銘柄名", "通貨", "口座区分", "期首数量候補", "期首外貨簿価候補", "期首円貨簿価候補", "一般取得単価（円）", "基準日", "最終取引日")
+        .Range("A6:J6").Value2 = Array("'" & code, "'" & label, ccy, "一般口座", b(0), b(1), b(2), rec(8), closing, rec(0))
+        .Range("A7:J7").Value2 = Array("'" & code, "'" & label, ccy, "特定口座", a(0), a(1), a(2), Empty, closing, rec(0))
+        .Range("I6:J7").NumberFormat = "yyyy/mm/dd"
+        .Range("E6:H7").NumberFormat = "#,##0.########"
+        .Columns("A:J").ColumnWidth = 22
+        .Range("A5:J5").Interior.Color = RGB(31, 70, 95)
+        .Range("A5:J5").Font.Color = vbWhite
+        .Cells.Locked = True
+        .Protect Password:="1234"
+        .Activate
+    End With
+    success = True
+    msg = "移管後の対象銘柄繰越候補を作成しました。正式期首には転記していません。"
+    GoTo Finish
+Failed:
+    msg = "移管繰越候補作成中止：" & Err.Description
+Finish:
+    On Error Resume Next
+    If captured Then
+        If Not success Then
+            Application.DisplayAlerts = False
+            If Not out Is Nothing Then out.Delete
+        End If
+        Application.DisplayAlerts = oldAlerts: Application.EnableEvents = oldEvents
     End If
     On Error GoTo 0
     MsgBox msg, vbInformation

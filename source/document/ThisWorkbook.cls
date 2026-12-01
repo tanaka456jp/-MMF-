@@ -255,6 +255,7 @@ Private Sub Workbook_BeforePrint(Cancel As Boolean)
 
     If Not (ActiveWorkbook Is Me) Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then Exit Sub
+    Call MMF移管_通常処理停止
 
     If ActiveSheet.Name = "口座別まとめ" Or MMF銘柄_まとめ対象(ActiveSheet) Then
         If Not MMF口座_まとめ更新(False) Then Cancel = True

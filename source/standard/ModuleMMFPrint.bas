@@ -250,6 +250,7 @@ Private Function MMF印刷_更新本体(ByVal quiet As Boolean) As Boolean
     oldScreen = Application.ScreenUpdating
     stateCaptured = True
     On Error GoTo Failed
+    Call MMF移管_通常処理停止
 
     mUpdating = True
     Set wb = ThisWorkbook
