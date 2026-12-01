@@ -105,6 +105,11 @@ class ChronologyContract(unittest.TestCase):
         production, helper = seg.split("Private Sub MMF移管_まとめ出力自己試験(", 1)
         for fragment in (".Cells(", ".Range(", "Worksheets.Add", "ThisWorkbook.Save"):
             self.assertNotIn(fragment,production)
+        helper, join_test = helper.split("Private Sub MMF移管_履歴連結自己試験(", 1)
+        for fragment in (".Cells(", ".Range(", "Workbooks.Add", "ThisWorkbook", "ActiveWorkbook", ".Save"):
+            self.assertNotIn(fragment, join_test)
+        self.assertIn("errNo <> vbObjectError + 995", join_test)
+        self.assertIn("rec(8) <> 120#", join_test)
         self.assertTrue(helper.strip().endswith("End Sub"))
         self.assertEqual(1, helper.count("End Sub"))
         self.assertIn("Set tmp = Application.Workbooks.Add(xlWBATWorksheet)", helper)
