@@ -653,6 +653,30 @@ Private Function MMF移管_既存履歴投影(ByVal spec As Worksheet, ByVal gen
     Set MMF移管_既存履歴投影 = result
 End Function
 
+Private Function MMF移管_履歴連結(ByVal prior As Collection, ByVal later As Collection, ByVal baseline As Double, ByVal openingS As Variant, ByVal openingG As Variant) As Collection
+    Dim joined As New Collection, rec As Variant, a As Variant, b As Variant, i As Long, prev As Double
+    If later.Count = 0 Then Err.Raise vbObjectError + 995, , "移管履歴が空です。"
+    For Each rec In prior
+        If CDbl(rec(0)) < prev Or CDbl(rec(0)) > baseline Then Err.Raise vbObjectError + 995, , "既存履歴の日付が不正です。"
+        prev = CDbl(rec(0))
+        joined.Add rec
+    Next rec
+    If prior.Count > 0 Then
+        rec = prior(prior.Count): a = rec(4): b = rec(5)
+        For i = 0 To 2
+            If CDbl(a(i)) <> CDbl(openingS(i)) Or CDbl(b(i)) <> CDbl(openingG(i)) Then Err.Raise vbObjectError + 995, , "移管開始境界残高が不一致です。"
+        Next i
+    End If
+    joined.Add Array(baseline, 0#, "移管開始残高", "", openingS, openingG)
+    prev = baseline
+    For Each rec In later
+        If CDbl(rec(0)) <= baseline Or CDbl(rec(0)) < prev Then Err.Raise vbObjectError + 995, , "移管後履歴の日付が不正です。"
+        prev = CDbl(rec(0))
+        joined.Add rec
+    Next rec
+    Set MMF移管_履歴連結 = joined
+End Function
+
 Private Sub MMF移管_まとめ行出力(ByVal out As Worksheet, ByVal baseline As Double, ByVal openingS As Variant, ByVal openingG As Variant, ByVal result As Collection)
     Dim r As Long, i As Long, rowData As Variant, rec As Variant
     With out
@@ -975,6 +999,7 @@ Public Function MMF移管_時系列自己試験() As String
     summaryRow = MMF口座_移管残高行(CDbl(rec(0)), s, g)
     If summaryRow(4) <> 60# Or summaryRow(5) <> 40# Or summaryRow(6) <> 120# Or summaryRow(7) <> 100# Or summaryRow(8) <> 10800# Then GoTo Failed
     Call MMF移管_まとめ出力自己試験(result)
+    Call MMF移管_履歴連結自己試験(result)
     ' 全量移管・全量売却では両口座の残高ゼロ、一般単価は空欄。
     Set ev = New Collection
     ev.Add Array(45000#, 1#, "TRANSFER", "特定口座", 100#, 100#, 10000#, "synthetic")
@@ -1057,4 +1082,24 @@ Finish:
     Application.DisplayAlerts = oldAlerts: Application.EnableEvents = oldEvents
     On Error GoTo 0
     If Not ok Then Err.Raise vbObjectError + 987, , "移管まとめセル出力 FAIL"
+End Sub
+
+Private Sub MMF移管_履歴連結自己試験(ByVal later As Collection)
+    Dim prior As New Collection, joined As Collection, rec As Variant, zero As Variant, errNo As Long
+    zero = Array(0#, 0#, 0#)
+    prior.Add Array(44998#, 12#, "既存取引", "特定口座", zero, zero)
+    Set joined = MMF移管_履歴連結(prior, later, 44999#, zero, zero)
+    If joined.Count <> later.Count + 2 Then GoTo Failed
+    rec = joined(2)
+    If rec(0) <> 44999# Or rec(2) <> "移管開始残高" Then GoTo Failed
+    rec = joined(joined.Count)
+    If rec(8) <> 120# Then GoTo Failed
+    On Error Resume Next
+    Set joined = MMF移管_履歴連結(prior, later, 44999#, Array(1#, 1#, 100#), zero)
+    errNo = Err.Number
+    On Error GoTo 0
+    If errNo <> vbObjectError + 995 Then GoTo Failed
+    Exit Sub
+Failed:
+    Err.Raise vbObjectError + 987, , "移管履歴連結 FAIL"
 End Sub
