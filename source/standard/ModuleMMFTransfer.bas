@@ -600,6 +600,19 @@ Private Function MMF移管_履歴検証(ByVal journal As Worksheet, ByRef code A
     Set MMF移管_履歴検証 = result
 End Function
 
+' 正式統合前の読取専用境界。保護済み履歴を再検証し、最終両口座残高を返す。
+' 戻り値: 銘柄コード、銘柄名、通貨、開始日、最終日、特定残高、一般残高、一般円単価。
+' 通常処理停止は解除しない。台帳・履歴・保存状態は変更しない。
+Public Function MMF移管_統合残高候補() As Variant
+    Dim journal As Worksheet, result As Collection, rec As Variant
+    Dim code As String, label As String, ccy As String, baseline As Double
+    Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
+    Set result = MMF移管_履歴検証(journal, code, label, ccy, baseline)
+    If result.Count = 0 Then Err.Raise vbObjectError + 995, , "移管履歴が空です。"
+    rec = result(result.Count)
+    MMF移管_統合残高候補 = Array(code, label, ccy, baseline, rec(0), rec(4), rec(5), rec(8))
+End Function
+
 Public Sub MMF移管_履歴候補作成()
     Dim src As Worksheet, journal As Worksheet
     Dim ev As Collection, result As Collection, checked As Collection

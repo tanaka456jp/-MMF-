@@ -29,6 +29,12 @@ class TransferJournal(unittest.TestCase):
         for token in ("MMF移管_履歴検証(journal","DateSerial(yearNo - 1, 12, 31)","CDbl(rec(0)) > closing","対象銘柄のみ","b(0), b(1), b(2), rec(8)","a(0), a(1), a(2), Empty"):
             self.assertIn(token,R)
         self.assertNotIn("ThisWorkbook.Save",R)
+    def test_integration_projection_is_read_only_and_revalidated(self):
+        f=S.split("Public Function MMF移管_統合残高候補()",1)[1].split("End Function",1)[0]
+        for token in ("MMF移管_履歴検証(journal", "If result.Count = 0 Then Err.Raise", "rec = result(result.Count)", "Array(code, label, ccy, baseline, rec(0), rec(4), rec(5), rec(8))"):
+            self.assertIn(token,f)
+        for token in (".Save", ".Delete", ".Value2 =", ".Unprotect", ".Add(", "EnableEvents"):
+            self.assertNotIn(token,f)
     def test_reference_rollover(self):
         general=(D(180),D(540),D(55200))
         specific=(D(30),D(90),D(10800))
