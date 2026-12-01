@@ -699,6 +699,24 @@ Private Sub MMF移管_まとめ行出力(ByVal out As Worksheet, ByVal baseline 
     End With
 End Sub
 
+Private Function MMF移管_期間集約(ByVal joined As Collection, ByVal monthly As Boolean) As Collection
+    Dim result As New Collection, rec As Variant, lastRec As Variant, period As Double, nextPeriod As Double
+    For Each rec In joined
+        If monthly Then
+            nextPeriod = CDbl(DateSerial(Year(CDate(rec(0))), Month(CDate(rec(0))) + 1, 0))
+        Else
+            nextPeriod = CDbl(DateSerial(Year(CDate(rec(0))), 12, 31))
+        End If
+        If period <> 0# And nextPeriod <> period Then
+            result.Add Array(period, 0#, "期間末残高", "", lastRec(4), lastRec(5))
+        End If
+        period = nextPeriod
+        lastRec = rec
+    Next rec
+    If period <> 0# Then result.Add Array(lastRec(0), 0#, "最終取引日現在", "", lastRec(4), lastRec(5))
+    Set MMF移管_期間集約 = result
+End Function
+
 Private Sub MMF移管_統合行出力(ByVal out As Worksheet, ByVal joined As Collection)
     Dim rec As Variant, rowData As Variant, r As Long, i As Long
     r = 5
@@ -713,6 +731,23 @@ Private Sub MMF移管_統合行出力(ByVal out As Worksheet, ByVal joined As Co
     Next rec
     out.Range("A6:B" & r).NumberFormat = "yyyy/mm/dd"
     out.Range("D6:H" & r).NumberFormat = "#,##0.########"
+End Sub
+
+Private Sub MMF移管_期間出力(ByVal out As Worksheet, ByVal records As Collection, ByVal firstCol As Long)
+    Dim rec As Variant, rowData As Variant, r As Long, i As Long
+    r = 5
+    For Each rec In records
+        r = r + 1
+        rowData = MMF口座_移管残高行(CDbl(rec(0)), rec(4), rec(5))
+        rowData(3) = rec(2)
+        For i = 1 To 8
+            out.Cells(r, firstCol + i - 1).Value = rowData(i)
+        Next i
+    Next rec
+    If r > 5 Then
+        out.Range(out.Cells(6, firstCol), out.Cells(r, firstCol + 1)).NumberFormat = "yyyy/mm/dd"
+        out.Range(out.Cells(6, firstCol + 3), out.Cells(r, firstCol + 7)).NumberFormat = "#,##0.########"
+    End If
 End Sub
 
 Public Sub MMF移管_まとめ候補作成()
@@ -743,6 +778,21 @@ Public Sub MMF移管_まとめ候補作成()
         .Range("A3").Value2 = ccy
         .Range("A5:H5").Value = Array("基準日", "終了日", "備考", "特定口座数量", "一般口座数量", "一般取得単価（円）", "合計数量", "合計取得費（円）")
         Call MMF移管_統合行出力(out, joined)
+        .Range("J5:Q5").Value = .Range("A5:H5").Value
+        .Range("S5:Z5").Value = .Range("A5:H5").Value
+        .Range("J4").Value2 = "年次残高（候補）"
+        .Range("S4").Value2 = "月次残高（候補）"
+        Call MMF移管_期間出力(out, MMF移管_期間集約(joined, False), 10)
+        Call MMF移管_期間出力(out, MMF移管_期間集約(joined, True), 19)
+        .Columns("J:Z").ColumnWidth = 20
+        .Range("J5:Q5,S5:Z5").Font.Bold = True
+        .PageSetup.PrintArea = .Range("A1:H" & (joined.Count + 5)).Address
+        .PageSetup.Orientation = xlPortrait
+        .PageSetup.PaperSize = xlPaperA4
+        .PageSetup.Zoom = False
+        .PageSetup.FitToPagesWide = 1
+        .PageSetup.FitToPagesTall = False
+        .PageSetup.PrintTitleRows = "$1:$5"
         .Columns("A:H").ColumnWidth = 20
         .Columns("C").ColumnWidth = 30
         .Range("A5:H5").Font.Bold = True
@@ -1116,6 +1166,15 @@ Private Sub MMF移管_履歴連結自己試験(ByVal later As Collection)
     If rec(0) <> 44999# Or rec(2) <> "移管開始残高" Then GoTo Failed
     rec = joined(joined.Count)
     If rec(8) <> 120# Then GoTo Failed
+    Dim annual As Collection, monthly As Collection
+    Set annual = MMF移管_期間集約(joined, False)
+    Set monthly = MMF移管_期間集約(joined, True)
+    If annual.Count = 0 Or monthly.Count = 0 Then GoTo Failed
+    rec = annual(annual.Count)
+    If CDbl(rec(0)) <> 45002# Then GoTo Failed
+    zero = rec(5)
+    If CDbl(zero(2)) <> 4800# Then GoTo Failed
+    zero = Array(0#, 0#, 0#)
     On Error Resume Next
     Set joined = MMF移管_履歴連結(prior, later, 44999#, Array(1#, 1#, 100#), zero)
     errNo = Err.Number
