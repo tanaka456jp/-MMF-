@@ -23,8 +23,8 @@ class DeltaExportContracts(unittest.TestCase):
         self.assertNotIn("ThisWorkbook.SaveAs",E)
 
     def test_readback_and_no_overwrite(self):
-        self.assertIn("Application.AutomationSecurity = 3",E)
-        self.assertIn("Application.CalculateBeforeSave = False",E)
+        self.assertIn("copyExcel.AutomationSecurity = 3",E)
+        self.assertIn("copyExcel.CalculateBeforeSave = False",E)
         self.assertIn("copyBook.Save",E)
         self.assertIn("ReadOnly:=True",E)
         self.assertIn("src.Range(srcAddr).FormulaR1C1, target.Range(srcAddr).FormulaR1C1",E)
@@ -33,21 +33,41 @@ class DeltaExportContracts(unittest.TestCase):
         self.assertLess(E.index("ReadOnly:=True"),E.index("fs.MoveFile partialPath, finalPath"))
         self.assertIn("申告資料・正式台帳として使用禁止",E)
 
-    def test_macro_caller_activated_before_copy_close(self):
-        self.assertEqual(E.count('If copyBook Is ThisWorkbook Then Err.Raise vbObjectError + 984, , "元ブックの終了は禁止です。"'), 2)
-        normal = E.split("Failed:", 1)[0]
-        self.assertEqual(normal.count("ThisWorkbook.Activate"), 2)
-        for part in normal.split("copyBook.Close SaveChanges:=False")[:-1]:
-            self.assertIn("ThisWorkbook.Activate", part)
-        cleanup = E.split("Failed:", 1)[1]
-        self.assertLess(cleanup.index("If Not (copyBook Is ThisWorkbook) Then"), cleanup.index("ThisWorkbook.Activate"))
-        self.assertLess(cleanup.index("ThisWorkbook.Activate"), cleanup.index("copyBook.Close SaveChanges:=False"))
+    def test_copy_uses_owned_separate_excel_with_macros_disabled(self):
+        self.assertIn('Set copyExcel = CreateObject("Excel.Application")', E)
+        self.assertIn("If copyExcel Is Application Then Err.Raise", E)
+        self.assertIn("copyExcel.Hwnd = Application.Hwnd Or copyExcel.Workbooks.Count <> 0", E)
+        self.assertLess(E.index("copyExcel.Workbooks.Count <> 0"), E.index("ownedExcel = True"))
+        self.assertLess(E.index("ownedExcel = True"), E.index("copyExcel.AutomationSecurity = 3"))
+        self.assertLess(E.index("copyExcel.AutomationSecurity = 3"), E.index("copyExcel.Workbooks.Open"))
+        self.assertEqual(E.count("copyExcel.Workbooks.Open"), 2)
+        self.assertNotIn("Application.Workbooks.Open", E)
+        self.assertNotIn("Application.AutomationSecurity =", E)
+        self.assertNotIn("Application.Quit", E)
+        self.assertIn("copyExcel.EnableEvents = False", E)
+        self.assertIn("copyExcel.DisplayAlerts = False", E)
+
+    def test_owned_excel_closed_before_publish_and_on_failure(self):
+        normal, cleanup = E.split("Failed:", 1)
+        self.assertEqual(normal.count("copyBook.Close SaveChanges:=False"), 2)
+        self.assertLess(normal.rindex("copyBook.Close SaveChanges:=False"), normal.index("copyExcel.Quit"))
+        self.assertLess(normal.index("copyExcel.Quit"), normal.index("fs.MoveFile partialPath, finalPath"))
+        self.assertLess(cleanup.index("If ownedExcel Then"), cleanup.index("copyExcel.Quit"))
+        self.assertIn("Not (copyBook Is ThisWorkbook) And (copyBook.Application Is copyExcel)", cleanup)
+
+    def test_copy_sheet_delete_is_guarded_and_traced(self):
+        self.assertLess(E.index("copyExcel.CutCopyMode = False"), E.index("target.Delete"))
+        self.assertLess(E.index("copyBook.ProtectStructure"), E.index("target.Delete"))
+        self.assertLess(E.index('Not target.Name Like "MMF_TMP_*"'), E.index("target.Delete"))
+        self.assertLess(E.index('mSmokeStage = "copy_delete_temp"'), E.index("target.Delete"))
+        self.assertLess(E.index("target.Delete"), E.index('mSmokeStage = "copy_deleted_temp"'))
 
     def test_copy_checkpoints_are_ordered_and_keep_original_error(self):
-        labels = ("copy_preflight", "copy_plan", "copy_save_as", "copy_open_write",
+        labels = ("copy_preflight", "copy_plan", "copy_save_as", "copy_new_instance", "copy_open_write",
                   "copy_apply", "copy_range", "copy_compare", "copy_remove_temp",
+                  "copy_clear_clipboard", "copy_activate_index", "copy_lookup_temp", "copy_delete_temp", "copy_deleted_temp",
                   "copy_remove_candidate", "copy_warning", "copy_save", "copy_close_write",
-                  "copy_open_read", "copy_verify_read", "copy_close_read", "copy_publish", "copy_restore")
+                  "copy_open_read", "copy_verify_read", "copy_close_read", "copy_shutdown", "copy_publish", "copy_restore")
         offsets = [E.index('mSmokeStage = "' + label + '"') for label in labels]
         self.assertEqual(offsets, sorted(offsets))
         self.assertIn("If mSmokeDiagnostic Then mSmokeOriginalError = Err.Number", E)
