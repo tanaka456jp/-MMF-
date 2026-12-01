@@ -33,3 +33,7 @@
 事前診断は空ブックのみ使用し、保存しない。設定変更・Runner登録・組織セキュリティの回避を行わない。BLOCKED の場合は表示された段階と HRESULT を確認する。PASS は準備完了のみを意味し、実機スモーク合格ではない。
 
 Runnerの有効化には隔離環境の準備と管理者による明示的な設定が必要。GitHub Actionsの gate が BLOCKED を返す場合、Excelは実行されていない。赤表示を消す目的で安全条件を解除しない。
+
+
+## 2026-12-01 ローカル実機復旧
+ユーザー提供の隔離環境を前提とするローカル復旧実行画面（対象6ed8a61c）で、Excel 16.0、事前診断、VBA_COMPILE、TRANSFER_CHRONOLOGY、GENERAL_SUMMARY、SAVE_REOPEN はPASS。synthetic native import and delta export は終了1で失敗。全スモークは未合格、Actions専用Runnerの許可は未変更。次の診断では既存試験の入口を包み、固定の処理段階とVBAエラー番号・固定の理由分類のみMMF_DELTA_FAILUREとして表示する。COMの生メッセージ・ファイルパス・顧客情報は出力しない。診断失敗は引き続き終了非ゼロとし、実機合格条件は変更しない。
