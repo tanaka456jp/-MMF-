@@ -140,6 +140,7 @@ Public Sub MMF銘柄_起動時設定()
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferTimelineTrial", ix.Range("X2:Z2"), "移管後の連続試算", "MMF移管_時系列入力試算")
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferJournal", ix.Range("AA2:AC2"), "移管履歴候補を保存", "MMF移管_履歴候補作成")
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferCarry", ix.Range("AD2:AF2"), "移管後の繰越候補", "MMF移管_繰越候補作成")
+    Call MMF銘柄_確認ボタン(ix, "MMF_TransferSummary", ix.Range("AG2:AI2"), "移管まとめ候補", "MMF移管_まとめ候補作成")
     ix.Activate
     Exit Sub
 Failed:

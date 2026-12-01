@@ -47,6 +47,9 @@ class TransferJournal(unittest.TestCase):
             self.assertIn(token,f)
         self.assertNotIn("ThisWorkbook.Save",f)
         self.assertIn('ws.Name = "移管まとめ候補"',S)
+    def test_transfer_summary_button(self):
+        f=SEC.split("Public Sub MMF銘柄_起動時設定()",1)[1].split("End Sub",1)[0]
+        self.assertIn('MMF銘柄_確認ボタン(ix, "MMF_TransferSummary", ix.Range("AG2:AI2"), "移管まとめ候補", "MMF移管_まとめ候補作成")',f)
     def test_reference_rollover(self):
         general=(D(180),D(540),D(55200))
         specific=(D(30),D(90),D(10800))
