@@ -286,6 +286,224 @@ Public Function MMF移管_未対応行(ByVal ws As Worksheet) As Long
     Next r
 End Function
 
+
+' 実台帳の最新残高を起点とする専用入力・独立試算。通常台帳の登録は未実装。
+Private Sub MMF移管_登録口座取得(ByVal code As String, ByRef spec As Worksheet, ByRef gen As Worksheet, ByRef label As String, ByRef ccy As String)
+    Dim ix As Worksheet, r As Long, hits As Long
+    Set ix = ThisWorkbook.Worksheets(INDEX_NAME)
+    If code = "" Then Err.Raise vbObjectError + 994, , "銘柄コードがありません。"
+    For r = 5 To ix.Cells(ix.Rows.Count, "A").End(xlUp).Row
+        If CStr(ix.Cells(r, 1).Value2) = code Then
+            hits = hits + 1
+            Set gen = ThisWorkbook.Worksheets(CStr(ix.Cells(r, 4).Value2))
+            Set spec = ThisWorkbook.Worksheets(CStr(ix.Cells(r, 5).Value2))
+            label = CStr(ix.Cells(r, 2).Value2): ccy = CStr(ix.Cells(r, 3).Value2)
+        End If
+    Next r
+    If hits <> 1 Or gen Is Nothing Or spec Is Nothing Then Err.Raise vbObjectError + 994, , "登録銘柄が一意ではありません。"
+    If MMF銘柄_口座種別(gen) <> "一般口座" Or MMF銘柄_口座種別(spec) <> "特定口座" Then Err.Raise vbObjectError + 994, , "口座の登録が不正です。"
+    If MMF銘柄_関連名("一般口座", spec) <> gen.Name Or label = "" Or Not ccy Like "[A-Z][A-Z][A-Z]" Then Err.Raise vbObjectError + 994, , "銘柄の関連付けが不正です。"
+End Sub
+
+Private Function MMF移管_時系列基準(ByVal spec As Worksheet, ByVal gen As Worksheet, ByRef s As Variant, ByRef g As Variant) As Double
+    Dim ds As Double, dg As Double
+    Call MMF銘柄_移管開始照合
+    s = MMF移管_最新残高(spec, ds)
+    g = MMF移管_最新残高(gen, dg)
+    MMF移管_時系列基準 = Application.Max(ds, dg, MMF銘柄_無取引基準日(spec), MMF銘柄_無取引基準日(gen))
+End Function
+
+Public Sub MMF移管_時系列入力作成()
+    Dim ix As Worksheet, spec As Worksheet, gen As Worksheet, out As Worksheet
+    Dim code As String, label As String, ccy As String, baseline As Double, s As Variant, g As Variant
+    Dim oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean, msg As String
+    On Error GoTo Failed
+    If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Or ThisWorkbook.ProtectStructure Or ThisWorkbook.Date1904 Then Exit Sub
+    Set ix = ThisWorkbook.Worksheets(INDEX_NAME)
+    If Not (ActiveSheet Is ix) Then Err.Raise vbObjectError + 994, , "銘柄一覧で銘柄行を選択してください。"
+    If ActiveCell.Row < 5 Or ActiveCell.Row > 204 Then Err.Raise vbObjectError + 994, , "銘柄行を選択してください。"
+    code = CStr(ix.Cells(ActiveCell.Row, 1).Value2)
+    Call MMF移管_登録口座取得(code, spec, gen, label, ccy)
+    baseline = MMF移管_時系列基準(spec, gen, s, g)
+    On Error Resume Next
+    Set out = ThisWorkbook.Worksheets("移管売買入力")
+    On Error GoTo Failed
+    If Not out Is Nothing Then
+        Set out = Nothing
+        Err.Raise vbObjectError + 994, , "既存入力表を上書きしません。"
+    End If
+    oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts: captured = True
+    Application.EnableEvents = False
+    Set out = ThisWorkbook.Worksheets.Add(After:=ix)
+    out.Name = "移管売買入力"
+    With out
+        .Range("A1").Value2 = "移管・売買時系列入力（未反映・申告資料不可）"
+        .Range("A2").Value2 = "銘柄コード": .Range("B2").Value2 = "'" & code
+        .Range("A3").Value2 = "銘柄名": .Range("B3").Value2 = "'" & label
+        .Range("A4").Value2 = "通貨": .Range("B4").Value2 = ccy
+        .Range("A5").Value2 = "開始基準日": .Range("B5").Value2 = baseline
+        .Range("B5").NumberFormat = "yyyy/mm/dd"
+        .Range("A6:D6").Value = Array("開始残高", "数量", "外貨取得費", "円貨取得費")
+        .Range("A7").Value2 = "特定口座": .Range("B7:D7").Value = s
+        .Range("A8").Value2 = "一般口座": .Range("B8:D8").Value = g
+        .Range("A9").Value2 = "基準日より後の取引のみ。日付・同日順に入力。移管は特定→一般、資料確認済み、費用なしに限定。"
+        .Range("A10:I10").Value = Array("日付", "同日順序", "取引種別", "口座", "数量", "外貨額", "円貨額", "確認資料・明細番号", "確認")
+        .Cells.Locked = True
+        .Range("A11:I510").Locked = False
+        .Range("A11:I510").Interior.Color = RGB(255, 244, 202)
+        .Range("A11:A510").NumberFormat = "yyyy/mm/dd"
+        .Range("H11:H510").NumberFormat = "@"
+        .Range("C11:C510").Validation.Add Type:=xlValidateList, AlertStyle:=xlValidAlertStop, Formula1:="買付,売付,移管"
+        .Range("D11:D510").Validation.Add Type:=xlValidateList, AlertStyle:=xlValidAlertStop, Formula1:="一般口座,特定口座"
+        .Range("I11:I510").Validation.Add Type:=xlValidateList, AlertStyle:=xlValidAlertStop, Formula1:="確認済"
+        .Columns("A:I").ColumnWidth = 19
+        .Columns("H").ColumnWidth = 38
+        .Range("A10:I10").Interior.Color = RGB(31, 70, 95)
+        .Range("A10:I10").Font.Color = vbWhite
+        .Protect Password:="1234"
+        .Activate
+    End With
+    msg = "入力表を作成しました。各行を確認後、銘柄一覧の「移管後の連続試算」を実行してください。"
+    GoTo Finish
+Failed:
+    msg = "移管入力表の作成中止：" & Err.Description
+    If captured Then
+        On Error Resume Next
+        Application.DisplayAlerts = False
+        If Not out Is Nothing Then out.Delete
+    End If
+Finish:
+    On Error Resume Next
+    If captured Then
+        Application.EnableEvents = oldEvents: Application.DisplayAlerts = oldAlerts
+    End If
+    On Error GoTo 0
+    MsgBox msg, vbInformation
+End Sub
+
+' 入力表の行を厳密に確認してエンジン用イベントへ変換する。
+Private Function MMF移管_入力イベント(ByVal inputWs As Worksheet, ByVal baseline As Double) As Collection
+    Dim ev As New Collection, r As Long, c As Long, last As Long, day As Double, seq As Double
+    Dim kind As String, acct As String, evidence As String, q As Double, fx As Double, yen As Double
+    Dim hasTransfer As Boolean, seen As Object, key As String
+    Set seen = CreateObject("Scripting.Dictionary")
+    last = 10
+    For c = 1 To 9
+        last = Application.Max(last, inputWs.Cells(inputWs.Rows.Count, c).End(xlUp).Row)
+    Next c
+    If last < 11 Or last > 510 Then Err.Raise vbObjectError + 994, , "入力件数が不正です。"
+    For r = 11 To last
+        For c = 1 To 9
+            If inputWs.Cells(r, c).HasFormula Or IsError(inputWs.Cells(r, c).Value2) Then Err.Raise vbObjectError + 994, , "入力数式・エラーは使用できません。"
+        Next c
+        day = MMF移管_数値(inputWs.Cells(r, 1).Value2, "日付")
+        seq = MMF移管_数値(inputWs.Cells(r, 2).Value2, "同日順序")
+        If day <= baseline Then Err.Raise vbObjectError + 994, , "開始基準日以前の取引は対象外です。"
+        acct = CStr(inputWs.Cells(r, 4).Value2)
+        evidence = Trim$(CStr(inputWs.Cells(r, 8).Value2))
+        If evidence = "" Or CStr(inputWs.Cells(r, 9).Value2) <> "確認済" Then Err.Raise vbObjectError + 994, , "資料・金額・順序の確認が必要です。"
+        q = MMF移管_数値(inputWs.Cells(r, 5).Value2, "数量")
+        fx = MMF移管_数値(inputWs.Cells(r, 6).Value2, "外貨額")
+        yen = MMF移管_数値(inputWs.Cells(r, 7).Value2, "円貨額")
+        Select Case CStr(inputWs.Cells(r, 3).Value2)
+            Case "買付": kind = "BUY"
+            Case "売付": kind = "SELL"
+            Case "移管"
+                kind = "TRANSFER": hasTransfer = True
+                If acct <> "特定口座" Then Err.Raise vbObjectError + 994, , "移管元は特定口座に限ります。"
+                key = CStr(day) & Chr$(30) & CStr(q) & Chr$(30) & CStr(fx) & Chr$(30) & CStr(yen) & Chr$(30) & evidence
+                If seen.Exists(key) Then Err.Raise vbObjectError + 994, , "同一移管の重複候補があります。"
+                seen.Add key, True
+            Case Else: Err.Raise vbObjectError + 994, , "未対応取引です。"
+        End Select
+        ev.Add Array(day, seq, kind, acct, q, fx, yen, evidence)
+    Next r
+    If Not hasTransfer Then Err.Raise vbObjectError + 994, , "移管イベントがありません。通常売買は従来の取込を使用してください。"
+    Set MMF移管_入力イベント = ev
+End Function
+
+Public Sub MMF移管_時系列入力試算()
+    Dim inputWs As Worksheet, out As Worksheet, spec As Worksheet, gen As Worksheet
+    Dim code As String, label As String, ccy As String, msg As String, baseline As Double
+    Dim s As Variant, g As Variant, rec As Variant, a As Variant, b As Variant, item As Variant
+    Dim ev As Collection, result As Collection, r As Long, c As Long, i As Long, data() As Variant
+    Dim oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean
+    On Error GoTo Failed
+    If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Or ThisWorkbook.ProtectStructure Or ThisWorkbook.Date1904 Then Exit Sub
+    Set inputWs = ThisWorkbook.Worksheets("移管売買入力")
+    If Not inputWs.ProtectContents Or CStr(inputWs.Range("A1").Value2) <> "移管・売買時系列入力（未反映・申告資料不可）" Then Err.Raise vbObjectError + 994, , "保護済み専用入力表が必要です。"
+    If MsgBox("各移管は同一名義・同一金融機関の特定→一般で、取得費引継額を資料で確認済み、費用なしですか？売買の金額・同日順序も確認済みの場合だけ試算します。", vbYesNo + vbQuestion + vbDefaultButton2) <> vbYes Then Exit Sub
+    code = CStr(inputWs.Range("B2").Value2)
+    Call MMF移管_登録口座取得(code, spec, gen, label, ccy)
+    baseline = MMF移管_時系列基準(spec, gen, s, g)
+    For r = 2 To 5
+        If inputWs.Cells(r, 2).HasFormula Or Not inputWs.Cells(r, 2).Locked Then Err.Raise vbObjectError + 994, , "開始証跡の保護が不正です。"
+    Next r
+    If CStr(inputWs.Range("B3").Value2) <> label Or CStr(inputWs.Range("B4").Value2) <> ccy Or MMF移管_数値(inputWs.Range("B5").Value2, "基準日") <> baseline Then Err.Raise vbObjectError + 994, , "開始情報が変化しました。入力表を再作成してください。"
+    For c = 2 To 4
+        For r = 7 To 8
+            If inputWs.Cells(r, c).HasFormula Or Not inputWs.Cells(r, c).Locked Then Err.Raise vbObjectError + 994, , "開始残高の保護が不正です。"
+        Next r
+        If MMF移管_数値(inputWs.Cells(7, c).Value2, "特定開始残高") <> CDbl(s(c - 2)) Or MMF移管_数値(inputWs.Cells(8, c).Value2, "一般開始残高") <> CDbl(g(c - 2)) Then Err.Raise vbObjectError + 994, , "開始残高が変化しました。"
+    Next c
+    Set ev = MMF移管_入力イベント(inputWs, baseline)
+    Set result = MMF移管_時系列試算(s, g, ev, ccy)
+    On Error Resume Next
+    Set out = ThisWorkbook.Worksheets("移管売買連続試算")
+    On Error GoTo Failed
+    If Not out Is Nothing Then
+        Set out = Nothing
+        Err.Raise vbObjectError + 994, , "既存試算結果を上書きしません。"
+    End If
+    ReDim data(1 To result.Count, 1 To 16)
+    i = 0
+    For Each rec In result
+        i = i + 1: a = rec(4): b = rec(5): item = ev(i)
+        data(i, 1) = rec(0): data(i, 2) = rec(1): data(i, 3) = rec(2): data(i, 4) = rec(3)
+        For c = 0 To 2
+            data(i, 5 + c) = a(c): data(i, 8 + c) = b(c)
+        Next c
+        data(i, 11) = rec(8): data(i, 12) = rec(6): data(i, 13) = rec(7)
+        data(i, 14) = CDbl(a(0)) + CDbl(b(0)): data(i, 15) = CDbl(a(2)) + CDbl(b(2))
+        data(i, 16) = "'" & CStr(item(7))
+    Next rec
+    oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts: captured = True
+    Application.EnableEvents = False
+    Set out = ThisWorkbook.Worksheets.Add(After:=inputWs)
+    out.Name = "移管売買連続試算"
+    With out
+        .Range("A1").Value2 = "移管・売買連続試算（未反映・申告資料不可）"
+        .Range("A2").Value2 = "銘柄：" & label & "／" & ccy
+        .Range("A3").Value2 = "売買は丸め前の参考値。移管損益は空欄。正式台帳・履歴・まとめには未反映。"
+        .Range("A5:P5").Value = Array("日付", "同日順序", "種別", "口座", "特定数量", "特定外貨簿価", "特定円貨簿価", "一般数量", "一般外貨簿価", "一般円貨簿価", "一般取得単価（円）", "外貨譲渡損益", "円貨譲渡損益", "合計数量", "合計円貨簿価", "確認資料")
+        .Range("A6").Resize(result.Count, 16).Value2 = data
+        .Range("A6:A" & 5 + result.Count).NumberFormat = "yyyy/mm/dd"
+        .Range("E6:O" & 5 + result.Count).NumberFormat = "#,##0.########"
+        .Columns("A:P").ColumnWidth = 19
+        .Columns("P").ColumnWidth = 38
+        .Range("A5:P5").Interior.Color = RGB(31, 70, 95)
+        .Range("A5:P5").Font.Color = vbWhite
+        .Protect Password:="1234"
+        .Activate
+    End With
+    msg = "連続試算を作成しました。正式台帳は変更していません。"
+    GoTo Finish
+Failed:
+    msg = "連続試算中止：" & Err.Description
+    If captured Then
+        On Error Resume Next
+        Application.DisplayAlerts = False
+        If Not out Is Nothing Then out.Delete
+    End If
+Finish:
+    On Error Resume Next
+    If captured Then
+        Application.EnableEvents = oldEvents: Application.DisplayAlerts = oldAlerts
+    End If
+    On Error GoTo 0
+    MsgBox msg, vbInformation
+End Sub
+
 ' 時系列試算エンジン。シートには書き込まない。正式な税務丸めは未実装。
 ' events の各項目: Array(日付, 同日順序, 種別, 口座, 数量, 外貨額, 円貨額, 確認根拠)
 ' BUY/SELL: 費用反映済み実額。TRANSFER: 特定→一般の資料確認済み引継簿価、費用なし。

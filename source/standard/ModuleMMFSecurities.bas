@@ -133,6 +133,8 @@ Public Sub MMF銘柄_起動時設定()
     Call MMF銘柄_確認ボタン(ix, "MMF_DeltaPreview", ix.Range("L2:N2"), "差分取込候補", "MMF銘柄_差分候補")
     Call MMF銘柄_確認ボタン(ix, "MMF_NextYearPreview", ix.Range("O2:Q2"), "翌年分のみ取込候補", "MMF銘柄_翌年差分候補")
     Call MMF銘柄_確認ボタン(ix, "MMF_CurrentYearPreview", ix.Range("R2:T2"), "同一年の更新原本", "MMF銘柄_年内差分候補")
+    Call MMF銘柄_確認ボタン(ix, "MMF_TransferTimelineInput", ix.Range("U2:W2"), "移管・売買入力表", "MMF移管_時系列入力作成")
+    Call MMF銘柄_確認ボタン(ix, "MMF_TransferTimelineTrial", ix.Range("X2:Z2"), "移管後の連続試算", "MMF移管_時系列入力試算")
     ix.Activate
     Exit Sub
 Failed:
@@ -4802,3 +4804,10 @@ Finish:
     mSmokeMode = False: mSmokeSource = "": mCurrentYearPreview = False
     If savedNumber <> 0 Then Err.Raise savedNumber, , savedMessage
 End Function
+
+' 移管試算用の読取照合。通常台帳・確認履歴は変更しない。
+Public Sub MMF銘柄_移管開始照合()
+    Dim count As Long
+    If mBusy Then Err.Raise vbObjectError + 994, , "他の取込処理が実行中です。"
+    count = MMF銘柄_差分既存照合()
+End Sub
