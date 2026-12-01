@@ -39,7 +39,7 @@ class TransferAdapter(unittest.TestCase):
         a=tuple(x-y for x,y in zip(s,moved))
         b=tuple(x+y for x,y in zip(g,moved))
         self.assertEqual(tuple(x+y for x,y in zip(a,b)),tuple(x+y for x,y in zip(s,g)))
-        basis=b[2]/b[0]*D(30)
+        basis=b[2]*D(30)/b[0]
         self.assertEqual(basis,D(9200))
         self.assertEqual(D(12000)-basis,D(2800))
         self.assertEqual(a[2],D(10800))
