@@ -2382,6 +2382,8 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optiona
     If mSmokeDiagnostic Then mSmokeStage = "delta_copy"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     If exportCopy Then Call MMF銘柄_差分複製出力(ix, review, ledgers, appendedLedgers, created, backupPath, oldVisibility, exportPath)
+    If mSmokeDiagnostic Then mSmokeStage = "copy_returned"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     ' 一時台帳をすべて削除してから結果表を作成する。
     ix.Activate
     For Each trial In created
@@ -3211,6 +3213,8 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
     Dim code As String, genKey As String, specKey As String, msg As String, lastSummary As Long
     On Error GoTo Failed
     If backupPath = "" Or Application.EnableEvents Or Application.Calculation <> xlCalculationManual Or Application.DisplayAlerts Then Err.Raise vbObjectError + 984, , "複製出力の安全条件が未達です。"
+    If mSmokeDiagnostic Then mSmokeStage = "copy_preflight"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set fs = CreateObject("Scripting.FileSystemObject")
     If Not fs.FileExists(backupPath) Then Err.Raise vbObjectError + 984, , "反映前バックアップがありません。"
     folder = fs.GetParentFolderName(backupPath)
@@ -3223,6 +3227,8 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
         If Not mSmokeMode Or Not mSmokeChain Then Err.Raise vbObjectError + 984, , "既存試験ブックを再反映できません。"
         Call MMF銘柄_合成連続隔離確認
     End If
+    If mSmokeDiagnostic Then mSmokeStage = "copy_plan"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set plan = CreateObject("Scripting.Dictionary")
     For Each k In appendedLedgers.Keys
         Set src = appendedLedgers(k)
@@ -3256,11 +3262,17 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
     captured = True
     Application.AutomationSecurity = 3
     Application.CalculateBeforeSave = False
+    If mSmokeDiagnostic Then mSmokeStage = "copy_save_as"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     ThisWorkbook.SaveCopyAs partialPath
     exportPath = partialPath
+    If mSmokeDiagnostic Then mSmokeStage = "copy_open_write"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set copyBook = Application.Workbooks.Open(Filename:=partialPath, UpdateLinks:=0, ReadOnly:=False)
     If copyBook Is ThisWorkbook Then Err.Raise vbObjectError + 984, , "元ブックへの反映は禁止です。"
     If copyBook.ReadOnly Or StrComp(copyBook.FullName, partialPath, vbTextCompare) <> 0 Then Err.Raise vbObjectError + 984, , "試験複製の書込み先が不正です。"
+    If mSmokeDiagnostic Then mSmokeStage = "copy_apply"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     For Each k In plan.Keys
         destName = CStr(k): record = plan(k)
         Set target = copyBook.Worksheets(destName)
@@ -3272,6 +3284,8 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
             target.UsedRange.UnMerge
             target.UsedRange.Clear
         End If
+        If mSmokeDiagnostic Then mSmokeStage = "copy_range"
+        If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
         copied.Range(srcAddr).Copy Destination:=target.Range(srcAddr)
         If CStr(record(2)) = "history" Then
             If target.AutoFilterMode Then target.AutoFilterMode = False
@@ -3284,8 +3298,12 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
             target.Protect Password:="1234"
         End If
         Set src = ThisWorkbook.Worksheets(CStr(record(0)))
+        If mSmokeDiagnostic Then mSmokeStage = "copy_compare"
+        If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
         Call MMF銘柄_差分保全配列(src.Range(srcAddr).FormulaR1C1, target.Range(srcAddr).FormulaR1C1)
     Next k
+    If mSmokeDiagnostic Then mSmokeStage = "copy_remove_temp"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     copyBook.Worksheets(INDEX_NAME).Activate
     For Each sh In created
         Set target = copyBook.Worksheets(sh.Name)
@@ -3293,10 +3311,14 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
         target.Delete
     Next sh
     ' 旧候補は反映済み。再取込診断に使う新候補と混同しないよう、複製側だけ削除する。
+    If mSmokeDiagnostic Then mSmokeStage = "copy_remove_candidate"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set target = copyBook.Worksheets("差分取込候補")
     If Not (target.Parent Is copyBook) Then Err.Raise vbObjectError + 984, , "候補の削除先が不正です。"
     target.Delete
     copyBook.Worksheets("MMF取引台帳").Visible = oldVisibility
+    If mSmokeDiagnostic Then mSmokeStage = "copy_warning"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     If marker Is Nothing Then
         Set marker = copyBook.Worksheets.Add(Before:=copyBook.Worksheets(1))
         marker.Name = "反映試験・申告不可"
@@ -3311,11 +3333,22 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
     marker.Range("A1").Font.Color = vbRed
     marker.Protect Password:="1234"
     marker.Activate
+    If mSmokeDiagnostic Then mSmokeStage = "copy_save"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     copyBook.Save
+    If mSmokeDiagnostic Then mSmokeStage = "copy_close_write"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    ' Keep the calling VBA workbook active before closing the macro-disabled copy.
+    ThisWorkbook.Activate
+    If copyBook Is ThisWorkbook Then Err.Raise vbObjectError + 984, , "元ブックの終了は禁止です。"
     copyBook.Close SaveChanges:=False
     Set copyBook = Nothing
+    If mSmokeDiagnostic Then mSmokeStage = "copy_open_read"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set copyBook = Application.Workbooks.Open(Filename:=partialPath, UpdateLinks:=0, ReadOnly:=True)
     If Not copyBook.ReadOnly Then Err.Raise vbObjectError + 984, , "試験複製の再読込が不正です。"
+    If mSmokeDiagnostic Then mSmokeStage = "copy_verify_read"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     For Each sh In copyBook.Worksheets
         If sh.Name Like "MMF_TMP_*" Then Err.Raise vbObjectError + 984, , "試験複製に一時シートが残っています。"
     Next sh
@@ -3326,19 +3359,32 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
         Call MMF銘柄_差分保全配列(src.Range(srcAddr).FormulaR1C1, target.Range(srcAddr).FormulaR1C1)
     Next k
     If CStr(copyBook.Worksheets("反映試験・申告不可").Range("A1").Value2) <> "検証専用：申告資料・正式台帳として使用禁止" Then Err.Raise vbObjectError + 984, , "試験表示が不正です。"
+    If mSmokeDiagnostic Then mSmokeStage = "copy_close_read"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    ' Keep the calling VBA workbook active before closing the macro-disabled copy.
+    ThisWorkbook.Activate
+    If copyBook Is ThisWorkbook Then Err.Raise vbObjectError + 984, , "元ブックの終了は禁止です。"
     copyBook.Close SaveChanges:=False
     Set copyBook = Nothing
     If fs.FileExists(finalPath) Then Err.Raise vbObjectError + 984, , "既存試験ファイルを上書きしません。"
+    If mSmokeDiagnostic Then mSmokeStage = "copy_publish"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     fs.MoveFile partialPath, finalPath
     exportPath = finalPath
+    If mSmokeDiagnostic Then mSmokeStage = "copy_restore"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Application.CalculateBeforeSave = oldBeforeSave
     Application.AutomationSecurity = oldSecurity
     Exit Sub
 Failed:
+    If mSmokeDiagnostic Then mSmokeOriginalError = Err.Number
     msg = Err.Description
     On Error Resume Next
     If Not copyBook Is Nothing Then
-        If Not (copyBook Is ThisWorkbook) Then copyBook.Close SaveChanges:=False
+        If Not (copyBook Is ThisWorkbook) Then
+            ThisWorkbook.Activate
+            copyBook.Close SaveChanges:=False
+        End If
     End If
     If captured Then
         Application.CalculateBeforeSave = oldBeforeSave
