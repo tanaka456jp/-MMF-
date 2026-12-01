@@ -4132,6 +4132,8 @@ Private Function MMF銘柄_新規差分試算本体() As String
     For r = 5 To review.Cells(review.Rows.Count, "A").End(xlUp).Row
         cutoff = Application.Max(cutoff, MMF銘柄_差分日(review.Cells(r, 5).Value2))
     Next r
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_trial_scope"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     scopeYear = MMF銘柄_翌年範囲確認(candidate, cutoff, checked)
     Set seen = CreateObject("Scripting.Dictionary"): seen.CompareMode = vbTextCompare
     Set newProof = CreateObject("Scripting.Dictionary"): newProof.CompareMode = vbTextCompare
@@ -4168,6 +4170,8 @@ Private Function MMF銘柄_新規差分試算本体() As String
             If Not mSmokeMode Or Not mSmokeChain Then Err.Raise vbObjectError + 990, , "既存試験ブックの再反映は禁止です。"
             Call MMF銘柄_混在合成隔離確認
         End If
+        If mSmokeDiagnostic Then mSmokeStage = "mixed_trial_existing_guard"
+        If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
         Call MMF銘柄_新規反映既存確認(ix, candidate, newProof, scopeYear)
         Set openingWs = MMF銘柄_シート(OPENING_SHEET)
         Set additions = CreateObject("Scripting.Dictionary")
@@ -4190,6 +4194,8 @@ Private Function MMF銘柄_新規差分試算本体() As String
     If mNewExportFolder <> "" Then Call MMF銘柄_差分バックアップ(mNewExportFolder, backupPath)
     template.Visible = xlSheetVisible
     opening = Array(0#, 0#, 0#)
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_trial_new"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     For Each k In newProof.Keys
         code = CStr(k): v = newProof(k)
         n = n + 1: suffix = Format$(n, "0000")
@@ -4224,10 +4230,16 @@ Private Function MMF銘柄_新規差分試算本体() As String
         results.Add v
     Next k
     If mNewExportFolder <> "" Then
+        If mSmokeDiagnostic Then mSmokeStage = "mixed_trial_existing"
+        If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
         Call MMF銘柄_混在既存試算(ix, candidate, template, cutoff, newProof.Count, additions, existingPlan, created, scopeYear)
+        If mSmokeDiagnostic Then mSmokeStage = "mixed_trial_history"
+        If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
         historyCount = MMF銘柄_差分履歴検証(review, candidate, additions, created)
         Call MMF銘柄_新規反映複製(ix, review, openingWs, newProof, historyCount, backupPath, oldVisibility, mNewExportPath, existingPlan)
     End If
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_trial_restore"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     activeBefore.Activate
     For Each ws In created
         If Not MMF銘柄_差分一時削除(ws) Then Err.Raise vbObjectError + 989, , "一時試算の削除に失敗しました。"
@@ -4261,6 +4273,7 @@ Private Function MMF銘柄_新規差分試算本体() As String
     MMF銘柄_新規差分試算本体 = "新規銘柄試算：" & results.Count & "銘柄。既存台帳・履歴は未変更です。正式登録は未実施。"
     GoTo Finish
 Failed:
+    If mSmokeDiagnostic And mSmokeOriginalError = 0 Then mSmokeOriginalError = Err.Number
     msg = Err.Description
     On Error Resume Next
     If captured Then
@@ -4417,10 +4430,12 @@ Private Sub MMF銘柄_新規反映複製(ByVal ix As Worksheet, ByVal review As 
     Dim fs As Object, copyBook As Workbook, target As Worksheet, src As Worksheet, marker As Worksheet, sh As Worksheet
     Dim registry As Worksheet, history As Worksheet, opening As Worksheet, plan As Object, k As Variant, item As Variant, v As Variant
     Dim folder As String, partialPath As String, finalPath As String, prefix As String, suffix As String, name As String, addr As String
-    Dim oldSecurity As Long, oldBeforeSave As Boolean, captured As Boolean, msg As String
+    Dim copyExcel As Excel.Application, ownedExcel As Boolean, msg As String
     Dim indexLast As Long, historyLast As Long, openingLast As Long, n As Long, c As Long, r As Long, idx As Long, opRow As Long
     On Error GoTo Failed
     If Application.EnableEvents Or Application.DisplayAlerts Or Application.Calculation <> xlCalculationManual Then Err.Raise vbObjectError + 990, , "複製出力の安全条件が未達です。"
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_preflight"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set fs = CreateObject("Scripting.FileSystemObject")
     If Not fs.FileExists(backupPath) Then Err.Raise vbObjectError + 990, , "反映前バックアップがありません。"
     folder = fs.GetParentFolderName(backupPath)
@@ -4431,6 +4446,8 @@ Private Sub MMF銘柄_新規反映複製(ByVal ix As Worksheet, ByVal review As 
     historyLast = review.Cells(review.Rows.Count, "A").End(xlUp).Row
     openingLast = openingWs.Cells(openingWs.Rows.Count, "A").End(xlUp).Row
     If historyCount < 1 Or openingLast <> 4 + 2 * (indexLast - 4) Then Err.Raise vbObjectError + 990, , "追記範囲が不正です。"
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_plan"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set plan = CreateObject("Scripting.Dictionary")
     n = 0
     For Each k In newProof.Keys
@@ -4445,21 +4462,38 @@ Private Sub MMF銘柄_新規反映複製(ByVal ix As Worksheet, ByVal review As 
             plan.Add name, Array(src.Name, src.UsedRange.Address)
         Next c
     Next k
-    oldSecurity = Application.AutomationSecurity: oldBeforeSave = Application.CalculateBeforeSave
-    captured = True
-    Application.AutomationSecurity = 3: Application.CalculateBeforeSave = False
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_save_as"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     ThisWorkbook.SaveCopyAs partialPath
-    Set copyBook = Application.Workbooks.Open(Filename:=partialPath, UpdateLinks:=0, ReadOnly:=False)
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_new_instance"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    Set copyExcel = CreateObject("Excel.Application")
+    If copyExcel Is Application Then Err.Raise vbObjectError + 990, , "元Excelの再利用は禁止です。"
+    If copyExcel.Hwnd = Application.Hwnd Or copyExcel.Workbooks.Count <> 0 Then Err.Raise vbObjectError + 990, , "専用Excelを確保できません。"
+    ownedExcel = True
+    copyExcel.Visible = False
+    copyExcel.DisplayAlerts = False
+    copyExcel.EnableEvents = False
+    copyExcel.AskToUpdateLinks = False
+    copyExcel.AutomationSecurity = 3
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_open_write"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    Set copyBook = copyExcel.Workbooks.Open(Filename:=partialPath, UpdateLinks:=0, ReadOnly:=False)
     If copyBook Is ThisWorkbook Then Err.Raise vbObjectError + 990, , "元ブックへの書込は禁止です。"
     If copyBook.ReadOnly Or StrComp(copyBook.FullName, partialPath, vbTextCompare) <> 0 Then Err.Raise vbObjectError + 990, , "書込先が不正です。"
+    If Not (copyBook.Application Is copyExcel) Or copyBook.ProtectStructure Then Err.Raise vbObjectError + 990, , "試験複製の隔離・構造保護が不正です。"
+    copyExcel.Calculation = xlCalculationManual
+    copyExcel.CalculateBeforeSave = False
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_register"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set registry = copyBook.Worksheets(INDEX_NAME)
     Set history = copyBook.Worksheets(REVIEW_SHEET)
     Set opening = copyBook.Worksheets(OPENING_SHEET)
     If Not (registry.Parent Is copyBook) Or Not (history.Parent Is copyBook) Or Not (opening.Parent Is copyBook) Then Err.Raise vbObjectError + 990, , "登録先が不正です。"
     If registry.ProtectContents Then Err.Raise vbObjectError + 990, , "銘柄一覧が保護されています。"
-    If Application.CountA(registry.Range("A" & indexLast + 1 & ":F" & indexLast + newProof.Count)) <> 0 Then Err.Raise vbObjectError + 990, , "銘柄一覧の追記先が空欄ではありません。"
-    If Application.CountA(opening.Range("A" & openingLast + 1 & ":J" & openingLast + 2 * newProof.Count)) <> 0 Then Err.Raise vbObjectError + 990, , "期首追記先が空欄ではありません。"
-    If Application.CountA(history.Range("A" & historyLast + 1 & ":W" & historyLast + historyCount)) <> 0 Then Err.Raise vbObjectError + 990, , "履歴追記先が空欄ではありません。"
+    If copyExcel.CountA(registry.Range("A" & indexLast + 1 & ":F" & indexLast + newProof.Count)) <> 0 Then Err.Raise vbObjectError + 990, , "銘柄一覧の追記先が空欄ではありません。"
+    If copyExcel.CountA(opening.Range("A" & openingLast + 1 & ":J" & openingLast + 2 * newProof.Count)) <> 0 Then Err.Raise vbObjectError + 990, , "期首追記先が空欄ではありません。"
+    If copyExcel.CountA(history.Range("A" & historyLast + 1 & ":W" & historyLast + historyCount)) <> 0 Then Err.Raise vbObjectError + 990, , "履歴追記先が空欄ではありません。"
     opening.Unprotect Password:="1234"
     history.Unprotect Password:="1234"
     registry.Activate
@@ -4482,8 +4516,12 @@ Private Sub MMF銘柄_新規反映複製(ByVal ix As Worksheet, ByVal review As 
             opening.Range("A" & opRow & ":I" & opRow).Value2 = Array("'" & CStr(k), "'" & CStr(v(0)), CStr(v(1)), IIf(c = 1, "一般口座", "特定口座"), 0#, 0#, 0#, "確認済", 0#)
         Next c
     Next k
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_existing"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Call MMF銘柄_混在複製追記(copyBook, existingPlan)
     opening.Protect Password:="1234"
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_history"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     addr = "A" & historyLast + 1 & ":W" & historyLast + historyCount
     Set target = copyBook.Worksheets("MMF_TMP_H0001")
     If Not (target.Parent Is copyBook) Then Err.Raise vbObjectError + 990, , "履歴の転記元が不正です。"
@@ -4491,14 +4529,28 @@ Private Sub MMF銘柄_新規反映複製(ByVal ix As Worksheet, ByVal review As 
     If history.AutoFilterMode Then history.AutoFilterMode = False
     history.Range("A4:W" & historyLast + historyCount).AutoFilter
     history.Protect Password:="1234", AllowFiltering:=True
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_delete_history"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    copyExcel.CutCopyMode = False
+    registry.Activate
     target.Delete
+    Set target = Nothing
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_delete_candidate"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set target = copyBook.Worksheets("差分取込候補")
     If Not (target.Parent Is copyBook) Then Err.Raise vbObjectError + 990, , "候補削除先が不正です。"
     target.Delete
+    Set target = Nothing
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_delete_temp"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     For r = copyBook.Worksheets.Count To 1 Step -1
         Set target = copyBook.Worksheets(r)
+        If Not (target.Parent Is copyBook) Then Err.Raise vbObjectError + 990, , "削除先が不正です。"
         If target.Name Like "MMF_TMP_*" Then target.Delete
+        Set target = Nothing
     Next r
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_warning"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     copyBook.Worksheets("MMF取引台帳").Visible = oldVisibility
     If MMF銘柄_シート("反映試験・申告不可") Is Nothing Then
         Set marker = copyBook.Worksheets.Add(Before:=copyBook.Worksheets(1))
@@ -4515,11 +4567,22 @@ Private Sub MMF銘柄_新規反映複製(ByVal ix As Worksheet, ByVal review As 
     marker.Columns("A").ColumnWidth = 100
     marker.Protect Password:="1234"
     marker.Activate
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_save"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     copyBook.Save
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_close_write"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    If copyBook Is ThisWorkbook Then Err.Raise vbObjectError + 990, , "元ブックの終了は禁止です。"
+    If Not (copyBook.Application Is copyExcel) Then Err.Raise vbObjectError + 990, , "別Excelの終了は禁止です。"
+    Set target = Nothing: Set registry = Nothing: Set opening = Nothing: Set history = Nothing: Set marker = Nothing
     copyBook.Close SaveChanges:=False
     Set copyBook = Nothing
-    Set copyBook = Application.Workbooks.Open(Filename:=partialPath, UpdateLinks:=0, ReadOnly:=True)
-    If Not copyBook.ReadOnly Then Err.Raise vbObjectError + 990, , "読取専用再読込に失敗しました。"
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_open_read"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    Set copyBook = copyExcel.Workbooks.Open(Filename:=partialPath, UpdateLinks:=0, ReadOnly:=True)
+    If Not copyBook.ReadOnly Or Not (copyBook.Application Is copyExcel) Then Err.Raise vbObjectError + 990, , "読取専用再読込に失敗しました。"
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_verify_read"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set registry = copyBook.Worksheets(INDEX_NAME)
     Set opening = copyBook.Worksheets(OPENING_SHEET)
     Set history = copyBook.Worksheets(REVIEW_SHEET)
@@ -4574,22 +4637,37 @@ Private Sub MMF銘柄_新規反映複製(ByVal ix As Worksheet, ByVal review As 
     Next sh
     Set marker = copyBook.Worksheets("反映試験・申告不可")
     If Not marker.ProtectContents Or CStr(marker.Range("A1").Value2) <> "検証専用：申告資料・正式台帳として使用禁止" Then Err.Raise vbObjectError + 990, , "試験警告が不正です。"
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_close_read"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    If copyBook Is ThisWorkbook Then Err.Raise vbObjectError + 990, , "元ブックの終了は禁止です。"
+    If Not (copyBook.Application Is copyExcel) Then Err.Raise vbObjectError + 990, , "別Excelの終了は禁止です。"
+    Set target = Nothing: Set registry = Nothing: Set opening = Nothing: Set history = Nothing: Set marker = Nothing: Set sh = Nothing
     copyBook.Close SaveChanges:=False
     Set copyBook = Nothing
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_shutdown"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    copyExcel.Quit
+    ownedExcel = False
+    Set copyExcel = Nothing
     If fs.FileExists(finalPath) Then Err.Raise vbObjectError + 990, , "既存ファイルを上書きしません。"
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_publish"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     fs.MoveFile partialPath, finalPath
     exportPath = finalPath
-    Application.CalculateBeforeSave = oldBeforeSave: Application.AutomationSecurity = oldSecurity
     Exit Sub
 Failed:
+    If mSmokeDiagnostic Then mSmokeOriginalError = Err.Number
     msg = Err.Description
     On Error Resume Next
-    If Not copyBook Is Nothing Then
-        If Not (copyBook Is ThisWorkbook) Then copyBook.Close SaveChanges:=False
+    Set target = Nothing: Set registry = Nothing: Set opening = Nothing: Set history = Nothing: Set marker = Nothing: Set sh = Nothing
+    If ownedExcel Then
+        If Not copyBook Is Nothing Then
+            If Not (copyBook Is ThisWorkbook) And (copyBook.Application Is copyExcel) Then copyBook.Close SaveChanges:=False
+        End If
+        copyExcel.Quit
     End If
-    If captured Then
-        Application.CalculateBeforeSave = oldBeforeSave: Application.AutomationSecurity = oldSecurity
-    End If
+    Set copyBook = Nothing
+    Set copyExcel = Nothing
     On Error GoTo 0
     Err.Raise vbObjectError + 990, , "新規銘柄複製の出力失敗：" & msg
 End Sub
@@ -4858,6 +4936,8 @@ Public Function MMFDeltaSyntheticMixedExportSelfTest() As String
     Dim code As String, result As String, updated As Boolean
     On Error GoTo Failed
     If mBusy Or mSmokeMode Or mSmokeChain Or mNextYearPreview Or mCurrentYearPreview Or mNewExportFolder <> "" Then Err.Raise vbObjectError + 993, , "別試験が実行中です。"
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_entry"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Call MMF銘柄_混在合成隔離確認
     Set fs = CreateObject("Scripting.FileSystemObject")
     If Not MMF銘柄_シート("差分取込候補") Is Nothing Then Err.Raise vbObjectError + 993, , "既存候補を変更しません。"
@@ -4865,6 +4945,8 @@ Public Function MMFDeltaSyntheticMixedExportSelfTest() As String
     Application.EnableEvents = False: Application.DisplayAlerts = False
     Application.CalculateFullRebuild
     If Application.CalculationState <> xlDone Then Err.Raise vbObjectError + 993, , "再計算が未完了です。"
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_old_history"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     oldCount = MMF銘柄_差分既存照合()
     updated = (ThisWorkbook.Name = "smoke-mixed-current.xlsm")
     If updated Then
@@ -4877,9 +4959,13 @@ Public Function MMFDeltaSyntheticMixedExportSelfTest() As String
         expectedMatches = 0
     End If
     Call MMF銘柄_混在合成期待値(oldCount)
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_fixture"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Call MMF銘柄_混在合成原本(mSmokeSource, updated)
     mSmokeMode = True: mSmokeChain = True
     If updated Then mCurrentYearPreview = True Else mNextYearPreview = True
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_candidate"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Call MMF銘柄_差分候補
     mCurrentYearPreview = False: mNextYearPreview = False
     Set candidate = MMF銘柄_シート("差分取込候補")
@@ -4888,6 +4974,8 @@ Public Function MMFDeltaSyntheticMixedExportSelfTest() As String
     Call MMF銘柄_差分まとめ数値(candidate.Range("AG2").Value2, 2026#)
     Call MMF銘柄_差分まとめ数値(candidate.Range("AG3").Value2, 4#)
     Call MMF銘柄_差分まとめ数値(candidate.Range("AI2").Value2, 1#)
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_confirm"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     For r = 5 To candidate.Cells(candidate.Rows.Count, "A").End(xlUp).Row
         Select Case CStr(candidate.Cells(r, 1).Value2)
             Case "取込確認表一致候補": matched = matched + 1
@@ -4907,7 +4995,11 @@ Public Function MMFDeltaSyntheticMixedExportSelfTest() As String
     Next r
     If added <> 3 Or matched <> expectedMatches Then Err.Raise vbObjectError + 993, , "混在候補件数が不正です。"
     mNewExportFolder = ThisWorkbook.Path: mNewExportPath = ""
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_trial"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     result = MMF銘柄_新規差分試算本体()
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_export_readback"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     If Not fs.FileExists(mNewExportPath) Then Err.Raise vbObjectError + 993, , "混在反映試験ファイルがありません。"
     If MMF銘柄_差分既存照合() <> oldCount Then Err.Raise vbObjectError + 993, , "元の履歴が変化しました。"
     Call MMF銘柄_混在合成期待値(oldCount)
@@ -4923,6 +5015,23 @@ Finish:
         Application.DisplayAlerts = oldAlerts: Application.EnableEvents = oldEvents
     End If
     If savedNumber <> 0 Then Err.Raise savedNumber, , savedMessage
+End Function
+
+' Synthetic mixed export only: fixed diagnostic markers, never raw errors or client data.
+Public Function MMFDeltaSyntheticMixedExportDiagnostic() As String
+    Dim path As String, n As Long, original As Long
+    If mSmokeDiagnostic Then Err.Raise vbObjectError + 993, , "別の診断が実行中です。"
+    On Error GoTo Failed
+    mSmokeDiagnostic = True: mSmokeStage = "mixed_entry": mSmokeOriginalError = 0
+    MMFDeltaWriteCheckpoint
+    path = MMFDeltaSyntheticMixedExportSelfTest()
+    mSmokeDiagnostic = False: mSmokeStage = "": mSmokeOriginalError = 0
+    MMFDeltaSyntheticMixedExportDiagnostic = path
+    Exit Function
+Failed:
+    n = Err.Number: original = mSmokeOriginalError
+    MMFDeltaSyntheticMixedExportDiagnostic = "MMF_DELTA_FAILURE=" & mSmokeStage & "; VBA_ERROR=" & CStr(n) & "; ORIGINAL_ERROR=" & CStr(original) & "; REASON=mixed_export"
+    mSmokeDiagnostic = False: mSmokeStage = "": mSmokeOriginalError = 0
 End Function
 
 Public Function MMFDeltaSyntheticMixedReimportSelfTest(ByVal expectedCount As Long) As String
@@ -5004,7 +5113,8 @@ Private Sub MMFDeltaWriteCheckpoint()
     Dim fs As Object, tracePath As String, f As Integer, opened As Boolean
     On Error GoTo Finish
     If Not mSmokeDiagnostic Then Exit Sub
-    If ThisWorkbook.Name <> "smoke.xlsm" Or ThisWorkbook.ReadOnly Then Exit Sub
+    If ThisWorkbook.Name <> "smoke.xlsm" And ThisWorkbook.Name <> "smoke-mixed-next.xlsm" And ThisWorkbook.Name <> "smoke-mixed-current.xlsm" Then Exit Sub
+    If ThisWorkbook.ReadOnly Then Exit Sub
     Set fs = CreateObject("Scripting.FileSystemObject")
     If Not fs.GetFileName(ThisWorkbook.Path) Like "mmf-excel-*" Then Exit Sub
     tracePath = fs.BuildPath(ThisWorkbook.Path, "mmf-delta-trace.txt")

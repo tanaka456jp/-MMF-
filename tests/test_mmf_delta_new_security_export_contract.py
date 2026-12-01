@@ -24,12 +24,24 @@ class NewSecurityExport(unittest.TestCase):
         self.assertNotIn("review.Unprotect",E)
         self.assertNotIn("openingWs.Unprotect",E)
     def test_readback_before_final_name(self):
-        self.assertIn("Application.AutomationSecurity = 3",E)
+        self.assertIn("copyExcel.AutomationSecurity = 3",E)
         self.assertIn("ReadOnly:=True",E)
         self.assertIn("MMF銘柄_差分保全配列(src.Range(addr).FormulaR1C1",E)
         self.assertIn("MMF銘柄_差分セル照合(registry.Cells(idx, 1)",E)
         self.assertIn("MMF銘柄_差分セル照合(opening.Cells(opRow, 10), Empty)",E)
         self.assertLess(E.index("ReadOnly:=True"),E.index("fs.MoveFile partialPath, finalPath"))
         self.assertIn("検証専用：申告資料・正式台帳として使用禁止",E)
+    def test_isolated_excel_lifecycle(self):
+        for token in ('Set copyExcel = CreateObject("Excel.Application")', 'If copyExcel Is Application Then', 'copyExcel.Hwnd = Application.Hwnd Or copyExcel.Workbooks.Count <> 0', 'copyExcel.EnableEvents = False', 'copyExcel.DisplayAlerts = False', 'copyExcel.CalculateBeforeSave = False', 'copyBook.ProtectStructure'):
+            self.assertIn(token,E)
+        self.assertEqual(E.count("copyExcel.Workbooks.Open"),2)
+        self.assertNotIn("Application.Workbooks.Open",E)
+        self.assertNotIn("Application.AutomationSecurity =",E)
+        self.assertLess(E.index("copyExcel.CutCopyMode = False"),E.index("target.Delete"))
+        normal,cleanup=E.split("Failed:",1)
+        self.assertLess(normal.index("copyExcel.Quit"),normal.index("fs.MoveFile"))
+        self.assertIn("If ownedExcel Then",cleanup)
+        self.assertIn("Not (copyBook Is ThisWorkbook) And (copyBook.Application Is copyExcel)",cleanup)
+        self.assertIn("copyExcel.Quit",cleanup)
 if __name__=="__main__":
     unittest.main()

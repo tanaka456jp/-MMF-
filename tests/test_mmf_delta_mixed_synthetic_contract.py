@@ -39,5 +39,15 @@ class MixedChain(unittest.TestCase):
             self.assertIn(token,P)
         self.assertLess(P.index("DELTA_YEAR_"),P.index("DELTA_MIXED_"))
         self.assertLess(P.index("DELTA_MIXED_"),P.index("MMF_EXCEL_SMOKE=PASS"))
+    def test_mixed_diagnostic_fails_closed(self):
+        d=S.split("Public Function MMFDeltaSyntheticMixedExportDiagnostic()",1)[1].split("End Function",1)[0]
+        self.assertIn("path = MMFDeltaSyntheticMixedExportSelfTest()",d)
+        self.assertIn("MMF_DELTA_FAILURE=",d)
+        self.assertNotIn("Err.Description",d)
+        self.assertIn("ModuleMMFSecurities.MMFDeltaSyntheticMixedExportDiagnostic",P)
+        self.assertIn("MMF_MIXED_LAST_CHECKPOINT=",P)
+        self.assertLess(P.index("throw 'Synthetic mixed export failed'"),P.index("[IO.Path]::GetFullPath($mixedStaged)"))
+        self.assertIn("mixed_copy_delete_temp",S)
+        self.assertIn("mixed_trial_restore",S)
 if __name__=="__main__":
     unittest.main()

@@ -209,8 +209,105 @@ try {
         $book = $excel.Workbooks.Open($mixedCopy, 0, $false)
         $excel.AutomationSecurity = 3
         if ($book.ReadOnly) { throw 'Mixed working copy unexpectedly read-only' }
-        $mixedMacro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaSyntheticMixedExportSelfTest"
-        $fullStaged = [IO.Path]::GetFullPath([string]$excel.Run($mixedMacro))
+        [IO.File]::WriteAllText($trace, '')
+        $mixedMacro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaSyntheticMixedExportDiagnostic"
+        $stage = 'synthetic mixed invoke ' + $step.Name
+        try {
+            $mixedStaged = [string]$excel.Run($mixedMacro)
+        } catch {
+            $failure = $_
+            $checkpoint = 'none'
+            try {
+                foreach ($line in [IO.File]::ReadAllLines($trace)) {
+                    if ($line -cmatch '^MMF_DELTA_CHECKPOINT=([a-z_]+)
+        if (-not $fullStaged.StartsWith($work + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Mixed output outside isolated directory' }
+        if ($fullStaged -eq $previousStaged -or -not (Test-Path -LiteralPath $fullStaged -PathType Leaf)) { throw 'New mixed output missing' }
+        $book.Close($false)
+        $book = $null
+        if ((Get-FileHash -LiteralPath $mixedCopy -Algorithm SHA256).Hash -ne $mixedCopyHash) { throw 'Mixed working copy hash changed' }
+        $stageHash = (Get-FileHash -LiteralPath $fullStaged -Algorithm SHA256).Hash
+        $stage = 'synthetic mixed read-only reimport ' + $step.Name
+        $excel.AutomationSecurity = 1
+        $book = $excel.Workbooks.Open($fullStaged, 0, $true)
+        $excel.AutomationSecurity = 3
+        if (-not $book.ReadOnly) { throw 'Mixed staged copy must be read-only' }
+        $mixedReimport = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaSyntheticMixedReimportSelfTest"
+        if ([string]$excel.Run($mixedReimport, [int]$step.Count) -cne 'PASS') { throw 'Synthetic mixed reimport failed' }
+        $book.Close($false)
+        $book = $null
+        if ((Get-FileHash -LiteralPath $fullStaged -Algorithm SHA256).Hash -ne $stageHash) { throw 'Mixed staged file hash changed' }
+        if ((Get-FileHash -LiteralPath $previousStaged -Algorithm SHA256).Hash -ne $previousHash) { throw 'Previous mixed staged file hash changed' }
+        Write-Output ('DELTA_MIXED_' + $step.Name.ToUpperInvariant() + '=PASS')
+    }
+    if ((Get-FileHash -LiteralPath $mixedBase -Algorithm SHA256).Hash -ne $mixedBaseHash) { throw 'Mixed base file hash changed' }
+} catch {
+    # Never log worksheet contents, paths from client data, or raw COM messages.
+    throw ('MMF Excel smoke failed at stage: ' + $stage + '; HRESULT: ' + $_.Exception.HResult)
+} finally {
+    if ($null -ne $book) { try { $book.Close($false) } catch {} }
+    if ($null -ne $excel) {
+        try { $excel.Quit() } catch {}
+        $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($excel)
+    }
+    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    if ((Get-FileHash -LiteralPath $template -Algorithm SHA256).Hash -ne $hash) { throw 'Original template hash changed' }
+}
+Write-Output 'MMF_EXCEL_SMOKE=PASS'
+) { $checkpoint = $Matches[1] }
+                }
+            } catch { $checkpoint = 'unreadable' }
+            $stage += ': checkpoint ' + $checkpoint
+            Write-Output ('MMF_MIXED_LAST_CHECKPOINT=' + $checkpoint)
+            $ex = $failure.Exception
+            for ($depth = 0; $null -ne $ex -and $depth -lt 8; $depth++) {
+                $stage += ': HRESULT ' + $ex.HResult
+                $ex = $ex.InnerException
+            }
+            throw $failure
+        }
+        $stage = 'synthetic mixed classify ' + $step.Name
+        if ($mixedStaged -cmatch '^MMF_DELTA_FAILURE=[a-z_]+; VBA_ERROR=-?[0-9]+; ORIGINAL_ERROR=-?[0-9]+; REASON=[a-z_]+
+        if (-not $fullStaged.StartsWith($work + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Mixed output outside isolated directory' }
+        if ($fullStaged -eq $previousStaged -or -not (Test-Path -LiteralPath $fullStaged -PathType Leaf)) { throw 'New mixed output missing' }
+        $book.Close($false)
+        $book = $null
+        if ((Get-FileHash -LiteralPath $mixedCopy -Algorithm SHA256).Hash -ne $mixedCopyHash) { throw 'Mixed working copy hash changed' }
+        $stageHash = (Get-FileHash -LiteralPath $fullStaged -Algorithm SHA256).Hash
+        $stage = 'synthetic mixed read-only reimport ' + $step.Name
+        $excel.AutomationSecurity = 1
+        $book = $excel.Workbooks.Open($fullStaged, 0, $true)
+        $excel.AutomationSecurity = 3
+        if (-not $book.ReadOnly) { throw 'Mixed staged copy must be read-only' }
+        $mixedReimport = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaSyntheticMixedReimportSelfTest"
+        if ([string]$excel.Run($mixedReimport, [int]$step.Count) -cne 'PASS') { throw 'Synthetic mixed reimport failed' }
+        $book.Close($false)
+        $book = $null
+        if ((Get-FileHash -LiteralPath $fullStaged -Algorithm SHA256).Hash -ne $stageHash) { throw 'Mixed staged file hash changed' }
+        if ((Get-FileHash -LiteralPath $previousStaged -Algorithm SHA256).Hash -ne $previousHash) { throw 'Previous mixed staged file hash changed' }
+        Write-Output ('DELTA_MIXED_' + $step.Name.ToUpperInvariant() + '=PASS')
+    }
+    if ((Get-FileHash -LiteralPath $mixedBase -Algorithm SHA256).Hash -ne $mixedBaseHash) { throw 'Mixed base file hash changed' }
+} catch {
+    # Never log worksheet contents, paths from client data, or raw COM messages.
+    throw ('MMF Excel smoke failed at stage: ' + $stage + '; HRESULT: ' + $_.Exception.HResult)
+} finally {
+    if ($null -ne $book) { try { $book.Close($false) } catch {} }
+    if ($null -ne $excel) {
+        try { $excel.Quit() } catch {}
+        $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($excel)
+    }
+    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    if ((Get-FileHash -LiteralPath $template -Algorithm SHA256).Hash -ne $hash) { throw 'Original template hash changed' }
+}
+Write-Output 'MMF_EXCEL_SMOKE=PASS'
+) {
+            $stage = $mixedStaged
+            Write-Output $mixedStaged
+            throw 'Synthetic mixed export failed'
+        }
+        if ($mixedStaged.StartsWith('MMF_DELTA_FAILURE=') -or [string]::IsNullOrWhiteSpace($mixedStaged)) { throw 'Invalid mixed diagnostic return' }
+        $stage = 'synthetic mixed verify output ' + $step.Name
+        $fullStaged = [IO.Path]::GetFullPath($mixedStaged)
         if (-not $fullStaged.StartsWith($work + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Mixed output outside isolated directory' }
         if ($fullStaged -eq $previousStaged -or -not (Test-Path -LiteralPath $fullStaged -PathType Leaf)) { throw 'New mixed output missing' }
         $book.Close($false)
