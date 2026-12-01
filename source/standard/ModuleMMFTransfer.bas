@@ -615,12 +615,14 @@ End Function
 
 ' 独立した確認用シート。正式まとめ表は上書きしない。
 Public Sub MMF移管_まとめ候補作成()
-    Dim data As Variant, rowData As Variant, out As Worksheet, existing As Worksheet
+    Dim rowData As Variant, out As Worksheet, existing As Worksheet, journal As Worksheet
+    Dim result As Collection, rec As Variant, code As String, label As String, ccy As String, baseline As Double, r As Long
     Dim i As Long, oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean, success As Boolean, msg As String
     On Error GoTo Failed
     If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Or ThisWorkbook.ProtectStructure Or ThisWorkbook.Date1904 Then Exit Sub
-    data = MMF移管_統合残高候補()
-    rowData = MMF口座_移管残高行(CDbl(data(4)), data(5), data(6))
+    Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
+    Set result = MMF移管_履歴検証(journal, code, label, ccy, baseline)
+    If result.Count = 0 Then Err.Raise vbObjectError + 995, , "移管履歴が空です。"
     For Each existing In ThisWorkbook.Worksheets
         If existing.Name = "移管まとめ候補" Then Err.Raise vbObjectError + 995, , "既存候補を上書きしません。"
     Next existing
@@ -630,14 +632,25 @@ Public Sub MMF移管_まとめ候補作成()
     out.Name = "移管まとめ候補"
     With out
         .Range("A1").Value2 = "移管まとめ候補（未反映・申告資料不可）"
-        .Range("A2").Value2 = "'" & CStr(data(1))
-        .Range("A3").Value2 = CStr(data(2))
+        .Range("A2").Value2 = "'" & label
+        .Range("A3").Value2 = ccy
         .Range("A5:H5").Value = Array("基準日", "終了日", "備考", "特定口座数量", "一般口座数量", "一般取得単価（円）", "合計数量", "合計取得費（円）")
+        r = 6
+        rowData = MMF口座_移管残高行(baseline, Array(journal.Range("B7").Value2, journal.Range("C7").Value2, journal.Range("D7").Value2), Array(journal.Range("B8").Value2, journal.Range("C8").Value2, journal.Range("D8").Value2))
+        rowData(3) = "開始残高"
         For i = 1 To 8
-            .Cells(6, i).Value = rowData(i)
+            .Cells(r, i).Value = rowData(i)
         Next i
-        .Range("A6:B6").NumberFormat = "yyyy/mm/dd"
-        .Range("D6:H6").NumberFormat = "#,##0.########"
+        For Each rec In result
+            r = r + 1
+            rowData = MMF口座_移管残高行(CDbl(rec(0)), rec(4), rec(5))
+            rowData(3) = CStr(rec(2)) & " / " & CStr(rec(3)) & " / 順序 " & CStr(rec(1))
+            For i = 1 To 8
+                .Cells(r, i).Value = rowData(i)
+            Next i
+        Next rec
+        .Range("A6:B" & r).NumberFormat = "yyyy/mm/dd"
+        .Range("D6:H" & r).NumberFormat = "#,##0.########"
         .Columns("A:H").ColumnWidth = 20
         .Columns("C").ColumnWidth = 30
         .Range("A5:H5").Font.Bold = True
