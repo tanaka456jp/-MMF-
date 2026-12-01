@@ -82,6 +82,10 @@ try {
     $summaryMacro = "'" + $book.Name + "'!ModuleMMFAccounts.MMFSummarySelfTest"
     if ([string]$excel.Run($summaryMacro) -cne 'PASS') { throw 'Summary self-test failed' }
     Write-Output 'GENERAL_SUMMARY=PASS'
+    $stage = 'synthetic delta probe before save'
+    $probeMacro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaProbe"
+    if ([string]$excel.Run($probeMacro) -cne 'PASS') { throw 'Delta module probe failed before save' }
+    Write-Output 'MMF_DELTA_PROBE_BEFORE_SAVE=PASS'
     $stage = 'save/reopen working copy'
     $book.Save()
     $book.Close($false)
@@ -92,9 +96,36 @@ try {
     if ([string]$excel.Run($macro) -cne 'PASS') { throw 'Reopened workbook self-test failed' }
     if ([string]$excel.Run($summaryMacro) -cne 'PASS') { throw 'Reopened summary self-test failed' }
     Write-Output 'SAVE_REOPEN=PASS'
+    $stage = 'synthetic delta probe after reopen'
+    $probeMacro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaProbe"
+    if ([string]$excel.Run($probeMacro) -cne 'PASS') { throw 'Delta module probe failed after reopen' }
+    Write-Output 'MMF_DELTA_PROBE_AFTER_REOPEN=PASS'
+    $stage = 'synthetic native import and delta export: prepare checkpoint'
+    $trace = Join-Path $work 'mmf-delta-trace.txt'
+    [IO.File]::WriteAllText($trace, '')
     $stage = 'synthetic native import and delta export: invoke diagnostic macro'
     $exportMacro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaSyntheticExportDiagnostic"
-    $staged = [string]$excel.Run($exportMacro)
+    try {
+        $staged = [string]$excel.Run($exportMacro)
+    } catch {
+        # Keep the outer error fail-closed; read only fixed tokens, never raw messages.
+        $failure = $_
+        $checkpoint = 'none'
+        try {
+            foreach ($line in [IO.File]::ReadAllLines($trace)) {
+                if ($line -cmatch '^MMF_DELTA_CHECKPOINT=([a-z_]+)$') { $checkpoint = $Matches[1] }
+            }
+        } catch { $checkpoint = 'unreadable' }
+        $stage += ': checkpoint ' + $checkpoint
+        Write-Output ('MMF_DELTA_LAST_CHECKPOINT=' + $checkpoint)
+        $ex = $failure.Exception
+        for ($depth = 0; $null -ne $ex -and $depth -lt 8; $depth++) {
+            Write-Output ('MMF_DELTA_EXCEPTION_HRESULT=' + $ex.HResult)
+            $stage += ': HRESULT ' + $ex.HResult
+            $ex = $ex.InnerException
+        }
+        throw $failure
+    }
     $stage = 'synthetic native import and delta export: classify return'
     if ($staged -cmatch '^MMF_DELTA_FAILURE=[a-z_]+; VBA_ERROR=-?[0-9]+; ORIGINAL_ERROR=-?[0-9]+; REASON=[a-z_]+$') {
         # Carry only the validated, fixed-format marker through the outer sanitized error.
