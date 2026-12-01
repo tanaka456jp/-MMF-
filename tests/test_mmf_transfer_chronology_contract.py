@@ -101,8 +101,25 @@ class ChronologyContract(unittest.TestCase):
                          "profitFX = Empty: profitJPY = Empty","generalUnit = Empty",
                          "CDbl(g(2)) / CDbl(g(0))","Public Function MMF移管_時系列自己試験()"):
             self.assertIn(fragment,seg)
+        # Only the isolated synthetic workbook helper may access worksheet cells.
+        production, helper = seg.split("Private Sub MMF移管_まとめ出力自己試験(", 1)
         for fragment in (".Cells(", ".Range(", "Worksheets.Add", "ThisWorkbook.Save"):
-            self.assertNotIn(fragment,seg)
+            self.assertNotIn(fragment,production)
+        self.assertTrue(helper.strip().endswith("End Sub"))
+        self.assertEqual(1, helper.count("End Sub"))
+        self.assertIn("Set tmp = Application.Workbooks.Add(xlWBATWorksheet)", helper)
+        self.assertIn("Set ws = tmp.Worksheets(1)", helper)
+        self.assertIn("tmp.Close SaveChanges:=False", helper)
+        self.assertNotIn("ThisWorkbook", helper)
+        self.assertNotIn("ActiveWorkbook", helper)
+        self.assertNotIn("ActiveSheet", helper)
+        self.assertNotIn(".SaveAs", helper)
+        self.assertNotIn(".Save ", helper)
+        for line in helper.splitlines():
+            if ".Range(" in line or ".Cells(" in line:
+                self.assertTrue(line.strip().startswith("If "))
+                self.assertTrue(line.strip().endswith("Then GoTo Finish"))
+                self.assertNotIn(":", line)
 
 if __name__=="__main__":
     unittest.main()
