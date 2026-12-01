@@ -54,5 +54,31 @@ class RuntimeDiagnostic(unittest.TestCase):
             self.assertLess(stage, pos)
             last = pos
         self.assertLess(P.index("Empty synthetic diagnostic return"), P.index("$fullStaged = [IO.Path]::GetFullPath($staged)"))
+    def test_checkpoint_is_only_fixed_token_in_synthetic_workbook(self):
+        helper = S.split("Private Sub MMFDeltaWriteCheckpoint()", 1)[1].split("End Sub", 1)[0]
+        for guard in ('If Not mSmokeDiagnostic Then Exit Sub',
+                      'ThisWorkbook.Name <> "smoke.xlsm"',
+                      'ThisWorkbook.ReadOnly',
+                      'Like "mmf-excel-*"',
+                      'If Not fs.FileExists(tracePath) Then Exit Sub'):
+            self.assertIn(guard, helper)
+            self.assertLess(helper.index(guard), helper.index("Open tracePath For Append"))
+        self.assertIn('Print #f, "MMF_DELTA_CHECKPOINT=" & mSmokeStage', helper)
+        self.assertNotIn("Err.Description", helper)
+        self.assertIn("If opened Then Close #f", helper)
+        stages = [line for line in S.splitlines() if 'If mSmokeDiagnostic Then mSmokeStage = "' in line]
+        self.assertGreaterEqual(len(stages), 30)
+        for line in stages:
+            self.assertIn(line + "\n" + line[:len(line)-len(line.lstrip())] + "If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint", S)
+
+    def test_probe_and_com_checkpoint_failure_are_separate(self):
+        self.assertIn('Public Function MMFDeltaProbe() As String', S)
+        self.assertLess(P.index("MMF_DELTA_PROBE_BEFORE_SAVE=PASS"), P.index("$book.Save()"))
+        self.assertLess(P.index("SAVE_REOPEN=PASS"), P.index("MMF_DELTA_PROBE_AFTER_REOPEN=PASS"))
+        self.assertLess(P.index("MMF_DELTA_PROBE_AFTER_REOPEN=PASS"), P.index("[IO.File]::WriteAllText($trace, '')"))
+        self.assertIn("'^MMF_DELTA_CHECKPOINT=([a-z_]+)$'", P)
+        self.assertIn("$ex = $ex.InnerException", P)
+        self.assertLess(P.index("throw $failure"), P.index("DELTA_EXPORT=PASS"))
+
 if __name__=="__main__":
     unittest.main()
