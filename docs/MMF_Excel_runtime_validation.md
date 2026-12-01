@@ -37,3 +37,6 @@ Runnerの有効化には隔離環境の準備と管理者による明示的な�
 
 ## 2026-12-01 ローカル実機復旧
 ユーザー提供の隔離環境を前提とするローカル復旧実行画面（対象6ed8a61c）で、Excel 16.0、事前診断、VBA_COMPILE、TRANSFER_CHRONOLOGY、GENERAL_SUMMARY、SAVE_REOPEN はPASS。synthetic native import and delta export は終了1で失敗。全スモークは未合格、Actions専用Runnerの許可は未変更。次の診断では既存試験の入口を包み、固定の処理段階とVBAエラー番号・固定の理由分類のみMMF_DELTA_FAILUREとして表示する。COMの生メッセージ・ファイルパス・顧客情報は出力しない。診断失敗は引き続き終了非ゼロとし、実機合格条件は変更しない。
+
+## 2026-12-01 専用Runnerへの移行
+管理者から隔離検証環境であること、および専用Runner起動・明示的な opt-in 設定を実施した旨の連絡あり。実行環境の合格は Actions の gate、Runner 割当て、readiness、compile、smoke の証跡により別途確認する。今回の検証対象は専用Excelインスタンスで差分複製を処理する修正版（42eee830）と同一コード。以降は指定ブランチの push による実機検証を優先し、結果が取得できるまで重複起動を避ける。顧客データは使用せず、main 統合・配布は保留。公開リポジトリのため専用環境の隔離条件と管理者の opt-in は維持する。
