@@ -614,6 +614,28 @@ Public Function MMF移管_統合残高候補() As Variant
 End Function
 
 ' 独立した確認用シート。正式まとめ表は上書きしない。
+Private Sub MMF移管_まとめ行出力(ByVal out As Worksheet, ByVal baseline As Double, ByVal openingS As Variant, ByVal openingG As Variant, ByVal result As Collection)
+    Dim r As Long, i As Long, rowData As Variant, rec As Variant
+    With out
+        r = 6
+        rowData = MMF口座_移管残高行(baseline, openingS, openingG)
+        rowData(3) = "開始残高"
+        For i = 1 To 8
+            .Cells(r, i).Value = rowData(i)
+        Next i
+        For Each rec In result
+            r = r + 1
+            rowData = MMF口座_移管残高行(CDbl(rec(0)), rec(4), rec(5))
+            rowData(3) = CStr(rec(2)) & " / " & CStr(rec(3)) & " / 順序 " & CStr(rec(1))
+            For i = 1 To 8
+                .Cells(r, i).Value = rowData(i)
+            Next i
+        Next rec
+        .Range("A6:B" & r).NumberFormat = "yyyy/mm/dd"
+        .Range("D6:H" & r).NumberFormat = "#,##0.########"
+    End With
+End Sub
+
 Public Sub MMF移管_まとめ候補作成()
     Dim rowData As Variant, out As Worksheet, existing As Worksheet, journal As Worksheet
     Dim result As Collection, rec As Variant, code As String, label As String, ccy As String, baseline As Double, r As Long
@@ -635,22 +657,7 @@ Public Sub MMF移管_まとめ候補作成()
         .Range("A2").Value2 = "'" & label
         .Range("A3").Value2 = ccy
         .Range("A5:H5").Value = Array("基準日", "終了日", "備考", "特定口座数量", "一般口座数量", "一般取得単価（円）", "合計数量", "合計取得費（円）")
-        r = 6
-        rowData = MMF口座_移管残高行(baseline, Array(journal.Range("B7").Value2, journal.Range("C7").Value2, journal.Range("D7").Value2), Array(journal.Range("B8").Value2, journal.Range("C8").Value2, journal.Range("D8").Value2))
-        rowData(3) = "開始残高"
-        For i = 1 To 8
-            .Cells(r, i).Value = rowData(i)
-        Next i
-        For Each rec In result
-            r = r + 1
-            rowData = MMF口座_移管残高行(CDbl(rec(0)), rec(4), rec(5))
-            rowData(3) = CStr(rec(2)) & " / " & CStr(rec(3)) & " / 順序 " & CStr(rec(1))
-            For i = 1 To 8
-                .Cells(r, i).Value = rowData(i)
-            Next i
-        Next rec
-        .Range("A6:B" & r).NumberFormat = "yyyy/mm/dd"
-        .Range("D6:H" & r).NumberFormat = "#,##0.########"
+        Call MMF移管_まとめ行出力(out, baseline, Array(journal.Range("B7").Value2, journal.Range("C7").Value2, journal.Range("D7").Value2), Array(journal.Range("B8").Value2, journal.Range("C8").Value2, journal.Range("D8").Value2), result)
         .Columns("A:H").ColumnWidth = 20
         .Columns("C").ColumnWidth = 30
         .Range("A5:H5").Font.Bold = True
@@ -928,6 +935,7 @@ Public Function MMF移管_時系列自己試験() As String
     If Abs(CDbl(g(2)) - 4800#) > 0.000001 Or Abs(CDbl(rec(8)) - 120#) > 0.000001 Then GoTo Failed
     summaryRow = MMF口座_移管残高行(CDbl(rec(0)), s, g)
     If summaryRow(4) <> 60# Or summaryRow(5) <> 40# Or summaryRow(6) <> 120# Or summaryRow(7) <> 100# Or summaryRow(8) <> 10800# Then GoTo Failed
+    Call MMF移管_まとめ出力自己試験(result)
     ' 全量移管・全量売却では両口座の残高ゼロ、一般単価は空欄。
     Set ev = New Collection
     ev.Add Array(45000#, 1#, "TRANSFER", "特定口座", 100#, 100#, 10000#, "synthetic")
@@ -979,3 +987,26 @@ Private Function MMF移管_試験拒否(ByVal ev As Collection, ByVal currencyCo
 Rejected:
     MMF移管_試験拒否 = (Err.Number = vbObjectError + expectedError)
 End Function
+
+Private Sub MMF移管_まとめ出力自己試験(ByVal result As Collection)
+    Dim tmp As Workbook, ws As Worksheet, oldAlerts As Boolean, oldEvents As Boolean, ok As Boolean
+    oldAlerts = Application.DisplayAlerts: oldEvents = Application.EnableEvents
+    On Error GoTo Finish
+    Application.EnableEvents = False
+    Set tmp = Application.Workbooks.Add(xlWBATWorksheet)
+    Set ws = tmp.Worksheets(1)
+    Call MMF移管_まとめ行出力(ws, 44999#, Array(0#, 0#, 0#), Array(0#, 0#, 0#), result)
+    If ws.Range("A6").Value2 <> 44999# Or ws.Range("C6").Value2 <> "開始残高" Then GoTo Finish
+    If Len(CStr(ws.Range("F6").Value2)) <> 0 Or Len(CStr(ws.Range("F7").Value2)) <> 0 Then GoTo Finish
+    If ws.Range("F8").Value2 <> 100# Or ws.Range("F9").Value2 <> 100# Or ws.Range("F10").Value2 <> 120# Then GoTo Finish
+    If ws.Range("D10").Value2 <> 60# Or ws.Range("E10").Value2 <> 40# Or ws.Range("G10").Value2 <> 100# Or ws.Range("H10").Value2 <> 10800# Then GoTo Finish
+    If ws.Range("A8").Value2 <> ws.Range("A9").Value2 Or ws.Range("C8").Value2 = ws.Range("C9").Value2 Then GoTo Finish
+    ok = True
+Finish:
+    On Error Resume Next
+    Application.DisplayAlerts = False
+    If Not tmp Is Nothing Then tmp.Close SaveChanges:=False
+    Application.DisplayAlerts = oldAlerts: Application.EnableEvents = oldEvents
+    On Error GoTo 0
+    If Not ok Then Err.Raise vbObjectError + 987, , "移管まとめセル出力 FAIL"
+End Sub

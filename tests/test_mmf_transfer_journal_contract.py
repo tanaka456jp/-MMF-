@@ -43,10 +43,16 @@ class TransferJournal(unittest.TestCase):
         self.assertIn('summaryRow(6) <> ""',S)
     def test_transfer_summary_candidate_is_separate_and_guarded(self):
         f=S.split("Public Sub MMF移管_まとめ候補作成()",1)[1].split("End Sub",1)[0]
-        for token in ("MMF移管_履歴検証(journal", "MMF口座_移管残高行", "既存候補を上書きしません", ".Cells(r, i).Value = rowData(i)", "For Each rec In result", 'rowData(3) = "開始残高"', ".Protect Password", "If Not out Is Nothing Then out.Delete"):
+        for token in ("MMF移管_履歴検証(journal", "MMF移管_まとめ行出力", "既存候補を上書きしません", ".Protect Password", "If Not out Is Nothing Then out.Delete"):
             self.assertIn(token,f)
         self.assertNotIn("ThisWorkbook.Save",f)
         self.assertIn('ws.Name = "移管まとめ候補"',S)
+    def test_transfer_summary_cell_output(self):
+        f=S.split("Private Sub MMF移管_まとめ行出力(",1)[1].split("End Sub",1)[0]
+        for token in ("MMF口座_移管残高行", ".Cells(r, i).Value = rowData(i)", "For Each rec In result"):
+            self.assertIn(token,f)
+        self.assertIn("Call MMF移管_まとめ出力自己試験(result)",S)
+        self.assertIn('ws.Range("F10").Value2 <> 120#',S)
     def test_transfer_summary_button(self):
         f=SEC.split("Public Sub MMF銘柄_起動時設定()",1)[1].split("End Sub",1)[0]
         self.assertIn('MMF銘柄_確認ボタン(ix, "MMF_TransferSummary", ix.Range("AG2:AI2"), "移管まとめ候補", "MMF移管_まとめ候補作成")',f)
