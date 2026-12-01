@@ -990,6 +990,7 @@ End Function
 
 Private Sub MMF移管_まとめ出力自己試験(ByVal result As Collection)
     Dim tmp As Workbook, ws As Worksheet, oldAlerts As Boolean, oldEvents As Boolean, ok As Boolean
+    Dim ev As New Collection, zeroResult As Collection
     oldAlerts = Application.DisplayAlerts: oldEvents = Application.EnableEvents
     On Error GoTo Finish
     Application.EnableEvents = False
@@ -1001,6 +1002,14 @@ Private Sub MMF移管_まとめ出力自己試験(ByVal result As Collection)
     If ws.Range("F8").Value2 <> 100# Or ws.Range("F9").Value2 <> 100# Or ws.Range("F10").Value2 <> 120# Then GoTo Finish
     If ws.Range("D10").Value2 <> 60# Or ws.Range("E10").Value2 <> 40# Or ws.Range("G10").Value2 <> 100# Or ws.Range("H10").Value2 <> 10800# Then GoTo Finish
     If ws.Range("A8").Value2 <> ws.Range("A9").Value2 Or ws.Range("C8").Value2 = ws.Range("C9").Value2 Then GoTo Finish
+    ws.Cells.Clear
+    ev.Add Array(45000#, 1#, "TRANSFER", "特定口座", 100#, 100#, 10000#, "synthetic")
+    ev.Add Array(45000#, 2#, "SELL", "一般口座", 100#, 120#, 15000#, "synthetic")
+    Set zeroResult = MMF移管_時系列試算(Array(100#, 100#, 10000#), Array(0#, 0#, 0#), ev, "USD")
+    Call MMF移管_まとめ行出力(ws, 44999#, Array(100#, 100#, 10000#), Array(0#, 0#, 0#), zeroResult)
+    If ws.Range("F7").Value2 <> 100# Or ws.Range("D7").Value2 <> 0# Then GoTo Finish
+    If Len(CStr(ws.Range("F8").Value2)) <> 0 Then GoTo Finish
+    If ws.Range("D8").Value2 <> 0# Or ws.Range("E8").Value2 <> 0# Or ws.Range("G8").Value2 <> 0# Or ws.Range("H8").Value2 <> 0# Then GoTo Finish
     ok = True
 Finish:
     On Error Resume Next
