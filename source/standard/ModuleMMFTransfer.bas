@@ -699,15 +699,37 @@ Private Sub MMF移管_まとめ行出力(ByVal out As Worksheet, ByVal baseline 
     End With
 End Sub
 
+Private Sub MMF移管_統合行出力(ByVal out As Worksheet, ByVal joined As Collection)
+    Dim rec As Variant, rowData As Variant, r As Long, i As Long
+    r = 5
+    For Each rec In joined
+        r = r + 1
+        rowData = MMF口座_移管残高行(CDbl(rec(0)), rec(4), rec(5))
+        rowData(3) = CStr(rec(2))
+        If CDbl(rec(1)) > 0# Then rowData(3) = rowData(3) & " / " & CStr(rec(3)) & " / " & CStr(rec(1))
+        For i = 1 To 8
+            out.Cells(r, i).Value = rowData(i)
+        Next i
+    Next rec
+    out.Range("A6:B" & r).NumberFormat = "yyyy/mm/dd"
+    out.Range("D6:H" & r).NumberFormat = "#,##0.########"
+End Sub
+
 Public Sub MMF移管_まとめ候補作成()
     Dim rowData As Variant, out As Worksheet, existing As Worksheet, journal As Worksheet
     Dim result As Collection, rec As Variant, code As String, label As String, ccy As String, baseline As Double, r As Long
+    Dim spec As Worksheet, gen As Worksheet, prior As Collection, joined As Collection, openingS As Variant, openingG As Variant
     Dim i As Long, oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean, success As Boolean, msg As String
     On Error GoTo Failed
     If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Or ThisWorkbook.ProtectStructure Or ThisWorkbook.Date1904 Then Exit Sub
     Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
     Set result = MMF移管_履歴検証(journal, code, label, ccy, baseline)
     If result.Count = 0 Then Err.Raise vbObjectError + 995, , "移管履歴が空です。"
+    Call MMF移管_登録口座取得(code, spec, gen, label, ccy)
+    openingS = Array(journal.Range("B7").Value2, journal.Range("C7").Value2, journal.Range("D7").Value2)
+    openingG = Array(journal.Range("B8").Value2, journal.Range("C8").Value2, journal.Range("D8").Value2)
+    Set prior = MMF移管_既存履歴投影(spec, gen, baseline)
+    Set joined = MMF移管_履歴連結(prior, result, baseline, openingS, openingG)
     For Each existing In ThisWorkbook.Worksheets
         If existing.Name = "移管まとめ候補" Then Err.Raise vbObjectError + 995, , "既存候補を上書きしません。"
     Next existing
@@ -720,7 +742,7 @@ Public Sub MMF移管_まとめ候補作成()
         .Range("A2").Value2 = "'" & label
         .Range("A3").Value2 = ccy
         .Range("A5:H5").Value = Array("基準日", "終了日", "備考", "特定口座数量", "一般口座数量", "一般取得単価（円）", "合計数量", "合計取得費（円）")
-        Call MMF移管_まとめ行出力(out, baseline, Array(journal.Range("B7").Value2, journal.Range("C7").Value2, journal.Range("D7").Value2), Array(journal.Range("B8").Value2, journal.Range("C8").Value2, journal.Range("D8").Value2), result)
+        Call MMF移管_統合行出力(out, joined)
         .Columns("A:H").ColumnWidth = 20
         .Columns("C").ColumnWidth = 30
         .Range("A5:H5").Font.Bold = True

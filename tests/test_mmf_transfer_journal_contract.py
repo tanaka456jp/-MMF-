@@ -43,7 +43,7 @@ class TransferJournal(unittest.TestCase):
         self.assertIn('summaryRow(6) <> ""',S)
     def test_transfer_summary_candidate_is_separate_and_guarded(self):
         f=S.split("Public Sub MMF移管_まとめ候補作成()",1)[1].split("End Sub",1)[0]
-        for token in ("MMF移管_履歴検証(journal", "MMF移管_まとめ行出力", "既存候補を上書きしません", ".Protect Password", "If Not out Is Nothing Then out.Delete"):
+        for token in ("MMF移管_履歴検証(journal", "MMF移管_統合行出力", "MMF移管_既存履歴投影", "MMF移管_履歴連結", "既存候補を上書きしません", ".Protect Password", "If Not out Is Nothing Then out.Delete"):
             self.assertIn(token,f)
         self.assertNotIn("ThisWorkbook.Save",f)
         self.assertIn('ws.Name = "移管まとめ候補"',S)
