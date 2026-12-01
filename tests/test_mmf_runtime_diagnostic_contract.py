@@ -25,5 +25,34 @@ class RuntimeDiagnostic(unittest.TestCase):
         self.assertIn("REASON=[a-z_]+$') {",P)
         self.assertLess(P.index("throw 'Synthetic native import or delta export failed'"),P.index("$fullStaged = [IO.Path]::GetFullPath($staged)"))
         self.assertLess(P.index("Malformed synthetic diagnostic marker"),P.index("DELTA_EXPORT=PASS"))
+    def test_diagnostic_survives_output_stream_filtering(self):
+        marker = P.index("if ($staged -cmatch")
+        assign = P.index("$stage = $staged", marker)
+        emit = P.index("Write-Output $staged", marker)
+        fail = P.index("throw 'Synthetic native import or delta export failed'", marker)
+        self.assertLess(marker, assign)
+        self.assertLess(assign, emit)
+        self.assertLess(emit, fail)
+        self.assertEqual(P.count("$stage = $staged"), 1)
+        self.assertIn("'MMF Excel smoke failed at stage: ' + $stage + '; HRESULT: ' + $_.Exception.HResult", P)
+        self.assertNotIn("$_.Exception.Message", P)
+
+    def test_diagnostic_call_and_output_checks_have_distinct_stages(self):
+        checkpoints = (
+            (": invoke diagnostic macro", "$staged = [string]$excel.Run($exportMacro)"),
+            (": classify return", "if ($staged -cmatch"),
+            (": normalize output path", "$fullStaged = [IO.Path]::GetFullPath($staged)"),
+            (": verify isolated path", "if (-not $fullStaged.StartsWith"),
+            (": verify staged file", "if (-not (Test-Path -LiteralPath $fullStaged"),
+            (": hash staged file", "$stageHash = (Get-FileHash"),
+        )
+        last = -1
+        for label, action in checkpoints:
+            stage = P.index("$stage = 'synthetic native import and delta export" + label + "'")
+            pos = P.index(action, stage)
+            self.assertLess(last, stage)
+            self.assertLess(stage, pos)
+            last = pos
+        self.assertLess(P.index("Empty synthetic diagnostic return"), P.index("$fullStaged = [IO.Path]::GetFullPath($staged)"))
 if __name__=="__main__":
     unittest.main()
