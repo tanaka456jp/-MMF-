@@ -770,6 +770,61 @@ Private Sub MMF移管_期間出力(ByVal out As Worksheet, ByVal records As Coll
     End If
 End Sub
 
+Private Sub MMF移管_印刷ボタン(ByVal ws As Worksheet, ByVal caption As String, ByVal macroName As String, ByVal target As Range)
+    Dim shp As Shape
+    Set shp = ws.Shapes.AddFormControl(xlButtonControl, target.Left, target.Top, target.Width, target.Height)
+    shp.TextFrame.Characters.Text = caption
+    shp.OnAction = "'" & Replace(ThisWorkbook.Name, "'", "''") & "'!" & macroName
+End Sub
+
+Private Function MMF移管_印刷範囲(ByVal ws As Worksheet, ByVal firstCol As Long) As Range
+    Dim lastRow As Long
+    Select Case firstCol
+        Case 1, 10, 19
+        Case Else: Err.Raise vbObjectError + 995, , "印刷区分が不正です。"
+    End Select
+    lastRow = ws.Cells(ws.Rows.Count, firstCol).End(xlUp).Row
+    If lastRow < 6 Then Err.Raise vbObjectError + 995, , "印刷対象がありません。"
+    Set MMF移管_印刷範囲 = ws.Range(ws.Cells(4, firstCol), ws.Cells(lastRow, firstCol + 7))
+End Function
+
+Private Sub MMF移管_候補印刷(ByVal firstCol As Long)
+    Dim ws As Worksheet, area As Range, oldArea As String, oldTitles As String, captured As Boolean, msg As String
+    On Error GoTo Failed
+    If Not (ActiveWorkbook Is ThisWorkbook) Then Exit Sub
+    Set ws = ThisWorkbook.Worksheets("移管まとめ候補")
+    If Not (ActiveSheet Is ws) Then Exit Sub
+    If Not ws.ProtectContents Or CStr(ws.Range("A1").Value2) <> "移管まとめ候補（未反映・申告資料不可）" Then Exit Sub
+    Set area = MMF移管_印刷範囲(ws, firstCol)
+    oldArea = ws.PageSetup.PrintArea: oldTitles = ws.PageSetup.PrintTitleRows: captured = True
+    ws.PageSetup.PrintArea = area.Address
+    ws.PageSetup.PrintTitleRows = "$4:$5"
+    ws.PrintPreview
+    GoTo Finish
+Failed:
+    msg = Err.Description
+Finish:
+    On Error Resume Next
+    If captured Then
+        ws.PageSetup.PrintArea = oldArea
+        ws.PageSetup.PrintTitleRows = oldTitles
+    End If
+    On Error GoTo 0
+    If Len(msg) > 0 Then MsgBox msg, vbExclamation
+End Sub
+
+Public Sub MMF移管_明細印刷()
+    Call MMF移管_候補印刷(1)
+End Sub
+
+Public Sub MMF移管_年次印刷()
+    Call MMF移管_候補印刷(10)
+End Sub
+
+Public Sub MMF移管_月次印刷()
+    Call MMF移管_候補印刷(19)
+End Sub
+
 Public Sub MMF移管_まとめ候補作成()
     Dim rowData As Variant, out As Worksheet, existing As Worksheet, journal As Worksheet
     Dim result As Collection, rec As Variant, code As String, label As String, ccy As String, baseline As Double, r As Long
@@ -800,8 +855,9 @@ Public Sub MMF移管_まとめ候補作成()
         Call MMF移管_統合行出力(out, joined)
         .Range("J5:Q5").Value = .Range("A5:H5").Value
         .Range("S5:Z5").Value = .Range("A5:H5").Value
-        .Range("J4").Value2 = "年次残高（候補）"
-        .Range("S4").Value2 = "月次残高（候補）"
+        .Range("A4").Value2 = "明細（未反映・申告資料不可）"
+        .Range("J4").Value2 = "年次残高（未反映・申告資料不可）"
+        .Range("S4").Value2 = "月次残高（未反映・申告資料不可）"
         Call MMF移管_期間出力(out, MMF移管_期間集約(joined, False), 10)
         Call MMF移管_期間出力(out, MMF移管_期間集約(joined, True), 19)
         .Columns("J:Z").ColumnWidth = 20
@@ -816,6 +872,9 @@ Public Sub MMF移管_まとめ候補作成()
         .Columns("A:H").ColumnWidth = 20
         .Columns("C").ColumnWidth = 30
         .Range("A5:H5").Font.Bold = True
+        Call MMF移管_印刷ボタン(out, "明細印刷", "MMF移管_明細印刷", .Range("D2:E2"))
+        Call MMF移管_印刷ボタン(out, "年次印刷", "MMF移管_年次印刷", .Range("F2:G2"))
+        Call MMF移管_印刷ボタン(out, "月次印刷", "MMF移管_月次印刷", .Range("H2:I2"))
         .Cells.Locked = True
         .Protect Password:="1234"
     End With
@@ -1193,6 +1252,8 @@ Private Sub MMF移管_まとめ出力自己試験(ByVal result As Collection)
     If ws.Range("J7").Value2 <> CDbl(DateSerial(2023, 12, 31)) Or ws.Range("L7").Value2 <> "無取引期間末残高" Or ws.Range("O7").Value2 <> 100# Or ws.Range("Q7").Value2 <> 10000# Then GoTo Finish
     If ws.Range("S19").Value2 <> CDbl(DateSerial(2024, 1, 31)) Or ws.Range("X19").Value2 <> 100# Or ws.Range("Z19").Value2 <> 10000# Then GoTo Finish
     If ws.Range("S20").Value2 <> CDbl(DateSerial(2024, 2, 1)) Or Len(CStr(ws.Range("X20").Value2)) <> 0 Then GoTo Finish
+    If MMF移管_印刷範囲(ws, 10).Address <> "$J$4:$Q$8" Then GoTo Finish
+    If MMF移管_印刷範囲(ws, 19).Address <> "$S$4:$Z$20" Then GoTo Finish
     ok = True
 Finish:
     On Error Resume Next
