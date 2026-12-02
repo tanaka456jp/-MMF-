@@ -35,6 +35,12 @@ class TransferJournal(unittest.TestCase):
             self.assertIn(token,f)
         for token in (".Save", ".Delete", ".Value2 =", ".Unprotect", ".Add(", "EnableEvents"):
             self.assertNotIn(token,f)
+    def test_unified_history_candidate_is_read_only(self):
+        f=S.split("Public Function MMF移管_統合履歴候補()",1)[1].split("End Function",1)[0]
+        for token in ("MMF移管_履歴検証(journal", "MMF移管_登録口座取得", "MMF移管_既存履歴投影", "MMF移管_履歴連結(prior, result, baseline, openingS, openingG)"):
+            self.assertIn(token,f)
+        for token in (".Save", ".Delete", ".Value2 =", ".Unprotect", "EnableEvents"):
+            self.assertNotIn(token,f)
     def test_transfer_summary_projection_uses_existing_row_builder(self):
         f=A.split("Public Function MMF口座_移管残高行(",1)[1].split("End Function",1)[0]
         self.assertIn("MMF口座_行追加(records",f)

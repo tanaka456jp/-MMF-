@@ -632,6 +632,21 @@ Private Function MMF移管_基準日残高抽出(ByVal result As Collection, ByV
     MMF移管_基準日残高抽出 = Array(cutoff, lastDay, selectedS, selectedG, cutoff <= CDbl(rec(0)))
 End Function
 
+' Read-only unified history for downstream candidate consumers.
+Public Function MMF移管_統合履歴候補() As Collection
+    Dim journal As Worksheet, result As Collection, prior As Collection
+    Dim spec As Worksheet, gen As Worksheet, code As String, label As String, ccy As String, baseline As Double
+    Dim openingS As Variant, openingG As Variant
+    Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
+    Set result = MMF移管_履歴検証(journal, code, label, ccy, baseline)
+    If result.Count = 0 Then Err.Raise vbObjectError + 995, , "移管履歴が空です。"
+    Call MMF移管_登録口座取得(code, spec, gen, label, ccy)
+    openingS = Array(journal.Range("B7").Value2, journal.Range("C7").Value2, journal.Range("D7").Value2)
+    openingG = Array(journal.Range("B8").Value2, journal.Range("C8").Value2, journal.Range("D8").Value2)
+    Set prior = MMF移管_既存履歴投影(spec, gen, baseline)
+    Set MMF移管_統合履歴候補 = MMF移管_履歴連結(prior, result, baseline, openingS, openingG)
+End Function
+
 Public Function MMF移管_統合残高候補() As Variant
     Dim journal As Worksheet, result As Collection, rec As Variant
     Dim code As String, label As String, ccy As String, baseline As Double
