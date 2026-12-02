@@ -650,6 +650,17 @@ Private Function MMF移管_既存履歴投影(ByVal spec As Worksheet, ByVal gen
         result.Add Array(day, r, "既存取引", MMF銘柄_口座種別(ws), states(1), states(2))
         pos(chosen) = r + 1
     Loop
+    If result.Count > 0 Then
+        Dim firstRec As Variant, initialS As Variant, initialG As Variant
+        firstRec = result(1)
+        initialS = Array(spec.Range("B4").Value2, spec.Range("D4").Value2, spec.Range("F4").Value2)
+        initialG = Array(gen.Range("B4").Value2, gen.Range("D4").Value2, gen.Range("F4").Value2)
+        If CDbl(firstRec(0)) > 61# Then
+            If CDbl(initialS(0)) + CDbl(initialG(0)) > 0# Then
+                result.Add Array(CDbl(firstRec(0)) - 1#, 0#, "期首残高（初回取引前）", "", initialS, initialG), Before:=1
+            End If
+        End If
+    End If
     Set MMF移管_既存履歴投影 = result
 End Function
 
@@ -709,6 +720,15 @@ Private Function MMF移管_期間集約(ByVal joined As Collection, ByVal monthl
         End If
         If period <> 0# And nextPeriod <> period Then
             result.Add Array(period, 0#, "期間末残高", "", lastRec(4), lastRec(5))
+            Do
+                If monthly Then
+                    period = CDbl(DateSerial(Year(CDate(period)), Month(CDate(period)) + 2, 0))
+                Else
+                    period = CDbl(DateSerial(Year(CDate(period)) + 1, 12, 31))
+                End If
+                If period >= nextPeriod Then Exit Do
+                result.Add Array(period, 0#, "無取引期間末残高", "", lastRec(4), lastRec(5))
+            Loop
         End If
         period = nextPeriod
         lastRec = rec
@@ -1163,6 +1183,16 @@ Private Sub MMF移管_まとめ出力自己試験(ByVal result As Collection)
     If ws.Range("S7").Value2 <> CDbl(DateSerial(2024, 1, 31)) Or ws.Range("V7").Value2 <> 60# Or ws.Range("W7").Value2 <> 30# Or ws.Range("X7").Value2 <> 100# Or ws.Range("Y7").Value2 <> 90# Or ws.Range("Z7").Value2 <> 9000# Then GoTo Finish
     If ws.Range("S8").Value2 <> CDbl(DateSerial(2024, 2, 1)) Or ws.Range("U8").Value2 <> "最終取引日現在" Or Len(CStr(ws.Range("X8").Value2)) <> 0 Or ws.Range("Z8").Value2 <> 6000# Then GoTo Finish
     If Len(CStr(ws.Range("J8").Value2)) <> 0 Or Len(CStr(ws.Range("S9").Value2)) <> 0 Then GoTo Finish
+    ws.Cells.Clear
+    Set ev = New Collection
+    ev.Add Array(CDbl(DateSerial(2022, 12, 29)), 1#, "TRANSFER", "特定口座", 40#, 40#, 4000#, "synthetic")
+    ev.Add Array(CDbl(DateSerial(2024, 2, 1)), 1#, "SELL", "一般口座", 40#, 48#, 6000#, "synthetic")
+    Set zeroResult = MMF移管_時系列試算(Array(100#, 100#, 10000#), Array(0#, 0#, 0#), ev, "USD")
+    Call MMF移管_期間出力(ws, MMF移管_期間集約(zeroResult, False), 10)
+    Call MMF移管_期間出力(ws, MMF移管_期間集約(zeroResult, True), 19)
+    If ws.Range("J7").Value2 <> CDbl(DateSerial(2023, 12, 31)) Or ws.Range("L7").Value2 <> "無取引期間末残高" Or ws.Range("O7").Value2 <> 100# Or ws.Range("Q7").Value2 <> 10000# Then GoTo Finish
+    If ws.Range("S19").Value2 <> CDbl(DateSerial(2024, 1, 31)) Or ws.Range("X19").Value2 <> 100# Or ws.Range("Z19").Value2 <> 10000# Then GoTo Finish
+    If ws.Range("S20").Value2 <> CDbl(DateSerial(2024, 2, 1)) Or Len(CStr(ws.Range("X20").Value2)) <> 0 Then GoTo Finish
     ok = True
 Finish:
     On Error Resume Next
