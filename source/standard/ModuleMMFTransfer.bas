@@ -1146,6 +1146,23 @@ Private Sub MMF移管_まとめ出力自己試験(ByVal result As Collection)
     If ws.Range("F7").Value2 <> 100# Or ws.Range("D7").Value2 <> 0# Then GoTo Finish
     If Len(CStr(ws.Range("F8").Value2)) <> 0 Then GoTo Finish
     If ws.Range("D8").Value2 <> 0# Or ws.Range("E8").Value2 <> 0# Or ws.Range("G8").Value2 <> 0# Or ws.Range("H8").Value2 <> 0# Then GoTo Finish
+    ' 年月境界の実セル照合。最終期間は未確定のため最終取引日を表示。
+    ws.Cells.Clear
+    Set ev = New Collection
+    ev.Add Array(CDbl(DateSerial(2023, 12, 29)), 1#, "TRANSFER", "特定口座", 40#, 40#, 4000#, "synthetic")
+    ev.Add Array(CDbl(DateSerial(2024, 1, 4)), 1#, "SELL", "一般口座", 10#, 12#, 1500#, "synthetic")
+    ev.Add Array(CDbl(DateSerial(2024, 2, 1)), 1#, "SELL", "一般口座", 30#, 36#, 4500#, "synthetic")
+    Set zeroResult = MMF移管_時系列試算(Array(100#, 100#, 10000#), Array(0#, 0#, 0#), ev, "USD")
+    Call MMF移管_期間出力(ws, MMF移管_期間集約(zeroResult, False), 10)
+    Call MMF移管_期間出力(ws, MMF移管_期間集約(zeroResult, True), 19)
+    If ws.Range("J6").Value2 <> CDbl(DateSerial(2023, 12, 31)) Or ws.Range("L6").Value2 <> "期間末残高" Then GoTo Finish
+    If ws.Range("M6").Value2 <> 60# Or ws.Range("N6").Value2 <> 40# Or ws.Range("O6").Value2 <> 100# Or ws.Range("P6").Value2 <> 100# Or ws.Range("Q6").Value2 <> 10000# Then GoTo Finish
+    If ws.Range("J7").Value2 <> CDbl(DateSerial(2024, 2, 1)) Or ws.Range("L7").Value2 <> "最終取引日現在" Then GoTo Finish
+    If ws.Range("M7").Value2 <> 60# Or ws.Range("N7").Value2 <> 0# Or Len(CStr(ws.Range("O7").Value2)) <> 0 Or ws.Range("P7").Value2 <> 60# Or ws.Range("Q7").Value2 <> 6000# Then GoTo Finish
+    If ws.Range("S6").Value2 <> CDbl(DateSerial(2023, 12, 31)) Or ws.Range("X6").Value2 <> 100# Or ws.Range("Z6").Value2 <> 10000# Then GoTo Finish
+    If ws.Range("S7").Value2 <> CDbl(DateSerial(2024, 1, 31)) Or ws.Range("V7").Value2 <> 60# Or ws.Range("W7").Value2 <> 30# Or ws.Range("X7").Value2 <> 100# Or ws.Range("Y7").Value2 <> 90# Or ws.Range("Z7").Value2 <> 9000# Then GoTo Finish
+    If ws.Range("S8").Value2 <> CDbl(DateSerial(2024, 2, 1)) Or ws.Range("U8").Value2 <> "最終取引日現在" Or Len(CStr(ws.Range("X8").Value2)) <> 0 Or ws.Range("Z8").Value2 <> 6000# Then GoTo Finish
+    If Len(CStr(ws.Range("J8").Value2)) <> 0 Or Len(CStr(ws.Range("S9").Value2)) <> 0 Then GoTo Finish
     ok = True
 Finish:
     On Error Resume Next
