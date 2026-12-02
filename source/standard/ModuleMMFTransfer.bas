@@ -1027,18 +1027,25 @@ Public Sub MMF移管_繰越候補作成()
         Set out = Nothing
         Err.Raise vbObjectError + 995, , "同年候補を上書きしません。"
     End If
-    a = rec(4): b = rec(5)
+    Dim snapshot As Variant, unit As Variant
+    snapshot = MMF移管_基準日残高抽出(result, baseline, closing, _
+        Array(journal.Range("B7").Value2, journal.Range("C7").Value2, journal.Range("D7").Value2), _
+        Array(journal.Range("B8").Value2, journal.Range("C8").Value2, journal.Range("D8").Value2))
+    a = snapshot(2): b = snapshot(3)
+    unit = Empty
+    If CDbl(b(0)) > 0# Then unit = CDbl(b(2)) / CDbl(b(0))
     oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts: captured = True
     Application.EnableEvents = False
     Set out = ThisWorkbook.Worksheets.Add(After:=journal): out.Name = sheetName
     With out
         .Range("A1").Value2 = "移管後の翌年繰越候補（未反映・申告資料不可）"
         .Range("A2").Value2 = "対象銘柄のみ。全銘柄の正式繰越ではありません。履歴候補から再計算。"
+        .Range("A4").Value2 = "年末までの全履歴収録は利用者確認。自動証明ではありません。"
         .Range("A3").Value2 = "前年末基準日": .Range("B3").Value2 = closing
         .Range("B3").NumberFormat = "yyyy/mm/dd"
         .Range("A5:J5").Value = Array("銘柄コード", "銘柄名", "通貨", "口座区分", "期首数量候補", "期首外貨簿価候補", "期首円貨簿価候補", "一般取得単価（円）", "基準日", "最終取引日")
-        .Range("A6:J6").Value2 = Array("'" & code, "'" & label, ccy, "一般口座", b(0), b(1), b(2), rec(8), closing, rec(0))
-        .Range("A7:J7").Value2 = Array("'" & code, "'" & label, ccy, "特定口座", a(0), a(1), a(2), Empty, closing, rec(0))
+        .Range("A6:J6").Value2 = Array("'" & code, "'" & label, ccy, "一般口座", b(0), b(1), b(2), unit, closing, snapshot(1))
+        .Range("A7:J7").Value2 = Array("'" & code, "'" & label, ccy, "特定口座", a(0), a(1), a(2), Empty, closing, snapshot(1))
         .Range("I6:J7").NumberFormat = "yyyy/mm/dd"
         .Range("E6:H7").NumberFormat = "#,##0.########"
         .Columns("A:J").ColumnWidth = 22
