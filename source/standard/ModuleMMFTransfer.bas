@@ -871,19 +871,15 @@ End Sub
 
 Public Sub MMF移管_まとめ候補作成()
     Dim rowData As Variant, out As Worksheet, existing As Worksheet, journal As Worksheet
-    Dim result As Collection, rec As Variant, code As String, label As String, ccy As String, baseline As Double, r As Long
-    Dim spec As Worksheet, gen As Worksheet, prior As Collection, joined As Collection, openingS As Variant, openingG As Variant
+    Dim label As String, ccy As String
+    Dim joined As Collection
     Dim i As Long, oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean, success As Boolean, msg As String
     On Error GoTo Failed
     If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Or ThisWorkbook.ProtectStructure Or ThisWorkbook.Date1904 Then Exit Sub
+    Set joined = MMF移管_統合履歴候補()
     Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
-    Set result = MMF移管_履歴検証(journal, code, label, ccy, baseline)
-    If result.Count = 0 Then Err.Raise vbObjectError + 995, , "移管履歴が空です。"
-    Call MMF移管_登録口座取得(code, spec, gen, label, ccy)
-    openingS = Array(journal.Range("B7").Value2, journal.Range("C7").Value2, journal.Range("D7").Value2)
-    openingG = Array(journal.Range("B8").Value2, journal.Range("C8").Value2, journal.Range("D8").Value2)
-    Set prior = MMF移管_既存履歴投影(spec, gen, baseline)
-    Set joined = MMF移管_履歴連結(prior, result, baseline, openingS, openingG)
+    label = CStr(journal.Range("B3").Value2)
+    ccy = CStr(journal.Range("B4").Value2)
     For Each existing In ThisWorkbook.Worksheets
         If existing.Name = "移管まとめ候補" Then Err.Raise vbObjectError + 995, , "既存候補を上書きしません。"
     Next existing
