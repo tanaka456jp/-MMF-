@@ -603,6 +603,35 @@ End Function
 ' 正式統合前の読取専用境界。保護済み履歴を再検証し、最終両口座残高を返す。
 ' 戻り値: 銘柄コード、銘柄名、通貨、開始日、最終日、特定残高、一般残高、一般円単価。
 ' 通常処理停止は解除しない。台帳・履歴・保存状態は変更しない。
+' Validated year-end snapshot for future carry-forward integration; no ledger writes.
+Public Function MMF移管_年末残高候補(ByVal targetYear As Long) As Variant
+    Dim journal As Worksheet, result As Collection, rec As Variant, selected As Variant
+    Dim code As String, label As String, ccy As String, baseline As Double, cutoff As Double
+    If targetYear < 1901 Or targetYear > 9998 Then Err.Raise vbObjectError + 995, , "対象年が不正です。"
+    Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
+    Set result = MMF移管_履歴検証(journal, code, label, ccy, baseline)
+    cutoff = CDbl(DateSerial(targetYear, 12, 31))
+    MMF移管_年末残高候補 = MMF移管_基準日残高抽出(result, baseline, cutoff, _
+        Array(journal.Range("B7").Value2, journal.Range("C7").Value2, journal.Range("D7").Value2), _
+        Array(journal.Range("B8").Value2, journal.Range("C8").Value2, journal.Range("D8").Value2))
+End Function
+
+Private Function MMF移管_基準日残高抽出(ByVal result As Collection, ByVal baseline As Double, ByVal cutoff As Double, ByVal openingS As Variant, ByVal openingG As Variant) As Variant
+    Dim rec As Variant, selectedS As Variant, selectedG As Variant, lastDay As Double
+    If cutoff < baseline Or result.Count = 0 Then Err.Raise vbObjectError + 995, , "基準日残高を確認できません。"
+    selectedS = openingS: selectedG = openingG: lastDay = baseline
+    For Each rec In result
+        If CDbl(rec(0)) <= cutoff Then
+            selectedS = rec(4): selectedG = rec(5): lastDay = CDbl(rec(0))
+        Else
+            Exit For
+        End If
+    Next rec
+    ' Do not claim completeness beyond the last documented event.
+    rec = result(result.Count)
+    MMF移管_基準日残高抽出 = Array(cutoff, lastDay, selectedS, selectedG, cutoff <= CDbl(rec(0)))
+End Function
+
 Public Function MMF移管_統合残高候補() As Variant
     Dim journal As Worksheet, result As Collection, rec As Variant
     Dim code As String, label As String, ccy As String, baseline As Double
@@ -1274,6 +1303,13 @@ Private Sub MMF移管_履歴連結自己試験(ByVal later As Collection)
     If rec(0) <> 44999# Or rec(2) <> "移管開始残高" Then GoTo Failed
     rec = joined(joined.Count)
     If rec(8) <> 120# Then GoTo Failed
+    Dim snapshot As Variant, balance As Variant
+    snapshot = MMF移管_基準日残高抽出(later, 44999#, 44999#, zero, zero)
+    balance = snapshot(3)
+    If CDbl(balance(0)) <> 0# Or Not CBool(snapshot(4)) Then GoTo Failed
+    snapshot = MMF移管_基準日残高抽出(later, 44999#, 45003#, zero, zero)
+    balance = snapshot(3)
+    If CDbl(balance(2)) <> 4800# Or CBool(snapshot(4)) Then GoTo Failed
     Dim annual As Collection, monthly As Collection
     Set annual = MMF移管_期間集約(joined, False)
     Set monthly = MMF移管_期間集約(joined, True)
