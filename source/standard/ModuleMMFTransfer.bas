@@ -609,7 +609,8 @@ Public Function MMF移管_年末残高候補(ByVal targetYear As Long) As Varian
     Dim code As String, label As String, ccy As String, baseline As Double, cutoff As Double
     If targetYear < 1901 Or targetYear > 9998 Then Err.Raise vbObjectError + 995, , "対象年が不正です。"
     Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
-    Set result = MMF移管_履歴検証(journal, code, label, ccy, baseline)
+    Set result = MMF移管_統合履歴候補()
+    baseline = CDbl(journal.Range("B5").Value2)
     cutoff = CDbl(DateSerial(targetYear, 12, 31))
     MMF移管_年末残高候補 = MMF移管_基準日残高抽出(result, baseline, cutoff, _
         Array(journal.Range("B7").Value2, journal.Range("C7").Value2, journal.Range("D7").Value2), _
@@ -1039,9 +1040,7 @@ Public Sub MMF移管_繰越候補作成()
         Err.Raise vbObjectError + 995, , "同年候補を上書きしません。"
     End If
     Dim snapshot As Variant, unit As Variant
-    snapshot = MMF移管_基準日残高抽出(result, baseline, closing, _
-        Array(journal.Range("B7").Value2, journal.Range("C7").Value2, journal.Range("D7").Value2), _
-        Array(journal.Range("B8").Value2, journal.Range("C8").Value2, journal.Range("D8").Value2))
+    snapshot = MMF移管_年末残高候補(yearNo - 1)
     a = snapshot(2): b = snapshot(3)
     unit = Empty
     If CDbl(b(0)) > 0# Then unit = CDbl(b(2)) / CDbl(b(0))
