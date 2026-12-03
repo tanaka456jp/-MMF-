@@ -4623,12 +4623,20 @@ Private Sub MMF銘柄_新規反映複製(ByVal ix As Worksheet, ByVal review As 
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set target = Nothing: Set registry = Nothing: Set opening = Nothing: Set history = Nothing: Set marker = Nothing: Set sh = Nothing
     copyBook.Save
-    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_close_write"
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_close_write_identity"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     If copyBook Is ThisWorkbook Then Err.Raise vbObjectError + 990, , "元ブックの終了は禁止です。"
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_close_write_owner"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     If Not (copyBook.Application Is copyExcel) Then Err.Raise vbObjectError + 990, , "別Excelの終了は禁止です。"
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_close_write_release"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set target = Nothing: Set registry = Nothing: Set opening = Nothing: Set history = Nothing: Set marker = Nothing
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_close_write_call"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     copyBook.Close SaveChanges:=False
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_close_write_return"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set copyBook = Nothing
     If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_shutdown_write"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
