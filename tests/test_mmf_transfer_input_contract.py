@@ -23,7 +23,10 @@ class TransferAdapter(unittest.TestCase):
         self.assertIn('acct <> "特定口座"',E)
         self.assertIn("同一移管の重複候補",E)
         self.assertIn("同一名義・同一金融機関",T)
-        self.assertIn("If Not hasTransfer Then",E)
+        self.assertIn("Optional ByVal requireTransfer As Boolean = True",E)
+        self.assertIn("If requireTransfer And Not hasTransfer Then",E)
+        self.assertIn("MMF移管_入力イベント(inputWs, baseline)",T)
+        self.assertIn("MMF移管_入力イベント(src, baseline)",S)
     def test_registered_buttons_and_no_posting(self):
         self.assertIn('"MMF移管_時系列入力作成"',I)
         self.assertIn('"MMF移管_時系列入力試算"',I)
