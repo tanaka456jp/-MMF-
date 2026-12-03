@@ -734,6 +734,10 @@ Public Function MMF移管_追加入力候補(ByVal inputWs As Worksheet) As Coll
     Next r
     If CStr(inputWs.Range("B2").Value2) <> CStr(state(0)) Or CStr(inputWs.Range("B3").Value2) <> CStr(state(1)) Or CStr(inputWs.Range("B4").Value2) <> CStr(state(2)) Or MMF移管_数値(inputWs.Range("B5").Value2, "追加基準日") <> CDbl(state(4)) Then Err.Raise vbObjectError + 994, , "追加開始情報が変化しました。"
     Set ev = MMF移管_入力イベント(inputWs, CDbl(state(4)), False)
+    Dim item As Variant
+    For Each item In ev
+        If CStr(item(2)) = "TRANSFER" Then Err.Raise vbObjectError + 994, , "追加入力は通常売買に限ります。"
+    Next item
     Set MMF移管_追加入力候補 = MMF移管_追加統合候補(ev)
 End Function
 
@@ -1048,6 +1052,71 @@ Public Sub MMF移管_まとめ候補作成()
     GoTo Finish
 Failed:
     msg = "移管まとめ候補作成中止：" & Err.Description
+Finish:
+    On Error Resume Next
+    If captured Then
+        If Not success Then
+            Application.DisplayAlerts = False
+            If Not out Is Nothing Then out.Delete
+        End If
+        Application.DisplayAlerts = oldAlerts: Application.EnableEvents = oldEvents
+    End If
+    On Error GoTo 0
+    MsgBox msg, vbInformation
+End Sub
+
+Public Sub MMF移管_追加まとめ候補作成()
+    Dim rowData As Variant, out As Worksheet, existing As Worksheet, journal As Worksheet
+    Dim label As String, ccy As String
+    Dim joined As Collection
+    Dim i As Long, oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean, success As Boolean, msg As String
+    On Error GoTo Failed
+    If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Or ThisWorkbook.ProtectStructure Or ThisWorkbook.Date1904 Then Exit Sub
+    Set joined = MMF移管_追加入力候補(ThisWorkbook.Worksheets("移管後追加入力"))
+    Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
+    label = CStr(journal.Range("B3").Value2)
+    ccy = CStr(journal.Range("B4").Value2)
+    For Each existing In ThisWorkbook.Worksheets
+        If existing.Name = "移管追加まとめ候補" Then Err.Raise vbObjectError + 995, , "既存候補を上書きしません。"
+    Next existing
+    oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts: captured = True
+    Application.EnableEvents = False
+    Set out = ThisWorkbook.Worksheets.Add
+    out.Name = "移管追加まとめ候補"
+    With out
+        .Range("A1").Value2 = "移管追加まとめ候補（未反映・申告資料不可）"
+        .Range("A2").Value2 = "'" & label
+        .Range("A3").Value2 = ccy
+        .Range("A5:H5").Value = Array("基準日", "終了日", "備考", "特定口座数量", "一般口座数量", "一般取得単価（円）", "合計数量", "合計取得費（円）")
+        Call MMF移管_統合行出力(out, joined)
+        .Range("J5:Q5").Value = .Range("A5:H5").Value
+        .Range("S5:Z5").Value = .Range("A5:H5").Value
+        .Range("A4").Value2 = "明細（未反映・申告資料不可）"
+        .Range("J4").Value2 = "年次残高（未反映・申告資料不可）"
+        .Range("S4").Value2 = "月次残高（未反映・申告資料不可）"
+        Call MMF移管_期間出力(out, MMF移管_期間集約(joined, False), 10)
+        Call MMF移管_期間出力(out, MMF移管_期間集約(joined, True), 19)
+        .Columns("J:Z").ColumnWidth = 20
+        .Range("J5:Q5,S5:Z5").Font.Bold = True
+        .PageSetup.PrintArea = .Range("A1:H" & (joined.Count + 5)).Address
+        .PageSetup.Orientation = xlPortrait
+        .PageSetup.PaperSize = xlPaperA4
+        .PageSetup.Zoom = False
+        .PageSetup.FitToPagesWide = 1
+        .PageSetup.FitToPagesTall = False
+        .PageSetup.PrintTitleRows = "$1:$5"
+        .Columns("A:H").ColumnWidth = 20
+        .Columns("C").ColumnWidth = 30
+        .Range("A5:H5").Font.Bold = True
+        .Cells.Locked = True
+        .Protect Password:="1234"
+    End With
+    out.Activate
+    success = True
+    msg = "移管追加まとめ候補を作成しました。正式台帳は未反映です。"
+    GoTo Finish
+Failed:
+    msg = "移管追加まとめ候補作成中止：" & Err.Description
 Finish:
     On Error Resume Next
     If captured Then
