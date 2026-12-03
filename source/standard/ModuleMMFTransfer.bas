@@ -648,6 +648,25 @@ Public Function MMF移管_統合履歴候補() As Collection
     Set MMF移管_統合履歴候補 = MMF移管_履歴連結(prior, result, baseline, openingS, openingG)
 End Function
 
+' Preview only: append strictly later confirmed events without modifying the journal.
+Public Function MMF移管_追加取引候補(ByVal events As Collection) As Collection
+    Dim state As Variant
+    state = MMF移管_統合残高候補()
+    Set MMF移管_追加取引候補 = MMF移管_追加試算(state(5), state(6), CDbl(state(4)), events, CStr(state(2)))
+End Function
+
+Private Function MMF移管_追加試算(ByVal specific As Variant, ByVal general As Variant, ByVal lastDay As Double, ByVal events As Collection, ByVal ccy As String) As Collection
+    Dim ev As Variant
+    If events Is Nothing Then Err.Raise vbObjectError + 995, , "追加取引がありません。"
+    If events.Count = 0 Then Err.Raise vbObjectError + 995, , "追加取引がありません。"
+    For Each ev In events
+        If Not IsArray(ev) Then Err.Raise vbObjectError + 995, , "追加取引形式が不正です。"
+        If LBound(ev) <> 0 Or UBound(ev) <> 7 Then Err.Raise vbObjectError + 995, , "追加取引形式が不正です。"
+        If MMF移管_数値(ev(0), "追加取引日") <= lastDay Then Err.Raise vbObjectError + 995, , "既存履歴と重複する日付は追加できません。"
+    Next ev
+    Set MMF移管_追加試算 = MMF移管_時系列試算(specific, general, events, ccy)
+End Function
+
 Public Function MMF移管_統合残高候補() As Variant
     Dim journal As Worksheet, result As Collection, rec As Variant
     Dim code As String, label As String, ccy As String, baseline As Double
@@ -1197,6 +1216,7 @@ Public Function MMF移管_時系列自己試験() As String
     If summaryRow(4) <> 60# Or summaryRow(5) <> 40# Or summaryRow(6) <> 120# Or summaryRow(7) <> 100# Or summaryRow(8) <> 10800# Then GoTo Failed
     Call MMF移管_まとめ出力自己試験(result)
     Call MMF移管_履歴連結自己試験(result)
+    Call MMF移管_追加自己試験
     ' 全量移管・全量売却では両口座の残高ゼロ、一般単価は空欄。
     Set ev = New Collection
     ev.Add Array(45000#, 1#, "TRANSFER", "特定口座", 100#, 100#, 10000#, "synthetic")
@@ -1344,4 +1364,17 @@ Private Sub MMF移管_履歴連結自己試験(ByVal later As Collection)
     Exit Sub
 Failed:
     Err.Raise vbObjectError + 987, , "移管履歴連結 FAIL"
+End Sub
+
+Private Sub MMF移管_追加自己試験()
+    Dim ev As New Collection, result As Collection, rec As Variant, g As Variant, errNo As Long
+    ev.Add Array(45003#, 1#, "BUY", "一般口座", 10#, 10#, 1400#, "synthetic")
+    Set result = MMF移管_追加試算(Array(60#, 60#, 6000#), Array(40#, 40#, 4800#), 45002#, ev, "USD")
+    rec = result(1): g = rec(5)
+    If g(0) <> 50# Or g(2) <> 6200# Or rec(8) <> 124# Then Err.Raise vbObjectError + 987, , "追加試算 FAIL"
+    On Error Resume Next
+    Set result = MMF移管_追加試算(Array(60#, 60#, 6000#), Array(40#, 40#, 4800#), 45003#, ev, "USD")
+    errNo = Err.Number
+    On Error GoTo 0
+    If errNo <> vbObjectError + 995 Then Err.Raise vbObjectError + 987, , "追加重複拒否 FAIL"
 End Sub
