@@ -383,6 +383,73 @@ Finish:
     MsgBox msg, vbInformation
 End Sub
 
+Public Sub MMF移管_追加入力作成()
+    Dim ix As Worksheet, spec As Worksheet, gen As Worksheet, out As Worksheet
+    Dim code As String, label As String, ccy As String, baseline As Double, s As Variant, g As Variant
+    Dim oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean, msg As String
+    On Error GoTo Failed
+    If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Or ThisWorkbook.ProtectStructure Or ThisWorkbook.Date1904 Then Exit Sub
+    Dim state As Variant
+    Set ix = ThisWorkbook.Worksheets(INDEX_NAME)
+    state = MMF移管_統合残高候補()
+    code = CStr(state(0)): label = CStr(state(1)): ccy = CStr(state(2))
+    baseline = CDbl(state(4)): s = state(5): g = state(6)
+    On Error Resume Next
+    Set out = ThisWorkbook.Worksheets("移管後追加入力")
+    On Error GoTo Failed
+    If Not out Is Nothing Then
+        Set out = Nothing
+        Err.Raise vbObjectError + 994, , "既存入力表を上書きしません。"
+    End If
+    oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts: captured = True
+    Application.EnableEvents = False
+    Set out = ThisWorkbook.Worksheets.Add(After:=ix)
+    out.Name = "移管後追加入力"
+    With out
+        .Range("A1").Value2 = "移管後追加入力（未反映・申告資料不可）"
+        .Range("A2").Value2 = "銘柄コード": .Range("B2").Value2 = "'" & code
+        .Range("A3").Value2 = "銘柄名": .Range("B3").Value2 = "'" & label
+        .Range("A4").Value2 = "通貨": .Range("B4").Value2 = ccy
+        .Range("A5").Value2 = "開始基準日": .Range("B5").Value2 = baseline
+        .Range("B5").NumberFormat = "yyyy/mm/dd"
+        .Range("A6:D6").Value = Array("開始残高", "数量", "外貨取得費", "円貨取得費")
+        .Range("A7").Value2 = "特定口座": .Range("B7:D7").Value = s
+        .Range("A8").Value2 = "一般口座": .Range("B8:D8").Value = g
+        .Range("A9").Value2 = "最終履歴日より後の確認済み売買のみ。日付・同日順に入力。"
+        .Range("A10:I10").Value = Array("日付", "同日順序", "取引種別", "口座", "数量", "外貨額", "円貨額", "確認資料・明細番号", "確認")
+        .Cells.Locked = True
+        .Range("A11:I510").Locked = False
+        .Range("A11:I510").Interior.Color = RGB(255, 244, 202)
+        .Range("A11:A510").NumberFormat = "yyyy/mm/dd"
+        .Range("H11:H510").NumberFormat = "@"
+        .Range("C11:C510").Validation.Add Type:=xlValidateList, AlertStyle:=xlValidAlertStop, Formula1:="買付,売付"
+        .Range("D11:D510").Validation.Add Type:=xlValidateList, AlertStyle:=xlValidAlertStop, Formula1:="一般口座,特定口座"
+        .Range("I11:I510").Validation.Add Type:=xlValidateList, AlertStyle:=xlValidAlertStop, Formula1:="確認済"
+        .Columns("A:I").ColumnWidth = 19
+        .Columns("H").ColumnWidth = 38
+        .Range("A10:I10").Interior.Color = RGB(31, 70, 95)
+        .Range("A10:I10").Font.Color = vbWhite
+        .Protect Password:="1234"
+        .Activate
+    End With
+    msg = "追加入力表を作成しました。確認済み売買を入力してください。"
+    GoTo Finish
+Failed:
+    msg = "追加入力表の作成中止：" & Err.Description
+    If captured Then
+        On Error Resume Next
+        Application.DisplayAlerts = False
+        If Not out Is Nothing Then out.Delete
+    End If
+Finish:
+    On Error Resume Next
+    If captured Then
+        Application.EnableEvents = oldEvents: Application.DisplayAlerts = oldAlerts
+    End If
+    On Error GoTo 0
+    MsgBox msg, vbInformation
+End Sub
+
 ' 入力表の行を厳密に確認してエンジン用イベントへ変換する。
 Private Function MMF移管_入力イベント(ByVal inputWs As Worksheet, ByVal baseline As Double, Optional ByVal requireTransfer As Boolean = True) As Collection
     Dim ev As New Collection, r As Long, c As Long, last As Long, day As Double, seq As Double
