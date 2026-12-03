@@ -724,6 +724,66 @@ End Function
 
 ' Combined preview; the protected journal remains unchanged.
 ' Read-only adapter for a confirmed input table; never writes to the ledger.
+Public Sub MMF移管_追加原本取込()
+    Dim ws As Worksheet, source As Workbook, opened As Workbook, state As Variant, rows As Collection, item As Variant
+    Dim chosen As Variant, data() As Variant, r As Long, c As Long, oldSecurity As Long, oldEvents As Boolean, captured As Boolean, writing As Boolean, msg As String
+    On Error GoTo Failed
+    If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Then Exit Sub
+    Set ws = ThisWorkbook.Worksheets("移管後追加入力")
+    If Not ws.ProtectContents Or CStr(ws.Range("A1").Value2) <> "移管後追加入力（未反映・申告資料不可）" Then Err.Raise vbObjectError + 994, , "追加入力表が不正です。"
+    state = MMF移管_統合残高候補()
+    For r = 2 To 5
+        If ws.Cells(r, 2).HasFormula Or Not ws.Cells(r, 2).Locked Then Err.Raise vbObjectError + 994, , "開始証跡が不正です。"
+    Next r
+    If CStr(ws.Range("B2").Value2) <> CStr(state(0)) Or CStr(ws.Range("B3").Value2) <> CStr(state(1)) Or CStr(ws.Range("B4").Value2) <> CStr(state(2)) Or CDbl(ws.Range("B5").Value2) <> CDbl(state(4)) Then Err.Raise vbObjectError + 994, , "開始情報が変化しました。"
+    If Application.CountA(ws.Range("A11:I510")) <> 0 Then Err.Raise vbObjectError + 994, , "既存入力を上書きしません。"
+    chosen = Application.GetOpenFilename("Excel台帳 (*.xlsx;*.xlsm),*.xlsx;*.xlsm")
+    If VarType(chosen) = vbBoolean Then Exit Sub
+    For Each opened In Application.Workbooks
+        If StrComp(opened.FullName, CStr(chosen), vbTextCompare) = 0 Then Err.Raise vbObjectError + 994, , "既に開いている原本は閉じてください。"
+    Next opened
+    oldSecurity = Application.AutomationSecurity: oldEvents = Application.EnableEvents: captured = True
+    Application.AutomationSecurity = 3
+    Application.EnableEvents = False
+    Set source = Application.Workbooks.Open(Filename:=CStr(chosen), UpdateLinks:=0, ReadOnly:=True, AddToMru:=False)
+    If source Is ThisWorkbook Then
+        Set source = Nothing
+        Err.Raise vbObjectError + 994, , "元ブックの取込は禁止です。"
+    End If
+    Set rows = MMF銘柄_移管追加原本候補(source, CStr(state(0)), CDbl(state(4)))
+    source.Close SaveChanges:=False
+    Set source = Nothing
+    If rows.Count = 0 Then Err.Raise vbObjectError + 994, , "追加対象がありません。"
+    ReDim data(1 To rows.Count, 1 To 9)
+    r = 0
+    For Each item In rows
+        r = r + 1
+        For c = 1 To 9
+            data(r, c) = item(c - 1)
+        Next c
+        data(r, 8) = "'" & CStr(item(7))
+    Next item
+    If Application.CountA(ws.Range("A11:I510")) <> 0 Then Err.Raise vbObjectError + 994, , "入力先が変化しました。"
+    writing = True
+    ws.Range("A11").Resize(rows.Count, 9).Value2 = data
+    writing = False
+    msg = CStr(rows.Count) & "件を転記しました。口座と確認欄を原本に基づき入力してください。"
+    GoTo Finish
+Failed:
+    msg = "原本取込中止：" & Err.Description
+    On Error Resume Next
+    If writing Then ws.Range("A11:I510").ClearContents
+Finish:
+    On Error Resume Next
+    If Not source Is Nothing Then source.Close SaveChanges:=False
+    If captured Then
+        Application.AutomationSecurity = oldSecurity
+        Application.EnableEvents = oldEvents
+    End If
+    On Error GoTo 0
+    MsgBox msg, vbInformation
+End Sub
+
 Public Function MMF移管_追加入力候補(ByVal inputWs As Worksheet) As Collection
     Dim state As Variant, ev As Collection, r As Long
     If Not (inputWs.Parent Is ThisWorkbook) Or Not inputWs.ProtectContents Then Err.Raise vbObjectError + 994, , "保護済み追加入力表が必要です。"
