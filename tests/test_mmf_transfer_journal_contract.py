@@ -41,6 +41,8 @@ class TransferJournal(unittest.TestCase):
         self.assertIn("CDbl(rec(0)) <= lastDay",g)
         self.assertNotIn("prior.Add",g)
         self.assertNotIn(".Save",f+g)
+    def test_append_input_button_is_registered(self):
+        self.assertIn('Call MMF銘柄_確認ボタン(ix, "MMF_TransferAppendInput", ix.Range("AJ2:AL2"), "移管後追加入力", "MMF移管_追加入力作成")',SEC)
     def test_append_input_sheet_is_protected_and_separate(self):
         f=S.split("Public Sub MMF移管_追加入力作成()",1)[1].split("End Sub",1)[0]
         for token in ("MMF移管_統合残高候補()", 'out.Name = "移管後追加入力"', '.Range("A11:I510").Locked = False', 'Formula1:="買付,売付"', ".Protect Password", "既存入力表を上書きしません"):
