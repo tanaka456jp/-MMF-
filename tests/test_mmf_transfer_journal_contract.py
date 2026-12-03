@@ -47,6 +47,12 @@ class TransferJournal(unittest.TestCase):
             self.assertIn(token,f)
         self.assertNotIn("ThisWorkbook.Save",f)
         self.assertIn('"MMF移管_追加まとめ候補作成"',SEC)
+    def test_native_append_extraction_is_read_only_and_unconfirmed(self):
+        f=SEC.split("Public Function MMF銘柄_移管追加原本候補(",1)[1].split("End Function",1)[0]
+        for token in ("source.ReadOnly", "source.Date1904", "day > baseline", "kind, Empty, q", "HasFormula", "result.Count > 500"):
+            self.assertIn(token,f)
+        self.assertNotIn(".Save",f)
+        self.assertNotIn(".Value2 =",f)
     def test_append_input_button_is_registered(self):
         self.assertIn('Call MMF銘柄_確認ボタン(ix, "MMF_TransferAppendInput", ix.Range("AJ2:AL2"), "移管後追加入力", "MMF移管_追加入力作成")',SEC)
     def test_append_input_sheet_is_protected_and_separate(self):
