@@ -4621,6 +4621,7 @@ Private Sub MMF銘柄_新規反映複製(ByVal ix As Worksheet, ByVal review As 
     marker.Activate
     If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_save"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    Set target = Nothing: Set registry = Nothing: Set opening = Nothing: Set history = Nothing: Set marker = Nothing: Set sh = Nothing
     copyBook.Save
     If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_close_write"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
@@ -4629,6 +4630,22 @@ Private Sub MMF銘柄_新規反映複製(ByVal ix As Worksheet, ByVal review As 
     Set target = Nothing: Set registry = Nothing: Set opening = Nothing: Set history = Nothing: Set marker = Nothing
     copyBook.Close SaveChanges:=False
     Set copyBook = Nothing
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_shutdown_write"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    copyExcel.Quit
+    ownedExcel = False
+    Set copyExcel = Nothing
+    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_new_read_instance"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    Set copyExcel = CreateObject("Excel.Application")
+    If copyExcel Is Application Then Err.Raise vbObjectError + 990, , "元Excelの再利用は禁止です。"
+    If copyExcel.Hwnd = Application.Hwnd Or copyExcel.Workbooks.Count <> 0 Then Err.Raise vbObjectError + 990, , "検証専用Excelを確保できません。"
+    ownedExcel = True
+    copyExcel.Visible = False
+    copyExcel.DisplayAlerts = False
+    copyExcel.EnableEvents = False
+    copyExcel.AskToUpdateLinks = False
+    copyExcel.AutomationSecurity = 3
     If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_open_read"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set copyBook = copyExcel.Workbooks.Open(Filename:=partialPath, UpdateLinks:=0, ReadOnly:=True)
