@@ -41,6 +41,13 @@ class TransferJournal(unittest.TestCase):
         self.assertIn("CDbl(rec(0)) <= lastDay",g)
         self.assertNotIn("prior.Add",g)
         self.assertNotIn(".Save",f+g)
+    def test_append_input_adapter_preserves_original_transfer_requirement(self):
+        self.assertIn("Optional ByVal requireTransfer As Boolean = True",S)
+        self.assertIn("If requireTransfer And Not hasTransfer Then Err.Raise",S)
+        f=S.split("Public Function MMF移管_追加入力候補(",1)[1].split("End Function",1)[0]
+        for token in ("inputWs.ProtectContents", "MMF移管_統合残高候補()", "MMF移管_入力イベント(inputWs, CDbl(state(4)), False)", "MMF移管_追加統合候補(ev)"):
+            self.assertIn(token,f)
+        self.assertNotIn(".Save",f)
     def test_append_candidate_rejects_overlapping_dates(self):
         f=S.split("Public Function MMF移管_追加取引候補(",1)[1].split("End Function",1)[0]
         self.assertIn("state = MMF移管_統合残高候補()",f)

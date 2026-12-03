@@ -384,7 +384,7 @@ Finish:
 End Sub
 
 ' 入力表の行を厳密に確認してエンジン用イベントへ変換する。
-Private Function MMF移管_入力イベント(ByVal inputWs As Worksheet, ByVal baseline As Double) As Collection
+Private Function MMF移管_入力イベント(ByVal inputWs As Worksheet, ByVal baseline As Double, Optional ByVal requireTransfer As Boolean = True) As Collection
     Dim ev As New Collection, r As Long, c As Long, last As Long, day As Double, seq As Double
     Dim kind As String, acct As String, evidence As String, q As Double, fx As Double, yen As Double
     Dim hasTransfer As Boolean, seen As Object, key As String
@@ -420,7 +420,7 @@ Private Function MMF移管_入力イベント(ByVal inputWs As Worksheet, ByVal 
         End Select
         ev.Add Array(day, seq, kind, acct, q, fx, yen, evidence)
     Next r
-    If Not hasTransfer Then Err.Raise vbObjectError + 994, , "移管イベントがありません。通常売買は従来の取込を使用してください。"
+    If requireTransfer And Not hasTransfer Then Err.Raise vbObjectError + 994, , "移管イベントがありません。通常売買は従来の取込を使用してください。"
     Set MMF移管_入力イベント = ev
 End Function
 
@@ -656,6 +656,20 @@ Public Function MMF移管_追加取引候補(ByVal events As Collection) As Coll
 End Function
 
 ' Combined preview; the protected journal remains unchanged.
+' Read-only adapter for a confirmed input table; never writes to the ledger.
+Public Function MMF移管_追加入力候補(ByVal inputWs As Worksheet) As Collection
+    Dim state As Variant, ev As Collection, r As Long
+    If Not (inputWs.Parent Is ThisWorkbook) Or Not inputWs.ProtectContents Then Err.Raise vbObjectError + 994, , "保護済み追加入力表が必要です。"
+    If CStr(inputWs.Range("A1").Value2) <> "移管後追加入力（未反映・申告資料不可）" Then Err.Raise vbObjectError + 994, , "追加入力形式が不正です。"
+    state = MMF移管_統合残高候補()
+    For r = 2 To 5
+        If inputWs.Cells(r, 2).HasFormula Or Not inputWs.Cells(r, 2).Locked Then Err.Raise vbObjectError + 994, , "追加開始証跡が不正です。"
+    Next r
+    If CStr(inputWs.Range("B2").Value2) <> CStr(state(0)) Or CStr(inputWs.Range("B3").Value2) <> CStr(state(1)) Or CStr(inputWs.Range("B4").Value2) <> CStr(state(2)) Or MMF移管_数値(inputWs.Range("B5").Value2, "追加基準日") <> CDbl(state(4)) Then Err.Raise vbObjectError + 994, , "追加開始情報が変化しました。"
+    Set ev = MMF移管_入力イベント(inputWs, CDbl(state(4)), False)
+    Set MMF移管_追加入力候補 = MMF移管_追加統合候補(ev)
+End Function
+
 Public Function MMF移管_追加統合候補(ByVal events As Collection) As Collection
     Dim prior As Collection, later As Collection
     Set prior = MMF移管_統合履歴候補()
