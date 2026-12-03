@@ -655,6 +655,29 @@ Public Function MMF移管_追加取引候補(ByVal events As Collection) As Coll
     Set MMF移管_追加取引候補 = MMF移管_追加試算(state(5), state(6), CDbl(state(4)), events, CStr(state(2)))
 End Function
 
+' Combined preview; the protected journal remains unchanged.
+Public Function MMF移管_追加統合候補(ByVal events As Collection) As Collection
+    Dim prior As Collection, later As Collection
+    Set prior = MMF移管_統合履歴候補()
+    Set later = MMF移管_追加取引候補(events)
+    Set MMF移管_追加統合候補 = MMF移管_追加連結(prior, later)
+End Function
+
+Private Function MMF移管_追加連結(ByVal prior As Collection, ByVal later As Collection) As Collection
+    Dim joined As New Collection, rec As Variant, lastDay As Double
+    If prior.Count = 0 Or later.Count = 0 Then Err.Raise vbObjectError + 995, , "追加履歴が空です。"
+    For Each rec In prior
+        joined.Add rec
+    Next rec
+    rec = prior(prior.Count): lastDay = CDbl(rec(0))
+    rec = later(1)
+    If CDbl(rec(0)) <= lastDay Then Err.Raise vbObjectError + 995, , "追加履歴の日付が重複しています。"
+    For Each rec In later
+        joined.Add rec
+    Next rec
+    Set MMF移管_追加連結 = joined
+End Function
+
 Private Function MMF移管_追加試算(ByVal specific As Variant, ByVal general As Variant, ByVal lastDay As Double, ByVal events As Collection, ByVal ccy As String) As Collection
     Dim ev As Variant
     If events Is Nothing Then Err.Raise vbObjectError + 995, , "追加取引がありません。"
@@ -1372,6 +1395,13 @@ Private Sub MMF移管_追加自己試験()
     Set result = MMF移管_追加試算(Array(60#, 60#, 6000#), Array(40#, 40#, 4800#), 45002#, ev, "USD")
     rec = result(1): g = rec(5)
     If g(0) <> 50# Or g(2) <> 6200# Or rec(8) <> 124# Then Err.Raise vbObjectError + 987, , "追加試算 FAIL"
+    Dim prior As New Collection, joined As Collection
+    prior.Add Array(45002#, 1#, "BUY", "一般口座", Array(60#, 60#, 6000#), Array(40#, 40#, 4800#))
+    Set joined = MMF移管_追加連結(prior, result)
+    If joined.Count <> 2 Or prior.Count <> 1 Then Err.Raise vbObjectError + 987, , "追加連結 FAIL"
+    rec = joined(2)
+    If rec(8) <> 124# Then Err.Raise vbObjectError + 987, , "追加連結単価 FAIL"
+
     On Error Resume Next
     Set result = MMF移管_追加試算(Array(60#, 60#, 6000#), Array(40#, 40#, 4800#), 45003#, ev, "USD")
     errNo = Err.Number

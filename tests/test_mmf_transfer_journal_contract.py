@@ -33,6 +33,14 @@ class TransferJournal(unittest.TestCase):
         f=S.split("Public Function MMF移管_年末残高候補(",1)[1].split("End Function",1)[0]
         for token in ("Set result = MMF移管_統合履歴候補()", "MMF移管_基準日残高抽出(result", 'journal.Range("B5").Value2'):
             self.assertIn(token,f)
+    def test_append_combined_candidate_preserves_history(self):
+        f=S.split("Public Function MMF移管_追加統合候補(",1)[1].split("End Function",1)[0]
+        for token in ("MMF移管_統合履歴候補()", "MMF移管_追加取引候補(events)", "MMF移管_追加連結(prior, later)"):
+            self.assertIn(token,f)
+        g=S.split("Private Function MMF移管_追加連結(",1)[1].split("End Function",1)[0]
+        self.assertIn("CDbl(rec(0)) <= lastDay",g)
+        self.assertNotIn("prior.Add",g)
+        self.assertNotIn(".Save",f+g)
     def test_append_candidate_rejects_overlapping_dates(self):
         f=S.split("Public Function MMF移管_追加取引候補(",1)[1].split("End Function",1)[0]
         self.assertIn("state = MMF移管_統合残高候補()",f)
