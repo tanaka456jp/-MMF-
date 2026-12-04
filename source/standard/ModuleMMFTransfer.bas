@@ -1616,15 +1616,19 @@ Private Sub MMF移管_統合保存照合(ByVal ws As Worksheet, ByVal joined As 
     Next rec
 End Sub
 
-Private Sub MMF移管_統合保存出力(ByVal target As Workbook, ByVal joined As Collection)
+Private Sub MMF移管_統合保存出力(ByVal target As Workbook, ByVal joined As Collection, Optional ByVal injectStage As Long = 0)
     Dim ws As Worksheet, existing As Worksheet, rec As Variant, vals As Variant, data() As Variant
-    Dim r As Long, c As Long, oldAlerts As Boolean, errNo As Long, msg As String
+    Dim r As Long, c As Long, oldAlerts As Boolean, oldEvents As Boolean, errNo As Long, msg As String
+    Dim sheetCount As Long, rollbackFailed As Boolean, previousSheet As Object
     If target Is ThisWorkbook Then Err.Raise vbObjectError + 995, , "元台帳への統合保存は禁止"
     If target.ReadOnly Or target.ProtectStructure Or target.Date1904 Then Err.Raise vbObjectError + 995, , "複製先が書込不可"
     If joined Is Nothing Then Err.Raise vbObjectError + 995, , "統合保存対象なし"
     If joined.Count = 0 Then Err.Raise vbObjectError + 995, , "統合保存対象なし"
     For Each existing In target.Worksheets
         If existing.Name = "移管統合保存試験" Then Err.Raise vbObjectError + 995, , "既存統合保存表を上書きしません"
+        If VarType(existing.Range("A1").Value2) = vbString Then
+            If CStr(existing.Range("A1").Value2) = "移管統合保存試験（未反映・申告資料不可）" Then Err.Raise vbObjectError + 995, , "既存統合保存表を上書きしません"
+        End If
     Next existing
     ReDim data(1 To joined.Count, 1 To 14)
     For Each rec In joined
@@ -1633,34 +1637,53 @@ Private Sub MMF移管_統合保存出力(ByVal target As Workbook, ByVal joined 
             data(r, c + 1) = vals(c)
         Next c
     Next rec
-    oldAlerts = Application.DisplayAlerts
+    oldAlerts = Application.DisplayAlerts: oldEvents = Application.EnableEvents
+    sheetCount = target.Worksheets.Count
+    Set previousSheet = target.ActiveSheet
     On Error GoTo Failed
+    Application.EnableEvents = False
     Set ws = target.Worksheets.Add
+    Call MMF移管_統合保存中断(injectStage, 1)
     ws.Name = "移管統合保存試験"
     ws.Range("A1").Value2 = "移管統合保存試験（未反映・申告資料不可）"
     ws.Range("A5:N5").Value = Array("日付", "同日順", "種別", "口座", "特定数量", "特定外貨簿価", "特定円貨簿価", "一般数量", "一般外貨簿価", "一般円貨簿価", "一般円単価", "外貨損益", "円貨損益", "収録範囲")
     ws.Range("C6:D" & (joined.Count + 5)).NumberFormat = "@"
     ws.Range("N6:N" & (joined.Count + 5)).NumberFormat = "@"
     ws.Range("A6").Resize(joined.Count, 14).Value2 = data
+    Call MMF移管_統合保存中断(injectStage, 2)
     ws.Range("A6:A" & (joined.Count + 5)).NumberFormat = "yyyy/mm/dd"
     ws.Cells.Locked = True
     ws.Protect Password:="1234"
     Call MMF移管_統合保存照合(ws, joined)
+    Call MMF移管_統合保存中断(injectStage, 3)
+    Application.EnableEvents = oldEvents
     Exit Sub
 Failed:
     errNo = Err.Number: msg = Err.Description
     On Error Resume Next
     Application.DisplayAlerts = False
+    Err.Clear
     If Not ws Is Nothing Then ws.Delete
+    If Err.Number <> 0 Then rollbackFailed = True
+    Err.Clear
+    If target.Worksheets.Count <> sheetCount Then rollbackFailed = True
+    previousSheet.Activate
     Application.DisplayAlerts = oldAlerts
+    Application.EnableEvents = oldEvents
     On Error GoTo 0
+    If rollbackFailed Then Err.Raise vbObjectError + 996, , "統合保存の復元失敗。複製を保存せず閉じてください。"
     Err.Raise errNo, , msg
+End Sub
+
+Private Sub MMF移管_統合保存中断(ByVal injectStage As Long, ByVal currentStage As Long)
+    If injectStage = currentStage Then Err.Raise vbObjectError + 997, , "統合保存合成中断 " & CStr(currentStage)
 End Sub
 
 Private Sub MMF移管_統合保存自己試験()
     Dim fs As Object, folder As String, originalPath As String, copyPath As String
     Dim original As Workbook, copyBook As Workbook, ws As Worksheet, joined As New Collection
     Dim created As Boolean, ok As Boolean, oldAlerts As Boolean, oldEvents As Boolean, errNo As Long, msg As String
+    Dim stage As Long, preservedName As String
     oldAlerts = Application.DisplayAlerts: oldEvents = Application.EnableEvents
     On Error GoTo Failed
     Application.DisplayAlerts = False: Application.EnableEvents = False
@@ -1672,6 +1695,8 @@ Private Sub MMF移管_統合保存自己試験()
     Set original = Application.Workbooks.Add(xlWBATWorksheet)
     original.Date1904 = False
     original.Worksheets(1).Range("A1").Value2 = "synthetic original"
+    original.Worksheets(1).Range("B1").Formula = "=1+2"
+    preservedName = original.Worksheets(1).Name
     original.SaveAs Filename:=originalPath, FileFormat:=xlOpenXMLWorkbook
     original.SaveCopyAs copyPath
     original.Close SaveChanges:=False
@@ -1679,7 +1704,27 @@ Private Sub MMF移管_統合保存自己試験()
     joined.Add Array(45002#, 1#, "既存取引", "一般口座", Array(60#, 60#, 6000#), Array(40#, 40#, 4800#))
     joined.Add Array(45003#, 1#, "SELL", "一般口座", Array(60#, 60#, 6000#), Array(0#, 0#, 0#), 8#, 1200#, Empty)
     Set copyBook = Application.Workbooks.Open(Filename:=copyPath, UpdateLinks:=0, ReadOnly:=False, AddToMru:=False)
+    For stage = 1 To 3
+        errNo = 0
+        On Error Resume Next
+        Call MMF移管_統合保存出力(copyBook, joined, stage)
+        errNo = Err.Number
+        On Error GoTo Failed
+        If errNo <> vbObjectError + 997 Or copyBook.Worksheets.Count <> 1 Then Err.Raise vbObjectError + 987, , "統合複製中断復元 FAIL " & CStr(stage)
+        If copyBook.Worksheets(1).Name <> preservedName Or copyBook.Worksheets(1).Range("A1").Value2 <> "synthetic original" Then Err.Raise vbObjectError + 987, , "統合複製既存値保全 FAIL"
+        If copyBook.Worksheets(1).Range("B1").Formula <> "=1+2" Or Application.EnableEvents Or Application.DisplayAlerts Then Err.Raise vbObjectError + 987, , "統合複製数式設定保全 FAIL"
+    Next stage
     Call MMF移管_統合保存出力(copyBook, joined)
+    Set ws = copyBook.Worksheets("移管統合保存試験")
+    ws.Name = "synthetic renamed"
+    errNo = 0
+    On Error Resume Next
+    Call MMF移管_統合保存出力(copyBook, joined)
+    errNo = Err.Number
+    On Error GoTo Failed
+    If errNo <> vbObjectError + 995 Or copyBook.Worksheets.Count <> 2 Then Err.Raise vbObjectError + 987, , "統合複製改名二重保存拒否 FAIL"
+    ws.Name = "移管統合保存試験"
+    Set ws = Nothing
     If copyBook.Worksheets.Count <> 2 Then Err.Raise vbObjectError + 987, , "統合複製出力 FAIL"
     copyBook.Save
     copyBook.Close SaveChanges:=False

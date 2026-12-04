@@ -55,7 +55,13 @@ class TransferJournal(unittest.TestCase):
         for marker in ("target Is ThisWorkbook", "target.ReadOnly", "既存統合保存表を上書きしません", "target.Worksheets.Add", ".Protect Password", "MMF移管_統合保存照合(ws, joined)", "If Not ws Is Nothing Then ws.Delete"):
             self.assertIn(marker,f)
         self.assertNotIn(".Save",f)
+        for stage in (1,2,3):
+            self.assertIn(f"MMF移管_統合保存中断(injectStage, {stage})",f)
+        for marker in ("Application.EnableEvents = oldEvents", "target.Worksheets.Count <> sheetCount", "rollbackFailed", "existing.Range", "previousSheet.Activate"):
+            self.assertIn(marker,f)
         g=S.split("Private Sub MMF移管_統合保存自己試験()",1)[1].split("End Sub",1)[0]
+        for marker in ("For stage = 1 To 3", "統合複製中断復元 FAIL", "統合複製既存値保全 FAIL", "統合複製数式設定保全 FAIL", "統合複製改名二重保存拒否 FAIL"):
+            self.assertIn(marker,g)
         for marker in ("original.SaveCopyAs copyPath", "copyBook.Save", "ReadOnly:=True", "統合複製再読込 FAIL", "統合保存改変拒否 FAIL", "統合複製原本保全 FAIL", "fs.DeleteFolder folder"):
             self.assertIn(marker,g)
         self.assertIn("Call MMF移管_統合保存自己試験",S)
