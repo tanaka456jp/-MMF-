@@ -55,8 +55,13 @@ class TransferJournal(unittest.TestCase):
         self.assertNotIn(".Value2 =",f)
     def test_append_import_guards_and_button(self):
         f=S.split("Public Sub MMF移管_追加原本取込()",1)[1].split("End Sub",1)[0]
-        for token in ('Application.AutomationSecurity = 3', 'UpdateLinks:=0, ReadOnly:=True', 'source.Close SaveChanges:=False', 'MMF移管_追加開始残高照合(ws, state)', '既存入力を上書きしません', 'If writing Then ws.Range("A11:I510").ClearContents', 'Application.AutomationSecurity = oldSecurity', '口座・確認欄は未確定'):
+        for token in ('Application.AutomationSecurity = 3', 'UpdateLinks:=0, ReadOnly:=True', 'source.Close SaveChanges:=False', 'MMF移管_追加開始残高照合(ws, state)', '既存入力を上書きしません', 'Application.AutomationSecurity = oldSecurity'):
             self.assertIn(token,f)
+        self.assertIn("MMF移管_追加転記(ws, rows)",f)
+        h=S.split("Private Sub MMF移管_追加転記(",1)[1].split("End Sub",1)[0]
+        for token in ('If writing Then ws.Range("A11:I510").ClearContents', '口座・確認欄は未確定', 'MMF移管_数値(item(6), "円貨額")'):
+            self.assertIn(token,h)
+        self.assertIn("Call MMF移管_追加転記自己試験(ws)",S)
         self.assertNotIn("ThisWorkbook.Save",f)
         self.assertIn('"MMF_TransferAppendImport", ix.Range("AP2:AR2"), "追加原本取込", "MMF移管_追加原本取込"',SEC)
         g=S.split("Private Sub MMF移管_追加開始残高照合(",1)[1].split("End Sub",1)[0]

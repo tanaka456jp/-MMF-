@@ -725,8 +725,8 @@ End Function
 ' Combined preview; the protected journal remains unchanged.
 ' Read-only adapter for a confirmed input table; never writes to the ledger.
 Public Sub MMF移管_追加原本取込()
-    Dim ws As Worksheet, source As Workbook, opened As Workbook, state As Variant, rows As Collection, item As Variant
-    Dim chosen As Variant, data() As Variant, r As Long, c As Long, oldSecurity As Long, oldEvents As Boolean, captured As Boolean, writing As Boolean, msg As String
+    Dim ws As Worksheet, source As Workbook, opened As Workbook, state As Variant, rows As Collection
+    Dim chosen As Variant, r As Long, oldSecurity As Long, oldEvents As Boolean, captured As Boolean, msg As String
     On Error GoTo Failed
     If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Then Exit Sub
     Set ws = ThisWorkbook.Worksheets("移管後追加入力")
@@ -754,27 +754,12 @@ Public Sub MMF移管_追加原本取込()
     Set rows = MMF銘柄_移管追加原本候補(source, CStr(state(0)), CDbl(state(4)))
     source.Close SaveChanges:=False
     Set source = Nothing
-    If rows.Count = 0 Then Err.Raise vbObjectError + 994, , "追加対象がありません。"
-    ReDim data(1 To rows.Count, 1 To 9)
-    r = 0
-    For Each item In rows
-        r = r + 1
-        For c = 1 To 9
-            data(r, c) = item(c - 1)
-        Next c
-        data(r, 8) = "'" & CStr(item(7))
-    Next item
-    If Application.CountA(ws.Range("A11:I510")) <> 0 Then Err.Raise vbObjectError + 994, , "入力先が変化しました。"
-    writing = True
-    ws.Range("A11").Resize(rows.Count, 9).Value2 = data
-    If Application.CountA(ws.Range("D11:D510")) <> 0 Or Application.CountA(ws.Range("I11:I510")) <> 0 Then Err.Raise vbObjectError + 994, , "口座・確認欄は未確定である必要があります。"
-    writing = False
+    Call MMF移管_追加転記(ws, rows)
     msg = CStr(rows.Count) & "件を転記しました。口座と確認欄を原本に基づき入力してください。"
     GoTo Finish
 Failed:
     msg = "原本取込中止：" & Err.Description
     On Error Resume Next
-    If writing Then ws.Range("A11:I510").ClearContents
 Finish:
     On Error Resume Next
     If Not source Is Nothing Then source.Close SaveChanges:=False
@@ -785,6 +770,69 @@ Finish:
     On Error GoTo 0
     MsgBox msg, vbInformation
 End Sub
+
+Private Sub MMF移管_追加転記(ByVal ws As Worksheet, ByVal rows As Collection)
+    Dim data() As Variant, item As Variant, r As Long, writing As Boolean, errNo As Long, msg As String
+    On Error GoTo Failed
+    If Not ws.ProtectContents Then Err.Raise vbObjectError + 994, , "保護済み入力表が必要です。"
+    If rows Is Nothing Then Err.Raise vbObjectError + 994, , "追加対象がありません。"
+    If rows.Count = 0 Or rows.Count > 500 Then Err.Raise vbObjectError + 994, , "追加件数が不正です。"
+    ReDim data(1 To rows.Count, 1 To 9)
+    For Each item In rows
+        r = r + 1
+        If Not IsArray(item) Then Err.Raise vbObjectError + 994, , "追加原本形式が不正です。"
+        If LBound(item) <> 0 Or UBound(item) <> 8 Then Err.Raise vbObjectError + 994, , "追加原本形式が不正です。"
+        If CStr(item(2)) <> "買付" And CStr(item(2)) <> "売付" Then Err.Raise vbObjectError + 994, , "未対応取引です。"
+        If Not IsEmpty(item(3)) Or Not IsEmpty(item(8)) Then Err.Raise vbObjectError + 994, , "口座・確認欄は未確定である必要があります。"
+        data(r, 1) = MMF移管_数値(item(0), "日付")
+        data(r, 2) = MMF移管_数値(item(1), "同日順序")
+        data(r, 3) = CStr(item(2))
+        data(r, 5) = MMF移管_数値(item(4), "数量")
+        data(r, 6) = MMF移管_数値(item(5), "外貨額")
+        If Not IsEmpty(item(6)) Then
+            If Len(CStr(item(6))) > 0 Then data(r, 7) = MMF移管_数値(item(6), "円貨額")
+        End If
+        data(r, 8) = "'" & CStr(item(7))
+    Next item
+    If Application.CountA(ws.Range("A11:I510")) <> 0 Then Err.Raise vbObjectError + 994, , "入力先が変化しました。"
+    writing = True
+    ws.Range("A11").Resize(rows.Count, 9).Value2 = data
+    If Application.CountA(ws.Range("D11:D510")) <> 0 Or Application.CountA(ws.Range("I11:I510")) <> 0 Then Err.Raise vbObjectError + 994, , "口座・確認欄は未確定である必要があります。"
+    Exit Sub
+Failed:
+    errNo = Err.Number: msg = Err.Description
+    On Error Resume Next
+    If writing Then ws.Range("A11:I510").ClearContents
+    On Error GoTo 0
+    Err.Raise errNo, , msg
+End Sub
+
+Private Sub MMF移管_追加転記自己試験(ByVal ws As Worksheet)
+    Dim rows As New Collection, errNo As Long
+    ws.Cells.Clear
+    ws.Range("A11:I510").Locked = False
+    ws.Range("H11:H510").NumberFormat = "@"
+    ws.Protect Password:="1234"
+    rows.Add Array(45003#, 1#, "買付", Empty, 10#, 10#, "=1+1", "synthetic", Empty)
+    On Error Resume Next
+    Call MMF移管_追加転記(ws, rows)
+    errNo = Err.Number
+    On Error GoTo 0
+    If errNo = 0 Or Application.CountA(ws.Range("A11:I510")) <> 0 Then Err.Raise vbObjectError + 987, , "追加転記数式拒否 FAIL"
+    rows.Remove 1
+    rows.Add Array(45003#, 1#, "買付", Empty, 10#, 10#, 1400#, "=synthetic", Empty)
+    Call MMF移管_追加転記(ws, rows)
+    If ws.Range("A11").Value2 <> 45003# Or ws.Range("G11").Value2 <> 1400# Or ws.Range("H11").HasFormula Or Not IsEmpty(ws.Range("D11").Value2) Or Not IsEmpty(ws.Range("I11").Value2) Then Err.Raise vbObjectError + 987, , "追加転記実セル FAIL"
+    errNo = 0
+    On Error Resume Next
+    Call MMF移管_追加転記(ws, rows)
+    errNo = Err.Number
+    On Error GoTo 0
+    If errNo <> vbObjectError + 994 Or ws.Range("G11").Value2 <> 1400# Then Err.Raise vbObjectError + 987, , "追加転記上書き拒否 FAIL"
+    ws.Unprotect Password:="1234"
+End Sub
+
+
 
 Private Sub MMF移管_追加開始残高照合(ByVal ws As Worksheet, ByVal state As Variant)
     Dim r As Long, c As Long, balance As Variant
@@ -1573,6 +1621,7 @@ Private Sub MMF移管_まとめ出力自己試験(ByVal result As Collection)
     If ws.Range("S20").Value2 <> CDbl(DateSerial(2024, 2, 1)) Or Len(CStr(ws.Range("X20").Value2)) <> 0 Then GoTo Finish
     If MMF移管_印刷範囲(ws, 10).Address <> "$J$4:$Q$8" Then GoTo Finish
     If MMF移管_印刷範囲(ws, 19).Address <> "$S$4:$Z$20" Then GoTo Finish
+    Call MMF移管_追加転記自己試験(ws)
     ok = True
 Finish:
     On Error Resume Next
