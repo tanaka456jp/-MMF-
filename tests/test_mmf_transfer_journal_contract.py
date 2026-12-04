@@ -77,6 +77,16 @@ class TransferJournal(unittest.TestCase):
         for token in ("inputWs.ProtectContents", "MMF移管_統合残高候補()", "MMF移管_入力イベント(inputWs, CDbl(state(4)), False)", "MMF移管_追加統合候補(ev)"):
             self.assertIn(token,f)
         self.assertNotIn(".Save",f)
+    def test_append_duplicate_evidence_and_stop_guard(self):
+        f=S.split("Private Function MMF移管_追加試算(",1)[1].split("End Function",1)[0]
+        for token in ("seen.Exists(key)", "seen.Add key, True", "Trim$(CStr(ev(7)))", "追加取引の重複候補"):
+            self.assertIn(token,f)
+        self.assertIn("追加同一証跡拒否 FAIL",S)
+        self.assertIn("追加別証跡同額取引 FAIL",S)
+        g=S.split("Public Function MMF移管_履歴候補あり()",1)[1].split("End Function",1)[0]
+        for name in ("移管後追加入力", "移管追加まとめ候補"):
+            self.assertIn('ws.Name = "'+name+'"',g)
+            self.assertIn('= "'+name+'（未反映・申告資料不可）"',g)
     def test_append_candidate_rejects_overlapping_dates(self):
         f=S.split("Public Function MMF移管_追加取引候補(",1)[1].split("End Function",1)[0]
         self.assertIn("state = MMF移管_統合残高候補()",f)
