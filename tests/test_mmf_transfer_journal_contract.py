@@ -99,7 +99,7 @@ class TransferJournal(unittest.TestCase):
         self.assertIn("追加異条件取引 FAIL",S)
         self.assertIn("追加別口座取引 FAIL",S)
         self.assertIn("economicSeen.Exists(economicKey)",f)
-        self.assertIn("economicSeen.Add economicKey, True",f)
+        self.assertIn("economicSeen.Add economicKey, tradeId",f)
         key_line=next(line for line in f.splitlines() if "economicKey =" in line)
         for field in (0,2,3,4,5,6):
             self.assertIn(f"ev({field})",key_line)
@@ -110,13 +110,23 @@ class TransferJournal(unittest.TestCase):
         for name in ("移管後追加入力", "移管追加まとめ候補"):
             self.assertIn('ws.Name = "'+name+'"',g)
             self.assertIn('= "'+name+'（未反映・申告資料不可）"',g)
+    def test_confirmed_distinct_broker_ids(self):
+        f=S.split("Private Function MMF移管_追加試算(",1)[1].split("End Function",1)[0]
+        for token in ("ids.Exists(idKey)", 'tradeId = "" Or CStr(economicSeen(economicKey)) = ""', "normalized.Add Array", "MMF移管_約定ID(ev(8))"):
+            self.assertIn(token,f)
+        for token in ("追加約定ID別取引 FAIL", "追加同一ID拒否 FAIL", "追加片側ID拒否 FAIL", "追加不正ID拒否 FAIL", "追加ID実セル FAIL"):
+            self.assertIn(token,S)
+        self.assertIn("Call MMF移管_追加ID入力自己試験(ws)",S)
+        self.assertIn('約定ID（任意）',S)
+        self.assertIn('inputCols = 10',S)
+        self.assertIn('CountA(ws.Range("A11:J510"))',S)
     def test_append_candidate_rejects_overlapping_dates(self):
         f=S.split("Public Function MMF移管_追加取引候補(",1)[1].split("End Function",1)[0]
         self.assertIn("state = MMF移管_統合残高候補()",f)
         self.assertIn("MMF移管_追加試算(state(5), state(6)",f)
         g=S.split("Private Function MMF移管_追加試算(",1)[1].split("End Function",1)[0]
         self.assertIn('MMF移管_数値(ev(0), "追加取引日") <= lastDay',g)
-        self.assertIn("MMF移管_時系列試算(specific, general, events, ccy)",g)
+        self.assertIn("MMF移管_時系列試算(specific, general, normalized, ccy)",g)
         for token in (".Save", ".Delete", ".Value2 =", ".Unprotect"):
             self.assertNotIn(token,f+g)
     def test_integration_projection_is_read_only_and_revalidated(self):

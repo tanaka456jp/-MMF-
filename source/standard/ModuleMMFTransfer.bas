@@ -415,10 +415,15 @@ Public Sub MMF移管_追加入力作成()
         .Range("A6:D6").Value = Array("開始残高", "数量", "外貨取得費", "円貨取得費")
         .Range("A7").Value2 = "特定口座": .Range("B7:D7").Value = s
         .Range("A8").Value2 = "一般口座": .Range("B8:D8").Value = g
-        .Range("A9").Value2 = "最終履歴日より後の確認済み売買のみ。日付・同日順に入力。"
+        .Range("A9").Value2 = "日付・同日順に入力。同額取引は全行に証券会社の異なる約定IDを入力（推定・自作禁止）。"
         .Range("A10:I10").Value = Array("日付", "同日順序", "取引種別", "口座", "数量", "外貨額", "円貨額", "確認資料・明細番号", "確認")
+        .Range("J10").Value2 = "約定ID（任意）"
         .Cells.Locked = True
         .Range("A11:I510").Locked = False
+        .Range("J11:J510").Locked = False
+        .Range("J11:J510").Interior.Color = RGB(255, 244, 202)
+        .Range("J11:J510").NumberFormat = "@"
+        .Columns("J").ColumnWidth = 26
         .Range("A11:I510").Interior.Color = RGB(255, 244, 202)
         .Range("A11:A510").NumberFormat = "yyyy/mm/dd"
         .Range("H11:H510").NumberFormat = "@"
@@ -427,8 +432,8 @@ Public Sub MMF移管_追加入力作成()
         .Range("I11:I510").Validation.Add Type:=xlValidateList, AlertStyle:=xlValidAlertStop, Formula1:="確認済"
         .Columns("A:I").ColumnWidth = 19
         .Columns("H").ColumnWidth = 38
-        .Range("A10:I10").Interior.Color = RGB(31, 70, 95)
-        .Range("A10:I10").Font.Color = vbWhite
+        .Range("A10:J10").Interior.Color = RGB(31, 70, 95)
+        .Range("A10:J10").Font.Color = vbWhite
         .Protect Password:="1234"
         .Activate
     End With
@@ -455,14 +460,17 @@ Private Function MMF移管_入力イベント(ByVal inputWs As Worksheet, ByVal 
     Dim ev As New Collection, r As Long, c As Long, last As Long, day As Double, seq As Double
     Dim kind As String, acct As String, evidence As String, q As Double, fx As Double, yen As Double
     Dim hasTransfer As Boolean, seen As Object, key As String
+    Dim inputCols As Long, tradeId As String
     Set seen = CreateObject("Scripting.Dictionary")
+    inputCols = 9
+    If Not requireTransfer Then inputCols = 10
     last = 10
-    For c = 1 To 9
+    For c = 1 To inputCols
         last = Application.Max(last, inputWs.Cells(inputWs.Rows.Count, c).End(xlUp).Row)
     Next c
     If last < 11 Or last > 510 Then Err.Raise vbObjectError + 994, , "入力件数が不正です。"
     For r = 11 To last
-        For c = 1 To 9
+        For c = 1 To inputCols
             If inputWs.Cells(r, c).HasFormula Or IsError(inputWs.Cells(r, c).Value2) Then Err.Raise vbObjectError + 994, , "入力数式・エラーは使用できません。"
         Next c
         day = MMF移管_数値(inputWs.Cells(r, 1).Value2, "日付")
@@ -485,7 +493,12 @@ Private Function MMF移管_入力イベント(ByVal inputWs As Worksheet, ByVal 
                 seen.Add key, True
             Case Else: Err.Raise vbObjectError + 994, , "未対応取引です。"
         End Select
-        ev.Add Array(day, seq, kind, acct, q, fx, yen, evidence)
+        If requireTransfer Then
+            ev.Add Array(day, seq, kind, acct, q, fx, yen, evidence)
+        Else
+            tradeId = MMF移管_約定ID(inputWs.Cells(r, 10).Value2)
+            ev.Add Array(day, seq, kind, acct, q, fx, yen, evidence, tradeId)
+        End If
     Next r
     If requireTransfer And Not hasTransfer Then Err.Raise vbObjectError + 994, , "移管イベントがありません。通常売買は従来の取込を使用してください。"
     Set MMF移管_入力イベント = ev
@@ -737,7 +750,7 @@ Public Sub MMF移管_追加原本取込()
     Next r
     If CStr(ws.Range("B2").Value2) <> CStr(state(0)) Or CStr(ws.Range("B3").Value2) <> CStr(state(1)) Or CStr(ws.Range("B4").Value2) <> CStr(state(2)) Or CDbl(ws.Range("B5").Value2) <> CDbl(state(4)) Then Err.Raise vbObjectError + 994, , "開始情報が変化しました。"
     Call MMF移管_追加開始残高照合(ws, state)
-    If Application.CountA(ws.Range("A11:I510")) <> 0 Then Err.Raise vbObjectError + 994, , "既存入力を上書きしません。"
+    If Application.CountA(ws.Range("A11:J510")) <> 0 Then Err.Raise vbObjectError + 994, , "既存入力を上書きしません。"
     chosen = Application.GetOpenFilename("Excel台帳 (*.xlsx;*.xlsm),*.xlsx;*.xlsm")
     If VarType(chosen) = vbBoolean Then Exit Sub
     imported = MMF移管_追加原本経路(ws, CStr(chosen), CStr(state(0)), CDbl(state(4)))
@@ -753,7 +766,7 @@ Private Function MMF移管_追加原本経路(ByVal ws As Worksheet, ByVal path 
     Dim oldSecurity As Long, oldEvents As Boolean, captured As Boolean, errNo As Long, msg As String
     On Error GoTo Failed
     If Not ws.ProtectContents Then Err.Raise vbObjectError + 994, , "保護済み入力表が必要です。"
-    If Application.CountA(ws.Range("A11:I510")) <> 0 Then Err.Raise vbObjectError + 994, , "既存入力を上書きしません。"
+    If Application.CountA(ws.Range("A11:J510")) <> 0 Then Err.Raise vbObjectError + 994, , "既存入力を上書きしません。"
     For Each opened In Application.Workbooks
         If StrComp(opened.FullName, path, vbTextCompare) = 0 Then Err.Raise vbObjectError + 994, , "既に開いている原本は閉じてください。"
     Next opened
@@ -807,7 +820,7 @@ Private Sub MMF移管_追加転記(ByVal ws As Worksheet, ByVal rows As Collecti
         End If
         data(r, 8) = "'" & CStr(item(7))
     Next item
-    If Application.CountA(ws.Range("A11:I510")) <> 0 Then Err.Raise vbObjectError + 994, , "入力先が変化しました。"
+    If Application.CountA(ws.Range("A11:J510")) <> 0 Then Err.Raise vbObjectError + 994, , "入力先が変化しました。"
     writing = True
     ws.Range("A11").Resize(rows.Count, 9).Value2 = data
     If Application.CountA(ws.Range("D11:D510")) <> 0 Or Application.CountA(ws.Range("I11:I510")) <> 0 Then Err.Raise vbObjectError + 994, , "口座・確認欄は未確定である必要があります。"
@@ -974,27 +987,58 @@ Private Function MMF移管_追加連結(ByVal prior As Collection, ByVal later A
     Set MMF移管_追加連結 = joined
 End Function
 
+Private Function MMF移管_約定ID(ByVal value As Variant) As String
+    Dim id As String, i As Long, ch As String
+    If IsError(value) Or IsNull(value) Then GoTo Invalid
+    If IsEmpty(value) Then Exit Function
+    If VarType(value) <> vbString Then GoTo Invalid
+    id = UCase$(Trim$(CStr(value)))
+    If Len(id) > 80 Then GoTo Invalid
+    For i = 1 To Len(id)
+        ch = Mid$(id, i, 1)
+        If Not ch Like "[A-Z0-9_-]" Then GoTo Invalid
+    Next i
+    MMF移管_約定ID = id
+    Exit Function
+Invalid:
+    Err.Raise vbObjectError + 995, , "約定IDは証券会社の番号を半角英数字・ハイフン・アンダースコアで入力してください。"
+End Function
+
 Private Function MMF移管_追加試算(ByVal specific As Variant, ByVal general As Variant, ByVal lastDay As Double, ByVal events As Collection, ByVal ccy As String) As Collection
     Dim ev As Variant, seen As Object, economicSeen As Object, key As String, economicKey As String, evidence As String
+    Dim ids As Object, normalized As New Collection, tradeId As String, idKey As String
+    Set ids = CreateObject("Scripting.Dictionary")
     Set seen = CreateObject("Scripting.Dictionary")
     Set economicSeen = CreateObject("Scripting.Dictionary")
     If events Is Nothing Then Err.Raise vbObjectError + 995, , "追加取引がありません。"
     If events.Count = 0 Then Err.Raise vbObjectError + 995, , "追加取引がありません。"
     For Each ev In events
         If Not IsArray(ev) Then Err.Raise vbObjectError + 995, , "追加取引形式が不正です。"
-        If LBound(ev) <> 0 Or UBound(ev) <> 7 Then Err.Raise vbObjectError + 995, , "追加取引形式が不正です。"
+        If LBound(ev) <> 0 Or (UBound(ev) <> 7 And UBound(ev) <> 8) Then Err.Raise vbObjectError + 995, , "追加取引形式が不正です。"
         If MMF移管_数値(ev(0), "追加取引日") <= lastDay Then Err.Raise vbObjectError + 995, , "既存履歴と重複する日付は追加できません。"
         evidence = Trim$(CStr(ev(7)))
         If evidence = "" Then Err.Raise vbObjectError + 995, , "追加取引の証跡がありません。"
         economicKey = CStr(MMF移管_数値(ev(0), "追加取引日")) & Chr$(30) & CStr(ev(2)) & Chr$(30) & CStr(ev(3)) & Chr$(30) & CStr(MMF移管_数値(ev(4), "数量")) & Chr$(30) & CStr(MMF移管_数値(ev(5), "外貨額")) & Chr$(30) & CStr(MMF移管_数値(ev(6), "円貨額"))
         key = economicKey & Chr$(30) & evidence
         If seen.Exists(key) Then Err.Raise vbObjectError + 995, , "追加取引の重複候補があります。資料と明細番号を確認してください。"
-        ' 証跡名・原本行番号・同日順序が違っても、経済条件が一致すれば自動計上しない。
-        If economicSeen.Exists(economicKey) Then Err.Raise vbObjectError + 995, , "追加取引の重複候補（別証跡・同一条件）があります。原本の取引識別情報を確認してください。"
+        tradeId = ""
+        If UBound(ev) = 8 Then tradeId = MMF移管_約定ID(ev(8))
+        ' 同日・同口座で同じ約定IDは、金額や証跡が違っても拒否。
+        If tradeId <> "" Then
+            idKey = CStr(ev(0)) & Chr$(30) & CStr(ev(3)) & Chr$(30) & tradeId
+            If ids.Exists(idKey) Then Err.Raise vbObjectError + 995, , "同じ約定IDが重複しています。"
+            ids.Add idKey, True
+        End If
+        If economicSeen.Exists(economicKey) Then
+            If tradeId = "" Or CStr(economicSeen(economicKey)) = "" Then Err.Raise vbObjectError + 995, , "追加取引の重複候補（別証跡・同一条件）があります。全行の約定IDを原本で確認してください。"
+        Else
+            economicSeen.Add economicKey, tradeId
+        End If
         seen.Add key, True
-        economicSeen.Add economicKey, True
+        ' 計算本体へは従来の8項目だけ渡し、約定IDは判定に限って使う。
+        normalized.Add Array(ev(0), ev(1), ev(2), ev(3), ev(4), ev(5), ev(6), ev(7))
     Next ev
-    Set MMF移管_追加試算 = MMF移管_時系列試算(specific, general, events, ccy)
+    Set MMF移管_追加試算 = MMF移管_時系列試算(specific, general, normalized, ccy)
 End Function
 
 Public Function MMF移管_統合残高候補() As Variant
@@ -1717,6 +1761,7 @@ Private Sub MMF移管_まとめ出力自己試験(ByVal result As Collection)
     If MMF移管_印刷範囲(ws, 19).Address <> "$S$4:$Z$20" Then GoTo Finish
     Call MMF移管_追加転記自己試験(ws)
     Call MMF移管_追加原本自己試験(ws)
+    Call MMF移管_追加ID入力自己試験(ws)
     ok = True
 Finish:
     On Error Resume Next
@@ -1808,4 +1853,43 @@ Private Sub MMF移管_追加自己試験()
     Dim other As Variant
     other = rec(4)
     If result.Count <> 2 Or g(0) <> 50# Or g(2) <> 6200# Or other(0) <> 70# Or other(2) <> 7400# Then Err.Raise vbObjectError + 987, , "追加別口座取引 FAIL"
+    Set ev = New Collection
+    ev.Add Array(45003#, 1#, "BUY", "一般口座", 10#, 10#, 1400#, "synthetic-A", "ID-001")
+    ev.Add Array(45003#, 2#, "BUY", "一般口座", 10#, 10#, 1400#, "synthetic-B", "ID-002")
+    Set result = MMF移管_追加試算(Array(60#, 60#, 6000#), Array(40#, 40#, 4800#), 45002#, ev, "USD")
+    rec = result(2): g = rec(5)
+    If result.Count <> 2 Or g(0) <> 60# Or g(2) <> 7600# Then Err.Raise vbObjectError + 987, , "追加約定ID別取引 FAIL"
+    ev.Remove 2
+    ev.Add Array(45003#, 2#, "BUY", "一般口座", 11#, 11#, 1540#, "synthetic-C", "id-001")
+    If Not MMF移管_追加ID拒否試験(ev) Then Err.Raise vbObjectError + 987, , "追加同一ID拒否 FAIL"
+    ev.Remove 2
+    ev.Add Array(45003#, 2#, "BUY", "一般口座", 10#, 10#, 1400#, "synthetic-D")
+    If Not MMF移管_追加ID拒否試験(ev) Then Err.Raise vbObjectError + 987, , "追加片側ID拒否 FAIL"
+    ev.Remove 2
+    ev.Add Array(45003#, 2#, "BUY", "一般口座", 10#, 10#, 1400#, "synthetic-E", "ID 002")
+    If Not MMF移管_追加ID拒否試験(ev) Then Err.Raise vbObjectError + 987, , "追加不正ID拒否 FAIL"
+End Sub
+
+Private Function MMF移管_追加ID拒否試験(ByVal ev As Collection) As Boolean
+    Dim result As Collection
+    On Error GoTo Rejected
+    Set result = MMF移管_追加試算(Array(60#, 60#, 6000#), Array(40#, 40#, 4800#), 45002#, ev, "USD")
+    Exit Function
+Rejected:
+    MMF移管_追加ID拒否試験 = (Err.Number = vbObjectError + 995)
+End Function
+
+Private Sub MMF移管_追加ID入力自己試験(ByVal ws As Worksheet)
+    Dim ev As Collection, item As Variant, result As Collection
+    ws.Cells.Clear
+    ws.Range("J11:J12").NumberFormat = "@"
+    ws.Range("A11:I11").Value2 = Array(45003#, 1#, "買付", "一般口座", 10#, 10#, 1400#, "synthetic-A", "確認済")
+    ws.Range("A12:I12").Value2 = Array(45003#, 2#, "買付", "一般口座", 10#, 10#, 1400#, "synthetic-B", "確認済")
+    ws.Range("J11").Value2 = "0001"
+    ws.Range("J12").Value2 = "0002"
+    Set ev = MMF移管_入力イベント(ws, 45002#, False)
+    item = ev(1)
+    If UBound(item) <> 8 Or CStr(item(8)) <> "0001" Then Err.Raise vbObjectError + 987, , "追加ID実セル FAIL"
+    Set result = MMF移管_追加試算(Array(60#, 60#, 6000#), Array(40#, 40#, 4800#), 45002#, ev, "USD")
+    If result.Count <> 2 Then Err.Raise vbObjectError + 987, , "追加ID実セル計算 FAIL"
 End Sub
