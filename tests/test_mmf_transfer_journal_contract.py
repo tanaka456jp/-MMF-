@@ -55,9 +55,17 @@ class TransferJournal(unittest.TestCase):
         self.assertNotIn(".Value2 =",f)
     def test_append_import_guards_and_button(self):
         f=S.split("Public Sub MMF移管_追加原本取込()",1)[1].split("End Sub",1)[0]
-        for token in ('Application.AutomationSecurity = 3', 'UpdateLinks:=0, ReadOnly:=True', 'source.Close SaveChanges:=False', 'MMF移管_追加開始残高照合(ws, state)', '既存入力を上書きしません', 'Application.AutomationSecurity = oldSecurity'):
+        for token in ('Application.GetOpenFilename', 'MMF移管_追加開始残高照合(ws, state)', '既存入力を上書きしません', 'MMF移管_追加原本経路(ws, CStr(chosen)'):
             self.assertIn(token,f)
-        self.assertIn("MMF移管_追加転記(ws, rows)",f)
+        path=S.split("Private Function MMF移管_追加原本経路(",1)[1].split("End Function",1)[0]
+        for token in ('Application.AutomationSecurity = 3', 'UpdateLinks:=0, ReadOnly:=True', 'source.Close SaveChanges:=False', 'Application.AutomationSecurity = oldSecurity', 'Application.EnableEvents = oldEvents', 'MMF移管_追加転記(ws, rows)', 'If errNo <> 0 Then Err.Raise'):
+            self.assertIn(token,path)
+        self.assertNotIn("ThisWorkbook.Save",path)
+        self.assertLess(path.index("source.Close SaveChanges:=False"),path.index("MMF移管_追加転記(ws, rows)"))
+        fixture=S.split("Private Sub MMF移管_追加原本自己試験(",1)[1].split("End Sub",1)[0]
+        for token in ('fixture.SaveAs', 'MMF移管_追加原本経路(ws, path', '追加原本抽出 FAIL', '追加原本売付 FAIL', '追加原本未確定 FAIL', '追加原本保全 FAIL', '追加原本数式拒否 FAIL', '追加原本失敗設定復元 FAIL', 'fs.DeleteFolder folder'):
+            self.assertIn(token,fixture)
+        self.assertIn("Call MMF移管_追加原本自己試験(ws)",S)
         h=S.split("Private Sub MMF移管_追加転記(",1)[1].split("End Sub",1)[0]
         for token in ('If writing Then ws.Range("A11:I510").ClearContents', '口座・確認欄は未確定', 'MMF移管_数値(item(6), "円貨額")'):
             self.assertIn(token,h)
