@@ -87,7 +87,17 @@ class TransferJournal(unittest.TestCase):
         for token in ("seen.Exists(key)", "seen.Add key, True", "Trim$(CStr(ev(7)))", "追加取引の重複候補"):
             self.assertIn(token,f)
         self.assertIn("追加同一証跡拒否 FAIL",S)
-        self.assertIn("追加別証跡同額取引 FAIL",S)
+        self.assertIn("追加別証跡同額拒否 FAIL",S)
+        self.assertIn("追加異条件取引 FAIL",S)
+        self.assertIn("追加別口座取引 FAIL",S)
+        self.assertIn("economicSeen.Exists(economicKey)",f)
+        self.assertIn("economicSeen.Add economicKey, True",f)
+        key_line=next(line for line in f.splitlines() if "economicKey =" in line)
+        for field in (0,2,3,4,5,6):
+            self.assertIn(f"ev({field})",key_line)
+        self.assertNotIn("ev(1)",key_line)
+        self.assertNotIn("evidence",key_line)
+        self.assertLess(f.index("economicSeen.Exists(economicKey)"),f.index("Set MMF移管_追加試算 ="))
         g=S.split("Public Function MMF移管_履歴候補あり()",1)[1].split("End Function",1)[0]
         for name in ("移管後追加入力", "移管追加まとめ候補"):
             self.assertIn('ws.Name = "'+name+'"',g)

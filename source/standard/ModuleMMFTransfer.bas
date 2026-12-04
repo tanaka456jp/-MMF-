@@ -886,8 +886,9 @@ Private Function MMF移管_追加連結(ByVal prior As Collection, ByVal later A
 End Function
 
 Private Function MMF移管_追加試算(ByVal specific As Variant, ByVal general As Variant, ByVal lastDay As Double, ByVal events As Collection, ByVal ccy As String) As Collection
-    Dim ev As Variant, seen As Object, key As String, evidence As String
+    Dim ev As Variant, seen As Object, economicSeen As Object, key As String, economicKey As String, evidence As String
     Set seen = CreateObject("Scripting.Dictionary")
+    Set economicSeen = CreateObject("Scripting.Dictionary")
     If events Is Nothing Then Err.Raise vbObjectError + 995, , "追加取引がありません。"
     If events.Count = 0 Then Err.Raise vbObjectError + 995, , "追加取引がありません。"
     For Each ev In events
@@ -896,9 +897,13 @@ Private Function MMF移管_追加試算(ByVal specific As Variant, ByVal general
         If MMF移管_数値(ev(0), "追加取引日") <= lastDay Then Err.Raise vbObjectError + 995, , "既存履歴と重複する日付は追加できません。"
         evidence = Trim$(CStr(ev(7)))
         If evidence = "" Then Err.Raise vbObjectError + 995, , "追加取引の証跡がありません。"
-        key = CStr(MMF移管_数値(ev(0), "追加取引日")) & Chr$(30) & CStr(ev(2)) & Chr$(30) & CStr(ev(3)) & Chr$(30) & CStr(MMF移管_数値(ev(4), "数量")) & Chr$(30) & CStr(MMF移管_数値(ev(5), "外貨額")) & Chr$(30) & CStr(MMF移管_数値(ev(6), "円貨額")) & Chr$(30) & evidence
+        economicKey = CStr(MMF移管_数値(ev(0), "追加取引日")) & Chr$(30) & CStr(ev(2)) & Chr$(30) & CStr(ev(3)) & Chr$(30) & CStr(MMF移管_数値(ev(4), "数量")) & Chr$(30) & CStr(MMF移管_数値(ev(5), "外貨額")) & Chr$(30) & CStr(MMF移管_数値(ev(6), "円貨額"))
+        key = economicKey & Chr$(30) & evidence
         If seen.Exists(key) Then Err.Raise vbObjectError + 995, , "追加取引の重複候補があります。資料と明細番号を確認してください。"
+        ' 証跡名・原本行番号・同日順序が違っても、経済条件が一致すれば自動計上しない。
+        If economicSeen.Exists(economicKey) Then Err.Raise vbObjectError + 995, , "追加取引の重複候補（別証跡・同一条件）があります。原本の取引識別情報を確認してください。"
         seen.Add key, True
+        economicSeen.Add economicKey, True
     Next ev
     Set MMF移管_追加試算 = MMF移管_時系列試算(specific, general, events, ccy)
 End Function
@@ -1694,8 +1699,23 @@ Private Sub MMF移管_追加自己試験()
     On Error GoTo 0
     If errNo <> vbObjectError + 995 Then Err.Raise vbObjectError + 987, , "追加同一証跡拒否 FAIL"
     ev.Remove 2
-    ev.Add Array(45003#, 2#, "BUY", "一般口座", 10#, 10#, 1400#, "synthetic-2")
+    ev.Add Array(45003#, 2#, "BUY", "一般口座", 10#, 10#, 1400#, "renamed.pdf p.2")
+    errNo = 0
+    On Error Resume Next
+    Set result = MMF移管_追加試算(Array(60#, 60#, 6000#), Array(40#, 40#, 4800#), 45002#, ev, "USD")
+    errNo = Err.Number
+    On Error GoTo 0
+    If errNo <> vbObjectError + 995 Then Err.Raise vbObjectError + 987, , "追加別証跡同額拒否 FAIL"
+    ev.Remove 2
+    ev.Add Array(45003#, 2#, "BUY", "一般口座", 11#, 11#, 1540#, "synthetic-2")
     Set result = MMF移管_追加試算(Array(60#, 60#, 6000#), Array(40#, 40#, 4800#), 45002#, ev, "USD")
     rec = result(2): g = rec(5)
-    If result.Count <> 2 Or g(0) <> 60# Or g(2) <> 7600# Then Err.Raise vbObjectError + 987, , "追加別証跡同額取引 FAIL"
+    If result.Count <> 2 Or g(0) <> 61# Or g(2) <> 7740# Then Err.Raise vbObjectError + 987, , "追加異条件取引 FAIL"
+    ev.Remove 2
+    ev.Add Array(45003#, 2#, "BUY", "特定口座", 10#, 10#, 1400#, "synthetic-3")
+    Set result = MMF移管_追加試算(Array(60#, 60#, 6000#), Array(40#, 40#, 4800#), 45002#, ev, "USD")
+    rec = result(2): g = rec(5)
+    Dim other As Variant
+    other = rec(4)
+    If result.Count <> 2 Or g(0) <> 50# Or g(2) <> 6200# Or other(0) <> 70# Or other(2) <> 7400# Then Err.Raise vbObjectError + 987, , "追加別口座取引 FAIL"
 End Sub
