@@ -26,13 +26,26 @@ class TransferJournal(unittest.TestCase):
         self.assertIn("Call MMF移管_通常処理停止",P.split("Private Function MMF印刷_更新本体(",1)[1].split("End Function",1)[0])
         self.assertIn("Call MMF移管_通常処理停止",W.split("Private Sub Workbook_BeforePrint(",1)[1].split("End Sub",1)[0])
     def test_rollover_requires_year_end_and_replay(self):
-        for token in ("MMF移管_履歴検証(journal","DateSerial(yearNo - 1, 12, 31)","CDbl(rec(0)) > closing","対象銘柄のみ","b(0), b(1), b(2), unit", "MMF移管_年末残高候補(yearNo - 1)", "a = snapshot(2): b = snapshot(3)", "unit = Empty", "If CDbl(b(0)) > 0# Then unit = CDbl(b(2)) / CDbl(b(0))", "年末までの全履歴収録は利用者確認","a(0), a(1), a(2), Empty"):
+        for token in ("MMF移管_履歴検証(journal","DateSerial(yearNo - 1, 12, 31)","CDbl(rec(0)) > closing","対象銘柄のみ","b(0), b(1), b(2), unit", "MMF移管_繰越残高抽出(journal, result, closing)", "a = snapshot(2): b = snapshot(3)", "unit = Empty", "If CDbl(b(0)) > 0# Then unit = CDbl(b(2)) / CDbl(b(0))", "年末までの全履歴収録は利用者確認","a(0), a(1), a(2), Empty"):
             self.assertIn(token,R)
         self.assertNotIn("ThisWorkbook.Save",R)
     def test_year_end_uses_unified_history(self):
         f=S.split("Public Function MMF移管_年末残高候補(",1)[1].split("End Function",1)[0]
-        for token in ("Set result = MMF移管_統合履歴候補()", "MMF移管_基準日残高抽出(result", 'journal.Range("B5").Value2'):
+        for token in ("Set result = MMF移管_繰越統合履歴()", "MMF移管_繰越残高抽出(journal, result"):
             self.assertIn(token,f)
+        g=S.split("Private Function MMF移管_繰越統合履歴()",1)[1].split("End Function",1)[0]
+        for token in ("MMF移管_繰越履歴選択(ThisWorkbook)", "MMF移管_統合履歴候補()", "MMF移管_追加入力候補(inputWs)"):
+            self.assertIn(token,g)
+        h=S.split("Private Function MMF移管_繰越残高抽出(",1)[1].split("End Function",1)[0]
+        self.assertIn("MMF移管_基準日残高抽出(result",h)
+        self.assertIn('journal.Range("B5").Value2',h)
+        selector=S.split("Private Function MMF移管_繰越履歴選択(",1)[1].split("End Function",1)[0]
+        for token in ("追加入力表が複数あります", "追加まとめ候補の元入力がありません", "ws.ProtectContents", 'ws.Range("A1").HasFormula', "Set MMF移管_繰越履歴選択 = inputWs"):
+            self.assertIn(token,selector)
+        self.assertIn("Set result = MMF移管_繰越統合履歴()",R)
+        self.assertLess(R.index("Set result = MMF移管_繰越統合履歴()"),R.index("CDbl(rec(0)) > closing"))
+        for marker in ("繰越追加なし FAIL", "繰越改名入力検出 FAIL", "繰越複数入力拒否 FAIL", "繰越元入力欠落拒否 FAIL", "繰越追加年末残高 FAIL", "繰越追加翌年残高 FAIL"):
+            self.assertIn(marker,S)
     def test_append_combined_candidate_preserves_history(self):
         f=S.split("Public Function MMF移管_追加統合候補(",1)[1].split("End Function",1)[0]
         for token in ("MMF移管_統合履歴候補()", "MMF移管_統合残高候補()", "MMF移管_追加境界照合(prior, state)", "MMF移管_追加試算(state(5), state(6)", "MMF移管_追加連結(prior, later)"):
