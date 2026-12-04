@@ -1143,7 +1143,7 @@ Private Function MMF移管_既存履歴投影(ByVal spec As Worksheet, ByVal gen
         If chosen = 1 Then Set ws = spec Else Set ws = gen
         r = pos(chosen): day = days(chosen)
         states(chosen) = Array(ws.Cells(r, "T").Value2, ws.Cells(r, "U").Value2, ws.Cells(r, "V").Value2)
-        result.Add Array(day, r, "既存取引", MMF銘柄_口座種別(ws), states(1), states(2))
+        result.Add MMF移管_既存取引行(ws, r, day, MMF銘柄_口座種別(ws), states(1), states(2))
         pos(chosen) = r + 1
     Loop
     If result.Count > 0 Then
@@ -1158,6 +1158,47 @@ Private Function MMF移管_既存履歴投影(ByVal spec As Worksheet, ByVal gen
         End If
     End If
     Set MMF移管_既存履歴投影 = result
+End Function
+
+' Carry calculated legacy amounts without inventing source PDF evidence or FX profit.
+Private Function MMF移管_既存取引行(ByVal ws As Worksheet, ByVal r As Long, ByVal day As Double, ByVal acct As String, ByVal sp As Variant, ByVal gn As Variant) As Variant
+    Dim q As Double, fx As Double, yen As Double, basis As Double, profit As Variant, unit As Variant
+    Dim kind As String, proof As String, raw As Variant, c As Long
+    If CStr(ws.Range("M11").Value2) <> "買付価額・外貨" Or CStr(ws.Range("N11").Value2) <> "買付価額・円" Then GoTo Invalid
+    If CStr(ws.Range("O11").Value2) <> "売付価額・外貨" Or CStr(ws.Range("P11").Value2) <> "売付価額・円" Then GoTo Invalid
+    If CStr(ws.Range("R11").Value2) <> "売却取得費・円" Or CStr(ws.Range("S11").Value2) <> "売却損益・円" Then GoTo Invalid
+    For c = 13 To 19
+        If Not ws.Cells(r, c).HasFormula Then GoTo Invalid
+        If IsError(ws.Cells(r, c).Value2) Then GoTo Invalid
+    Next c
+    raw = ws.Cells(r, "E").Value2
+    If Len(CStr(raw)) > 0 Then q = MMF移管_数値(raw, "既存売付数量")
+    If q > 0# Then
+        kind = "既存売付"
+        fx = MMF移管_数値(ws.Cells(r, "O").Value2, "既存売付外貨額")
+        yen = MMF移管_数値(ws.Cells(r, "P").Value2, "既存売付円貨額")
+        basis = MMF移管_数値(ws.Cells(r, "R").Value2, "既存売却取得費")
+        raw = ws.Cells(r, "S").Value2
+        If IsEmpty(raw) Or VarType(raw) = vbString Or VarType(raw) = vbBoolean Or Not IsNumeric(raw) Then GoTo Invalid
+        profit = CDbl(raw)
+        If Abs(CDbl(profit) - (yen - basis)) > Application.Max(0.00000001, Abs(yen) * 0.00000000000001) Then GoTo Invalid
+    Else
+        kind = "既存買付"
+        q = MMF移管_数値(ws.Cells(r, "C").Value2, "既存買付数量")
+        fx = MMF移管_数値(ws.Cells(r, "M").Value2, "既存買付外貨額")
+        yen = MMF移管_数値(ws.Cells(r, "N").Value2, "既存買付円貨額")
+        profit = Empty
+    End If
+    If q <= 0# Then GoTo Invalid
+    If CDbl(gn(0)) > 0# Then unit = CDbl(gn(2)) / CDbl(gn(0))
+    proof = "台帳参照:" & ws.Name & "!A" & CStr(r) & ":V" & CStr(r)
+    raw = ws.Cells(r, "J").Value2
+    If IsError(raw) Then GoTo Invalid
+    If Len(CStr(raw)) > 0 Then proof = proof & " / 備考:" & CStr(raw)
+    MMF移管_既存取引行 = Array(day, CDbl(r), kind, acct, sp, gn, Empty, profit, unit, q, fx, yen, proof, "")
+    Exit Function
+Invalid:
+    Err.Raise vbObjectError + 995, , "既存取引の計算列・損益が不整合：" & ws.Name & "!" & CStr(r)
 End Function
 
 Private Function MMF移管_履歴連結(ByVal prior As Collection, ByVal later As Collection, ByVal baseline As Double, ByVal openingS As Variant, ByVal openingG As Variant) As Collection
@@ -1623,6 +1664,7 @@ Private Function MMF移管_統合保存行(ByVal rec As Variant) As Variant
         q = rec(9): fx = rec(10): yen = rec(11): proof = CStr(rec(12)): tradeId = MMF移管_約定ID(rec(13))
         If Len(Trim$(proof)) = 0 Then Err.Raise vbObjectError + 995, , "統合保存証跡なし"
         coverage = "移管後試算・丸め前"
+        If CStr(rec(2)) = "既存買付" Or CStr(rec(2)) = "既存売付" Then coverage = "既存台帳計算値・原本未照合"
     End If
     MMF移管_統合保存行 = Array(rec(0), rec(1), CStr(rec(2)), CStr(rec(3)), sp(0), sp(1), sp(2), gn(0), gn(1), gn(2), unit, fxProfit, yenProfit, coverage, q, fx, yen, proof, tradeId)
 End Function
@@ -1684,7 +1726,7 @@ Private Sub MMF移管_統合保存出力(ByVal target As Workbook, ByVal joined 
     Call MMF移管_統合保存中断(injectStage, 1)
     ws.Name = "移管統合保存試験"
     ws.Range("A1").Value2 = "移管統合保存試験（未反映・申告資料不可）"
-    ws.Range("A5:S5").Value = Array("日付", "同日順", "種別", "口座", "特定数量", "特定外貨簿価", "特定円貨簿価", "一般数量", "一般外貨簿価", "一般円貨簿価", "一般円単価", "外貨損益", "円貨損益", "収録範囲", "取引数量", "取引外貨額", "取引円貨額", "原本証跡", "約定ID")
+    ws.Range("A5:S5").Value = Array("日付", "同日順", "種別", "口座", "特定数量", "特定外貨簿価", "特定円貨簿価", "一般数量", "一般外貨簿価", "一般円貨簿価", "一般円単価", "外貨損益", "円貨損益", "収録範囲", "取引数量", "取引外貨額", "取引円貨額", "証跡・台帳参照", "約定ID")
     ws.Range("C6:D" & (joined.Count + 5)).NumberFormat = "@"
     ws.Range("N6:N" & (joined.Count + 5)).NumberFormat = "@"
     ws.Range("R6:S" & (joined.Count + 5)).NumberFormat = "@"
@@ -1876,6 +1918,49 @@ Finish:
     If Not ok Then Err.Raise vbObjectError + 987, , "繰越選択自己試験 FAIL: " & msg
 End Sub
 
+Private Sub MMF移管_既存投影自己試験()
+    Dim tmp As Workbook, ws As Worksheet, rec As Variant, vals As Variant
+    Dim oldEvents As Boolean, oldAlerts As Boolean, ok As Boolean, errNo As Long, msg As String
+    oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts
+    On Error GoTo Failed
+    Application.EnableEvents = False: Application.DisplayAlerts = False
+    Set tmp = Application.Workbooks.Add(xlWBATWorksheet)
+    Set ws = tmp.Worksheets(1)
+    ws.Range("M11:P11").Value = Array("買付価額・外貨", "買付価額・円", "売付価額・外貨", "売付価額・円")
+    ws.Range("R11:S11").Value = Array("売却取得費・円", "売却損益・円")
+    ws.Range("C12").Value2 = 40#
+    ws.Range("M12:S12").Formula = Array("=40", "=4800", "=0", "=0", "=0", "=0", "=0")
+    ws.Range("E13").Value2 = 10#
+    ws.Range("M13:S13").Formula = Array("=0", "=0", "=10", "=1000", "=10", "=1200", "=-200")
+    ws.Range("J13").Value2 = "synthetic note"
+    ws.Calculate
+    rec = MMF移管_既存取引行(ws, 12, 45001#, "一般口座", Array(0#, 0#, 0#), Array(40#, 40#, 4800#))
+    vals = MMF移管_統合保存行(rec)
+    If vals(14) <> 40# Or vals(15) <> 40# Or vals(16) <> 4800# Or Not IsEmpty(vals(12)) Then Err.Raise vbObjectError + 987, , "既存買付保存 FAIL"
+    rec = MMF移管_既存取引行(ws, 13, 45002#, "一般口座", Array(0#, 0#, 0#), Array(30#, 30#, 3600#))
+    vals = MMF移管_統合保存行(rec)
+    If vals(12) <> -200# Or Not IsEmpty(vals(11)) Or vals(16) <> 1000# Or vals(10) <> 120# Then Err.Raise vbObjectError + 987, , "既存売却損失保存 FAIL"
+    If InStr(CStr(vals(17)), "台帳参照:") <> 1 Or InStr(CStr(vals(17)), "synthetic note") = 0 Or CStr(vals(13)) <> "既存台帳計算値・原本未照合" Then Err.Raise vbObjectError + 987, , "既存証跡区分 FAIL"
+    ws.Range("S13").Formula = "=-201"
+    ws.Calculate
+    On Error Resume Next
+    rec = MMF移管_既存取引行(ws, 13, 45002#, "一般口座", Array(0#, 0#, 0#), Array(30#, 30#, 3600#))
+    errNo = Err.Number
+    On Error GoTo Failed
+    If errNo <> vbObjectError + 995 Then Err.Raise vbObjectError + 987, , "既存損益不一致拒否 FAIL"
+    ok = True
+    GoTo Finish
+Failed:
+    msg = Err.Description
+Finish:
+    On Error Resume Next
+    Set ws = Nothing
+    If Not tmp Is Nothing Then tmp.Close SaveChanges:=False
+    Application.EnableEvents = oldEvents: Application.DisplayAlerts = oldAlerts
+    On Error GoTo 0
+    If Not ok Then Err.Raise vbObjectError + 987, , "既存投影自己試験 FAIL: " & msg
+End Sub
+
 Public Function MMF移管_時系列試算(ByVal specific As Variant, ByVal general As Variant, _
                                  ByVal events As Collection, ByVal currencyCode As String) As Collection
     Dim snapshots As New Collection, ev As Variant, s As Variant, g As Variant, state As Variant, moved As Variant
@@ -1992,6 +2077,7 @@ Public Function MMF移管_時系列自己試験() As String
     Call MMF移管_追加境界自己試験
     Call MMF移管_統合保存自己試験
     Call MMF移管_繰越選択自己試験
+    Call MMF移管_既存投影自己試験
     ' 全量移管・全量売却では両口座の残高ゼロ、一般単価は空欄。
     Set ev = New Collection
     ev.Add Array(45000#, 1#, "TRANSFER", "特定口座", 100#, 100#, 10000#, "synthetic")

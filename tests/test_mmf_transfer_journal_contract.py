@@ -87,6 +87,17 @@ class TransferJournal(unittest.TestCase):
         self.assertIn("evidence, tradeId)",S)
         row=S.split("Private Function MMF移管_統合保存行(",1)[1].split("End Function",1)[0]
         self.assertIn("q, fx, yen, proof, tradeId)",row)
+    def test_legacy_trade_projection_preserves_signed_yen_profit(self):
+        f=S.split("Private Function MMF移管_既存履歴投影(",1)[1].split("End Function",1)[0]
+        self.assertIn("result.Add MMF移管_既存取引行",f)
+        g=S.split("Private Function MMF移管_既存取引行(",1)[1].split("End Function",1)[0]
+        for token in ('ws.Cells(r, "M").Value2', 'ws.Cells(r, "N").Value2', 'ws.Cells(r, "O").Value2', 'ws.Cells(r, "P").Value2', 'ws.Cells(r, "R").Value2', 'ws.Cells(r, "S").Value2', "profit = CDbl(raw)", "yen - basis", "台帳参照:", "Empty, profit, unit"):
+            self.assertIn(token,g)
+        self.assertNotIn(".Value2 =",g)
+        self.assertNotIn(".Save",g)
+        self.assertIn("Call MMF移管_既存投影自己試験",S)
+        for marker in ("既存買付保存 FAIL", "既存売却損失保存 FAIL", "既存証跡区分 FAIL", "既存損益不一致拒否 FAIL"):
+            self.assertIn(marker,S)
     def test_append_summary_is_separate_and_protected(self):
         f=S.split("Public Sub MMF移管_追加まとめ候補作成()",1)[1].split("End Sub",1)[0]
         for token in ('MMF移管_追加入力候補(ThisWorkbook.Worksheets("移管後追加入力"))', 'out.Name = "移管追加まとめ候補"', "MMF移管_統合行出力", "MMF移管_期間集約", ".Protect Password", "既存候補を上書きしません"):
