@@ -50,6 +50,15 @@ class TransferJournal(unittest.TestCase):
         self.assertIn("Call MMF移管_追加境界自己試験",S)
         for marker in ("追加境界部分売却 FAIL", "追加境界全売却 FAIL", "追加境界特定残高 FAIL", "追加境界特定改変拒否 FAIL", "追加境界一般改変拒否 FAIL", "追加境界単価改変拒否 FAIL", "追加境界日付改変拒否 FAIL", "追加移管拒否 FAIL"):
             self.assertIn(marker,S)
+    def test_integration_staging_copy_only(self):
+        f=S.split("Private Sub MMF移管_統合保存出力(",1)[1].split("End Sub",1)[0]
+        for marker in ("target Is ThisWorkbook", "target.ReadOnly", "既存統合保存表を上書きしません", "target.Worksheets.Add", ".Protect Password", "MMF移管_統合保存照合(ws, joined)", "If Not ws Is Nothing Then ws.Delete"):
+            self.assertIn(marker,f)
+        self.assertNotIn(".Save",f)
+        g=S.split("Private Sub MMF移管_統合保存自己試験()",1)[1].split("End Sub",1)[0]
+        for marker in ("original.SaveCopyAs copyPath", "copyBook.Save", "ReadOnly:=True", "統合複製再読込 FAIL", "統合保存改変拒否 FAIL", "統合複製原本保全 FAIL", "fs.DeleteFolder folder"):
+            self.assertIn(marker,g)
+        self.assertIn("Call MMF移管_統合保存自己試験",S)
     def test_append_summary_is_separate_and_protected(self):
         f=S.split("Public Sub MMF移管_追加まとめ候補作成()",1)[1].split("End Sub",1)[0]
         for token in ('MMF移管_追加入力候補(ThisWorkbook.Worksheets("移管後追加入力"))', 'out.Name = "移管追加まとめ候補"', "MMF移管_統合行出力", "MMF移管_期間集約", ".Protect Password", "既存候補を上書きしません"):
