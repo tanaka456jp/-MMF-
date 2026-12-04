@@ -1151,11 +1151,10 @@ Private Function MMF移管_既存履歴投影(ByVal spec As Worksheet, ByVal gen
         firstRec = result(1)
         initialS = Array(spec.Range("B4").Value2, spec.Range("D4").Value2, spec.Range("F4").Value2)
         initialG = Array(gen.Range("B4").Value2, gen.Range("D4").Value2, gen.Range("F4").Value2)
-        If CDbl(firstRec(0)) > 61# Then
-            If CDbl(initialS(0)) + CDbl(initialG(0)) > 0# Then
-                result.Add Array(CDbl(firstRec(0)) - 1#, 0#, "期首残高（初回取引前）", "", initialS, initialG), Before:=1
-            End If
-        End If
+        ' Zero opening balances are evidence too. Avoid creating a prior-year zero period.
+        day = CDbl(firstRec(0))
+        If day > 61# And CDbl(initialS(0)) + CDbl(initialG(0)) > 0# Then day = day - 1#
+        result.Add Array(day, 0#, "期首残高（初回取引前）", "", initialS, initialG), Before:=1
     End If
     Set MMF移管_既存履歴投影 = result
 End Function
@@ -1649,16 +1648,19 @@ End Sub
 ' 検証用複製の出力。通常台帳の正式反映とは区別する。
 Public Sub MMF移管_統合複製試験()
     Dim dialog As Object, joined As Collection, folder As String, backupPath As String, resultPath As String
+    Dim journal As Worksheet, identity As Variant
     On Error GoTo Failed
     If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Or ThisWorkbook.ProtectStructure Or ThisWorkbook.Date1904 Then Exit Sub
     If ThisWorkbook.FileFormat <> xlOpenXMLWorkbookMacroEnabled Then Err.Raise vbObjectError + 995, , "xlsmブックが必要です。"
     Set joined = MMF移管_繰越統合履歴()
+    Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
+    identity = Array(CStr(journal.Range("B2").Value2), CStr(journal.Range("B3").Value2), CStr(journal.Range("B4").Value2), CDbl(journal.Range("B5").Value2))
     Set dialog = Application.FileDialog(4)
     dialog.Title = "外部同期されていないローカル保存先を選択"
     If dialog.Show <> -1 Then Exit Sub
     folder = dialog.SelectedItems(1)
     If MsgBox("顧客データを含む複製です。クラウド同期されないローカルフォルダですか？正式台帳には反映しません。", vbYesNo + vbQuestion + vbDefaultButton2) <> vbYes Then Exit Sub
-    resultPath = MMF移管_統合複製経路(ThisWorkbook, folder, joined, backupPath)
+    resultPath = MMF移管_統合複製経路(ThisWorkbook, folder, joined, identity, backupPath)
     MsgBox "検証済み複製（申告不可）：" & vbCrLf & resultPath & vbCrLf & "反映前バックアップ：" & vbCrLf & backupPath, vbInformation
     Exit Sub
 Failed:
@@ -1710,11 +1712,12 @@ Private Sub MMF移管_統合口座照合(ByVal actual As Variant, ByVal expected
     Next i
 End Sub
 
-Private Sub MMF移管_統合連続照合(ByVal joined As Collection)
+Private Sub MMF移管_統合連続照合(ByVal joined As Collection, ByVal ccy As String)
     Dim rec As Variant, vals As Variant, sp As Variant, gn As Variant, prevS As Variant, prevG As Variant
     Dim beforeAcct As Variant, afterAcct As Variant, day As Double, seq As Double, prevDay As Double, prevSeq As Double
     Dim kind As String, acct As String, q As Double, fx As Double, yen As Double, removedFX As Double, removedJPY As Double
     Dim hasPrior As Boolean, boundary As Boolean, hasTransfer As Boolean, i As Long
+    If Not ccy Like "[A-Z][A-Z][A-Z]" Then GoTo Invalid
     If joined Is Nothing Then GoTo Invalid
     If joined.Count = 0 Then GoTo Invalid
     For Each rec In joined
@@ -1722,8 +1725,8 @@ Private Sub MMF移管_統合連続照合(ByVal joined As Collection)
         day = MMF移管_数値(rec(0), "統合日付"): seq = MMF移管_数値(rec(1), "統合順序")
         If day < 61# Or day > 2958465# Or day <> Fix(day) Or day < prevDay Or seq <> Fix(seq) Then GoTo Invalid
         kind = CStr(rec(2)): acct = CStr(rec(3))
-        sp = MMF移管_試算残高検証(rec(4), "USD")
-        gn = MMF移管_試算残高検証(rec(5), "USD")
+        sp = MMF移管_試算残高検証(rec(4), ccy)
+        gn = MMF移管_試算残高検証(rec(5), ccy)
         If kind = "移管開始残高" Then
             If boundary Or seq <> 0# Or UBound(rec) <> 5 Then GoTo Invalid
             If hasPrior Then
@@ -1734,12 +1737,13 @@ Private Sub MMF移管_統合連続照合(ByVal joined As Collection)
         ElseIf kind = "期首残高（初回取引前）" Then
             If hasPrior Or boundary Or seq <> 0# Or UBound(rec) <> 5 Then GoTo Invalid
         Else
-            If UBound(rec) <> 13 Or seq <= 0# Then GoTo Invalid
+            If Not hasPrior Or UBound(rec) <> 13 Or seq <= 0# Then GoTo Invalid
             If acct <> "一般口座" And acct <> "特定口座" Then GoTo Invalid
             q = MMF移管_数値(rec(9), "統合数量")
             fx = MMF移管_数値(rec(10), "統合外貨額")
             yen = MMF移管_数値(rec(11), "統合円貨額")
             If q <= 0# Then GoTo Invalid
+            If ccy = "JPY" And fx <> yen Then GoTo Invalid
             If boundary Then
                 If day = prevDay And (prevSeq = 0# Or seq <= prevSeq) Then GoTo Invalid
                 If kind <> "BUY" And kind <> "SELL" And kind <> "TRANSFER" Then GoTo Invalid
@@ -1787,7 +1791,55 @@ Invalid:
     Err.Raise vbObjectError + 995, , "統合履歴の順序・取引・境界が不整合"
 End Sub
 
-Private Function MMF移管_統合複製経路(ByVal original As Workbook, ByVal folder As String, ByVal joined As Collection, ByRef backupPath As String) As String
+Private Sub MMF移管_統合識別検証(ByVal identity As Variant, ByVal joined As Collection)
+    Dim rec As Variant, n As Long, day As Double
+    If Not IsArray(identity) Then GoTo Invalid
+    If LBound(identity) <> 0 Or UBound(identity) <> 3 Then GoTo Invalid
+    If Len(Trim$(CStr(identity(0)))) = 0 Or Len(Trim$(CStr(identity(1)))) = 0 Then GoTo Invalid
+    If Not CStr(identity(2)) Like "[A-Z][A-Z][A-Z]" Then GoTo Invalid
+    day = MMF移管_数値(identity(3), "移管基準日")
+    If day < 61# Or day > 2958465# Or day <> Fix(day) Then GoTo Invalid
+    For Each rec In joined
+        If CStr(rec(2)) = "移管開始残高" Then
+            n = n + 1
+            If CDbl(rec(0)) <> day Then GoTo Invalid
+        End If
+    Next rec
+    If n <> 1 Then GoTo Invalid
+    Exit Sub
+Invalid:
+    Err.Raise vbObjectError + 995, , "統合銘柄・通貨・基準日不一致"
+End Sub
+
+Private Sub MMF移管_統合識別照合(ByVal ws As Worksheet, ByVal identity As Variant)
+    Dim i As Long, labels As Variant
+    labels = Array("銘柄コード", "銘柄名", "通貨")
+    If Not ws.ProtectContents Then Err.Raise vbObjectError + 995, , "統合識別保護なし"
+    For i = 0 To 2
+        If ws.Cells(i + 2, 1).HasFormula Or Not ws.Cells(i + 2, 1).Locked Or CStr(ws.Cells(i + 2, 1).Value2) <> labels(i) Then Err.Raise vbObjectError + 995, , "統合識別見出し不正"
+        If ws.Cells(i + 2, 2).HasFormula Or Not ws.Cells(i + 2, 2).Locked Or CStr(ws.Cells(i + 2, 2).Value2) <> CStr(identity(i)) Then Err.Raise vbObjectError + 995, , "統合識別改変"
+    Next i
+    If ws.Range("C4").HasFormula Or Not ws.Range("C4").Locked Or CStr(ws.Range("C4").Value2) <> "移管基準日" Then Err.Raise vbObjectError + 995, , "統合識別見出し不正"
+    Call MMF移管_履歴値照合(ws.Range("D4"), identity(3))
+End Sub
+
+Private Sub MMF移管_統合識別出力(ByVal ws As Worksheet, ByVal identity As Variant)
+    ws.Unprotect Password:="1234"
+    ws.Range("A2").Value2 = "銘柄コード"
+    ws.Range("A3").Value2 = "銘柄名"
+    ws.Range("A4").Value2 = "通貨"
+    ws.Range("B2:B4").NumberFormat = "@"
+    ws.Range("B2").Value2 = "'" & CStr(identity(0))
+    ws.Range("B3").Value2 = "'" & CStr(identity(1))
+    ws.Range("B4").Value2 = "'" & CStr(identity(2))
+    ws.Range("C4").Value2 = "移管基準日"
+    ws.Range("D4").Value2 = identity(3)
+    ws.Range("D4").NumberFormat = "yyyy/mm/dd"
+    ws.Protect Password:="1234"
+    Call MMF移管_統合識別照合(ws, identity)
+End Sub
+
+Private Function MMF移管_統合複製経路(ByVal original As Workbook, ByVal folder As String, ByVal joined As Collection, ByVal identity As Variant, ByRef backupPath As String) As String
     Dim fs As Object, drive As Object, ownFolder As Object, workPath As String, finalPath As String, ext As String
     Dim app As Excel.Application, copied As Workbook, checkWs As Worksheet, msg As String, owned As Boolean, ws As Worksheet
     On Error GoTo Failed
@@ -1795,7 +1847,8 @@ Private Function MMF移管_統合複製経路(ByVal original As Workbook, ByVal 
     If original.ReadOnly Or original.ProtectStructure Or original.Date1904 Then Err.Raise vbObjectError + 995, , "元ブックの状態が不正です"
     If joined Is Nothing Then Err.Raise vbObjectError + 995, , "統合履歴なし"
     If joined.Count = 0 Then Err.Raise vbObjectError + 995, , "統合履歴なし"
-    Call MMF移管_統合連続照合(joined)
+    Call MMF移管_統合識別検証(identity, joined)
+    Call MMF移管_統合連続照合(joined, CStr(identity(2)))
     Select Case original.FileFormat
         Case xlOpenXMLWorkbookMacroEnabled: ext = ".xlsm"
         Case xlOpenXMLWorkbook: ext = ".xlsx"
@@ -1829,6 +1882,9 @@ Private Function MMF移管_統合複製経路(ByVal original As Workbook, ByVal 
     app.Calculation = xlCalculationManual
     app.CalculateBeforeSave = False
     Call MMF移管_統合保存出力(copied, joined)
+    Set checkWs = copied.Worksheets("移管統合保存試験")
+    Call MMF移管_統合識別出力(checkWs, identity)
+    Set checkWs = Nothing
     copied.Save
     copied.Close SaveChanges:=False
     Set copied = Nothing
@@ -1840,6 +1896,7 @@ Private Function MMF移管_統合複製経路(ByVal original As Workbook, ByVal 
     Call MMF移管_統合複製構成照合(original, copied, 1)
     Set checkWs = copied.Worksheets("移管統合保存試験")
     Call MMF移管_統合保存照合(checkWs, joined)
+    Call MMF移管_統合識別照合(checkWs, identity)
     Set checkWs = Nothing
     copied.Close SaveChanges:=False
     Set copied = Nothing
@@ -2182,7 +2239,7 @@ End Sub
 
 Private Sub MMF移管_統合連続自己試験()
     Dim joined As New Collection, ev As New Collection, later As Collection, rec As Variant, bad As Collection
-    Dim openingS As Variant, openingG As Variant, changed As Variant
+    Dim openingS As Variant, openingG As Variant, changed As Variant, errNo As Long
     openingS = Array(60#, 60#, 6000#): openingG = Array(40#, 40#, 4800#)
     joined.Add Array(45001#, 0#, "期首残高（初回取引前）", "", openingS, Array(0#, 0#, 0#))
     joined.Add Array(45002#, 12#, "既存買付", "一般口座", openingS, openingG, Empty, Empty, 120#, 40#, 40#, 4800#, "synthetic legacy", "")
@@ -2193,7 +2250,7 @@ Private Sub MMF移管_統合連続自己試験()
     For Each rec In later
         joined.Add rec
     Next rec
-    Call MMF移管_統合連続照合(joined)
+    Call MMF移管_統合連続照合(joined, "USD")
     Set bad = New Collection
     For Each rec In joined
         changed = rec
@@ -2215,11 +2272,21 @@ Private Sub MMF移管_統合連続自己試験()
         bad.Add changed
     Next rec
     If Not MMF移管_統合連続拒否試験(bad) Then Err.Raise vbObjectError + 987, , "統合連続別口座拒否 FAIL"
+    Set bad = New Collection
+    For Each rec In joined
+        If CStr(rec(2)) <> "期首残高（初回取引前）" Then bad.Add rec
+    Next rec
+    If Not MMF移管_統合連続拒否試験(bad) Then Err.Raise vbObjectError + 987, , "統合連続期首欠落拒否 FAIL"
+    On Error Resume Next
+    Call MMF移管_統合連続照合(joined, "JPY")
+    errNo = Err.Number
+    On Error GoTo 0
+    If errNo = 0 Then Err.Raise vbObjectError + 987, , "統合連続円建不整合拒否 FAIL"
 End Sub
 
 Private Function MMF移管_統合連続拒否試験(ByVal joined As Collection) As Boolean
     On Error GoTo Rejected
-    Call MMF移管_統合連続照合(joined)
+    Call MMF移管_統合連続照合(joined, "USD")
     Exit Function
 Rejected:
     MMF移管_統合連続拒否試験 = (Err.Number = vbObjectError + 995)
@@ -2247,7 +2314,7 @@ Private Sub MMF移管_統合複製経路自己試験()
     For Each rec In later
         joined.Add rec
     Next rec
-    resultPath = MMF移管_統合複製経路(original, folder, joined, backupPath)
+    resultPath = MMF移管_統合複製経路(original, folder, joined, Array("0001", "=synthetic name", "USD", 45002#), backupPath)
     If Not fs.FileExists(resultPath) Or Not fs.FileExists(backupPath) Then Err.Raise vbObjectError + 987, , "統合複製経路ファイル FAIL"
     If original.Worksheets.Count <> 1 Or original.Worksheets(1).Range("A1").Value2 <> "synthetic export" Then Err.Raise vbObjectError + 987, , "統合複製経路原本 FAIL"
     ok = True

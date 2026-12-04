@@ -119,10 +119,20 @@ class TransferJournal(unittest.TestCase):
         for marker in (".Save", ".Range(", ".Cells(", ".Delete"):
             self.assertNotIn(marker,f)
         g=S.split("Private Function MMF移管_統合複製経路(",1)[1].split("End Function",1)[0]
-        self.assertLess(g.index("MMF移管_統合連続照合(joined)"),g.index("original.SaveCopyAs"))
+        self.assertLess(g.index("MMF移管_統合連続照合(joined, CStr(identity(2)))"),g.index("original.SaveCopyAs"))
         self.assertIn("Call MMF移管_統合連続自己試験",S)
         for marker in ("統合連続損益拒否 FAIL", "統合連続移管拒否 FAIL", "統合連続別口座拒否 FAIL"):
             self.assertIn(marker,S)
+    def test_integration_identity_and_opening_are_explicit(self):
+        f=S.split("Private Function MMF移管_既存履歴投影(",1)[1].split("End Function",1)[0]
+        self.assertIn('result.Add Array(day, 0#, "期首残高（初回取引前）", "", initialS, initialG), Before:=1',f)
+        g=S.split("Private Function MMF移管_統合複製経路(",1)[1].split("End Function",1)[0]
+        self.assertLess(g.index("MMF移管_統合識別検証(identity, joined)"),g.index("original.SaveCopyAs"))
+        self.assertLess(g.index("MMF移管_統合識別出力(checkWs, identity)"),g.index("copied.Save"))
+        self.assertLess(g.index("MMF移管_統合識別照合(checkWs, identity)"),g.index("fs.MoveFile"))
+        self.assertIn('If ccy = "JPY" And fx <> yen Then GoTo Invalid',S)
+        self.assertIn("統合連続期首欠落拒否 FAIL",S)
+        self.assertIn("統合連続円建不整合拒否 FAIL",S)
     def test_append_summary_is_separate_and_protected(self):
         f=S.split("Public Sub MMF移管_追加まとめ候補作成()",1)[1].split("End Sub",1)[0]
         for token in ('MMF移管_追加入力候補(ThisWorkbook.Worksheets("移管後追加入力"))', 'out.Name = "移管追加まとめ候補"', "MMF移管_統合行出力", "MMF移管_期間集約", ".Protect Password", "既存候補を上書きしません"):
