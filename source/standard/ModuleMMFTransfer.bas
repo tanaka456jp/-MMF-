@@ -591,12 +591,12 @@ End Sub
 Public Function MMF移管_履歴候補あり() As Boolean
     Dim ws As Worksheet
     For Each ws In ThisWorkbook.Worksheets
-        If ws.Name = JOURNAL_NAME Or ws.Name = "移管まとめ候補" Or ws.Name Like "移管繰越候補_*" Or ws.Name = "移管後追加入力" Or ws.Name = "移管追加まとめ候補" Then
+        If ws.Name = JOURNAL_NAME Or ws.Name = "移管まとめ候補" Or ws.Name Like "移管繰越候補_*" Or ws.Name = "移管後追加入力" Or ws.Name = "移管追加まとめ候補" Or ws.Name = "移管統合保存試験" Then
             MMF移管_履歴候補あり = True
             Exit Function
         End If
         If VarType(ws.Range("A1").Value2) = vbString Then
-            If CStr(ws.Range("A1").Value2) = JOURNAL_TITLE Or CStr(ws.Range("A1").Value2) = "移管まとめ候補（未反映・申告資料不可）" Or CStr(ws.Range("A1").Value2) = "移管後追加入力（未反映・申告資料不可）" Or CStr(ws.Range("A1").Value2) = "移管追加まとめ候補（未反映・申告資料不可）" Then
+            If CStr(ws.Range("A1").Value2) = JOURNAL_TITLE Or CStr(ws.Range("A1").Value2) = "移管まとめ候補（未反映・申告資料不可）" Or CStr(ws.Range("A1").Value2) = "移管後追加入力（未反映・申告資料不可）" Or CStr(ws.Range("A1").Value2) = "移管追加まとめ候補（未反映・申告資料不可）" Or CStr(ws.Range("A1").Value2) = "移管統合保存試験（未反映・申告資料不可）" Then
                 MMF移管_履歴候補あり = True
                 Exit Function
             End If
@@ -1646,6 +1646,135 @@ End Sub
 ' BUY/SELL: 費用反映済み実額。TRANSFER: 特定→一般の資料確認済み引継簿価、費用なし。
 ' 呼出側は同日順序と移管の適用条件を資料で確認すること。推定や自動整列はしない。
 ' Integration staging only: no conversion to normal buy/sell ledger rows.
+' 検証用複製の出力。通常台帳の正式反映とは区別する。
+Public Sub MMF移管_統合複製試験()
+    Dim dialog As Object, joined As Collection, folder As String, backupPath As String, resultPath As String
+    On Error GoTo Failed
+    If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Or ThisWorkbook.ProtectStructure Or ThisWorkbook.Date1904 Then Exit Sub
+    If ThisWorkbook.FileFormat <> xlOpenXMLWorkbookMacroEnabled Then Err.Raise vbObjectError + 995, , "xlsmブックが必要です。"
+    Set joined = MMF移管_繰越統合履歴()
+    Set dialog = Application.FileDialog(4)
+    dialog.Title = "外部同期されていないローカル保存先を選択"
+    If dialog.Show <> -1 Then Exit Sub
+    folder = dialog.SelectedItems(1)
+    If MsgBox("顧客データを含む複製です。クラウド同期されないローカルフォルダですか？正式台帳には反映しません。", vbYesNo + vbQuestion + vbDefaultButton2) <> vbYes Then Exit Sub
+    resultPath = MMF移管_統合複製経路(ThisWorkbook, folder, joined, backupPath)
+    MsgBox "検証済み複製（申告不可）：" & vbCrLf & resultPath & vbCrLf & "反映前バックアップ：" & vbCrLf & backupPath, vbInformation
+    Exit Sub
+Failed:
+    MsgBox "統合複製中止：" & Err.Description & vbCrLf & "バックアップ（作成済みの場合）：" & backupPath, vbExclamation
+End Sub
+
+Private Function MMF移管_統合専用Excel() As Excel.Application
+    Dim app As Excel.Application, owned As Boolean, msg As String
+    On Error GoTo Failed
+    Set app = CreateObject("Excel.Application")
+    If app Is Application Then Err.Raise vbObjectError + 995, , "元Excelの再利用は禁止"
+    If app.Hwnd = Application.Hwnd Or app.Workbooks.Count <> 0 Then Err.Raise vbObjectError + 995, , "専用Excelを確保できません"
+    owned = True
+    app.Visible = False
+    app.DisplayAlerts = False
+    app.EnableEvents = False
+    app.AskToUpdateLinks = False
+    app.AutomationSecurity = 3
+    Set MMF移管_統合専用Excel = app
+    Exit Function
+Failed:
+    msg = Err.Description
+    On Error Resume Next
+    If owned Then app.Quit
+    Set app = Nothing
+    On Error GoTo 0
+    Err.Raise vbObjectError + 995, , msg
+End Function
+
+Private Sub MMF移管_統合複製構成照合(ByVal original As Workbook, ByVal copied As Workbook, ByVal added As Long)
+    Dim ws As Worksheet, checkWs As Worksheet
+    If copied.FileFormat <> original.FileFormat Or copied.Date1904 <> original.Date1904 Then Err.Raise vbObjectError + 995, , "複製形式不一致"
+    If copied.Worksheets.Count <> original.Worksheets.Count + added Then Err.Raise vbObjectError + 995, , "複製シート数不一致"
+    For Each ws In original.Worksheets
+        Set checkWs = copied.Worksheets(ws.Name)
+        If checkWs.ProtectContents <> ws.ProtectContents Or checkWs.Visible <> ws.Visible Then Err.Raise vbObjectError + 995, , "複製シート属性不一致"
+    Next ws
+End Sub
+
+Private Function MMF移管_統合複製経路(ByVal original As Workbook, ByVal folder As String, ByVal joined As Collection, ByRef backupPath As String) As String
+    Dim fs As Object, drive As Object, ownFolder As Object, workPath As String, finalPath As String, ext As String
+    Dim app As Excel.Application, copied As Workbook, checkWs As Worksheet, msg As String, owned As Boolean, ws As Worksheet
+    On Error GoTo Failed
+    backupPath = ""
+    If original.ReadOnly Or original.ProtectStructure Or original.Date1904 Then Err.Raise vbObjectError + 995, , "元ブックの状態が不正です"
+    If joined Is Nothing Then Err.Raise vbObjectError + 995, , "統合履歴なし"
+    If joined.Count = 0 Then Err.Raise vbObjectError + 995, , "統合履歴なし"
+    Select Case original.FileFormat
+        Case xlOpenXMLWorkbookMacroEnabled: ext = ".xlsm"
+        Case xlOpenXMLWorkbook: ext = ".xlsx"
+        Case Else: Err.Raise vbObjectError + 995, , "複製対象の形式が不正です"
+    End Select
+    For Each ws In original.Worksheets
+        If ws.Name = "移管統合保存試験" Then Err.Raise vbObjectError + 995, , "検証済み複製の再出力は禁止"
+        If VarType(ws.Range("A1").Value2) = vbString Then
+            If CStr(ws.Range("A1").Value2) = "移管統合保存試験（未反映・申告資料不可）" Then Err.Raise vbObjectError + 995, , "検証済み複製の再出力は禁止"
+        End If
+    Next ws
+    Set ws = Nothing
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    If Not folder Like "[A-Za-z]:\*" Then Err.Raise vbObjectError + 995, , "固定ローカルドライブを選択してください"
+    If Not fs.FolderExists(folder) Then Err.Raise vbObjectError + 995, , "保存先がありません"
+    Set drive = fs.GetDrive(fs.GetDriveName(folder))
+    If drive.DriveType <> 2 Then Err.Raise vbObjectError + 995, , "ネットワーク・リムーバブルは対象外です"
+    If InStr(1, folder, "OneDrive", vbTextCompare) > 0 Or InStr(1, folder, "Dropbox", vbTextCompare) > 0 Or InStr(1, folder, "Google Drive", vbTextCompare) > 0 Then Err.Raise vbObjectError + 995, , "同期フォルダを使用しないでください"
+    Set ownFolder = fs.CreateFolder(fs.BuildPath(folder, "MMF_移管統合_" & Format$(Now, "yyyymmdd_hhnnss") & "_" & fs.GetTempName))
+    backupPath = fs.BuildPath(ownFolder.Path, "反映前バックアップ" & ext)
+    workPath = fs.BuildPath(ownFolder.Path, "作業中_申告不可" & ext)
+    finalPath = fs.BuildPath(ownFolder.Path, "移管統合検証済_申告不可" & ext)
+    original.SaveCopyAs backupPath
+    If Not fs.FileExists(backupPath) Then Err.Raise vbObjectError + 995, , "バックアップ未作成"
+    If fs.GetFile(backupPath).Size <= 0 Then Err.Raise vbObjectError + 995, , "バックアップが空です"
+    fs.CopyFile backupPath, workPath, False
+    Set app = MMF移管_統合専用Excel(): owned = True
+    Set copied = app.Workbooks.Open(Filename:=workPath, UpdateLinks:=0, ReadOnly:=False, AddToMru:=False)
+    If copied.ReadOnly Or StrComp(copied.FullName, workPath, vbTextCompare) <> 0 Or Not (copied.Application Is app) Then Err.Raise vbObjectError + 995, , "複製書込み先不正"
+    Call MMF移管_統合複製構成照合(original, copied, 0)
+    app.Calculation = xlCalculationManual
+    app.CalculateBeforeSave = False
+    Call MMF移管_統合保存出力(copied, joined)
+    copied.Save
+    copied.Close SaveChanges:=False
+    Set copied = Nothing
+    app.Quit: owned = False
+    Set app = Nothing
+    Set app = MMF移管_統合専用Excel(): owned = True
+    Set copied = app.Workbooks.Open(Filename:=workPath, UpdateLinks:=0, ReadOnly:=True, AddToMru:=False)
+    If Not copied.ReadOnly Or StrComp(copied.FullName, workPath, vbTextCompare) <> 0 Or Not (copied.Application Is app) Then Err.Raise vbObjectError + 995, , "複製再読込先不正"
+    Call MMF移管_統合複製構成照合(original, copied, 1)
+    Set checkWs = copied.Worksheets("移管統合保存試験")
+    Call MMF移管_統合保存照合(checkWs, joined)
+    Set checkWs = Nothing
+    copied.Close SaveChanges:=False
+    Set copied = Nothing
+    app.Quit: owned = False
+    Set app = Nothing
+    If fs.FileExists(finalPath) Then Err.Raise vbObjectError + 995, , "既存ファイルを上書きしません"
+    fs.MoveFile workPath, finalPath
+    MMF移管_統合複製経路 = finalPath
+    Exit Function
+Failed:
+    msg = Err.Description
+    On Error Resume Next
+    Set checkWs = Nothing
+    If owned Then
+        If Not copied Is Nothing Then
+            If Not (copied Is original) And (copied.Application Is app) Then copied.Close SaveChanges:=False
+        End If
+        app.Quit
+    End If
+    Set copied = Nothing: Set app = Nothing
+    ' バックアップと失敗した作業中ファイルは申告不可名のまま保全する。
+    On Error GoTo 0
+    Err.Raise vbObjectError + 995, , "統合複製出力失敗：" & msg
+End Function
+
 Private Function MMF移管_統合保存行(ByVal rec As Variant) As Variant
     Dim sp As Variant, gn As Variant, unit As Variant, fxProfit As Variant, yenProfit As Variant, coverage As String
     Dim q As Variant, fx As Variant, yen As Variant, proof As String, tradeId As String
@@ -1961,6 +2090,38 @@ Finish:
     If Not ok Then Err.Raise vbObjectError + 987, , "既存投影自己試験 FAIL: " & msg
 End Sub
 
+Private Sub MMF移管_統合複製経路自己試験()
+    Dim fs As Object, folder As String, path As String, backupPath As String, resultPath As String, msg As String
+    Dim original As Workbook, joined As New Collection, ok As Boolean, created As Boolean, oldEvents As Boolean, oldAlerts As Boolean
+    oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts
+    On Error GoTo Failed
+    Application.EnableEvents = False: Application.DisplayAlerts = False
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    folder = fs.BuildPath(fs.GetSpecialFolder(2).Path, "mmf-export-" & fs.GetTempName)
+    fs.CreateFolder folder: created = True
+    path = fs.BuildPath(folder, "original.xlsx")
+    Set original = Application.Workbooks.Add(xlWBATWorksheet)
+    original.Date1904 = False
+    original.Worksheets(1).Range("A1").Value2 = "synthetic export"
+    original.SaveAs Filename:=path, FileFormat:=xlOpenXMLWorkbook
+    joined.Add Array(45002#, 0#, "移管開始残高", "", Array(0#, 0#, 0#), Array(40#, 40#, 4800#))
+    resultPath = MMF移管_統合複製経路(original, folder, joined, backupPath)
+    If Not fs.FileExists(resultPath) Or Not fs.FileExists(backupPath) Then Err.Raise vbObjectError + 987, , "統合複製経路ファイル FAIL"
+    If original.Worksheets.Count <> 1 Or original.Worksheets(1).Range("A1").Value2 <> "synthetic export" Then Err.Raise vbObjectError + 987, , "統合複製経路原本 FAIL"
+    ok = True
+    GoTo Finish
+Failed:
+    msg = Err.Description
+Finish:
+    On Error Resume Next
+    If Not original Is Nothing Then original.Close SaveChanges:=False
+    Set original = Nothing
+    If created Then fs.DeleteFolder folder, True
+    Application.EnableEvents = oldEvents: Application.DisplayAlerts = oldAlerts
+    On Error GoTo 0
+    If Not ok Then Err.Raise vbObjectError + 987, , "統合複製経路自己試験 FAIL: " & msg
+End Sub
+
 Public Function MMF移管_時系列試算(ByVal specific As Variant, ByVal general As Variant, _
                                  ByVal events As Collection, ByVal currencyCode As String) As Collection
     Dim snapshots As New Collection, ev As Variant, s As Variant, g As Variant, state As Variant, moved As Variant
@@ -2078,6 +2239,7 @@ Public Function MMF移管_時系列自己試験() As String
     Call MMF移管_統合保存自己試験
     Call MMF移管_繰越選択自己試験
     Call MMF移管_既存投影自己試験
+    Call MMF移管_統合複製経路自己試験
     ' 全量移管・全量売却では両口座の残高ゼロ、一般単価は空欄。
     Set ev = New Collection
     ev.Add Array(45000#, 1#, "TRANSFER", "特定口座", 100#, 100#, 10000#, "synthetic")

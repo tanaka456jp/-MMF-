@@ -98,6 +98,20 @@ class TransferJournal(unittest.TestCase):
         self.assertIn("Call MMF移管_既存投影自己試験",S)
         for marker in ("既存買付保存 FAIL", "既存売却損失保存 FAIL", "既存証跡区分 FAIL", "既存損益不一致拒否 FAIL"):
             self.assertIn(marker,S)
+    def test_integration_export_is_backup_first_and_isolated(self):
+        f=S.split("Private Function MMF移管_統合複製経路(",1)[1].split("End Function",1)[0]
+        for marker in ("original.SaveCopyAs backupPath", "fs.CopyFile backupPath, workPath, False", "MMF移管_統合保存出力(copied, joined)", "ReadOnly:=True", "MMF移管_統合保存照合(checkWs, joined)", "fs.MoveFile workPath, finalPath", "DriveType <> 2", "検証済み複製の再出力は禁止"):
+            self.assertIn(marker,f)
+        self.assertEqual(f.count("Set app = MMF移管_統合専用Excel()"),2)
+        self.assertLess(f.index("original.SaveCopyAs"),f.index("MMF移管_統合保存出力"))
+        self.assertLess(f.index("MMF移管_統合保存照合"),f.index("fs.MoveFile"))
+        self.assertNotIn("original.Save\n",f)
+        g=S.split("Private Function MMF移管_統合専用Excel()",1)[1].split("End Function",1)[0]
+        for marker in ("app.Hwnd = Application.Hwnd", "app.Workbooks.Count <> 0", "app.AutomationSecurity = 3", "app.EnableEvents = False"):
+            self.assertIn(marker,g)
+        self.assertIn("Call MMF移管_統合複製経路自己試験",S)
+        self.assertIn("統合複製経路原本 FAIL",S)
+        self.assertIn('"MMF_TransferExportCopy"',SEC)
     def test_append_summary_is_separate_and_protected(self):
         f=S.split("Public Sub MMF移管_追加まとめ候補作成()",1)[1].split("End Sub",1)[0]
         for token in ('MMF移管_追加入力候補(ThisWorkbook.Worksheets("移管後追加入力"))', 'out.Name = "移管追加まとめ候補"', "MMF移管_統合行出力", "MMF移管_期間集約", ".Protect Password", "既存候補を上書きしません"):
