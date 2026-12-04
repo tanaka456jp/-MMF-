@@ -966,11 +966,37 @@ Public Function MMF移管_追加入力候補(ByVal inputWs As Worksheet) As Coll
 End Function
 
 Public Function MMF移管_追加統合候補(ByVal events As Collection) As Collection
-    Dim prior As Collection, later As Collection
+    Dim prior As Collection, later As Collection, state As Variant
     Set prior = MMF移管_統合履歴候補()
-    Set later = MMF移管_追加取引候補(events)
+    state = MMF移管_統合残高候補()
+    Call MMF移管_追加境界照合(prior, state)
+    Set later = MMF移管_追加試算(state(5), state(6), CDbl(state(4)), events, CStr(state(2)))
     Set MMF移管_追加統合候補 = MMF移管_追加連結(prior, later)
 End Function
+
+' Both read-only projections must agree before starting the appended calculation.
+Private Sub MMF移管_追加境界照合(ByVal prior As Collection, ByVal state As Variant)
+    Dim rec As Variant, actual As Variant, expected As Variant, a As Long, i As Long
+    If prior Is Nothing Then GoTo Invalid
+    If prior.Count = 0 Then GoTo Invalid
+    rec = prior(prior.Count)
+    If Not IsArray(rec) Then GoTo Invalid
+    If LBound(rec) <> 0 Or UBound(rec) <> 8 Then GoTo Invalid
+    If CDbl(rec(0)) <> CDbl(state(4)) Then GoTo Invalid
+    For a = 0 To 1
+        actual = rec(4 + a): expected = state(5 + a)
+        For i = 0 To 2
+            If CDbl(actual(i)) <> CDbl(expected(i)) Then GoTo Invalid
+        Next i
+    Next a
+    If IsEmpty(rec(8)) <> IsEmpty(state(7)) Then GoTo Invalid
+    If Not IsEmpty(rec(8)) Then
+        If CDbl(rec(8)) <> CDbl(state(7)) Then GoTo Invalid
+    End If
+    Exit Sub
+Invalid:
+    Err.Raise vbObjectError + 995, , "既存履歴と追加開始残高が不一致です。再計算・確認が必要です。"
+End Sub
 
 Private Function MMF移管_追加連結(ByVal prior As Collection, ByVal later As Collection) As Collection
     Dim joined As New Collection, rec As Variant, lastDay As Double
@@ -979,9 +1005,12 @@ Private Function MMF移管_追加連結(ByVal prior As Collection, ByVal later A
         joined.Add rec
     Next rec
     rec = prior(prior.Count): lastDay = CDbl(rec(0))
-    rec = later(1)
-    If CDbl(rec(0)) <= lastDay Then Err.Raise vbObjectError + 995, , "追加履歴の日付が重複しています。"
+    Dim lastSeq As Double
     For Each rec In later
+        If CDbl(rec(0)) <= lastDay Then
+            If CDbl(rec(0)) <> lastDay Or lastSeq = 0# Or CDbl(rec(1)) <= lastSeq Then Err.Raise vbObjectError + 995, , "追加履歴の日付・順序が重複しています。"
+        End If
+        lastDay = CDbl(rec(0)): lastSeq = CDbl(rec(1))
         joined.Add rec
     Next rec
     Set MMF移管_追加連結 = joined
@@ -1016,6 +1045,7 @@ Private Function MMF移管_追加試算(ByVal specific As Variant, ByVal general
         If Not IsArray(ev) Then Err.Raise vbObjectError + 995, , "追加取引形式が不正です。"
         If LBound(ev) <> 0 Or (UBound(ev) <> 7 And UBound(ev) <> 8) Then Err.Raise vbObjectError + 995, , "追加取引形式が不正です。"
         If MMF移管_数値(ev(0), "追加取引日") <= lastDay Then Err.Raise vbObjectError + 995, , "既存履歴と重複する日付は追加できません。"
+        If CStr(ev(2)) <> "BUY" And CStr(ev(2)) <> "SELL" Then Err.Raise vbObjectError + 995, , "追加入力は通常売買に限ります。"
         evidence = Trim$(CStr(ev(7)))
         If evidence = "" Then Err.Raise vbObjectError + 995, , "追加取引の証跡がありません。"
         economicKey = CStr(MMF移管_数値(ev(0), "追加取引日")) & Chr$(30) & CStr(ev(2)) & Chr$(30) & CStr(ev(3)) & Chr$(30) & CStr(MMF移管_数値(ev(4), "数量")) & Chr$(30) & CStr(MMF移管_数値(ev(5), "外貨額")) & Chr$(30) & CStr(MMF移管_数値(ev(6), "円貨額"))
@@ -1656,6 +1686,7 @@ Public Function MMF移管_時系列自己試験() As String
     Call MMF移管_まとめ出力自己試験(result)
     Call MMF移管_履歴連結自己試験(result)
     Call MMF移管_追加自己試験
+    Call MMF移管_追加境界自己試験
     ' 全量移管・全量売却では両口座の残高ゼロ、一般単価は空欄。
     Set ev = New Collection
     ev.Add Array(45000#, 1#, "TRANSFER", "特定口座", 100#, 100#, 10000#, "synthetic")
@@ -1880,6 +1911,47 @@ Private Function MMF移管_追加ID拒否試験(ByVal ev As Collection) As Boole
     Exit Function
 Rejected:
     MMF移管_追加ID拒否試験 = (Err.Number = vbObjectError + 995)
+End Function
+
+Private Sub MMF移管_追加境界自己試験()
+    Dim prior As New Collection, ev As New Collection, later As Collection, joined As Collection
+    Dim state As Variant, rec As Variant, g As Variant, sp As Variant, errNo As Long
+    prior.Add Array(45002#, 1#, "BUY", "一般口座", Array(60#, 60#, 6000#), Array(40#, 40#, 4800#), Empty, Empty, 120#)
+    state = Array("synthetic", "synthetic", "USD", 45000#, 45002#, Array(60#, 60#, 6000#), Array(40#, 40#, 4800#), 120#)
+    Call MMF移管_追加境界照合(prior, state)
+    ev.Add Array(45003#, 1#, "BUY", "一般口座", 10#, 10#, 1400#, "a")
+    ev.Add Array(45003#, 2#, "SELL", "一般口座", 25#, 30#, 4000#, "b")
+    ev.Add Array(45004#, 1#, "BUY", "特定口座", 5#, 5#, 700#, "c")
+    ev.Add Array(45004#, 2#, "SELL", "一般口座", 25#, 30#, 4000#, "d")
+    Set later = MMF移管_追加試算(state(5), state(6), CDbl(state(4)), ev, "USD")
+    Set joined = MMF移管_追加連結(prior, later)
+    If prior.Count <> 1 Or joined.Count <> 5 Then Err.Raise vbObjectError + 987, , "追加境界件数 FAIL"
+    rec = joined(3): g = rec(5)
+    If g(0) <> 25# Or g(1) <> 25# Or g(2) <> 3100# Or rec(6) <> 5# Or rec(7) <> 900# Or rec(8) <> 124# Then Err.Raise vbObjectError + 987, , "追加境界部分売却 FAIL"
+    rec = joined(5): g = rec(5): sp = rec(4)
+    If g(0) <> 0# Or g(1) <> 0# Or g(2) <> 0# Or Not IsEmpty(rec(8)) Or rec(7) <> 900# Then Err.Raise vbObjectError + 987, , "追加境界全売却 FAIL"
+    If sp(0) <> 65# Or sp(1) <> 65# Or sp(2) <> 6700# Then Err.Raise vbObjectError + 987, , "追加境界特定残高 FAIL"
+    state(5) = Array(60#, 60#, 6001#)
+    If Not MMF移管_追加境界拒否試験(prior, state) Then Err.Raise vbObjectError + 987, , "追加境界特定改変拒否 FAIL"
+    state(5) = Array(60#, 60#, 6000#)
+    state(6) = Array(40#, 41#, 4800#)
+    If Not MMF移管_追加境界拒否試験(prior, state) Then Err.Raise vbObjectError + 987, , "追加境界一般改変拒否 FAIL"
+    state(6) = Array(40#, 40#, 4800#)
+    state(7) = 121#
+    If Not MMF移管_追加境界拒否試験(prior, state) Then Err.Raise vbObjectError + 987, , "追加境界単価改変拒否 FAIL"
+    state(7) = 120#: state(4) = 45003#
+    If Not MMF移管_追加境界拒否試験(prior, state) Then Err.Raise vbObjectError + 987, , "追加境界日付改変拒否 FAIL"
+    Set ev = New Collection
+    ev.Add Array(45003#, 1#, "TRANSFER", "特定口座", 10#, 10#, 1000#, "e")
+    If Not MMF移管_追加ID拒否試験(ev) Then Err.Raise vbObjectError + 987, , "追加移管拒否 FAIL"
+End Sub
+
+Private Function MMF移管_追加境界拒否試験(ByVal prior As Collection, ByVal state As Variant) As Boolean
+    On Error GoTo Rejected
+    Call MMF移管_追加境界照合(prior, state)
+    Exit Function
+Rejected:
+    MMF移管_追加境界拒否試験 = (Err.Number = vbObjectError + 995)
 End Function
 
 Private Sub MMF移管_追加ID入力自己試験(ByVal ws As Worksheet)

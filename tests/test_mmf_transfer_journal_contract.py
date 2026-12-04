@@ -35,12 +35,21 @@ class TransferJournal(unittest.TestCase):
             self.assertIn(token,f)
     def test_append_combined_candidate_preserves_history(self):
         f=S.split("Public Function MMF移管_追加統合候補(",1)[1].split("End Function",1)[0]
-        for token in ("MMF移管_統合履歴候補()", "MMF移管_追加取引候補(events)", "MMF移管_追加連結(prior, later)"):
+        for token in ("MMF移管_統合履歴候補()", "MMF移管_統合残高候補()", "MMF移管_追加境界照合(prior, state)", "MMF移管_追加試算(state(5), state(6)", "MMF移管_追加連結(prior, later)"):
             self.assertIn(token,f)
         g=S.split("Private Function MMF移管_追加連結(",1)[1].split("End Function",1)[0]
         self.assertIn("CDbl(rec(0)) <= lastDay",g)
         self.assertNotIn("prior.Add",g)
         self.assertNotIn(".Save",f+g)
+        self.assertLess(f.index("MMF移管_追加境界照合"),f.index("MMF移管_追加試算"))
+        h=S.split("Private Sub MMF移管_追加境界照合(",1)[1].split("End Sub",1)[0]
+        for token in ("CDbl(rec(0)) <> CDbl(state(4))", "actual = rec(4 + a): expected = state(5 + a)", "CDbl(actual(i)) <> CDbl(expected(i))", "IsEmpty(rec(8)) <> IsEmpty(state(7))", "CDbl(rec(8)) <> CDbl(state(7))"):
+            self.assertIn(token,h)
+        for token in (".Save", ".Range(", ".Cells(", ".Delete"):
+            self.assertNotIn(token,h)
+        self.assertIn("Call MMF移管_追加境界自己試験",S)
+        for marker in ("追加境界部分売却 FAIL", "追加境界全売却 FAIL", "追加境界特定残高 FAIL", "追加境界特定改変拒否 FAIL", "追加境界一般改変拒否 FAIL", "追加境界単価改変拒否 FAIL", "追加境界日付改変拒否 FAIL", "追加移管拒否 FAIL"):
+            self.assertIn(marker,S)
     def test_append_summary_is_separate_and_protected(self):
         f=S.split("Public Sub MMF移管_追加まとめ候補作成()",1)[1].split("End Sub",1)[0]
         for token in ('MMF移管_追加入力候補(ThisWorkbook.Worksheets("移管後追加入力"))', 'out.Name = "移管追加まとめ候補"', "MMF移管_統合行出力", "MMF移管_期間集約", ".Protect Password", "既存候補を上書きしません"):
