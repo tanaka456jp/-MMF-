@@ -145,6 +145,7 @@ Public Sub MMF銘柄_起動時設定()
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferAppendTrial", ix.Range("AM2:AO2"), "追加取引の統合試算", "MMF移管_追加まとめ候補作成")
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferAppendImport", ix.Range("AP2:AR2"), "追加原本取込", "MMF移管_追加原本取込")
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferExportCopy", ix.Range("AS2:AU2"), "統合複製（申告不可）", "MMF移管_統合複製試験")
+    Call MMF銘柄_確認ボタン(ix, "MMF_TransferRevalidate", ix.Range("AV2:AX2"), "統合複製の再検証", "MMF移管_統合再検証")
     ix.Activate
     Exit Sub
 Failed:

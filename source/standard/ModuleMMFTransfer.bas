@@ -1926,9 +1926,81 @@ Private Sub MMF移管_統合まとめ出力(ByVal target As Workbook, ByVal join
     Call MMF移管_統合まとめ照合(ws, joined, identity)
 End Sub
 
+' Deserialize the persisted snapshots, never accepting a formula as a stored value.
+Private Function MMF移管_統合保存読込(ByVal ws As Worksheet, ByVal identity As Variant) As Collection
+    Dim joined As New Collection, a As Variant, sp As Variant, gn As Variant, unit As Variant, rec As Variant
+    Dim r As Long, c As Long, last As Long, headers As Variant, kind As String
+    If ws.Parent.Date1904 Or Not ws.ProtectContents Then GoTo Invalid
+    Call MMF移管_統合識別照合(ws, identity)
+    headers = Array("日付", "同日順", "種別", "口座", "特定数量", "特定外貨簿価", "特定円貨簿価", "一般数量", "一般外貨簿価", "一般円貨簿価", "一般円単価", "外貨損益", "円貨損益", "収録範囲", "取引数量", "取引外貨額", "取引円貨額", "証跡・台帳参照", "約定ID")
+    For c = 1 To 19
+        If ws.Cells(5, c).HasFormula Or Not ws.Cells(5, c).Locked Then GoTo Invalid
+        If CStr(ws.Cells(5, c).Value2) <> headers(c - 1) Then GoTo Invalid
+        last = Application.Max(last, ws.Cells(ws.Rows.Count, c).End(xlUp).Row)
+    Next c
+    If last < 6 Or last > 12005 Then GoTo Invalid
+    For r = 6 To last
+        a = ws.Range(ws.Cells(r, 1), ws.Cells(r, 19)).Value2
+        For c = 1 To 19
+            If ws.Cells(r, c).HasFormula Or Not ws.Cells(r, c).Locked Or IsError(a(1, c)) Then GoTo Invalid
+            If c = 3 Or c = 4 Or c = 14 Or c = 18 Or c = 19 Then
+                If Not IsEmpty(a(1, c)) And VarType(a(1, c)) <> vbString Then GoTo Invalid
+            Else
+                If Not IsEmpty(a(1, c)) Then
+                    If VarType(a(1, c)) = vbString Or VarType(a(1, c)) = vbBoolean Or Not IsNumeric(a(1, c)) Then GoTo Invalid
+                End If
+                If c <= 10 And IsEmpty(a(1, c)) Then GoTo Invalid
+            End If
+        Next c
+        kind = CStr(a(1, 3))
+        sp = Array(a(1, 5), a(1, 6), a(1, 7))
+        gn = Array(a(1, 8), a(1, 9), a(1, 10))
+        unit = Empty
+        If CDbl(gn(0)) > 0# Then unit = CDbl(gn(2)) / CDbl(gn(0))
+        If kind = "移管開始残高" Or kind = "期首残高（初回取引前）" Then
+            rec = Array(a(1, 1), a(1, 2), kind, CStr(a(1, 4)), sp, gn)
+        Else
+            rec = Array(a(1, 1), a(1, 2), kind, CStr(a(1, 4)), sp, gn, a(1, 12), a(1, 13), unit, a(1, 15), a(1, 16), a(1, 17), CStr(a(1, 18)), CStr(a(1, 19)))
+        End If
+        joined.Add rec
+    Next r
+    Call MMF移管_統合保存照合(ws, joined)
+    Call MMF移管_統合識別検証(identity, joined)
+    Call MMF移管_統合連続照合(joined, CStr(identity(2)))
+    Set MMF移管_統合保存読込 = joined
+    Exit Function
+Invalid:
+    Err.Raise vbObjectError + 995, , "統合保存表の再読込形式・件数不正"
+End Function
+
+' Never trust the staged table alone: compare against the preserved original ledger and confirmed inputs.
+Public Function MMF移管_保存済統合候補() As Collection
+    Dim expected As Collection, restored As Collection, journal As Worksheet, ws As Worksheet, identity As Variant
+    Set expected = MMF移管_繰越統合履歴()
+    Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
+    identity = Array(CStr(journal.Range("B2").Value2), CStr(journal.Range("B3").Value2), CStr(journal.Range("B4").Value2), CDbl(journal.Range("B5").Value2))
+    Set ws = ThisWorkbook.Worksheets("移管統合保存試験")
+    Set restored = MMF移管_統合保存読込(ws, identity)
+    Call MMF移管_統合保存照合(ws, expected)
+    Call MMF移管_統合まとめ照合(ThisWorkbook.Worksheets("統合口座別まとめ"), expected, identity)
+    Set MMF移管_保存済統合候補 = restored
+End Function
+
+Public Sub MMF移管_統合再検証()
+    Dim restored As Collection
+    On Error GoTo Failed
+    If Not (ActiveWorkbook Is ThisWorkbook) Then Exit Sub
+    Set restored = MMF移管_保存済統合候補()
+    MsgBox "統合履歴・元台帳・まとめの再照合完了：" & restored.Count & "行。正式台帳への反映は未実施です。", vbInformation
+    Exit Sub
+Failed:
+    MsgBox "統合再検証中止：" & Err.Description, vbExclamation
+End Sub
+
 Private Function MMF移管_統合複製経路(ByVal original As Workbook, ByVal folder As String, ByVal joined As Collection, ByVal identity As Variant, ByRef backupPath As String) As String
     Dim fs As Object, drive As Object, ownFolder As Object, workPath As String, finalPath As String, ext As String
     Dim app As Excel.Application, copied As Workbook, checkWs As Worksheet, msg As String, owned As Boolean, ws As Worksheet
+    Dim restored As Collection
     On Error GoTo Failed
     backupPath = ""
     If original.ReadOnly Or original.ProtectStructure Or original.Date1904 Then Err.Raise vbObjectError + 995, , "元ブックの状態が不正です"
@@ -1985,8 +2057,10 @@ Private Function MMF移管_統合複製経路(ByVal original As Workbook, ByVal 
     Set checkWs = copied.Worksheets("移管統合保存試験")
     Call MMF移管_統合保存照合(checkWs, joined)
     Call MMF移管_統合識別照合(checkWs, identity)
+    Set restored = MMF移管_統合保存読込(checkWs, identity)
     Set checkWs = copied.Worksheets("統合口座別まとめ")
     Call MMF移管_統合まとめ照合(checkWs, joined, identity)
+    Call MMF移管_統合まとめ照合(checkWs, restored, identity)
     Set checkWs = Nothing
     copied.Close SaveChanges:=False
     Set copied = Nothing
@@ -2425,6 +2499,65 @@ Finish:
     If Not ok Then Err.Raise vbObjectError + 987, , "統合まとめ自己試験 FAIL: " & msg
 End Sub
 
+Private Sub MMF移管_統合保存読込自己試験()
+    Dim tmp As Workbook, ws As Worksheet, joined As New Collection, ev As New Collection, later As Collection, restored As Collection
+    Dim rec As Variant, identity As Variant, snap As Variant, gn As Variant, msg As String, ok As Boolean, errNo As Long
+    Dim oldEvents As Boolean, oldAlerts As Boolean
+    oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts
+    On Error GoTo Failed
+    Application.EnableEvents = False: Application.DisplayAlerts = False
+    Set tmp = Application.Workbooks.Add(xlWBATWorksheet)
+    tmp.Date1904 = False
+    identity = Array("0001", "synthetic", "USD", CDbl(DateSerial(2023, 12, 29)))
+    joined.Add Array(identity(3), 0#, "移管開始残高", "", Array(60#, 60#, 6000#), Array(40#, 40#, 4800#))
+    ev.Add Array(CDbl(DateSerial(2023, 12, 30)), 1#, "TRANSFER", "特定口座", 20#, 20#, 2000#, "synthetic transfer")
+    ev.Add Array(CDbl(DateSerial(2024, 2, 1)), 1#, "SELL", "一般口座", 60#, 60#, 7200#, "synthetic sell", "0001")
+    Set later = MMF移管_時系列試算(Array(60#, 60#, 6000#), Array(40#, 40#, 4800#), ev, "USD")
+    For Each rec In later
+        joined.Add rec
+    Next rec
+    Call MMF移管_統合保存出力(tmp, joined)
+    Set ws = tmp.Worksheets("移管統合保存試験")
+    Call MMF移管_統合識別出力(ws, identity)
+    Set restored = MMF移管_統合保存読込(ws, identity)
+    snap = MMF移管_基準日残高抽出(restored, CDbl(identity(3)), CDbl(DateSerial(2023, 12, 31)), Array(60#, 60#, 6000#), Array(40#, 40#, 4800#))
+    gn = snap(3)
+    If gn(0) <> 60# Or gn(2) <> 6800# Then Err.Raise vbObjectError + 987, , "保存再読込年末 FAIL"
+    rec = restored(restored.Count)
+    If CStr(rec(13)) <> "0001" Or Not IsEmpty(rec(8)) Or CDbl(rec(7)) <> 400# Then Err.Raise vbObjectError + 987, , "保存再読込約定 FAIL"
+    ws.Unprotect Password:="1234"
+    ws.Range("S8").Value2 = "0002"
+    ws.Protect Password:="1234"
+    ' A plausible ID change is not detectable from arithmetic alone.
+    Set restored = MMF移管_統合保存読込(ws, identity)
+    On Error Resume Next
+    Call MMF移管_統合保存照合(ws, joined)
+    errNo = Err.Number
+    On Error GoTo Failed
+    If errNo <> vbObjectError + 995 Then Err.Raise vbObjectError + 987, , "保存再読込元証跡拒否 FAIL"
+    ws.Unprotect Password:="1234"
+    ws.Range("S8").Value2 = "0001"
+    ws.Range("M8").Formula = "=400"
+    ws.Protect Password:="1234"
+    errNo = 0
+    On Error Resume Next
+    Set restored = MMF移管_統合保存読込(ws, identity)
+    errNo = Err.Number
+    On Error GoTo Failed
+    If errNo <> vbObjectError + 995 Then Err.Raise vbObjectError + 987, , "保存再読込数式拒否 FAIL"
+    ok = True
+    GoTo Finish
+Failed:
+    msg = Err.Description
+Finish:
+    On Error Resume Next
+    Set ws = Nothing
+    If Not tmp Is Nothing Then tmp.Close SaveChanges:=False
+    Application.EnableEvents = oldEvents: Application.DisplayAlerts = oldAlerts
+    On Error GoTo 0
+    If Not ok Then Err.Raise vbObjectError + 987, , "統合保存読込自己試験 FAIL: " & msg
+End Sub
+
 Private Sub MMF移管_統合複製経路自己試験()
     Dim fs As Object, folder As String, path As String, backupPath As String, resultPath As String, msg As String
     Dim original As Workbook, joined As New Collection, ok As Boolean, created As Boolean, oldEvents As Boolean, oldAlerts As Boolean
@@ -2583,6 +2716,7 @@ Public Function MMF移管_時系列自己試験() As String
     Call MMF移管_既存投影自己試験
     Call MMF移管_統合連続自己試験
     Call MMF移管_統合まとめ自己試験
+    Call MMF移管_統合保存読込自己試験
     Call MMF移管_統合複製経路自己試験
     ' 全量移管・全量売却では両口座の残高ゼロ、一般単価は空欄。
     Set ev = New Collection

@@ -146,6 +146,18 @@ class TransferJournal(unittest.TestCase):
         self.assertIn("MMF移管_統合複製構成照合(original, copied, 2)",h)
         for marker in ("統合まとめ全売却 FAIL", "統合まとめ年末 FAIL", "統合まとめ無取引月 FAIL", "統合まとめ混合単価拒否 FAIL"):
             self.assertIn(marker,S)
+    def test_integration_readback_requires_source_comparison(self):
+        f=S.split("Private Function MMF移管_統合保存読込(",1)[1].split("End Function",1)[0]
+        for marker in ("HasFormula", "Not ws.Cells(r, c).Locked", "MMF移管_統合保存照合(ws, joined)", "MMF移管_統合識別検証(identity, joined)", "MMF移管_統合連続照合(joined, CStr(identity(2)))"):
+            self.assertIn(marker,f)
+        self.assertNotIn(".Save",f)
+        self.assertNotIn(".Value2 =",f)
+        g=S.split("Public Function MMF移管_保存済統合候補()",1)[1].split("End Function",1)[0]
+        for marker in ("MMF移管_繰越統合履歴()", "MMF移管_統合保存読込(ws, identity)", "MMF移管_統合保存照合(ws, expected)", "MMF移管_統合まとめ照合"):
+            self.assertIn(marker,g)
+        self.assertIn('"MMF_TransferRevalidate"',SEC)
+        for marker in ("保存再読込年末 FAIL", "保存再読込約定 FAIL", "保存再読込元証跡拒否 FAIL", "保存再読込数式拒否 FAIL"):
+            self.assertIn(marker,S)
     def test_append_summary_is_separate_and_protected(self):
         f=S.split("Public Sub MMF移管_追加まとめ候補作成()",1)[1].split("End Sub",1)[0]
         for token in ('MMF移管_追加入力候補(ThisWorkbook.Worksheets("移管後追加入力"))', 'out.Name = "移管追加まとめ候補"', "MMF移管_統合行出力", "MMF移管_期間集約", ".Protect Password", "既存候補を上書きしません"):
