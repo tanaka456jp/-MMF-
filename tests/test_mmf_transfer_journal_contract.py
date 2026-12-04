@@ -114,9 +114,10 @@ class TransferJournal(unittest.TestCase):
         f=S.split("Private Function MMF移管_追加試算(",1)[1].split("End Function",1)[0]
         for token in ("ids.Exists(idKey)", 'tradeId = "" Or CStr(economicSeen(economicKey)) = ""', "normalized.Add Array", "MMF移管_約定ID(ev(8))"):
             self.assertIn(token,f)
-        for token in ("追加約定ID別取引 FAIL", "追加同一ID拒否 FAIL", "追加片側ID拒否 FAIL", "追加不正ID拒否 FAIL", "追加ID実セル FAIL"):
+        for token in ("追加約定ID別取引 FAIL", "追加同一ID拒否 FAIL", "追加日付表記違いID拒否 FAIL", "追加片側ID拒否 FAIL", "追加不正ID拒否 FAIL", "追加ID実セル FAIL"):
             self.assertIn(token,S)
         self.assertIn("Call MMF移管_追加ID入力自己試験(ws)",S)
+        self.assertIn('idKey = CStr(MMF移管_数値(ev(0), "追加取引日"))',f)
         self.assertIn('約定ID（任意）',S)
         self.assertIn('inputCols = 10',S)
         self.assertIn('CountA(ws.Range("A11:J510"))',S)

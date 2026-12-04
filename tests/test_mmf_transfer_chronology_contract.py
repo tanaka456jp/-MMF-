@@ -106,8 +106,19 @@ class ChronologyContract(unittest.TestCase):
         for fragment in (".Cells(", ".Range(", "Worksheets.Add", "ThisWorkbook.Save"):
             self.assertNotIn(fragment,production)
         helper, join_test = helper.split("Private Sub MMF移管_履歴連結自己試験(", 1)
+        # Keep all calculation-only helpers under the original read-only contract.
+        # The new cell adapter test is isolated and receives the temporary worksheet.
+        join_test, id_cell_test = join_test.split("Private Sub MMF移管_追加ID入力自己試験(", 1)
         for fragment in (".Cells(", ".Range(", "Workbooks.Add", "ThisWorkbook", "ActiveWorkbook", ".Save"):
             self.assertNotIn(fragment, join_test)
+        self.assertTrue(id_cell_test.strip().endswith("End Sub"))
+        self.assertEqual(1, id_cell_test.count("End Sub"))
+        for fragment in ("ThisWorkbook", "ActiveWorkbook", "ActiveSheet", "Workbooks.Add", ".Save", ".Delete"):
+            self.assertNotIn(fragment, id_cell_test)
+        for line in id_cell_test.splitlines():
+            if ".Range(" in line or ".Cells" in line:
+                self.assertTrue(line.strip().startswith("ws."), line)
+        self.assertIn("Call MMF移管_追加ID入力自己試験(ws)", helper)
         self.assertIn("errNo <> vbObjectError + 995", join_test)
         self.assertIn("rec(8) <> 120#", join_test)
         self.assertTrue(helper.strip().endswith("End Sub"))

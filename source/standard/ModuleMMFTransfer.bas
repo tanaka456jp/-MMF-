@@ -1025,7 +1025,7 @@ Private Function MMF移管_追加試算(ByVal specific As Variant, ByVal general
         If UBound(ev) = 8 Then tradeId = MMF移管_約定ID(ev(8))
         ' 同日・同口座で同じ約定IDは、金額や証跡が違っても拒否。
         If tradeId <> "" Then
-            idKey = CStr(ev(0)) & Chr$(30) & CStr(ev(3)) & Chr$(30) & tradeId
+            idKey = CStr(MMF移管_数値(ev(0), "追加取引日")) & Chr$(30) & CStr(ev(3)) & Chr$(30) & tradeId
             If ids.Exists(idKey) Then Err.Raise vbObjectError + 995, , "同じ約定IDが重複しています。"
             ids.Add idKey, True
         End If
@@ -1862,6 +1862,9 @@ Private Sub MMF移管_追加自己試験()
     ev.Remove 2
     ev.Add Array(45003#, 2#, "BUY", "一般口座", 11#, 11#, 1540#, "synthetic-C", "id-001")
     If Not MMF移管_追加ID拒否試験(ev) Then Err.Raise vbObjectError + 987, , "追加同一ID拒否 FAIL"
+    ev.Remove 2
+    ev.Add Array("045003", 2#, "BUY", "一般口座", 11#, 11#, 1540#, "synthetic-C2", "ID-001")
+    If Not MMF移管_追加ID拒否試験(ev) Then Err.Raise vbObjectError + 987, , "追加日付表記違いID拒否 FAIL"
     ev.Remove 2
     ev.Add Array(45003#, 2#, "BUY", "一般口座", 10#, 10#, 1400#, "synthetic-D")
     If Not MMF移管_追加ID拒否試験(ev) Then Err.Raise vbObjectError + 987, , "追加片側ID拒否 FAIL"
