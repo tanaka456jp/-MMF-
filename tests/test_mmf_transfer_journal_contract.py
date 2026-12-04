@@ -78,6 +78,15 @@ class TransferJournal(unittest.TestCase):
         for marker in ("original.SaveCopyAs copyPath", "copyBook.Save", "ReadOnly:=True", "統合複製再読込 FAIL", "統合保存改変拒否 FAIL", "統合複製原本保全 FAIL", "fs.DeleteFolder folder"):
             self.assertIn(marker,g)
         self.assertIn("Call MMF移管_統合保存自己試験",S)
+        self.assertIn("Resize(joined.Count, 19)",f)
+        self.assertIn('Range("R6:S"',f)
+        for marker in ("統合保存取引実額 FAIL", "統合保存証跡ID FAIL", "統合保存既存未収録 FAIL", "統合保存ID改変拒否 FAIL"):
+            self.assertIn(marker,g)
+        calc=S.split("Public Function MMF移管_時系列試算(",1)[1].split("End Function",1)[0]
+        self.assertIn("generalUnit, q, fx, yen, Trim$(CStr(ev(7))), tradeId",calc)
+        self.assertIn("evidence, tradeId)",S)
+        row=S.split("Private Function MMF移管_統合保存行(",1)[1].split("End Function",1)[0]
+        self.assertIn("q, fx, yen, proof, tradeId)",row)
     def test_append_summary_is_separate_and_protected(self):
         f=S.split("Public Sub MMF移管_追加まとめ候補作成()",1)[1].split("End Sub",1)[0]
         for token in ('MMF移管_追加入力候補(ThisWorkbook.Worksheets("移管後追加入力"))', 'out.Name = "移管追加まとめ候補"', "MMF移管_統合行出力", "MMF移管_期間集約", ".Protect Password", "既存候補を上書きしません"):

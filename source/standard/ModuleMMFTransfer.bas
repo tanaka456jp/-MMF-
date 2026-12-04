@@ -1009,7 +1009,7 @@ Private Sub MMF移管_追加境界照合(ByVal prior As Collection, ByVal state 
     If prior.Count = 0 Then GoTo Invalid
     rec = prior(prior.Count)
     If Not IsArray(rec) Then GoTo Invalid
-    If LBound(rec) <> 0 Or UBound(rec) <> 8 Then GoTo Invalid
+    If LBound(rec) <> 0 Or (UBound(rec) <> 8 And UBound(rec) <> 13) Then GoTo Invalid
     If CDbl(rec(0)) <> CDbl(state(4)) Then GoTo Invalid
     For a = 0 To 1
         actual = rec(4 + a): expected = state(5 + a)
@@ -1093,8 +1093,8 @@ Private Function MMF移管_追加試算(ByVal specific As Variant, ByVal general
             economicSeen.Add economicKey, tradeId
         End If
         seen.Add key, True
-        ' 計算本体へは従来の8項目だけ渡し、約定IDは判定に限って使う。
-        normalized.Add Array(ev(0), ev(1), ev(2), ev(3), ev(4), ev(5), ev(6), ev(7))
+        ' 確認済み取引の証跡・約定IDを計算結果にも保持する。
+        normalized.Add Array(ev(0), ev(1), ev(2), ev(3), ev(4), ev(5), ev(6), evidence, tradeId)
     Next ev
     Set MMF移管_追加試算 = MMF移管_時系列試算(specific, general, normalized, ccy)
 End Function
@@ -1607,19 +1607,24 @@ End Sub
 ' Integration staging only: no conversion to normal buy/sell ledger rows.
 Private Function MMF移管_統合保存行(ByVal rec As Variant) As Variant
     Dim sp As Variant, gn As Variant, unit As Variant, fxProfit As Variant, yenProfit As Variant, coverage As String
+    Dim q As Variant, fx As Variant, yen As Variant, proof As String, tradeId As String
+    If Not IsArray(rec) Then Err.Raise vbObjectError + 995, , "統合保存形式不正"
+    If LBound(rec) <> 0 Or (UBound(rec) <> 5 And UBound(rec) <> 13) Then Err.Raise vbObjectError + 995, , "統合保存形式不正"
     sp = rec(4): gn = rec(5)
     unit = Empty
     If CDbl(gn(0)) > 0# Then unit = CDbl(gn(2)) / CDbl(gn(0))
     coverage = "既存残高投影・損益未収録"
-    If UBound(rec) = 8 Then
+    If UBound(rec) = 13 Then
         fxProfit = rec(6): yenProfit = rec(7)
         If IsEmpty(unit) <> IsEmpty(rec(8)) Then Err.Raise vbObjectError + 995, , "統合保存単価不一致"
         If Not IsEmpty(unit) Then
             If CDbl(unit) <> CDbl(rec(8)) Then Err.Raise vbObjectError + 995, , "統合保存単価不一致"
         End If
+        q = rec(9): fx = rec(10): yen = rec(11): proof = CStr(rec(12)): tradeId = MMF移管_約定ID(rec(13))
+        If Len(Trim$(proof)) = 0 Then Err.Raise vbObjectError + 995, , "統合保存証跡なし"
         coverage = "移管後試算・丸め前"
     End If
-    MMF移管_統合保存行 = Array(rec(0), rec(1), CStr(rec(2)), CStr(rec(3)), sp(0), sp(1), sp(2), gn(0), gn(1), gn(2), unit, fxProfit, yenProfit, coverage)
+    MMF移管_統合保存行 = Array(rec(0), rec(1), CStr(rec(2)), CStr(rec(3)), sp(0), sp(1), sp(2), gn(0), gn(1), gn(2), unit, fxProfit, yenProfit, coverage, q, fx, yen, proof, tradeId)
 End Function
 
 Private Sub MMF移管_統合保存照合(ByVal ws As Worksheet, ByVal joined As Collection)
@@ -1627,15 +1632,15 @@ Private Sub MMF移管_統合保存照合(ByVal ws As Worksheet, ByVal joined As 
     If Not ws.ProtectContents Then Err.Raise vbObjectError + 995, , "統合保存表の保護なし"
     If ws.Range("A1").HasFormula Or Not ws.Range("A1").Locked Then Err.Raise vbObjectError + 995, , "統合保存表の見出し不正"
     If CStr(ws.Range("A1").Value2) <> "移管統合保存試験（未反映・申告資料不可）" Then Err.Raise vbObjectError + 995, , "統合保存表の形式不正"
-    For c = 1 To 14
+    For c = 1 To 19
         last = Application.Max(last, ws.Cells(ws.Rows.Count, c).End(xlUp).Row)
     Next c
     If last <> joined.Count + 5 Then Err.Raise vbObjectError + 995, , "統合保存件数不一致"
     r = 5
     For Each rec In joined
         r = r + 1: vals = MMF移管_統合保存行(rec)
-        For c = 0 To 13
-            If c = 2 Or c = 3 Or c = 13 Then
+        For c = 0 To 18
+            If c = 2 Or c = 3 Or c = 13 Or c = 17 Or c = 18 Then
                 If ws.Cells(r, c + 1).HasFormula Or Not ws.Cells(r, c + 1).Locked Then Err.Raise vbObjectError + 995, , "統合保存文字列不正"
                 If CStr(ws.Cells(r, c + 1).Value2) <> CStr(vals(c)) Then Err.Raise vbObjectError + 995, , "統合保存文字列不一致"
             Else
@@ -1659,11 +1664,15 @@ Private Sub MMF移管_統合保存出力(ByVal target As Workbook, ByVal joined 
             If CStr(existing.Range("A1").Value2) = "移管統合保存試験（未反映・申告資料不可）" Then Err.Raise vbObjectError + 995, , "既存統合保存表を上書きしません"
         End If
     Next existing
-    ReDim data(1 To joined.Count, 1 To 14)
+    ReDim data(1 To joined.Count, 1 To 19)
     For Each rec In joined
         vals = MMF移管_統合保存行(rec): r = r + 1
-        For c = 0 To 13
-            data(r, c + 1) = vals(c)
+        For c = 0 To 18
+            If c = 17 Or c = 18 Then
+                If Len(CStr(vals(c))) > 0 Then data(r, c + 1) = "'" & CStr(vals(c))
+            Else
+                data(r, c + 1) = vals(c)
+            End If
         Next c
     Next rec
     oldAlerts = Application.DisplayAlerts: oldEvents = Application.EnableEvents
@@ -1675,10 +1684,11 @@ Private Sub MMF移管_統合保存出力(ByVal target As Workbook, ByVal joined 
     Call MMF移管_統合保存中断(injectStage, 1)
     ws.Name = "移管統合保存試験"
     ws.Range("A1").Value2 = "移管統合保存試験（未反映・申告資料不可）"
-    ws.Range("A5:N5").Value = Array("日付", "同日順", "種別", "口座", "特定数量", "特定外貨簿価", "特定円貨簿価", "一般数量", "一般外貨簿価", "一般円貨簿価", "一般円単価", "外貨損益", "円貨損益", "収録範囲")
+    ws.Range("A5:S5").Value = Array("日付", "同日順", "種別", "口座", "特定数量", "特定外貨簿価", "特定円貨簿価", "一般数量", "一般外貨簿価", "一般円貨簿価", "一般円単価", "外貨損益", "円貨損益", "収録範囲", "取引数量", "取引外貨額", "取引円貨額", "原本証跡", "約定ID")
     ws.Range("C6:D" & (joined.Count + 5)).NumberFormat = "@"
     ws.Range("N6:N" & (joined.Count + 5)).NumberFormat = "@"
-    ws.Range("A6").Resize(joined.Count, 14).Value2 = data
+    ws.Range("R6:S" & (joined.Count + 5)).NumberFormat = "@"
+    ws.Range("A6").Resize(joined.Count, 19).Value2 = data
     Call MMF移管_統合保存中断(injectStage, 2)
     ws.Range("A6:A" & (joined.Count + 5)).NumberFormat = "yyyy/mm/dd"
     ws.Cells.Locked = True
@@ -1712,7 +1722,7 @@ Private Sub MMF移管_統合保存自己試験()
     Dim fs As Object, folder As String, originalPath As String, copyPath As String
     Dim original As Workbook, copyBook As Workbook, ws As Worksheet, joined As New Collection
     Dim created As Boolean, ok As Boolean, oldAlerts As Boolean, oldEvents As Boolean, errNo As Long, msg As String
-    Dim stage As Long, preservedName As String
+    Dim stage As Long, preservedName As String, ev As New Collection, later As Collection, rec As Variant
     oldAlerts = Application.DisplayAlerts: oldEvents = Application.EnableEvents
     On Error GoTo Failed
     Application.DisplayAlerts = False: Application.EnableEvents = False
@@ -1731,7 +1741,10 @@ Private Sub MMF移管_統合保存自己試験()
     original.Close SaveChanges:=False
     Set original = Nothing
     joined.Add Array(45002#, 1#, "既存取引", "一般口座", Array(60#, 60#, 6000#), Array(40#, 40#, 4800#))
-    joined.Add Array(45003#, 1#, "SELL", "一般口座", Array(60#, 60#, 6000#), Array(0#, 0#, 0#), 8#, 1200#, Empty)
+    ev.Add Array(45003#, 1#, "SELL", "一般口座", 40#, 48#, 6000#, "=synthetic.pdf p.2", "0001")
+    Set later = MMF移管_追加試算(Array(60#, 60#, 6000#), Array(40#, 40#, 4800#), 45002#, ev, "USD")
+    rec = later(1)
+    joined.Add rec
     Set copyBook = Application.Workbooks.Open(Filename:=copyPath, UpdateLinks:=0, ReadOnly:=False, AddToMru:=False)
     For stage = 1 To 3
         errNo = 0
@@ -1762,7 +1775,20 @@ Private Sub MMF移管_統合保存自己試験()
     Set ws = copyBook.Worksheets("移管統合保存試験")
     Call MMF移管_統合保存照合(ws, joined)
     If ws.Range("K6").Value2 <> 120# Or Not IsEmpty(ws.Range("K7").Value2) Or ws.Range("M7").Value2 <> 1200# Or Not IsEmpty(ws.Range("M6").Value2) Then Err.Raise vbObjectError + 987, , "統合複製再読込 FAIL"
+    If ws.Range("O7").Value2 <> 40# Or ws.Range("P7").Value2 <> 48# Or ws.Range("Q7").Value2 <> 6000# Then Err.Raise vbObjectError + 987, , "統合保存取引実額 FAIL"
+    If ws.Range("R7").HasFormula Or CStr(ws.Range("R7").Value2) <> "=synthetic.pdf p.2" Or CStr(ws.Range("S7").Value2) <> "0001" Then Err.Raise vbObjectError + 987, , "統合保存証跡ID FAIL"
+    If Application.CountA(ws.Range("O6:S6")) <> 0 Then Err.Raise vbObjectError + 987, , "統合保存既存未収録 FAIL"
     ws.Unprotect Password:="1234"
+    ws.Range("S7").Value2 = "0002"
+    ws.Protect Password:="1234"
+    errNo = 0
+    On Error Resume Next
+    Call MMF移管_統合保存照合(ws, joined)
+    errNo = Err.Number
+    On Error GoTo Failed
+    If errNo <> vbObjectError + 995 Then Err.Raise vbObjectError + 987, , "統合保存ID改変拒否 FAIL"
+    ws.Unprotect Password:="1234"
+    ws.Range("S7").Value2 = "0001"
     ws.Range("J7").Value2 = 1#
     ws.Protect Password:="1234"
     On Error Resume Next
@@ -1856,7 +1882,7 @@ Public Function MMF移管_時系列試算(ByVal specific As Variant, ByVal gener
     Dim day As Double, seq As Double, prevDay As Double, prevSeq As Double
     Dim q As Double, fx As Double, yen As Double, removedFX As Double, removedJPY As Double
     Dim profitFX As Variant, profitJPY As Variant, generalUnit As Variant
-    Dim kind As String, account As String, i As Long
+    Dim kind As String, account As String, i As Long, tradeId As String
 
     If events Is Nothing Then GoTo Invalid
     If Not currencyCode Like "[A-Z][A-Z][A-Z]" Or currencyCode <> UCase$(currencyCode) Then GoTo Invalid
@@ -1865,7 +1891,9 @@ Public Function MMF移管_時系列試算(ByVal specific As Variant, ByVal gener
     For Each ev In events
         i = i + 1
         If Not IsArray(ev) Then GoTo Invalid
-        If LBound(ev) <> 0 Or UBound(ev) <> 7 Then GoTo Invalid
+        If LBound(ev) <> 0 Or (UBound(ev) <> 7 And UBound(ev) <> 8) Then GoTo Invalid
+        tradeId = ""
+        If UBound(ev) = 8 Then tradeId = MMF移管_約定ID(ev(8))
         day = MMF移管_数値(ev(0), "日付")
         seq = MMF移管_数値(ev(1), "同日順序")
         If day < 61# Or day > 2958465# Or day <> Fix(day) Then GoTo Invalid
@@ -1916,7 +1944,7 @@ Public Function MMF移管_時系列試算(ByVal specific As Variant, ByVal gener
         generalUnit = Empty
         If CDbl(g(0)) > 0# Then generalUnit = CDbl(g(2)) / CDbl(g(0))
         ' 日付、同日順、種別、口座、両口座残高、売却損益参考値、一般単価。
-        snapshots.Add Array(day, seq, kind, account, s, g, profitFX, profitJPY, generalUnit)
+        snapshots.Add Array(day, seq, kind, account, s, g, profitFX, profitJPY, generalUnit, q, fx, yen, Trim$(CStr(ev(7))), tradeId)
     Next ev
     Set MMF移管_時系列試算 = snapshots
     Exit Function
