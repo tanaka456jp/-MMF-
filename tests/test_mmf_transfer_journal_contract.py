@@ -112,6 +112,17 @@ class TransferJournal(unittest.TestCase):
         self.assertIn("Call MMF移管_統合複製経路自己試験",S)
         self.assertIn("統合複製経路原本 FAIL",S)
         self.assertIn('"MMF_TransferExportCopy"',SEC)
+    def test_integration_balance_continuity_gate(self):
+        f=S.split("Private Sub MMF移管_統合連続照合(",1)[1].split("End Sub",1)[0]
+        for marker in ("If Not boundary Or Not hasTransfer", "Call MMF移管_統合口座照合(sp, prevS)", "Call MMF移管_統合口座照合(gn, prevG)", "yen - removedJPY", "fx - removedFX", "q / CDbl(beforeAcct(0))", 'kind = "TRANSFER"'):
+            self.assertIn(marker,f)
+        for marker in (".Save", ".Range(", ".Cells(", ".Delete"):
+            self.assertNotIn(marker,f)
+        g=S.split("Private Function MMF移管_統合複製経路(",1)[1].split("End Function",1)[0]
+        self.assertLess(g.index("MMF移管_統合連続照合(joined)"),g.index("original.SaveCopyAs"))
+        self.assertIn("Call MMF移管_統合連続自己試験",S)
+        for marker in ("統合連続損益拒否 FAIL", "統合連続移管拒否 FAIL", "統合連続別口座拒否 FAIL"):
+            self.assertIn(marker,S)
     def test_append_summary_is_separate_and_protected(self):
         f=S.split("Public Sub MMF移管_追加まとめ候補作成()",1)[1].split("End Sub",1)[0]
         for token in ('MMF移管_追加入力候補(ThisWorkbook.Worksheets("移管後追加入力"))', 'out.Name = "移管追加まとめ候補"', "MMF移管_統合行出力", "MMF移管_期間集約", ".Protect Password", "既存候補を上書きしません"):
