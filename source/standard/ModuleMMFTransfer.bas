@@ -736,6 +736,7 @@ Public Sub MMF移管_追加原本取込()
         If ws.Cells(r, 2).HasFormula Or Not ws.Cells(r, 2).Locked Then Err.Raise vbObjectError + 994, , "開始証跡が不正です。"
     Next r
     If CStr(ws.Range("B2").Value2) <> CStr(state(0)) Or CStr(ws.Range("B3").Value2) <> CStr(state(1)) Or CStr(ws.Range("B4").Value2) <> CStr(state(2)) Or CDbl(ws.Range("B5").Value2) <> CDbl(state(4)) Then Err.Raise vbObjectError + 994, , "開始情報が変化しました。"
+    Call MMF移管_追加開始残高照合(ws, state)
     If Application.CountA(ws.Range("A11:I510")) <> 0 Then Err.Raise vbObjectError + 994, , "既存入力を上書きしません。"
     chosen = Application.GetOpenFilename("Excel台帳 (*.xlsx;*.xlsm),*.xlsx;*.xlsm")
     If VarType(chosen) = vbBoolean Then Exit Sub
@@ -766,6 +767,7 @@ Public Sub MMF移管_追加原本取込()
     If Application.CountA(ws.Range("A11:I510")) <> 0 Then Err.Raise vbObjectError + 994, , "入力先が変化しました。"
     writing = True
     ws.Range("A11").Resize(rows.Count, 9).Value2 = data
+    If Application.CountA(ws.Range("D11:D510")) <> 0 Or Application.CountA(ws.Range("I11:I510")) <> 0 Then Err.Raise vbObjectError + 994, , "口座・確認欄は未確定である必要があります。"
     writing = False
     msg = CStr(rows.Count) & "件を転記しました。口座と確認欄を原本に基づき入力してください。"
     GoTo Finish
@@ -784,6 +786,17 @@ Finish:
     MsgBox msg, vbInformation
 End Sub
 
+Private Sub MMF移管_追加開始残高照合(ByVal ws As Worksheet, ByVal state As Variant)
+    Dim r As Long, c As Long, balance As Variant
+    For r = 7 To 8
+        balance = state(r - 2)
+        For c = 2 To 4
+            If ws.Cells(r, c).HasFormula Or Not ws.Cells(r, c).Locked Then Err.Raise vbObjectError + 994, , "開始残高証跡が不正です。"
+            If MMF移管_数値(ws.Cells(r, c).Value2, "追加開始残高") <> CDbl(balance(c - 2)) Then Err.Raise vbObjectError + 994, , "開始残高が変化しました。"
+        Next c
+    Next r
+End Sub
+
 Public Function MMF移管_追加入力候補(ByVal inputWs As Worksheet) As Collection
     Dim state As Variant, ev As Collection, r As Long
     If Not (inputWs.Parent Is ThisWorkbook) Or Not inputWs.ProtectContents Then Err.Raise vbObjectError + 994, , "保護済み追加入力表が必要です。"
@@ -793,6 +806,7 @@ Public Function MMF移管_追加入力候補(ByVal inputWs As Worksheet) As Coll
         If inputWs.Cells(r, 2).HasFormula Or Not inputWs.Cells(r, 2).Locked Then Err.Raise vbObjectError + 994, , "追加開始証跡が不正です。"
     Next r
     If CStr(inputWs.Range("B2").Value2) <> CStr(state(0)) Or CStr(inputWs.Range("B3").Value2) <> CStr(state(1)) Or CStr(inputWs.Range("B4").Value2) <> CStr(state(2)) Or MMF移管_数値(inputWs.Range("B5").Value2, "追加基準日") <> CDbl(state(4)) Then Err.Raise vbObjectError + 994, , "追加開始情報が変化しました。"
+    Call MMF移管_追加開始残高照合(inputWs, state)
     Set ev = MMF移管_入力イベント(inputWs, CDbl(state(4)), False)
     Dim item As Variant
     For Each item In ev

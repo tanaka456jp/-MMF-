@@ -53,6 +53,16 @@ class TransferJournal(unittest.TestCase):
             self.assertIn(token,f)
         self.assertNotIn(".Save",f)
         self.assertNotIn(".Value2 =",f)
+    def test_append_import_guards_and_button(self):
+        f=S.split("Public Sub MMF移管_追加原本取込()",1)[1].split("End Sub",1)[0]
+        for token in ('Application.AutomationSecurity = 3', 'UpdateLinks:=0, ReadOnly:=True', 'source.Close SaveChanges:=False', 'MMF移管_追加開始残高照合(ws, state)', '既存入力を上書きしません', 'If writing Then ws.Range("A11:I510").ClearContents', 'Application.AutomationSecurity = oldSecurity', '口座・確認欄は未確定'):
+            self.assertIn(token,f)
+        self.assertNotIn("ThisWorkbook.Save",f)
+        self.assertIn('"MMF_TransferAppendImport", ix.Range("AP2:AR2"), "追加原本取込", "MMF移管_追加原本取込"',SEC)
+        g=S.split("Private Sub MMF移管_追加開始残高照合(",1)[1].split("End Sub",1)[0]
+        self.assertIn("balance = state(r - 2)",g)
+        self.assertIn("HasFormula Or Not",g)
+        self.assertIn("CDbl(balance(c - 2))",g)
     def test_append_input_button_is_registered(self):
         self.assertIn('Call MMF銘柄_確認ボタン(ix, "MMF_TransferAppendInput", ix.Range("AJ2:AL2"), "移管後追加入力", "MMF移管_追加入力作成")',SEC)
     def test_append_input_sheet_is_protected_and_separate(self):
