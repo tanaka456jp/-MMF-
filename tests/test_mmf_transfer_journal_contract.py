@@ -133,6 +133,19 @@ class TransferJournal(unittest.TestCase):
         self.assertIn('If ccy = "JPY" And fx <> yen Then GoTo Invalid',S)
         self.assertIn("統合連続期首欠落拒否 FAIL",S)
         self.assertIn("統合連続円建不整合拒否 FAIL",S)
+    def test_integration_copy_contains_reconciled_account_summary(self):
+        f=S.split("Private Sub MMF移管_統合まとめ出力(",1)[1].split("End Sub",1)[0]
+        for marker in ("target Is ThisWorkbook", "既存統合まとめを上書きしません", "MMF移管_統合行出力(ws, joined)", "MMF移管_期間集約(joined, False)", "MMF移管_期間集約(joined, True)", "xlPortrait", "xlPaperA4", ".Protect Password"):
+            self.assertIn(marker,f)
+        g=S.split("Private Sub MMF移管_統合まとめ区画照合(",1)[1].split("End Sub",1)[0]
+        self.assertIn("CDbl(gn(2)) / CDbl(gn(0))",g)
+        self.assertIn("CDbl(sp(2)) + CDbl(gn(2))",g)
+        h=S.split("Private Function MMF移管_統合複製経路(",1)[1].split("End Function",1)[0]
+        self.assertLess(h.index("MMF移管_統合まとめ出力(copied, joined, identity)"),h.index("copied.Save"))
+        self.assertLess(h.index("MMF移管_統合まとめ照合(checkWs, joined, identity)"),h.index("fs.MoveFile"))
+        self.assertIn("MMF移管_統合複製構成照合(original, copied, 2)",h)
+        for marker in ("統合まとめ全売却 FAIL", "統合まとめ年末 FAIL", "統合まとめ無取引月 FAIL", "統合まとめ混合単価拒否 FAIL"):
+            self.assertIn(marker,S)
     def test_append_summary_is_separate_and_protected(self):
         f=S.split("Public Sub MMF移管_追加まとめ候補作成()",1)[1].split("End Sub",1)[0]
         for token in ('MMF移管_追加入力候補(ThisWorkbook.Worksheets("移管後追加入力"))', 'out.Name = "移管追加まとめ候補"', "MMF移管_統合行出力", "MMF移管_期間集約", ".Protect Password", "既存候補を上書きしません"):
