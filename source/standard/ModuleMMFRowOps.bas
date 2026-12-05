@@ -207,21 +207,29 @@ End Sub
 
 ' ブック起動時に口座別台帳の式を一括点検し、#REF!や行参照ずれを修復する。
 Public Sub MMF台帳_起動時点検()
-    Dim names As Variant, item As Variant, ws As Worksheet
-    Dim fixedCount As Long
+    Dim ws As Worksheet, master As Worksheet
+    Dim fixedCount As Long, legacyStructuralRepair As Boolean
 
-    names = Array("一般口座", "特定口座")
-    For Each item In names
-        Set ws = Nothing
-        On Error Resume Next
-        Set ws = ThisWorkbook.Worksheets(CStr(item))
-        On Error GoTo 0
-        If Not ws Is Nothing Then
-            If MMF台帳_式ずれ検出(ws) Then
-                If MMF台帳_数式復元(ws, False) Then fixedCount = fixedCount + 1
+    Set master = MMF台帳_修復元()
+    If master Is Nothing Then Exit Sub
+    For Each ws In ThisWorkbook.Worksheets
+        If ws.Name <> "MMF取引台帳" And MMF台帳_対象(ws) Then
+            If MMF台帳_式ずれ検出(ws, master) Then
+                legacyStructuralRepair = False
+                If ws.Name = "一般口座" Or ws.Name = "特定口座" Then
+                    legacyStructuralRepair = InStr(1, CStr(ws.Range("K13").Formula), _
+                                                   "IF(K12<>", vbBinaryCompare) = 0
+                End If
+                If MMF台帳_数式復元(ws, False) Then
+                    If legacyStructuralRepair Then
+                        fixedCount = fixedCount + 1
+                    Else
+                        Call MMF口座_まとめ未更新("台帳の計算式を更新：" & ws.Name, ws)
+                    End If
+                End If
             End If
         End If
-    Next item
+    Next ws
 
     If fixedCount > 0 Then
         Call MMF口座_まとめ更新(True)
@@ -231,8 +239,7 @@ Public Sub MMF台帳_起動時点検()
     End If
 End Sub
 
-Private Function MMF台帳_式ずれ検出(ByVal ws As Worksheet) As Boolean
-    Dim source As Worksheet
+Private Function MMF台帳_式ずれ検出(ByVal ws As Worksheet, ByVal source As Worksheet) As Boolean
     Dim originFirst As Variant, originOther As Variant
     Dim current As Variant
     Dim r As Long, c As Long, lastRow As Long
@@ -240,9 +247,6 @@ Private Function MMF台帳_式ずれ検出(ByVal ws As Worksheet) As Boolean
     Dim cellValue As Variant
 
     On Error GoTo NeedsAttention
-    Set source = ThisWorkbook.Worksheets("MMF取引台帳")
-    If Not MMF台帳_ひな形有効(source) Then GoTo NeedsAttention
-
     originFirst = source.Range("K12:Y12").FormulaR1C1
     originOther = source.Range("K13:Y13").FormulaR1C1
     lastRow = MMF台帳_最終入力行(ws)
@@ -310,36 +314,36 @@ Private Function MMF台帳_最終入力行(ByVal ws As Worksheet) As Long
     MMF台帳_最終入力行 = lastRow
 End Function
 
-' 元台帳（移行前の原本）からR1C1形式の計算式を復元する。
+Private Function MMF台帳_修復元(Optional ByVal target As Worksheet = Nothing) As Worksheet
+    Dim candidate As Worksheet, item As Variant
+    For Each item In Array("MMF取引台帳", "一般口座", "特定口座")
+        Set candidate = Nothing
+        On Error Resume Next
+        Set candidate = ThisWorkbook.Worksheets(CStr(item))
+        On Error GoTo 0
+        If Not candidate Is Nothing And Not candidate Is target Then
+            If MMF台帳_ひな形有効(candidate) Then
+                Set MMF台帳_修復元 = candidate
+                Exit Function
+            End If
+        End If
+    Next item
+End Function
+
+' 検証済みの元台帳または口座台帳からR1C1形式の計算式を復元する。
 ' 先頭行と2行目以降の式は異なるため必ず別のひな形を使用する。
 Private Function MMF台帳_数式復元(ByVal target As Worksheet, _
                                  ByVal silent As Boolean) As Boolean
-    Dim master As Worksheet, candidate As Worksheet
-    Dim names As Variant, item As Variant
+    Dim master As Worksheet
     Dim firstFormula As Variant, nextFormula As Variant
     Dim col As Long, countCols As Long, lastRow As Long
     Dim wasEvents As Boolean, wasScreen As Boolean
     Dim wasProtected As Boolean, captured As Boolean
-    Dim valid As Boolean, msg As String
+    Dim msg As String
 
     If mRowHandling And Not silent Then Exit Function
     On Error GoTo Failed
-    names = Array("MMF取引台帳", "一般口座", "特定口座")
-    For Each item In names
-        Set candidate = Nothing
-        On Error Resume Next
-        Set candidate = ThisWorkbook.Worksheets(CStr(item))
-        On Error GoTo Failed
-        If Not candidate Is Nothing Then
-            If Not candidate Is target Then
-                valid = MMF台帳_ひな形有効(candidate)
-                If valid Then
-                    Set master = candidate
-                    Exit For
-                End If
-            End If
-        End If
-    Next item
+    Set master = MMF台帳_修復元(target)
     If master Is Nothing Then
         If MMF台帳_ひな形有効(target) Then Set master = target
     End If
@@ -403,6 +407,7 @@ Private Function MMF台帳_ひな形有効(ByVal ws As Worksheet) As Boolean
     Dim col As Long, r As Long, f As String
     On Error GoTo Invalid
     If CStr(ws.Range("K11").Value2) <> "入力判定" Then Exit Function
+    If Not MMF台帳_空行ひな形確認(ws) Then Exit Function
     For r = 12 To 13
         For col = 11 To 25
             If Not ws.Cells(r, col).HasFormula Then Exit Function

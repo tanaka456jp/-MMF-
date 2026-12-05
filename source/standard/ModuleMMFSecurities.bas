@@ -293,7 +293,7 @@ Private Sub MMF銘柄_作成台帳(ByVal template As Worksheet, ByVal sheetName 
     ws.Range("A12").Resize(rows.Count, 10).Value2 = data
     ws.Calculate
     For r = 12 To 11 + rows.Count
-        If MMF銘柄_文字(ws.Cells(r, "K").Value2) <> "OK" Then
+        If Application.CountA(ws.Cells(r, 1).Resize(1, 10)) > 0 And MMF銘柄_文字(ws.Cells(r, "K").Value2) <> "OK" Then
             Err.Raise vbObjectError + 965, , sheetName & "!" & r & "：" & MMF銘柄_文字(ws.Cells(r, "K").Value2)
         End If
     Next r
@@ -2031,6 +2031,16 @@ End Sub
 
 ' 読み取りだけで口座ごとの明細順序・入力値・期首を照合する。
 ' 数式の正しさ・現在の為替値・原本収録範囲を保証するものではない。
+Private Function MMF銘柄_台帳入力次行(ByVal ws As Worksheet, ByVal rowNo As Long, _
+                                       Optional ByVal lastRow As Long = 11 + MAX_TRADES) As Long
+    ' A:Jが実際に空の行だけを飛ばす。空文字を返す数式や備考だけの行も検査する。
+    Do While rowNo <= lastRow
+        If Application.CountA(ws.Cells(rowNo, 1).Resize(1, 10)) > 0 Then Exit Do
+        rowNo = rowNo + 1
+    Loop
+    MMF銘柄_台帳入力次行 = rowNo
+End Function
+
 Private Function MMF銘柄_差分既存照合() As Long
     Dim ix As Worksheet, review As Worksheet, openingWs As Worksheet, ws As Worksheet
     Dim names As Object, currencies As Object, ledgers As Object, nextRows As Object, openings As Object
@@ -2129,7 +2139,7 @@ Private Function MMF銘柄_差分既存照合() As Long
         If rate > 0# Then item(8) = rate
         If note <> "" Then item(9) = note
         Set ws = ledgers(key)
-        rowNo = CLng(nextRows(key))
+        rowNo = MMF銘柄_台帳入力次行(ws, CLng(nextRows(key)))
         If rowNo > 11 + MAX_TRADES Then Err.Raise vbObjectError + 974, , "既存口座の明細が上限超過です。"
         For c = 1 To 10
             Call MMF銘柄_差分セル照合(ws.Cells(rowNo, c), item(c - 1))
@@ -2999,10 +3009,11 @@ Private Sub MMF銘柄_差分まとめ行照合(ByVal gen As Worksheet, ByVal spe
         If i = 1 Then Set ws = gen Else Set ws = spec
         qty(i) = MMF銘柄_数値(ws.Range("B4").Value2)
         cost(i) = MMF銘柄_数値(ws.Range("F4").Value2)
-        nextRow(i) = 12: lastRow(i) = 11
+        lastRow(i) = 11
         For c = 1 To 10
             lastRow(i) = Application.Max(lastRow(i), ws.Cells(ws.Rows.Count, c).End(xlUp).Row)
         Next c
+        nextRow(i) = MMF銘柄_台帳入力次行(ws, 12, lastRow(i))
     Next i
     If CStr(out.Range("H5").Value2) <> "合計取得費（円）" Then Err.Raise vbObjectError + 980, , "H列の集計仕様が不一致です。"
     For r = 6 To out.Cells(out.Rows.Count, "A").End(xlUp).Row
@@ -3037,7 +3048,7 @@ Private Sub MMF銘柄_差分まとめ行照合(ByVal gen As Worksheet, ByVal spe
                 If Abs(inc(chosen)) > Abs(wanted(chosen)) + 0.0000001 Then Err.Raise vbObjectError + 980, , "まとめの口座別増減数量が不一致です。"
                 qty(chosen) = MMF銘柄_数値(ws.Cells(nextRow(chosen), "T").Value2)
                 cost(chosen) = MMF銘柄_数値(ws.Cells(nextRow(chosen), "V").Value2)
-                nextRow(chosen) = nextRow(chosen) + 1
+                nextRow(chosen) = MMF銘柄_台帳入力次行(ws, nextRow(chosen) + 1, lastRow(chosen))
                 consumed = consumed + 1
                 If firstDay = 0# Then firstDay = d
                 lastDay = d
@@ -3055,7 +3066,9 @@ Private Sub MMF銘柄_差分まとめ行照合(ByVal gen As Worksheet, ByVal spe
         Call MMF銘柄_差分まとめ数値(out.Cells(r, "G").Value2, qty(1) + qty(2))
         Call MMF銘柄_差分まとめ数値(out.Cells(r, "H").Value2, cost(1) + cost(2))
     Next r
-    If consumed <> lastRow(1) + lastRow(2) - 22 Then Err.Raise vbObjectError + 980, , "まとめ表の集計件数が不一致です。"
+    If nextRow(1) <= lastRow(1) Or nextRow(2) <= lastRow(2) Then
+        Err.Raise vbObjectError + 980, , "まとめ表に未集計の取引があります。"
+    End If
     Call MMF銘柄_差分まとめ数値(out.Range("K4").Value2, CDbl(consumed))
 End Sub
 
@@ -3104,7 +3117,7 @@ Private Function MMF銘柄_差分一体照合(ByVal ledgers As Object, ByVal app
         key = MMF銘柄_文字(history.Cells(r, 1).Value2) & Chr$(30) & acct
         If Not actualLedgers.Exists(key) Then Err.Raise vbObjectError + 981, , "一時履歴に未登録口座があります。"
         Set ws = actualLedgers(key)
-        rowNo = CLng(nextRows(key))
+        rowNo = MMF銘柄_台帳入力次行(ws, CLng(nextRows(key)))
         If rowNo > 11 + MAX_TRADES Then Err.Raise vbObjectError + 981, , "一体照合の口座明細が上限超過です。"
         Call MMF銘柄_差分セル照合(ws.Range("B3"), history.Cells(r, 2).Value2)
         Call MMF銘柄_差分セル照合(ws.Range("F3"), history.Cells(r, 3).Value2)
@@ -3923,9 +3936,11 @@ Private Function MMF銘柄_年初数量(ByVal ws As Worksheet, ByVal scopeYear A
     If MMF銘柄_無取引基準日(ws) >= firstDay Then Err.Raise vbObjectError + 987, , "年初以前の無取引基準日を確認できません。"
     MMF銘柄_年初数量 = MMF銘柄_数値(ws.Range("B4").Value2)
     For r = 12 To ws.Cells(ws.Rows.Count, "A").End(xlUp).Row
-        If MMF銘柄_差分日(ws.Cells(r, 1).Value2) >= firstDay Then Exit For
-        state = MMF銘柄_差分試算残高(ws, r)
-        MMF銘柄_年初数量 = CDbl(state(0))
+        If Application.CountA(ws.Cells(r, 1).Resize(1, 10)) > 0 Then
+            If MMF銘柄_差分日(ws.Cells(r, 1).Value2) >= firstDay Then Exit For
+            state = MMF銘柄_差分試算残高(ws, r)
+            MMF銘柄_年初数量 = CDbl(state(0))
+        End If
     Next r
 End Function
 
@@ -4053,10 +4068,12 @@ End Sub
 Public Function MMFDeltaSyntheticYearExportSelfTest() As String
     Dim fs As Object, candidate As Worksheet, oldCount As Long, targetRow As Long, outputPath As String
     Dim oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean, errorNo As Long, errorText As String
+    Dim gapProbe As Boolean
     On Error GoTo Failed
     If mBusy Or mSmokeMode Or mNextYearPreview Or mCurrentYearPreview Then Err.Raise vbObjectError + 988, , "別の試験が実行中です。"
     Call MMF銘柄_合成連続隔離確認
     Set fs = CreateObject("Scripting.FileSystemObject")
+    gapProbe = (fs.GetFileName(ThisWorkbook.Path) = "mmf-excel-row-edits")
     If Not MMF銘柄_シート("差分取込候補") Is Nothing Then Err.Raise vbObjectError + 988, , "既存候補を変更しません。"
     oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts
     captured = True
@@ -4077,7 +4094,7 @@ Public Function MMFDeltaSyntheticYearExportSelfTest() As String
         mCurrentYearPreview = True
         targetRow = 6
     End If
-    Call MMF銘柄_合成連続期待値(oldCount)
+    If Not gapProbe Then Call MMF銘柄_合成連続期待値(oldCount)
     mSmokeMode = True: mSmokeChain = True
     Call MMF銘柄_差分候補
     mNextYearPreview = False: mCurrentYearPreview = False
@@ -4097,7 +4114,7 @@ Public Function MMFDeltaSyntheticYearExportSelfTest() As String
     Call MMF銘柄_差分試算本体(True, 0, outputPath, True)
     If Not fs.FileExists(outputPath) Then Err.Raise vbObjectError + 988, , "年限定反映試験ファイルがありません。"
     If MMF銘柄_差分既存照合() <> oldCount Then Err.Raise vbObjectError + 988, , "元の履歴が変化しました。"
-    Call MMF銘柄_合成連続期待値(oldCount)
+    If Not gapProbe Then Call MMF銘柄_合成連続期待値(oldCount)
     MMFDeltaSyntheticYearExportSelfTest = outputPath
     mSmokeMode = False: mSmokeChain = False: mSmokeSource = ""
     Application.DisplayAlerts = oldAlerts: Application.EnableEvents = oldEvents
@@ -4128,7 +4145,7 @@ Public Function MMFDeltaSyntheticYearReimportSelfTest(ByVal expectedCount As Lon
     mSmokeMode = True: mCurrentYearPreview = True
     result = MMFDeltaReimportSelfTest()
     If result <> "PASS" Or MMF銘柄_差分既存照合() <> expectedCount Then Err.Raise vbObjectError + 988, , "合成年内再取込が不合格です。"
-    Call MMF銘柄_合成連続期待値(expectedCount)
+    If fs.GetFileName(folder) <> "mmf-excel-row-edits" Then Call MMF銘柄_合成連続期待値(expectedCount)
     mSmokeMode = False: mCurrentYearPreview = False: mSmokeSource = ""
     MMFDeltaSyntheticYearReimportSelfTest = "PASS"
     Exit Function

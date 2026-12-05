@@ -30,7 +30,8 @@ class DeltaSummaryContracts(unittest.TestCase):
         self.assertIn("If qty(1) = 0#",V)
         self.assertIn('out.Cells(r, "G").Value2, qty(1) + qty(2)',V)
         self.assertIn('out.Cells(r, "H").Value2, cost(1) + cost(2)',V)
-        self.assertIn("consumed <> lastRow(1) + lastRow(2) - 22",V)
+        self.assertIn("nextRow(1) <= lastRow(1) Or nextRow(2) <= lastRow(2)",V)
+        self.assertIn("MMF銘柄_台帳入力次行(ws, nextRow(chosen) + 1, lastRow(chosen))",V)
         self.assertIn("If dates(2) < dates(1) Then chosen = 2",V)
         self.assertIn("If firstDay <> dayStart Or lastDay <> dayEnd",V)
 

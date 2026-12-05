@@ -4,12 +4,32 @@ Option Explicit
 ' 外貨建MMFの取引区分（B列）は表示・備考用途のみ。
 ' 買付は C列>0、売付は E列>0 で判定する。
 ' この移行では元の計算・丸め・為替換算ロジックは維持し、
-' K列の入力判定と、M:X列の売買判定だけを変更する。
+' K列の入力判定、M:X列の売買判定、空行の残高引継ぎを更新する。
 Private Const LEDGER_SHEET As String = "MMF取引台帳"
 Private Const FIRST_ROW As Long = 12
 Private Const MIN_LAST_ROW As Long = 511
 Private Const MAX_ROWS As Long = 5000
 Private mApplying As Boolean
+
+Public Function MMF台帳_空行ひな形確認(ByVal ws As Worksheet) As Boolean
+    Dim row As Long, c As Long, f As String, prefix As String, quote As String
+    f = CStr(ws.Range("K13").Formula)
+    If InStr(1, f, MMF台帳_残高確認条件(13), vbBinaryCompare) = 0 Then Exit Function
+    If InStr(1, f, MMF台帳_日付確認条件(13), vbBinaryCompare) = 0 Then Exit Function
+    quote = Chr$(34)
+    For row = FIRST_ROW To FIRST_ROW + 1
+        For c = 8 To 10
+            f = CStr(ws.Cells(row, c + 12).Formula)
+            prefix = MMF台帳_空行残高接頭式(row, c, quote)
+            If Left$(f, Len(prefix)) <> prefix Then Exit Function
+        Next c
+    Next row
+    MMF台帳_空行ひな形確認 = True
+End Function
+
+Private Function MMF台帳_残高確認条件(ByVal row As Long) As String
+    MMF台帳_残高確認条件 = "IF(COUNT(T" & (row - 1) & ":V" & (row - 1) & ")<>3,"
+End Function
 
 ' VBAUpdater反映後にブックを閉じずに適用したい場合に使用する。
 Public Sub MMF数量判定_適用()
@@ -117,12 +137,16 @@ Private Function MMF数量判定_変更本体() As Boolean
             f = Replace(f, oldSellCondition, newSellCondition, , , vbBinaryCompare)
             f = Replace(f, oldBuyCondition, newBuyCondition, , , vbBinaryCompare)
             f = Replace(f, oldSale, "E" & r & ">0", , , vbBinaryCompare)
-            newK(p, 1) = f
-            changed = True
         ElseIf InStr(1, f, newType, vbBinaryCompare) = 0 _
                Or InStr(1, f, oldSale, vbBinaryCompare) > 0 Then
             Err.Raise vbObjectError + 607, , _
                       "K" & r & "の計算式を安全に判定できません。変更を中止しました。"
+        End If
+
+        If r > FIRST_ROW Then f = MMF台帳_前行判定式(f, r, quote)
+        If f <> CStr(oldK(p, 1)) Then
+            newK(p, 1) = f
+            changed = True
         End If
 
         For c = 1 To 12
@@ -132,8 +156,10 @@ Private Function MMF数量判定_変更本体() As Boolean
                           ws.Cells(r, c + 12).Address(False, False) & _
                           "に計算式がありません。"
             End If
-            If InStr(1, f, oldSale, vbBinaryCompare) > 0 Then
-                newMX(p, c) = Replace(f, oldSale, "E" & r & ">0", , , vbBinaryCompare)
+            f = Replace(f, oldSale, "E" & r & ">0", , , vbBinaryCompare)
+            If c >= 8 And c <= 10 Then f = MMF台帳_空行残高式(f, r, c, quote)
+            If f <> CStr(oldMX(p, c)) Then
+                newMX(p, c) = f
                 changed = True
             End If
         Next c
@@ -170,6 +196,58 @@ Failed:
     MsgBox "数量判定への移行を中止しました。変更内容を確認してください。" & vbCrLf & _
            errorText, vbExclamation, "外貨建MMF"
     Resume CleanUp
+End Function
+
+' 空行をまたいでも、最後に入力した取引の日付順と直前の残高を確認する。
+Private Function MMF台帳_前行判定式(ByVal f As String, ByVal r As Long, ByVal quote As String) As String
+    Dim prev As Long, oldBalance As String, oldDate As String, newDate As String
+    prev = r - 1
+    oldBalance = "IF(K" & prev & "<>" & quote & "OK" & quote & ","
+    oldDate = ",A" & r & "<A" & prev & ")"
+    newDate = MMF台帳_日付確認条件(r)
+    If InStr(1, f, MMF台帳_残高確認条件(r), vbBinaryCompare) > 0 _
+       And InStr(1, f, newDate, vbBinaryCompare) > 0 Then
+        MMF台帳_前行判定式 = f
+    ElseIf InStr(1, f, oldBalance, vbBinaryCompare) > 0 And InStr(1, f, oldDate, vbBinaryCompare) > 0 Then
+        f = Replace(f, oldBalance, MMF台帳_残高確認条件(r), , , vbBinaryCompare)
+        MMF台帳_前行判定式 = Replace(f, oldDate, newDate, , , vbBinaryCompare)
+    Else
+        Err.Raise vbObjectError + 609, , "K" & r & "の前行判定を安全に更新できません。"
+    End If
+End Function
+
+Private Function MMF台帳_日付確認条件(ByVal r As Long) As String
+    Dim prev As Long
+    prev = r - 1
+    MMF台帳_日付確認条件 = ",A" & r & "<IF(COUNTA(A" & prev & ":J" & prev & ")=0," & _
+                            "MAX($A$12:A" & prev & "),A" & prev & "))"
+End Function
+
+' T:Vの空行だけ、前の取引から数量・外貨額・円貨額を引き継ぐ。
+' 入力エラー行の空文字は後続の空行にも引き継がれ、残高確認で停止する。
+Private Function MMF台帳_空行残高接頭式(ByVal r As Long, ByVal columnIndex As Long, ByVal quote As String) As String
+    Dim prior As String
+    If r = FIRST_ROW Then
+        prior = "$" & Mid$("BDF", columnIndex - 7, 1) & "$4"
+    Else
+        prior = Mid$("TUV", columnIndex - 7, 1) & (r - 1)
+    End If
+    MMF台帳_空行残高接頭式 = "=IF(COUNTA(A" & r & ":J" & r & ")=0,IF(ISNUMBER(" & prior & ")," & _
+                              prior & "," & quote & quote & "),IF(K" & r & "=" & quote & "OK" & quote & ","
+End Function
+
+Private Function MMF台帳_空行残高式(ByVal f As String, ByVal r As Long, ByVal columnIndex As Long, _
+                                  ByVal quote As String) As String
+    Dim prefix As String, balancePrefix As String
+    prefix = MMF台帳_空行残高接頭式(r, columnIndex, quote)
+    balancePrefix = "IF(K" & r & "=" & quote & "OK" & quote & ","
+    If Left$(f, Len(prefix)) = prefix Then
+        MMF台帳_空行残高式 = f
+    ElseIf Left$(f, Len(balancePrefix) + 1) = "=" & balancePrefix Then
+        MMF台帳_空行残高式 = Left$(prefix, Len(prefix) - Len(balancePrefix)) & Mid$(f, 2) & ")"
+    Else
+        Err.Raise vbObjectError + 611, , Mid$("TUV", columnIndex - 7, 1) & r & "の残高式を安全に更新できません。"
+    End If
 End Function
 
 ' No.1466 の国内株式（1株単位、取得・譲渡費用を反映済みの整数円）。

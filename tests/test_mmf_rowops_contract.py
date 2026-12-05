@@ -63,7 +63,7 @@ class MMFRowOpsContracts(unittest.TestCase):
         self.assertIn('For col = 11 To 25', ROWOPS)  # K:Y including FX helper Y
         self.assertIn('If Not ws.Cells(r, col).HasFormula Then Exit Function', ROWOPS)
         self.assertIn('InStr(1, f, "#REF!", vbTextCompare)', ROWOPS)
-        self.assertIn('Set master = candidate', ROWOPS)
+        self.assertIn('Set master = MMF台帳_修復元(target)', ROWOPS)
         self.assertIn('If Not MMF台帳_数式復元(ws, True) Then', ROWOPS)
 
     def test_native_row_delete_triggers_structural_repair(self):
@@ -94,8 +94,12 @@ class MMFRowOpsContracts(unittest.TestCase):
         self.assertIn('Public Sub MMF台帳_起動時点検()', ROWOPS)
         self.assertIn('current = ws.Range("K12:Y" & lastRow).FormulaR1C1', ROWOPS)
         self.assertIn('StrComp(CStr(cellValue), expectFormula, vbBinaryCompare)', ROWOPS)
-        self.assertIn('If MMF台帳_式ずれ検出(ws) Then', ROWOPS)
-        self.assertIn('If MMF台帳_数式復元(ws, False) Then fixedCount', ROWOPS)
+        self.assertIn('If MMF台帳_式ずれ検出(ws, master) Then', ROWOPS)
+        startup = ROWOPS.split('Public Sub MMF台帳_起動時点検()', 1)[1].split('End Sub', 1)[0]
+        self.assertIn('For Each ws In ThisWorkbook.Worksheets', startup)
+        self.assertIn('MMF台帳_対象(ws)', startup)
+        self.assertIn('If MMF台帳_数式復元(ws, False) Then', startup)
+        self.assertIn('Call MMF口座_まとめ未更新(', startup)
 
     def test_ledger_toolbar_is_installed_at_open_and_has_direct_actions(self):
         self.assertEqual(WORKBOOK.count("Call MMF操作_ボタン設置"), 1)

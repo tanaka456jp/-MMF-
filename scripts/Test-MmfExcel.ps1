@@ -240,6 +240,145 @@ try {
     $book = $null
     if ((Get-FileHash -LiteralPath $fullStaged -Algorithm SHA256).Hash -ne $stageHash) { throw 'Staged file hash changed' }
     Write-Output 'DELTA_REIMPORT=PASS'
+    $stage = 'ledger row edits: open writable synthetic copy'
+    $rowWork = Join-Path $work 'mmf-excel-row-edits'
+    $null = New-Item -ItemType Directory -Path $rowWork
+    $rowCopy = Join-Path $rowWork 'smoke-next.xlsm'
+    Copy-Item -LiteralPath $fullStaged -Destination $rowCopy
+    $excel.EnableEvents = $true
+    $excel.AutomationSecurity = 1
+    $book = $excel.Workbooks.Open($rowCopy, 0, $false)
+    $excel.AutomationSecurity = 3
+    if ($book.ReadOnly) { throw 'Synthetic row edit copy unexpectedly read-only' }
+    # Use the registered sheet names written by the synthetic import.
+    $rowIndex = $null
+    foreach ($sheet in $book.Worksheets) {
+        if ([string]$sheet.Range('D5').Value2 -like 'S0001_*' -and [string]$sheet.Range('E5').Value2 -like 'S0001_*') {
+            $rowIndex = $sheet
+            break
+        }
+    }
+    if ($null -eq $rowIndex) { throw 'Registered synthetic ledger index missing' }
+    $ledger = $book.Worksheets.Item([string]$rowIndex.Range('D5').Value2)
+    $specificLedger = $book.Worksheets.Item([string]$rowIndex.Range('E5').Value2)
+    $ledgerName = $ledger.Name
+    $ledger.Unprotect('1234')
+    $stage = 'ledger row edits: middle and leading blank rows'
+    [void]$ledger.Rows.Item(13).Insert(-4121) # xlShiftDown
+    [void]$ledger.Rows.Item(12).Insert(-4121)
+    $ledger.Calculate()
+    if (-not $ledger.Range('K12').HasFormula -or [string]$ledger.Range('K12').Value2 -ne '' -or
+        [string]$ledger.Range('K14').Value2 -ne '' -or $ledger.Range('T13').Value2 -ne 100 -or
+        $ledger.Range('T15').Value2 -ne 200 -or $ledger.Range('V15').Value2 -ne 60000 -or
+        $ledger.Range('R16').Value2 -ne 12000 -or $ledger.Range('V16').Value2 -ne 48000 -or
+        $specificLedger.Range('T12').Value2 -ne 50 -or $specificLedger.Range('V12').Value2 -ne 18000) {
+        throw 'Leading or middle blank row changed the verified balances'
+    }
+    $stage = 'ledger row edits: date order across a gap'
+    $dateCell = $ledger.Range('A15')
+    $originalDate = [double]$dateCell.Value2
+    $earlierDate = [double]$ledger.Range('A13').Value2 - 1.0
+    [void]$dateCell.GetType().InvokeMember('Value2', [Reflection.BindingFlags]::SetProperty, $null, $dateCell, @($earlierDate))
+    $ledger.Calculate()
+    if ([string]$ledger.Range('K15').Value2 -eq 'OK' -or [string]$ledger.Range('V16').Value2 -ne '') {
+        throw 'A backdated transaction crossed a blank row without blocking the balance'
+    }
+    [void]$dateCell.GetType().InvokeMember('Value2', [Reflection.BindingFlags]::SetProperty, $null, $dateCell, @($originalDate))
+    $stage = 'ledger row edits: invalid input followed by blank rows'
+    $ledger.Range('B12').Value2 = 'synthetic-invalid-date'
+    [void]$ledger.Rows.Item(13).Insert(-4121)
+    $ledger.Calculate()
+    if ([string]$ledger.Range('K12').Value2 -eq 'OK' -or [string]$ledger.Range('K13').Value2 -ne '' -or
+        [string]$ledger.Range('K14').Value2 -eq 'OK' -or [string]$ledger.Range('V17').Value2 -ne '') {
+        throw 'An invalid row crossed a blank row without blocking the balance'
+    }
+    $stage = 'ledger row edits: native deletion and recalculation'
+    $ledger.Range('B12').ClearContents()
+    [void]$ledger.Rows.Item(13).Delete(-4162) # xlShiftUp
+    [void]$ledger.Rows.Item(12).Delete(-4162)
+    $ledger.Calculate()
+    if ($ledger.Range('T15').Value2 -ne 160 -or $ledger.Range('V15').Value2 -ne 48000 -or
+        $ledger.Range('S15').Value2 -ne 12000) { throw 'Native deletion changed the verified balances' }
+    $stage = 'ledger row edits: missing prior balance formula across a gap'
+    $excel.EnableEvents = $false
+    $balanceCell = $ledger.Range('V12')
+    $balanceFormula = [string]$balanceCell.Formula
+    $balanceCell.ClearContents()
+    $ledger.Calculate()
+    if ([string]$ledger.Range('V13').Value2 -ne '' -or [string]$ledger.Range('K14').Value2 -eq 'OK') {
+        throw 'A missing prior balance formula was converted to a numeric zero'
+    }
+    $balanceCell.Formula = $balanceFormula
+    $stage = 'ledger row edits: simulate older registered ledger and save'
+    $oldFormula = ([string]$ledger.Range('K13').Formula).Replace(
+        'IF(COUNT(T12:V12)<>3,', 'IF(K12<>"OK",').Replace(
+        'A13<IF(COUNTA(A12:J12)=0,MAX($A$12:A12),A12)', 'A13<A12')
+    if ($oldFormula -notlike '*IF(K12<>"OK",*') { throw 'Legacy formula fixture was not written' }
+    $ledger.Range('K13').Formula = $oldFormula
+    $book.Save()
+    foreach ($comRef in @($dateCell, $balanceCell, $specificLedger, $rowIndex, $ledger)) {
+        [void][Runtime.InteropServices.Marshal]::ReleaseComObject($comRef)
+    }
+    $book.Close($false)
+    $book = $null
+    $stage = 'ledger row edits: reopen with normal registered-ledger repair'
+    $excel.EnableEvents = $true
+    $excel.AutomationSecurity = 1
+    $book = $excel.Workbooks.Open($rowCopy, 0, $false)
+    $excel.AutomationSecurity = 3
+    $ledger = $book.Worksheets.Item($ledgerName)
+    $ledger.Calculate()
+    if ([string]$ledger.Range('K13').Formula -notlike '*IF(COUNT(T12:V12)<>3,*' -or
+        [string]$ledger.Range('A13').Value2 -ne '' -or $ledger.Range('T14').Value2 -ne 200 -or
+        $ledger.Range('V14').Value2 -ne 60000 -or $ledger.Range('V15').Value2 -ne 48000 -or
+        $ledger.Range('S15').Value2 -ne 12000) { throw 'Normal reopen did not restore a legacy ledger with a gap' }
+    Write-Output 'LEDGER_ROW_EDITS=PASS'
+    $rowCopyHash = (Get-FileHash -LiteralPath $rowCopy -Algorithm SHA256).Hash
+    $excel.EnableEvents = $false
+    $yearMacro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaSyntheticYearExportSelfTest"
+    $stage = 'ledger row edits: reject a populated gap before any append'
+    $gapCell = $ledger.Range('J13')
+    foreach ($content in @('synthetic note', '=""')) {
+        $gapCell.Formula = $content
+        $ledger.Calculate()
+        $rejected = $false
+        try { [void]$excel.Run($yearMacro) } catch { $rejected = $true }
+        if (-not $rejected -or (Test-Path -LiteralPath (Join-Path $rowWork 'synthetic-2026-q1.xlsx'))) {
+            throw 'A nonempty input row was skipped as an empty gap'
+        }
+        $gapCell.ClearContents()
+    }
+    [void][Runtime.InteropServices.Marshal]::ReleaseComObject($gapCell)
+    [void][Runtime.InteropServices.Marshal]::ReleaseComObject($ledger)
+    $stage = 'ledger row edits: append the following year with a preserved gap'
+    $rowOutput = [IO.Path]::GetFullPath([string]$excel.Run($yearMacro))
+    if (-not $rowOutput.StartsWith($rowWork + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
+        $rowOutput -eq $rowCopy -or -not (Test-Path -LiteralPath $rowOutput -PathType Leaf)) { throw 'Gapped append output is missing' }
+    $book.Close($false)
+    $book = $null
+    if ((Get-FileHash -LiteralPath $rowCopy -Algorithm SHA256).Hash -ne $rowCopyHash) { throw 'Gapped source copy hash changed' }
+    $stage = 'ledger row edits: read and reconcile appended copy'
+    $rowOutputHash = (Get-FileHash -LiteralPath $rowOutput -Algorithm SHA256).Hash
+    $excel.AutomationSecurity = 1
+    $book = $excel.Workbooks.Open($rowOutput, 0, $true)
+    $excel.AutomationSecurity = 3
+    $ledger = $book.Worksheets.Item($ledgerName)
+    $ledger.Calculate()
+    if ($excel.WorksheetFunction.CountA($ledger.Range('A13:J13')) -ne 0 -or $ledger.Range('V14').Value2 -ne 60000 -or
+        $ledger.Range('V15').Value2 -ne 48000 -or $ledger.Range('R16').Value2 -ne 6000 -or
+        $ledger.Range('S16').Value2 -ne 4000 -or $ledger.Range('T16').Value2 -ne 140 -or
+        $ledger.Range('V16').Value2 -ne 42000) { throw 'Next-year append changed the gap, basis or gain' }
+    [void][Runtime.InteropServices.Marshal]::ReleaseComObject($ledger)
+    $stage = 'ledger row edits: reimport the same source after gapped append'
+    $rowReimport = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaSyntheticYearReimportSelfTest"
+    if (-not $book.ReadOnly -or [string]$excel.Run($rowReimport, [int]5) -cne 'PASS') {
+        throw 'Same-source reimport did not preserve the gapped ledger'
+    }
+    $book.Close($false)
+    $book = $null
+    if ((Get-FileHash -LiteralPath $rowOutput -Algorithm SHA256).Hash -ne $rowOutputHash -or
+        (Get-FileHash -LiteralPath $fullStaged -Algorithm SHA256).Hash -ne $stageHash) { throw 'Staged file hash changed' }
+    Write-Output 'LEDGER_GAPPED_APPEND=PASS'
     $mixedBase = $fullStaged
     $mixedBaseHash = $stageHash
     # Preserve each staging file; only a separate, named synthetic working copy is writable.
