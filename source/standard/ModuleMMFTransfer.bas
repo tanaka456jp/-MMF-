@@ -792,9 +792,15 @@ End Sub
 Private Function MMF移管_追加原本経路(ByVal ws As Worksheet, ByVal path As String, ByVal code As String, ByVal baseline As Double) As Long
     Dim source As Workbook, opened As Workbook, rows As Collection
     Dim oldSecurity As Long, oldEvents As Boolean, captured As Boolean, errNo As Long, msg As String
+    Dim expectedFormat As XlFileFormat
     On Error GoTo Failed
     If Not ws.ProtectContents Then Err.Raise vbObjectError + 994, , "保護済み入力表が必要です。"
     If Application.CountA(ws.Range("A11:J510")) <> 0 Then Err.Raise vbObjectError + 994, , "既存入力を上書きしません。"
+    Select Case LCase$(Mid$(path, InStrRev(path, ".") + 1))
+        Case "xlsx": expectedFormat = xlOpenXMLWorkbook
+        Case "xlsm": expectedFormat = xlOpenXMLWorkbookMacroEnabled
+        Case Else: Err.Raise vbObjectError + 994, , "取込元に xlsx または xlsm を指定してください。"
+    End Select
     For Each opened In Application.Workbooks
         If StrComp(opened.FullName, path, vbTextCompare) = 0 Then Err.Raise vbObjectError + 994, , "既に開いている原本は閉じてください。"
     Next opened
@@ -805,6 +811,10 @@ Private Function MMF移管_追加原本経路(ByVal ws As Worksheet, ByVal path 
     If source Is ThisWorkbook Then
         Set source = Nothing
         Err.Raise vbObjectError + 994, , "元ブックの取込は禁止です。"
+    End If
+    If source.FileFormat <> expectedFormat Then
+        If expectedFormat <> xlOpenXMLWorkbook Or source.FileFormat <> xlOpenXMLStrictWorkbook Then _
+            Err.Raise vbObjectError + 994, , "取込元の拡張子とExcelファイル形式が一致しません。"
     End If
     Set rows = MMF銘柄_移管追加原本候補(source, code, baseline)
     source.Close SaveChanges:=False
@@ -888,10 +898,10 @@ End Sub
 
 
 
-Private Sub MMF移管_追加原本自己試験(ByVal ws As Worksheet)
+Private Sub MMF移管_追加原本自己試験(ByVal ws As Worksheet, Optional ByVal macroEnabled As Boolean = False)
     Dim fixture As Workbook, raw As Worksheet, fs As Object, folder As String, path As String
     Dim labels As Variant, c As Long, oldEvents As Boolean, oldSecurity As Long, oldAlerts As Boolean
-    Dim n As Long, errNo As Long, msg As String, ok As Boolean, created As Boolean
+    Dim n As Long, errNo As Long, msg As String, ok As Boolean, created As Boolean, fixtureFormat As XlFileFormat
     oldEvents = Application.EnableEvents: oldSecurity = Application.AutomationSecurity: oldAlerts = Application.DisplayAlerts
     On Error GoTo Failed
     Application.EnableEvents = False
@@ -901,8 +911,19 @@ Private Sub MMF移管_追加原本自己試験(ByVal ws As Worksheet)
     fs.CreateFolder folder
     created = True
     path = fs.BuildPath(folder, "synthetic.xlsx")
+    fixtureFormat = xlOpenXMLWorkbook
+    If macroEnabled Then
+        path = fs.BuildPath(folder, "synthetic.xlsm")
+        fixtureFormat = xlOpenXMLWorkbookMacroEnabled
+    End If
     Set fixture = Application.Workbooks.Add(xlWBATWorksheet)
     fixture.Date1904 = False
+    If macroEnabled Then
+        fixture.VBProject.VBComponents(fixture.CodeName).CodeModule.AddFromString _
+            "Private Sub Workbook_Open()" & vbCrLf & _
+            "    Worksheets(1).Range(""G7"").Value2 = 9999" & vbCrLf & _
+            "End Sub"
+    End If
     Set raw = fixture.Worksheets(1)
     raw.Name = "SYNTH"
     raw.Range("A2").Value2 = "synthetic｜USD｜synthetic"
@@ -914,26 +935,29 @@ Private Sub MMF移管_追加原本自己試験(ByVal ws As Worksheet)
     raw.Range("A7").Value2 = 45003#: raw.Range("B7").Value2 = "再投資": raw.Range("C7").Value2 = 10#: raw.Range("F7").Value2 = 10#: raw.Range("G7").Value2 = 1400#
     raw.Range("K7").Value2 = "synthetic.pdf": raw.Range("L7").Value2 = 2#
     raw.Range("A8").Value2 = 45004#: raw.Range("B8").Value2 = "売付": raw.Range("E8").Value2 = 3#: raw.Range("F8").Value2 = 3#
-    fixture.SaveAs Filename:=path, FileFormat:=xlOpenXMLWorkbook
+    fixture.SaveAs Filename:=path, FileFormat:=fixtureFormat
     Set raw = Nothing
     fixture.Close SaveChanges:=False
     Set fixture = Nothing
 
-    ws.Cells.Clear
-    ws.Range("A11:I510").Locked = False
+    ws.Range("A11:J510").ClearContents
+    ws.Range("A11:J510").Locked = False
     ws.Range("H11:H510").NumberFormat = "@"
     ws.Protect Password:="1234"
-    Application.AutomationSecurity = 3
+    Application.EnableEvents = True
     n = MMF移管_追加原本経路(ws, path, "SYNTH|USD", 45002#)
     If n <> 2 Or ws.Range("A11").Value2 <> 45003# Or ws.Range("B11").Value2 <> 7# Or ws.Range("C11").Value2 <> "買付" Then Err.Raise vbObjectError + 987, , "追加原本抽出 FAIL"
     If ws.Range("E11").Value2 <> 10# Or ws.Range("G11").Value2 <> 1400# Or InStr(CStr(ws.Range("H11").Value2), "synthetic.pdf") = 0 Then Err.Raise vbObjectError + 987, , "追加原本証跡 FAIL"
     If ws.Range("A12").Value2 <> 45004# Or ws.Range("C12").Value2 <> "売付" Or ws.Range("E12").Value2 <> 3# Or Not IsEmpty(ws.Range("G12").Value2) Then Err.Raise vbObjectError + 987, , "追加原本売付 FAIL"
     If Application.CountA(ws.Range("D11:D510")) <> 0 Or Application.CountA(ws.Range("I11:I510")) <> 0 Or ws.Range("H11").HasFormula Then Err.Raise vbObjectError + 987, , "追加原本未確定 FAIL"
-    If Application.AutomationSecurity <> 3 Or Application.EnableEvents Then Err.Raise vbObjectError + 987, , "追加原本設定復元 FAIL"
+    If Application.AutomationSecurity <> oldSecurity Or Not Application.EnableEvents Then Err.Raise vbObjectError + 987, , "追加原本設定復元 FAIL"
 
     ' Reopen the same source to establish that the import did not modify it.
+    Application.EnableEvents = False
+    Application.AutomationSecurity = 3
     Set fixture = Application.Workbooks.Open(Filename:=path, UpdateLinks:=0, ReadOnly:=False, AddToMru:=False)
     Set raw = fixture.Worksheets(1)
+    If fixture.FileFormat <> fixtureFormat Or fixture.HasVBProject <> macroEnabled Then Err.Raise vbObjectError + 987, , "追加原本ファイル形式 FAIL"
     If raw.Range("G7").Value2 <> 1400# Or raw.Range("A8").Value2 <> 45004# Or Not IsEmpty(raw.Range("G8").Value2) Then Err.Raise vbObjectError + 987, , "追加原本保全 FAIL"
     raw.Range("G8").Formula = "=1+1"
     fixture.Save
@@ -961,7 +985,7 @@ Finish:
     Application.EnableEvents = oldEvents
     Application.DisplayAlerts = oldAlerts
     On Error GoTo 0
-    If Not ok Then Err.Raise vbObjectError + 987, , "追加原本経路自己試験 FAIL: " & msg
+    If Not ok Then Err.Raise vbObjectError + 987, , "追加原本経路自己試験 (" & CStr(fixtureFormat) & ") FAIL: " & msg
 End Sub
 
 Private Sub MMF移管_追加開始残高照合(ByVal ws As Worksheet, ByVal state As Variant)
@@ -2823,6 +2847,7 @@ Private Sub MMF移管_まとめ出力自己試験(ByVal result As Collection)
     If MMF移管_印刷範囲(ws, 19).Address <> "$S$4:$Z$20" Then GoTo Finish
     Call MMF移管_追加転記自己試験(ws)
     Call MMF移管_追加原本自己試験(ws)
+    Call MMF移管_追加原本自己試験(ws, True)
     Call MMF移管_追加ID入力自己試験(ws)
     ok = True
 Finish:

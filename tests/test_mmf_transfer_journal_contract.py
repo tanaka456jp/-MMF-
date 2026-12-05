@@ -179,10 +179,11 @@ class TransferJournal(unittest.TestCase):
             self.assertIn(token,path)
         self.assertNotIn("ThisWorkbook.Save",path)
         self.assertLess(path.index("source.Close SaveChanges:=False"),path.index("MMF移管_追加転記(ws, rows)"))
-        fixture=S.split("Private Sub MMF移管_追加原本自己試験(",1)[1].split("End Sub",1)[0]
+        fixture=S.split("Private Sub MMF移管_追加原本自己試験(",1)[1].split("\nEnd Sub",1)[0]
         for token in ('fixture.SaveAs', 'MMF移管_追加原本経路(ws, path', '追加原本抽出 FAIL', '追加原本売付 FAIL', '追加原本未確定 FAIL', '追加原本保全 FAIL', '追加原本数式拒否 FAIL', '追加原本失敗設定復元 FAIL', 'fs.DeleteFolder folder'):
             self.assertIn(token,fixture)
         self.assertIn("Call MMF移管_追加原本自己試験(ws)",S)
+
         h=S.split("Private Sub MMF移管_追加転記(",1)[1].split("End Sub",1)[0]
         for token in ('If writing Then ws.Range("A11:I510").ClearContents', '口座・確認欄は未確定', 'MMF移管_数値(item(6), "円貨額")'):
             self.assertIn(token,h)
@@ -193,6 +194,17 @@ class TransferJournal(unittest.TestCase):
         self.assertIn("balance = state(r - 2)",g)
         self.assertIn("HasFormula Or Not",g)
         self.assertIn("CDbl(balance(c - 2))",g)
+
+    def test_append_native_macro_enabled_workbook(self):
+        path = S.split("Private Function MMF移管_追加原本経路(", 1)[1].split("\nEnd Function", 1)[0]
+        self.assertIn('Case "xlsm": expectedFormat = xlOpenXMLWorkbookMacroEnabled', path)
+        self.assertIn("source.FileFormat <> expectedFormat", path)
+        fixture = S.split("Private Sub MMF移管_追加原本自己試験(", 1)[1].split("\nEnd Sub", 1)[0]
+        self.assertIn('fs.BuildPath(folder, "synthetic.xlsm")', fixture)
+        self.assertIn("Private Sub Workbook_Open()", fixture)
+        self.assertIn("fixture.HasVBProject <> macroEnabled", fixture)
+        self.assertIn("Call MMF移管_追加原本自己試験(ws, True)", S)
+
     def test_append_input_button_is_registered(self):
         self.assertIn('Call MMF銘柄_確認ボタン(ix, "MMF_TransferAppendInput", ix.Range("AJ2:AL2"), "移管後追加入力", "MMF移管_追加入力作成")',SEC)
     def test_append_input_sheet_is_protected_and_separate(self):

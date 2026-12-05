@@ -19,7 +19,7 @@ def move(s, g, q, fx, yen):
 
 class TransferContract(unittest.TestCase):
     def test_updater_and_button(self):
-        cfg = json.loads((ROOT / "project.json").read_text())
+        cfg = json.loads((ROOT / "project.json").read_text(encoding="utf-8"))
         for items in (cfg["components"], cfg["sync"]["managedComponents"]):
             self.assertIn("ModuleMMFTransfer", [i["name"] for i in items])
         self.assertIn('"MMF移管_試算表示"', SEC)
