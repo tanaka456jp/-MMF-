@@ -17,6 +17,7 @@ class ExcelSmokeContracts(unittest.TestCase):
 
     def test_compile_and_runtime_are_separate_gates(self):
         for marker in ("VBA_COMPILE=PASS", "TRANSFER_CHRONOLOGY=PASS",
+                       "TRANSFER_XLSM_FIXTURE=PASS", "TRANSFER_XLSM_IMPORT=PASS",
                        "DOMESTIC_TAX_REFERENCE=PASS", "SAVE_REOPEN=PASS", "MMF_EXCEL_SMOKE=PASS"):
             self.assertIn(marker, SCRIPT)
         self.assertIn("if ($compile.Enabled) { throw", SCRIPT)

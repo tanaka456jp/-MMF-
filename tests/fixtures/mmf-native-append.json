@@ -1,0 +1,9 @@
+{
+  "metadata": "synthetic｜USD｜synthetic",
+  "rows": [
+    ["約定日", "取引区分", "買付数量", "買付単価", "売付数量", "外貨約定額", "円貨約定額", "受渡日", "原本の金額欄", "備考", "出典PDF", "PDF頁"],
+    [45002, "買付", 5, null, null, 5],
+    [45003, "再投資", 10, null, null, 10, 1400, null, null, null, "synthetic.pdf", 2],
+    [45004, "売付", null, null, 3, 3]
+  ]
+}

@@ -13,6 +13,7 @@ $null = New-Item -ItemType Directory -Path $work
 $copy = Join-Path $work 'smoke.xlsm'
 $excel = $null
 $book = $null
+$sourceFixture = $null
 $stage = 'copy'
 try {
     Copy-Item -LiteralPath $template -Destination $copy
@@ -78,6 +79,39 @@ try {
     $macro = "'" + $book.Name + "'!ModuleMMFTransfer." + $match.Groups[1].Value
     if ([string]$excel.Run($macro) -cne 'PASS') { throw 'Synthetic chronology self-test failed' }
     Write-Output 'TRANSFER_CHRONOLOGY=PASS'
+    $stage = 'build macro-enabled source fixture outside VBA execution'
+    Write-Output 'TRANSFER_XLSM_FIXTURE=START'
+    $fixturePath = Join-Path $work 'synthetic-append.xlsm'
+    $fixtureData = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $root 'tests/fixtures/mmf-native-append.json') | ConvertFrom-Json
+    $sourceFixture = $excel.Workbooks.Add(-4167) # xlWBATWorksheet
+    $sourceFixture.Date1904 = $false
+    $fixtureSheet = $sourceFixture.Worksheets.Item(1)
+    $fixtureSheet.Name = 'SYNTH'
+    $fixtureSheet.Range('A2').Value2 = [string]$fixtureData.metadata
+    for ($r = 0; $r -lt $fixtureData.rows.Count; $r++) {
+        $fixtureRow = $fixtureData.rows[$r]
+        for ($c = 0; $c -lt $fixtureRow.Count; $c++) {
+            $value = $fixtureRow[$c]
+            if ($null -eq $value) { continue }
+            if ($value -isnot [string]) { $value = [double]$value }
+            $fixtureSheet.Cells.Item(5 + $r, 1 + $c).Value2 = $value
+        }
+    }
+    $fixtureCode = $sourceFixture.VBProject.VBComponents.Item($sourceFixture.CodeName).CodeModule
+    $fixtureCode.AddFromString("Private Sub Workbook_Open()`r`n    Worksheets(1).Range(""G7"").Value2 = 9999`r`nEnd Sub")
+    if (-not $sourceFixture.HasVBProject) { throw 'Synthetic xlsm missing its VBA project' }
+    $sourceFixture.SaveAs($fixturePath, 52) # xlOpenXMLWorkbookMacroEnabled
+    [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($fixtureCode)
+    [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($fixtureSheet)
+    $sourceFixture.Close($false)
+    $sourceFixture = $null
+    $fixtureHash = (Get-FileHash -LiteralPath $fixturePath -Algorithm SHA256).Hash
+    Write-Output 'TRANSFER_XLSM_FIXTURE=PASS'
+    $stage = 'macro-enabled source import'
+    $macroEnabledImport = "'" + $book.Name + "'!ModuleMMFTransfer.MMFTransferMacroEnabledImportTest"
+    if ([string]$excel.Run($macroEnabledImport, $fixturePath) -cne 'PASS') { throw 'Macro-enabled import self-test failed' }
+    if ((Get-FileHash -LiteralPath $fixturePath -Algorithm SHA256).Hash -ne $fixtureHash) { throw 'Read-only xlsm fixture changed' }
+    Write-Output 'TRANSFER_XLSM_IMPORT=PASS'
     $stage = 'synthetic general account summary'
     $summaryMacro = "'" + $book.Name + "'!ModuleMMFAccounts.MMFSummarySelfTest"
     if ([string]$excel.Run($summaryMacro) -cne 'PASS') { throw 'Summary self-test failed' }
@@ -281,6 +315,7 @@ try {
     # Never log worksheet contents, paths from client data, or raw COM messages.
     throw ('MMF Excel smoke failed at stage: ' + $stage + '; HRESULT: ' + $_.Exception.HResult)
 } finally {
+    if ($null -ne $sourceFixture) { try { $sourceFixture.Close($false) } catch {} }
     if ($null -ne $book) { try { $book.Close($false) } catch {} }
     if ($null -ne $excel) {
         try { $excel.Quit() } catch {}

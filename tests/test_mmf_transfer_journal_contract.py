@@ -218,11 +218,14 @@ class TransferJournal(unittest.TestCase):
         path = S.split("Private Function MMF移管_追加原本経路(", 1)[1].split("\nEnd Function", 1)[0]
         self.assertIn('Case "xlsm": expectedFormat = xlOpenXMLWorkbookMacroEnabled', path)
         self.assertIn("source.FileFormat <> expectedFormat", path)
-        fixture = S.split("Private Sub MMF移管_追加原本自己試験(", 1)[1].split("\nEnd Sub", 1)[0]
-        self.assertIn('fs.BuildPath(folder, "synthetic.xlsm")', fixture)
-        self.assertIn("Private Sub Workbook_Open()", fixture)
-        self.assertIn("fixture.HasVBProject <> macroEnabled", fixture)
-        self.assertIn("Call MMF移管_追加原本自己試験(ws, True)", S)
+        fixture_check = S.split("Public Function MMFTransferMacroEnabledImportTest(", 1)[1].split("\nEnd Function", 1)[0]
+        self.assertIn('MMF移管_追加原本経路(dest, fixturePath, "SYNTH|USD", 45002#)', fixture_check)
+        self.assertIn("Application.AutomationSecurity <> 2 Or Not Application.EnableEvents", fixture_check)
+        smoke = (ROOT / "scripts/Test-MmfExcel.ps1").read_text(encoding="utf-8")
+        self.assertIn("Private Sub Workbook_Open()", smoke)
+        self.assertIn("sourceFixture.HasVBProject", smoke)
+        self.assertLess(smoke.index("$sourceFixture.SaveAs($fixturePath, 52)"), smoke.index("$excel.Run($macroEnabledImport, $fixturePath)"))
+        self.assertIn("Read-only xlsm fixture changed", smoke)
 
     def test_append_input_button_is_registered(self):
         self.assertIn('Call MMF銘柄_確認ボタン(ix, "MMF_TransferAppendInput", ix.Range("AJ2:AL2"), "移管後追加入力", "MMF移管_追加入力作成")',SEC)
