@@ -158,6 +158,21 @@ class TransferJournal(unittest.TestCase):
         self.assertIn('"MMF_TransferRevalidate"',SEC)
         for marker in ("保存再読込年末 FAIL", "保存再読込約定 FAIL", "保存再読込元証跡拒否 FAIL", "保存再読込数式拒否 FAIL"):
             self.assertIn(marker,S)
+
+    def test_index_and_carry_consume_revalidated_saved_history(self):
+        link = SEC.split("Public Sub MMF銘柄_リンク処理(", 1)[1].split("\nEnd Sub", 1)[0]
+        self.assertLess(link.index("MMF移管_統合まとめ表示先"), link.index("ws.Visible = xlSheetHidden"))
+        self.assertLess(link.index("integrated.Activate"), link.index("chosen.Activate"))
+        resolve = S.split("Public Function MMF移管_統合まとめ表示先(", 1)[1].split("\nEnd Function", 1)[0]
+        self.assertLess(resolve.index("StrComp(journalCode, code"), resolve.index("MMF移管_保存済統合候補()"))
+        self.assertLess(resolve.index("MMF移管_保存済統合候補()"), resolve.index("Set MMF移管_統合まとめ表示先 = summary"))
+        for procedure, end in (("Public Function MMF移管_年末残高候補(", "Function"),
+                               ("Public Sub MMF移管_繰越候補作成(", "Sub")):
+            carry = S.split(procedure, 1)[1].split("\nEnd " + end, 1)[0]
+            self.assertIn("Set result = MMF移管_保存済統合候補()", carry)
+            self.assertIn("Set result = MMF移管_繰越統合履歴()", carry)
+        for marker in ("統合まとめ欠落拒否 FAIL", "統合保存組取得 FAIL", "統合まとめ改名拒否 FAIL"):
+            self.assertIn(marker, S)
     def test_append_summary_is_separate_and_protected(self):
         f=S.split("Public Sub MMF移管_追加まとめ候補作成()",1)[1].split("End Sub",1)[0]
         for token in ('MMF移管_追加入力候補(ThisWorkbook.Worksheets("移管後追加入力"))', 'out.Name = "移管追加まとめ候補"', "MMF移管_統合行出力", "MMF移管_期間集約", ".Protect Password", "既存候補を上書きしません"):

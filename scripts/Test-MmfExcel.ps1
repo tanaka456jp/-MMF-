@@ -82,6 +82,23 @@ try {
     $summaryMacro = "'" + $book.Name + "'!ModuleMMFAccounts.MMFSummarySelfTest"
     if ([string]$excel.Run($summaryMacro) -cne 'PASS') { throw 'Summary self-test failed' }
     Write-Output 'GENERAL_SUMMARY=PASS'
+    $stage = 'domestic whole-share tax example'
+    $domesticTaxMacro = "'" + $book.Name + "'!ModuleMMFCalc.MMFDomesticShareDisposal"
+    $firstDisposal = $excel.Run($domesticTaxMacro, 7000.0, 5700000.0, 3000.0, 2700000.0)
+    if ($firstDisposal.Count -ne 4 -or $firstDisposal[0] -ne 815 -or $firstDisposal[1] -ne 2445000 -or
+        $firstDisposal[2] -ne 3260000 -or $firstDisposal[3] -ne 255000) {
+        throw 'No.1466 first disposal basis or carry differs from the reference'
+    }
+    $secondDisposal = $excel.Run($domesticTaxMacro, 9000.0, ($firstDisposal[2] + 4350000.0), 6000.0, 5700000.0)
+    if ($secondDisposal.Count -ne 4 -or $secondDisposal[0] -ne 846 -or $secondDisposal[1] -ne 5076000 -or
+        $secondDisposal[2] -ne 2538000 -or $secondDisposal[3] -ne 624000) {
+        throw 'No.1466 following year basis, balance or profit differs from the reference'
+    }
+    $liquidation = $excel.Run($domesticTaxMacro, 3000.0, $secondDisposal[2], 3000.0, 2000000.0)
+    if ($liquidation.Count -ne 4 -or $liquidation[1] -ne 2538000 -or $liquidation[2] -ne 0 -or $liquidation[3] -ne -538000) {
+        throw 'Domestic full disposal failed to clear the validated balance'
+    }
+    Write-Output 'DOMESTIC_TAX_REFERENCE=PASS'
     $stage = 'synthetic delta probe before save'
     $probeMacro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaProbe"
     if ([string]$excel.Run($probeMacro) -cne 'PASS') { throw 'Delta module probe failed before save' }

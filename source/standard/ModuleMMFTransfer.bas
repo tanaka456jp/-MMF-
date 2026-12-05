@@ -712,10 +712,14 @@ Private Function MMF移管_繰越統合履歴() As Collection
 End Function
 
 Public Function MMF移管_年末残高候補(ByVal targetYear As Long) As Variant
-    Dim journal As Worksheet, result As Collection
+    Dim journal As Worksheet, history As Worksheet, summary As Worksheet, result As Collection
     If targetYear < 1901 Or targetYear > 9998 Then Err.Raise vbObjectError + 995, , "対象年が不正です。"
     Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
-    Set result = MMF移管_繰越統合履歴()
+    If MMF移管_統合保存組照合(ThisWorkbook, history, summary) Then
+        Set result = MMF移管_保存済統合候補()
+    Else
+        Set result = MMF移管_繰越統合履歴()
+    End If
     MMF移管_年末残高候補 = MMF移管_繰越残高抽出(journal, result, CDbl(DateSerial(targetYear, 12, 31)))
 End Function
 
@@ -1596,7 +1600,7 @@ Finish:
 End Sub
 
 Public Sub MMF移管_繰越候補作成()
-    Dim journal As Worksheet, out As Worksheet, result As Collection
+    Dim journal As Worksheet, out As Worksheet, history As Worksheet, summary As Worksheet, result As Collection
     Dim code As String, label As String, ccy As String, sheetName As String, msg As String
     Dim baseline As Double, closing As Double, inputYear As Variant, yearNo As Long
     Dim rec As Variant, a As Variant, b As Variant, oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean, success As Boolean
@@ -1604,7 +1608,11 @@ Public Sub MMF移管_繰越候補作成()
     If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Or ThisWorkbook.ProtectStructure Or ThisWorkbook.Date1904 Then Exit Sub
     Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
     Set result = MMF移管_履歴検証(journal, code, label, ccy, baseline)
-    Set result = MMF移管_繰越統合履歴()
+    If MMF移管_統合保存組照合(ThisWorkbook, history, summary) Then
+        Set result = MMF移管_保存済統合候補()
+    Else
+        Set result = MMF移管_繰越統合履歴()
+    End If
     inputYear = Application.InputBox("繰越先の西暦（前年末までの移管・売買の候補）", Type:=1)
     If VarType(inputYear) = vbBoolean Then Exit Sub
     If CDbl(inputYear) < 1902# Or CDbl(inputYear) > 9999# Or CDbl(inputYear) <> Fix(CDbl(inputYear)) Then Err.Raise vbObjectError + 995, , "対象年が不正です。"
@@ -1999,15 +2007,64 @@ End Function
 
 ' Never trust the staged table alone: compare against the preserved original ledger and confirmed inputs.
 Public Function MMF移管_保存済統合候補() As Collection
-    Dim expected As Collection, restored As Collection, journal As Worksheet, ws As Worksheet, identity As Variant
+    Dim expected As Collection, restored As Collection, journal As Worksheet
+    Dim ws As Worksheet, summary As Worksheet, identity As Variant
+    If Not MMF移管_統合保存組照合(ThisWorkbook, ws, summary) Then _
+        Err.Raise vbObjectError + 995, , "保存済み統合履歴がありません。"
     Set expected = MMF移管_繰越統合履歴()
     Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
     identity = Array(CStr(journal.Range("B2").Value2), CStr(journal.Range("B3").Value2), CStr(journal.Range("B4").Value2), CDbl(journal.Range("B5").Value2))
-    Set ws = ThisWorkbook.Worksheets("移管統合保存試験")
     Set restored = MMF移管_統合保存読込(ws, identity)
     Call MMF移管_統合保存照合(ws, expected)
-    Call MMF移管_統合まとめ照合(ThisWorkbook.Worksheets("統合口座別まとめ"), expected, identity)
+    Call MMF移管_統合まとめ照合(summary, expected, identity)
     Set MMF移管_保存済統合候補 = restored
+End Function
+
+' Require both unique, protected sheets. A renamed copy cannot fall back to the legacy view.
+Private Function MMF移管_統合保存組照合(ByVal book As Workbook, ByRef history As Worksheet, ByRef summary As Worksheet) As Boolean
+    Dim ws As Worksheet, title As Variant
+    Set history = Nothing
+    Set summary = Nothing
+    For Each ws In book.Worksheets
+        title = ws.Range("A1").Value2
+        If VarType(title) <> vbString Then title = ""
+        If ws.Name = "移管統合保存試験" Or title = "移管統合保存試験（未反映・申告資料不可）" Then
+            If Not history Is Nothing Or ws.Name <> "移管統合保存試験" Then GoTo Invalid
+            Set history = ws
+        ElseIf ws.Name = "統合口座別まとめ" Or title = "統合口座別まとめ（未反映・申告資料不可）" Then
+            If Not summary Is Nothing Or ws.Name <> "統合口座別まとめ" Then GoTo Invalid
+            Set summary = ws
+        End If
+    Next ws
+    If history Is Nothing And summary Is Nothing Then Exit Function
+    If history Is Nothing Or summary Is Nothing Then GoTo Invalid
+    If Not history.ProtectContents Or Not summary.ProtectContents Then GoTo Invalid
+    MMF移管_統合保存組照合 = True
+    Exit Function
+Invalid:
+    Err.Raise vbObjectError + 995, , "統合履歴とまとめ表が一意に揃っていません。"
+End Function
+
+Public Function MMF移管_統合まとめ表示先(ByVal code As String) As Worksheet
+    Dim history As Worksheet, summary As Worksheet, journal As Worksheet, checked As Collection
+    Dim journalCode As String
+    If Not MMF移管_統合保存組照合(ThisWorkbook, history, summary) Then Exit Function
+    Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
+    If Not journal.ProtectContents Then Err.Raise vbObjectError + 995, , "保存済み移管履歴の保護がありません。"
+    With journal.Range("B2")
+        If .HasFormula Or Not .Locked Or VarType(.Value2) <> vbString Then _
+            Err.Raise vbObjectError + 995, , "保存済み移管履歴の銘柄コードが不正です。"
+        journalCode = CStr(.Value2)
+    End With
+    With history.Range("B2")
+        If .HasFormula Or Not .Locked Or VarType(.Value2) <> vbString Then _
+            Err.Raise vbObjectError + 995, , "統合保存表の銘柄コードが不正です。"
+        If StrComp(CStr(.Value2), journalCode, vbBinaryCompare) <> 0 Then _
+            Err.Raise vbObjectError + 995, , "統合保存表と移管履歴の銘柄コードが一致しません。"
+    End With
+    If StrComp(journalCode, code, vbBinaryCompare) <> 0 Then Exit Function
+    Set checked = MMF移管_保存済統合候補()
+    Set MMF移管_統合まとめ表示先 = summary
 End Function
 
 Public Sub MMF移管_統合再検証()
@@ -2015,6 +2072,10 @@ Public Sub MMF移管_統合再検証()
     On Error GoTo Failed
     If Not (ActiveWorkbook Is ThisWorkbook) Then Exit Sub
     Set restored = MMF移管_保存済統合候補()
+    With ThisWorkbook.Worksheets("統合口座別まとめ")
+        .Visible = xlSheetVisible
+        .Activate
+    End With
     MsgBox "統合履歴・元台帳・まとめの再照合完了：" & restored.Count & "行。正式台帳への反映は未実施です。", vbInformation
     Exit Sub
 Failed:
@@ -2569,6 +2630,7 @@ Private Sub MMF移管_統合保存読込自己試験()
     errNo = Err.Number
     On Error GoTo Failed
     If errNo <> vbObjectError + 995 Then Err.Raise vbObjectError + 987, , "保存再読込数式拒否 FAIL"
+    Call MMF移管_統合保存組自己試験(tmp, joined, identity)
     ok = True
     GoTo Finish
 Failed:
@@ -2580,6 +2642,25 @@ Finish:
     Application.EnableEvents = oldEvents: Application.DisplayAlerts = oldAlerts
     On Error GoTo 0
     If Not ok Then Err.Raise vbObjectError + 987, , "統合保存読込自己試験 FAIL: " & msg
+End Sub
+
+Private Sub MMF移管_統合保存組自己試験(ByVal book As Workbook, ByVal joined As Collection, ByVal identity As Variant)
+    Dim history As Worksheet, summary As Worksheet, rendered As Worksheet, errNo As Long
+    On Error Resume Next
+    Call MMF移管_統合保存組照合(book, history, summary)
+    errNo = Err.Number
+    On Error GoTo 0
+    If errNo <> vbObjectError + 995 Then Err.Raise vbObjectError + 987, , "統合まとめ欠落拒否 FAIL"
+    Call MMF移管_統合まとめ出力(book, joined, identity)
+    Set rendered = book.Worksheets("統合口座別まとめ")
+    If Not MMF移管_統合保存組照合(book, history, summary) Then Err.Raise vbObjectError + 987, , "統合保存組取得 FAIL"
+    If Not (rendered Is summary) Then Err.Raise vbObjectError + 987, , "統合まとめ参照先 FAIL"
+    rendered.Name = "統合口座別まとめ変更"
+    On Error Resume Next
+    Call MMF移管_統合保存組照合(book, history, summary)
+    errNo = Err.Number
+    On Error GoTo 0
+    If errNo <> vbObjectError + 995 Then Err.Raise vbObjectError + 987, , "統合まとめ改名拒否 FAIL"
 End Sub
 
 Private Sub MMF移管_統合複製経路自己試験()
