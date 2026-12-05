@@ -171,6 +171,8 @@ End Sub
 Public Sub MMF口座_別ブックから取込()
     Dim chooser As Object
     Dim sourceBook As Workbook
+    Dim sourceView As ProtectedViewWindow
+    Dim incomingInput As Variant, incomingStart As Variant, r As Long, c As Long
     Dim sourceWs As Worksheet, targetWs As Worksheet
     Dim sourceName As String, targetName As String, selectedFile As String
     Dim answer As VbMsgBoxResult
@@ -233,8 +235,8 @@ Public Sub MMF口座_別ブックから取込()
     Application.ScreenUpdating = False
     Application.AutomationSecurity = 3   ' msoAutomationSecurityForceDisable
 
-    Set sourceBook = Application.Workbooks.Open( _
-        Filename:=selectedFile, UpdateLinks:=0, ReadOnly:=True)
+    Set sourceView = MMF原本_保護ビューで開く(selectedFile)
+    Set sourceBook = sourceView.Workbook
     Set sourceWs = Nothing
     On Error Resume Next
     Set sourceWs = sourceBook.Worksheets(targetName)
@@ -261,15 +263,29 @@ Public Sub MMF口座_別ブックから取込()
                   "500行を超える入力があります。元台帳の分割を検討してください。"
     End If
 
+    incomingInput = sourceWs.Range("A12:J511").Value2
+    incomingStart = Array(sourceWs.Range("B4").Value2, sourceWs.Range("D4").Value2, sourceWs.Range("F4").Value2)
+    For c = LBound(incomingStart) To UBound(incomingStart)
+        If Not IsEmpty(incomingStart(c)) And VarType(incomingStart(c)) <> vbDouble Then _
+            Err.Raise vbObjectError + 848, , "期首欄に円貨額・外貨額・数量を数値で入力した台帳を指定してください。"
+    Next c
+    For r = LBound(incomingInput, 1) To UBound(incomingInput, 1)
+        For c = LBound(incomingInput, 2) To UBound(incomingInput, 2)
+            If VarType(incomingInput(r, c)) = vbString Then incomingInput(r, c) = "'" & incomingInput(r, c)
+        Next c
+    Next r
+    Set sourceWs = Nothing: Set sourceBook = Nothing
+    Call MMF原本_保護ビューを閉じる(sourceView)
+
     originalInput = targetWs.Range("A12:J511").Value2
     originalStart = Array(targetWs.Range("B4").Value2, _
                           targetWs.Range("D4").Value2, _
                           targetWs.Range("F4").Value2)
     dataWritten = True
-    targetWs.Range("A12:J511").Value2 = sourceWs.Range("A12:J511").Value2
-    targetWs.Range("B4").Value2 = sourceWs.Range("B4").Value2
-    targetWs.Range("D4").Value2 = sourceWs.Range("D4").Value2
-    targetWs.Range("F4").Value2 = sourceWs.Range("F4").Value2
+    targetWs.Range("A12:J511").Value2 = incomingInput
+    targetWs.Range("B4").Value2 = incomingStart(0)
+    targetWs.Range("D4").Value2 = incomingStart(1)
+    targetWs.Range("F4").Value2 = incomingStart(2)
     targetWs.Calculate
     dataWritten = False
 
@@ -280,7 +296,7 @@ Public Sub MMF口座_別ブックから取込()
 
 CleanUp:
     On Error Resume Next
-    If Not sourceBook Is Nothing Then sourceBook.Close SaveChanges:=False
+    If Not sourceView Is Nothing Then sourceView.Close
     If appStateSaved Then
         Application.AutomationSecurity = oldSecurity
         Application.EnableEvents = oldEvents

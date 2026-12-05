@@ -235,10 +235,10 @@ class TransferJournal(unittest.TestCase):
         for token in ('Application.GetOpenFilename', 'MMF移管_追加開始残高照合(ws, state)', 'MMF移管_保存済統合候補()', 'MMF移管_追加原本経路(ws, CStr(chosen)'):
             self.assertIn(token,f)
         path=S.split("Private Function MMF移管_追加原本経路(",1)[1].split("End Function",1)[0]
-        for token in ('Application.AutomationSecurity = 3', 'UpdateLinks:=0, ReadOnly:=True', 'source.Close SaveChanges:=False', 'Application.AutomationSecurity = oldSecurity', 'Application.EnableEvents = oldEvents', 'MMF移管_追加転記(ws, rows, firstRow)', 'If errNo <> 0 Then Err.Raise', '既存入力を上書きしません'):
+        for token in ('Application.AutomationSecurity = 3', 'Set sourceView = MMF原本_保護ビューで開く(path)', 'MMF原本_保護ビューを閉じる(sourceView)', 'Application.AutomationSecurity = oldSecurity', 'Application.EnableEvents = oldEvents', 'MMF移管_追加転記(ws, rows, firstRow)', 'If errNo <> 0 Then Err.Raise', '既存入力を上書きしません'):
             self.assertIn(token,path)
         self.assertNotIn("ThisWorkbook.Save",path)
-        self.assertLess(path.index("source.Close SaveChanges:=False"),path.index("MMF移管_追加転記(ws, rows, firstRow)"))
+        self.assertLess(path.index("MMF原本_保護ビューを閉じる(sourceView)"),path.index("MMF移管_追加転記(ws, rows, firstRow)"))
         fixture=S.split("Private Sub MMF移管_追加原本自己試験(",1)[1].split("\nEnd Sub",1)[0]
         for token in ('fixture.SaveAs', 'MMF移管_追加原本経路(ws, path', '追加原本抽出 FAIL', '追加原本売付 FAIL', '追加原本未確定 FAIL', '追加原本保全 FAIL', '追加原本数式拒否 FAIL', '追加原本失敗設定復元 FAIL', 'fs.DeleteFolder folder'):
             self.assertIn(token,fixture)
@@ -257,16 +257,23 @@ class TransferJournal(unittest.TestCase):
 
     def test_append_native_macro_enabled_workbook(self):
         path = S.split("Private Function MMF移管_追加原本経路(", 1)[1].split("\nEnd Function", 1)[0]
-        self.assertIn('Case "xlsm": expectedFormat = xlOpenXMLWorkbookMacroEnabled', path)
-        self.assertIn("source.FileFormat <> expectedFormat", path)
+        self.assertIn("MMF原本_保護ビューで開く(path)", path)
+        source_open = (ROOT / "source/standard/ModuleMMFInput.bas").read_text(encoding="utf-8")
+        self.assertIn('Case "xlsm": expectedFormat = xlOpenXMLWorkbookMacroEnabled', source_open)
+        self.assertIn("book.FileFormat <> expectedFormat", source_open)
+        self.assertIn("book.Excel4MacroSheets.Count > 0 Or book.Excel4IntlMacroSheets.Count > 0", source_open)
+        self.assertIn("If Not book.ReadOnly Then", source_open)
+        self.assertNotIn("view.Edit", source_open)
         fixture_check = S.split("Public Function MMFTransferMacroEnabledImportTest(", 1)[1].split("\nEnd Function", 1)[0]
         self.assertIn('MMF移管_追加原本経路(dest, fixturePath, "SYNTH|USD", 45002#)', fixture_check)
         self.assertIn("Application.AutomationSecurity <> 2 Or Not Application.EnableEvents", fixture_check)
         smoke = (ROOT / "scripts/Test-MmfExcel.ps1").read_text(encoding="utf-8")
         self.assertIn("Private Sub Workbook_Open()", smoke)
         self.assertIn("sourceFixture.HasVBProject", smoke)
-        self.assertLess(smoke.index("$sourceFixture.SaveAs($fixturePath, 52)"), smoke.index("$excel.Run($macroEnabledImport, $fixturePath)"))
+        self.assertLess(smoke.index("$sourceFixture.SaveAs($fixturePath, 52)"), smoke.index("$excel.Run($macroEnabledImport, $fixturePath, $legacyMacroPath)"))
         self.assertIn("Read-only xlsm fixture changed", smoke)
+        self.assertIn("rejected <> MMF原本_旧マクロエラー", fixture_check)
+        self.assertIn("TRANSFER_EXCEL4_REJECTED=PASS", smoke)
 
     def test_append_input_button_is_registered(self):
         self.assertIn('Call MMF銘柄_確認ボタン(ix, "MMF_TransferAppendInput", ix.Range("AJ2:AL2"), "移管後追加入力", "MMF移管_追加入力作成")',SEC)

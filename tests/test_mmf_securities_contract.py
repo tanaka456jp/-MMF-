@@ -18,9 +18,9 @@ class SecuritiesContracts(unittest.TestCase):
         self.assertIn("Call MMF銘柄_操作メニュー表示", WB)
 
     def test_read_only_and_no_overwrite(self):
-        self.assertIn("ReadOnly:=True", MODULE)
+        self.assertIn("Set sourceView = MMF原本_保護ビューで開く(CStr(file))", MODULE)
         self.assertIn("Application.AutomationSecurity = 3", MODULE)
-        self.assertIn("source.Close SaveChanges:=False", MODULE)
+        self.assertIn("MMF原本_保護ビューを閉じる(sourceView)", MODULE)
         self.assertIn("既存計算を上書きしません", MODULE)
         self.assertIn("For Each ws In created", MODULE)
         self.assertIn("If writtenLast >= FIRST_INDEX Then", MODULE)

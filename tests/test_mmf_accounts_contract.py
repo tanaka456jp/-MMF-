@@ -90,11 +90,11 @@ class AccountSummaryContractTests(unittest.TestCase):
             "に既存取引があります。上書きはしません。",
             "期首残高があります。上書きせず中止しました。",
             "Application.AutomationSecurity = 3",
-            "Set sourceBook = Application.Workbooks.Open(",
-            "ReadOnly:=True",
+            "Set sourceView = MMF原本_保護ビューで開く(selectedFile)",
+            "Set sourceBook = sourceView.Workbook",
             "If dataWritten Then",
             "If appStateSaved Then",
-            "sourceBook.Close SaveChanges:=False",
+            "MMF原本_保護ビューを閉じる(sourceView)",
         ):
             with self.subTest(term=term):
                 self.assertIn(term, SOURCE)

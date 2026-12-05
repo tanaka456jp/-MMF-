@@ -56,3 +56,9 @@ Runnerの有効化には隔離環境の準備と管理者による明示的な�
 [47497226854](https://github.com/tanaka456jp/-MMF-/actions/runs/47497226854) は `0cc9f7f4c52d515dc7e3f51c8431b1ea82232acb` の VBA コンパイルまで成功し、最初の移管自己試験中に15分でタイムアウトした。ログだけでは自己試験内の停止操作を特定できなかった。従来の xlsx 自己試験を独立させ、VBAを含む xlsm の生成を PowerShell 側に移した。生成と読取・転記を別々に記録する。合成スモークはファイル選択後の共通処理を検証する。
 
 `94237bdde98b458b7109d62764a95da73c06bf4f` の[静的CI](https://github.com/tanaka456jp/-MMF-/actions/runs/47499789507)と[専用RunnerのExcel総合スモーク](https://github.com/tanaka456jp/-MMF-/actions/runs/47499786366)は合格。合成 xlsx・xlsm、移管の複製、既存取引の保全、続きの取込・複製、既存期間を含む再取込の拒否、国内株式の公表設例を確認した。同じコミットの開発用 xlsm をローカルの VBAUpdater 4.18.8 で更新し、更新前バックアップの SHA256 と全17コンポーネントの更新後差分0件を確認した。
+
+## 空行のある台帳と取込元の保護ビュー
+
+Windows Excel の合成データ試験で、先頭・途中に空行のある台帳、日付の逆転、前行の残高式欠落、行削除、保存後の通常起動を確認した。備考や数式のある行を空行扱いしないことをVBAの拒否結果で検証し、空行を残したまま翌年分を複製、再読込した。新しい売却の取得費6,000円、譲渡益4,000円、残存取得費42,000円を照合し、同じ原本の再取込で明細が増えないことを確認した。
+
+取引台帳の取込元は保護ビューで開く。通常の xlsx と VBA を含む xlsm を使い、元ファイルのSHA256を照合した。命令の入っていないExcel 4.0マクロシートを含む合成原本を使用し、転記前に専用の拒否エラーが返り、保護ビューが閉じることを確認した。従来の為替取得に使用する .xls はこの取引台帳取込の対象外。[Microsoft Excelの保護ビュー](https://learn.microsoft.com/ja-jp/office/vba/api/excel.protectedviewwindow) [ExcelのAutomationSecurity](https://learn.microsoft.com/ja-jp/office/vba/api/excel.application.automationsecurity)

@@ -114,11 +114,25 @@ try {
     $sourceFixture = $null
     $fixtureHash = (Get-FileHash -LiteralPath $fixturePath -Algorithm SHA256).Hash
     Write-Output 'TRANSFER_XLSM_FIXTURE=PASS'
+    $stage = 'create a synthetic workbook with an empty Excel 4.0 sheet'
+    $legacyMacroPath = Join-Path $work 'empty-xl4.xlsm'
+    $sourceFixture = $excel.Workbooks.Add(-4167)
+    $emptyMacroSheet = $sourceFixture.Sheets.Add([Type]::Missing, [Type]::Missing, 1, 3) # xlExcel4MacroSheet
+    if ($sourceFixture.Excel4MacroSheets.Count -ne 1) { throw 'Synthetic Excel 4.0 sheet was not created' }
+    [void][Runtime.InteropServices.Marshal]::ReleaseComObject($emptyMacroSheet)
+    $sourceFixture.SaveAs($legacyMacroPath, 52)
+    $sourceFixture.Close($false)
+    $sourceFixture = $null
+    $legacyMacroHash = (Get-FileHash -LiteralPath $legacyMacroPath -Algorithm SHA256).Hash
     $stage = 'macro-enabled source import'
     $macroEnabledImport = "'" + $book.Name + "'!ModuleMMFTransfer.MMFTransferMacroEnabledImportTest"
-    if ([string]$excel.Run($macroEnabledImport, $fixturePath) -cne 'PASS') { throw 'Macro-enabled import self-test failed' }
+    if ([string]$excel.Run($macroEnabledImport, $fixturePath, $legacyMacroPath) -cne 'PASS') { throw 'Macro-enabled import self-test failed' }
     if ((Get-FileHash -LiteralPath $fixturePath -Algorithm SHA256).Hash -ne $fixtureHash) { throw 'Read-only xlsm fixture changed' }
     Write-Output 'TRANSFER_XLSM_IMPORT=PASS'
+    if ((Get-FileHash -LiteralPath $legacyMacroPath -Algorithm SHA256).Hash -ne $legacyMacroHash) {
+        throw 'The Excel 4.0 source fixture changed'
+    }
+    Write-Output 'TRANSFER_EXCEL4_REJECTED=PASS'
     $stage = 'synthetic general account summary'
     $summaryMacro = "'" + $book.Name + "'!ModuleMMFAccounts.MMFSummarySelfTest"
     if ([string]$excel.Run($summaryMacro) -cne 'PASS') { throw 'Summary self-test failed' }
@@ -339,13 +353,14 @@ try {
     $excel.EnableEvents = $false
     $yearMacro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaSyntheticYearExportSelfTest"
     $stage = 'ledger row edits: reject a populated gap before any append'
+    Write-Output 'LEDGER_GAP_REJECTION=START'
+    $rejectGap = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaGappedLedgerRejectionTest"
     $gapCell = $ledger.Range('J13')
     foreach ($content in @('synthetic note', '=""')) {
         $gapCell.Formula = $content
         $ledger.Calculate()
-        $rejected = $false
-        try { [void]$excel.Run($yearMacro) } catch { $rejected = $true }
-        if (-not $rejected -or (Test-Path -LiteralPath (Join-Path $rowWork 'synthetic-2026-q1.xlsx'))) {
+        if ([string]$excel.Run($rejectGap) -cne 'PASS' -or
+            (Test-Path -LiteralPath (Join-Path $rowWork 'synthetic-2026-q1.xlsx'))) {
             throw 'A nonempty input row was skipped as an empty gap'
         }
         $gapCell.ClearContents()
@@ -353,6 +368,8 @@ try {
     [void][Runtime.InteropServices.Marshal]::ReleaseComObject($gapCell)
     [void][Runtime.InteropServices.Marshal]::ReleaseComObject($ledger)
     $stage = 'ledger row edits: append the following year with a preserved gap'
+    Write-Output 'LEDGER_GAP_REJECTION=PASS'
+    Write-Output 'LEDGER_GAP_EXPORT=START'
     $rowOutput = [IO.Path]::GetFullPath([string]$excel.Run($yearMacro))
     if (-not $rowOutput.StartsWith($rowWork + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
         $rowOutput -eq $rowCopy -or -not (Test-Path -LiteralPath $rowOutput -PathType Leaf)) { throw 'Gapped append output is missing' }
@@ -360,6 +377,7 @@ try {
     $book = $null
     if ((Get-FileHash -LiteralPath $rowCopy -Algorithm SHA256).Hash -ne $rowCopyHash) { throw 'Gapped source copy hash changed' }
     $stage = 'ledger row edits: read and reconcile appended copy'
+    Write-Output 'LEDGER_GAP_EXPORT=PASS'
     $rowOutputHash = (Get-FileHash -LiteralPath $rowOutput -Algorithm SHA256).Hash
     $excel.AutomationSecurity = 1
     $book = $excel.Workbooks.Open($rowOutput, 0, $true)

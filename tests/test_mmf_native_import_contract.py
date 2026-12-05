@@ -7,7 +7,7 @@ MOD = (ROOT / "source/standard/ModuleMMFSecurities.bas").read_text(encoding="utf
 class NativeImportContracts(unittest.TestCase):
     def test_native_file_extensions_and_fallback(self):
         self.assertIn("*.xlsm;*.xlsx", MOD)
-        self.assertIn("Call MMF銘柄_原本取込(source)", MOD)
+        self.assertIn("Call MMF銘柄_原本取込(source, sourceView)", MOD)
         self.assertIn("ReadOnly:=True", MOD)
         self.assertIn("Application.AutomationSecurity = 3", MOD)
 

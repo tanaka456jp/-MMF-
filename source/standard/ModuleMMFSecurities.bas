@@ -308,7 +308,8 @@ Public Sub MMF銘柄_確認済計算()
 End Sub
 
 Private Sub MMF銘柄_取込実行(ByVal reviewed As Boolean)
-    Dim ix As Worksheet, source As Workbook, src As Worksheet, template As Worksheet, openBook As Workbook
+    Dim ix As Worksheet, source As Workbook, src As Worksheet, template As Worksheet
+    Dim sourceView As ProtectedViewWindow
     Dim file As Variant, headers As Variant, a As Variant, item As Variant, keys As Variant
     Dim groups As Object, names As Object, currencies As Object, lastDates As Object, openings As Object
     Dim opening As Variant, headerRow As Long, staged As Boolean
@@ -341,11 +342,6 @@ Private Sub MMF銘柄_取込実行(ByVal reviewed As Boolean)
             file = Application.GetOpenFilename("Excel ブック (*.xlsm;*.xlsx),*.xlsm;*.xlsx", , "有価証券取引台帳を選択")
         End If
         If VarType(file) = vbBoolean Then Exit Sub
-        For Each openBook In Application.Workbooks
-            If StrComp(openBook.FullName, CStr(file), vbTextCompare) = 0 Then
-                Err.Raise vbObjectError + 966, , "取込元を閉じてから実行してください。"
-            End If
-        Next openBook
     End If
     mBusy = True
     oldEvents = Application.EnableEvents: oldScreen = Application.ScreenUpdating
@@ -362,7 +358,8 @@ Private Sub MMF銘柄_取込実行(ByVal reviewed As Boolean)
     Else
         If mSmokeDiagnostic Then mSmokeStage = "native_open"
         If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
-        Set source = Application.Workbooks.Open(Filename:=CStr(file), UpdateLinks:=0, ReadOnly:=True)
+        Set sourceView = MMF原本_保護ビューで開く(CStr(file))
+        Set source = sourceView.Workbook
         If source.Date1904 Then Err.Raise vbObjectError + 966, , "1904日付システムの元台帳は未対応です。"
         On Error Resume Next
         Set src = source.Worksheets(EXCHANGE_SHEET)
@@ -370,7 +367,7 @@ Private Sub MMF銘柄_取込実行(ByVal reviewed As Boolean)
         If src Is Nothing Then
             If mSmokeDiagnostic Then mSmokeStage = "native_parse"
             If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
-            Call MMF銘柄_原本取込(source)
+            Call MMF銘柄_原本取込(source, sourceView)
             staged = True
             GoTo CleanExit
         End If
@@ -465,8 +462,9 @@ Private Sub MMF銘柄_取込実行(ByVal reviewed As Boolean)
         tradeCount = tradeCount + 1
     Next r
     End If
-    If Not source Is Nothing Then source.Close SaveChanges:=False
+    If Not sourceView Is Nothing Then Set src = Nothing
     Set source = Nothing
+    Call MMF原本_保護ビューを閉じる(sourceView)
     If reviewed Then
         ' 原本で無取引を照合済みの銘柄も、架空売買を作らず登録する。
         Set openingWs = MMF銘柄_シート(OPENING_SHEET)
@@ -549,7 +547,7 @@ Private Sub MMF銘柄_取込実行(ByVal reviewed As Boolean)
     success = True
 CleanExit:
     On Error Resume Next
-    If Not source Is Nothing Then source.Close SaveChanges:=False
+    If Not sourceView Is Nothing Then sourceView.Close
     If captured Then
         Application.DisplayAlerts = False
         ix.Activate
@@ -735,7 +733,7 @@ Public Function MMF銘柄_移管追加原本候補(ByVal source As Workbook, ByV
     Err.Raise vbObjectError + 967, , "対象銘柄の原本がありません。"
 End Function
 
-Private Sub MMF銘柄_原本取込(ByVal source As Workbook)
+Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As ProtectedViewWindow)
     Dim raw As Worksheet, balance As Worksheet, review As Worksheet, opening As Worksheet, ix As Worksheet
     Dim headers As Variant, balanceHeaders As Variant, meta As Variant, a As Variant, data() As Variant
     Dim allTrades As New Collection, allOpening As New Collection, item As Variant
@@ -825,6 +823,8 @@ Private Sub MMF銘柄_原本取込(ByVal source As Workbook)
         End Select
     Next raw
     If n = 0 Then Err.Raise vbObjectError + 967, , "対応する銘柄別台帳がありません。"
+    Set raw = Nothing: Set balance = Nothing: Set source = Nothing
+    Call MMF原本_保護ビューを閉じる(sourceView)
 
     If mSmokeDiagnostic Then mSmokeStage = "native_review"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
@@ -1351,7 +1351,8 @@ End Sub
 ' H確認済は設定しない。新規ゼロ・前年末ゼロ以外の集合不一致は自動推測しない。
 Public Sub MMF銘柄_繰越読込()
     Dim ws As Worksheet, review As Worksheet, ix As Worksheet, src As Worksheet
-    Dim priorBook As Workbook, openBook As Workbook, file As Variant, headers As Variant
+    Dim priorBook As Workbook, file As Variant, headers As Variant
+    Dim sourceView As ProtectedViewWindow
     Dim records As Object, totals As Object, used As Object, targetCodes As Object
     Dim entry As Variant, other As Variant, k As Variant
     Dim r As Long, c As Long, last As Long, srcLast As Long, yearNo As Long
@@ -1391,14 +1392,12 @@ Public Sub MMF銘柄_繰越読込()
     closingDay = CDbl(DateSerial(yearNo - 1, 12, 31))
     file = Application.GetOpenFilename("Excel ブック (*.xlsm;*.xlsx),*.xlsm;*.xlsx", , "前年の繰越候補を保存したブックを選択")
     If VarType(file) = vbBoolean Then Exit Sub
-    For Each openBook In Application.Workbooks
-        If StrComp(openBook.FullName, CStr(file), vbTextCompare) = 0 Then Err.Raise vbObjectError + 970, , "取込元を閉じてから実行してください。"
-    Next openBook
     mBusy = True
     oldEvents = Application.EnableEvents: oldSecurity = Application.AutomationSecurity
     captured = True
     Application.EnableEvents = False: Application.AutomationSecurity = 3
-    Set priorBook = Application.Workbooks.Open(Filename:=CStr(file), UpdateLinks:=0, ReadOnly:=True)
+    Set sourceView = MMF原本_保護ビューで開く(CStr(file))
+    Set priorBook = sourceView.Workbook
     If priorBook.Date1904 Then Err.Raise vbObjectError + 970, , "前年ブックの日付方式が異なります。"
     Set src = priorBook.Worksheets("繰越候補_" & CStr(yearNo))
     If CStr(src.Range("A1").Value2) <> "翌年繰越候補（未反映・申告資料不可）" Then Err.Raise vbObjectError + 970, , "繰越候補の形式が異なります。"
@@ -1498,8 +1497,8 @@ Public Sub MMF銘柄_繰越読込()
             retiredCount = retiredCount + 1
         End If
     Next k
-    priorBook.Close SaveChanges:=False
-    Set priorBook = Nothing
+    Set src = Nothing: Set priorBook = Nothing
+    Call MMF原本_保護ビューを閉じる(sourceView)
     If MsgBox("前年の候補は最新の台帳から再作成したものですか？" & vbCrLf & _
               "新規ゼロ候補：" & newCount & "銘柄／前年末ゼロ・翌年未掲載：" & retiredCount & "銘柄" & vbCrLf & _
               "照合済みの数量・簿価だけを仮入力します。履歴と簿価の確認は別途必要です。", vbYesNo + vbDefaultButton2 + vbQuestion) <> vbYes Then GoTo Finish
@@ -1518,7 +1517,7 @@ Finish:
     On Error Resume Next
     If started And Not committed Then ws.Range("E5:G" & last).ClearContents
     If unprotected Then ws.Protect Password:="1234"
-    If Not priorBook Is Nothing Then priorBook.Close SaveChanges:=False
+    If Not sourceView Is Nothing Then sourceView.Close
     If captured Then
         Application.AutomationSecurity = oldSecurity
         Application.EnableEvents = oldEvents
@@ -1668,7 +1667,8 @@ End Sub
 
 Public Sub MMF銘柄_差分候補()
     Dim ix As Worksheet, review As Worksheet, raw As Worksheet, balance As Worksheet, out As Worksheet
-    Dim source As Workbook, openBook As Workbook, file As Variant, a As Variant, meta As Variant
+    Dim source As Workbook, file As Variant, a As Variant, meta As Variant
+    Dim sourceView As ProtectedViewWindow
     Dim oldCounts As Object, newCounts As Object, seen As Object, snapshots As Object, rows As New Collection
     Dim headers As Variant, balanceHeaders As Variant, oldHeaders As Variant, item As Variant, data() As Variant, evidence() As Variant
     Dim closingDay As Double, snapshot As Variant, scopeYear As Long, excluded As Long
@@ -1722,14 +1722,12 @@ Public Sub MMF銘柄_差分候補()
         file = Application.GetOpenFilename("Excel ブック (*.xlsm;*.xlsx),*.xlsm;*.xlsx", , "追加・更新後の有価証券取引台帳を選択")
     End If
     If VarType(file) = vbBoolean Then Exit Sub
-    For Each openBook In Application.Workbooks
-        If StrComp(openBook.FullName, CStr(file), vbTextCompare) = 0 Then Err.Raise vbObjectError + 972, , "元ブックを閉じてから実行してください。"
-    Next openBook
     mBusy = True
     oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts: oldSecurity = Application.AutomationSecurity
     captured = True
     Application.EnableEvents = False: Application.AutomationSecurity = 3
-    Set source = Application.Workbooks.Open(Filename:=CStr(file), UpdateLinks:=0, ReadOnly:=True)
+    Set sourceView = MMF原本_保護ビューで開く(CStr(file))
+    Set source = sourceView.Workbook
     If source.Date1904 Then Err.Raise vbObjectError + 972, , "原本の日付方式が異なります。"
     headers = Array("約定日", "取引区分", "買付数量", "買付単価", "売付数量", "外貨約定額", "円貨約定額", "受渡日", "原本の金額欄", "備考", "出典PDF", "PDF頁")
     balanceHeaders = Array("基準日", "銘柄", "通貨", "期末数量（原本）", "前期末数量", "当期買付数量", "当期売付数量", "当期増減（口）", "差額（口）", "判定", "出典PDF", "PDF頁")
@@ -1832,8 +1830,8 @@ Public Sub MMF銘柄_差分候補()
             countMissing = countMissing - excluded
         End If
     End If
-    source.Close SaveChanges:=False
-    Set source = Nothing
+    Set raw = Nothing: Set balance = Nothing: Set source = Nothing
+    Call MMF原本_保護ビューを閉じる(sourceView)
     Set out = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
     out.Name = "差分取込候補"
     out.Range("A1").Value2 = "差分取込候補（未反映・申告資料不可）"
@@ -1930,7 +1928,7 @@ Failed:
     End If
 Finish:
     On Error Resume Next
-    If Not source Is Nothing Then source.Close SaveChanges:=False
+    If Not sourceView Is Nothing Then sourceView.Close
     If captured Then
         Application.AutomationSecurity = oldSecurity
         Application.EnableEvents = oldEvents
@@ -4064,6 +4062,21 @@ Private Sub MMF銘柄_合成連続期待値(ByVal count As Long)
             Err.Raise vbObjectError + 988, , "合成期待件数が不正です。"
     End Select
 End Sub
+
+Public Function MMFDeltaGappedLedgerRejectionTest() As String
+    Dim count As Long, rejected As Long, detail As String
+    MMFDeltaGappedLedgerRejectionTest = "FAIL"
+    On Error GoTo Finish
+    Call MMF銘柄_合成連続隔離確認
+    On Error Resume Next
+    count = MMF銘柄_差分既存照合()
+    rejected = Err.Number: detail = Err.Description
+    On Error GoTo Finish
+    If rejected = vbObjectError + 974 And InStr(1, detail, "!A13", vbBinaryCompare) > 0 Then
+        MMFDeltaGappedLedgerRejectionTest = "PASS"
+    End If
+Finish:
+End Function
 
 Public Function MMFDeltaSyntheticYearExportSelfTest() As String
     Dim fs As Object, candidate As Worksheet, oldCount As Long, targetRow As Long, outputPath As String

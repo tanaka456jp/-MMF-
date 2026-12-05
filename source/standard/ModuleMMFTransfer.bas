@@ -813,36 +813,20 @@ End Sub
 
 ' Shared non-interactive path used by the file picker and the synthetic workbook test.
 Private Function MMF移管_追加原本経路(ByVal ws As Worksheet, ByVal path As String, ByVal code As String, ByVal baseline As Double, Optional ByVal firstRow As Long = 11) As Long
-    Dim source As Workbook, opened As Workbook, rows As Collection
+    Dim source As Workbook, sourceView As ProtectedViewWindow, rows As Collection
     Dim oldSecurity As Long, oldEvents As Boolean, captured As Boolean, errNo As Long, msg As String
-    Dim expectedFormat As XlFileFormat
     On Error GoTo Failed
     If Not ws.ProtectContents Then Err.Raise vbObjectError + 994, , "保護済み入力表が必要です。"
     If firstRow < 11 Or firstRow > 510 Then Err.Raise vbObjectError + 994, , "追加入力表の残り行がありません。"
     If Application.CountA(ws.Range("A" & firstRow & ":J510")) <> 0 Then Err.Raise vbObjectError + 994, , "既存入力を上書きしません。"
-    Select Case LCase$(Mid$(path, InStrRev(path, ".") + 1))
-        Case "xlsx": expectedFormat = xlOpenXMLWorkbook
-        Case "xlsm": expectedFormat = xlOpenXMLWorkbookMacroEnabled
-        Case Else: Err.Raise vbObjectError + 994, , "取込元に xlsx または xlsm を指定してください。"
-    End Select
-    For Each opened In Application.Workbooks
-        If StrComp(opened.FullName, path, vbTextCompare) = 0 Then Err.Raise vbObjectError + 994, , "既に開いている原本は閉じてください。"
-    Next opened
     oldSecurity = Application.AutomationSecurity: oldEvents = Application.EnableEvents: captured = True
     Application.AutomationSecurity = 3
     Application.EnableEvents = False
-    Set source = Application.Workbooks.Open(Filename:=path, UpdateLinks:=0, ReadOnly:=True, AddToMru:=False)
-    If source Is ThisWorkbook Then
-        Set source = Nothing
-        Err.Raise vbObjectError + 994, , "元ブックの取込は禁止です。"
-    End If
-    If source.FileFormat <> expectedFormat Then
-        If expectedFormat <> xlOpenXMLWorkbook Or source.FileFormat <> xlOpenXMLStrictWorkbook Then _
-            Err.Raise vbObjectError + 994, , "取込元の拡張子とExcelファイル形式が一致しません。"
-    End If
+    Set sourceView = MMF原本_保護ビューで開く(path)
+    Set source = sourceView.Workbook
     Set rows = MMF銘柄_移管追加原本候補(source, code, baseline, firstRow > 11)
-    source.Close SaveChanges:=False
     Set source = Nothing
+    Call MMF原本_保護ビューを閉じる(sourceView)
     Call MMF移管_追加転記(ws, rows, firstRow)
     MMF移管_追加原本経路 = rows.Count
     GoTo Finish
@@ -850,7 +834,7 @@ Failed:
     errNo = Err.Number: msg = Err.Description
 Finish:
     On Error Resume Next
-    If Not source Is Nothing Then source.Close SaveChanges:=False
+    If Not sourceView Is Nothing Then sourceView.Close
     If captured Then
         Application.AutomationSecurity = oldSecurity
         Application.EnableEvents = oldEvents
@@ -1027,9 +1011,11 @@ Private Sub MMF移管_追加開始残高照合(ByVal ws As Worksheet, ByVal stat
 End Sub
 
 ' The smoke runner builds the macro-enabled fixture before entering VBA.
-Public Function MMFTransferMacroEnabledImportTest(ByVal fixturePath As String) As String
+Public Function MMFTransferMacroEnabledImportTest(ByVal fixturePath As String, _
+                                                   ByVal legacyMacroPath As String) As String
     Dim tempBook As Workbook, dest As Worksheet, n As Long
     Dim oldEvents As Boolean, oldSecurity As Long, errNo As Long, message As String
+    Dim rejected As Long, viewCount As Long
     oldEvents = Application.EnableEvents: oldSecurity = Application.AutomationSecurity
     On Error GoTo Failed
     Application.EnableEvents = False
@@ -1040,6 +1026,7 @@ Public Function MMFTransferMacroEnabledImportTest(ByVal fixturePath As String) A
     dest.Protect Password:="1234"
     Application.AutomationSecurity = 2
     Application.EnableEvents = True
+    viewCount = Application.ProtectedViewWindows.Count
     n = MMF移管_追加原本経路(dest, fixturePath, "SYNTH|USD", 45002#)
     If n <> 2 Or dest.Range("A11").Value2 <> 45003# Or dest.Range("G11").Value2 <> 1400# Then _
         Err.Raise vbObjectError + 987, , "XLSM原本の抽出額 FAIL"
@@ -1049,6 +1036,19 @@ Public Function MMFTransferMacroEnabledImportTest(ByVal fixturePath As String) A
         Err.Raise vbObjectError + 987, , "XLSM原本の確認欄 FAIL"
     If Application.AutomationSecurity <> 2 Or Not Application.EnableEvents Then _
         Err.Raise vbObjectError + 987, , "XLSM原本取込後のExcel設定復元 FAIL"
+    If Application.ProtectedViewWindows.Count <> viewCount Then _
+        Err.Raise vbObjectError + 987, , "XLSM原本の保護ビュー閉鎖 FAIL"
+    On Error Resume Next
+    n = MMF移管_追加原本経路(dest, legacyMacroPath, "SYNTH|USD", 45004#, 13)
+    rejected = Err.Number
+    Err.Clear
+    On Error GoTo Failed
+    If rejected <> MMF原本_旧マクロエラー Or Application.ProtectedViewWindows.Count <> viewCount _
+       Or Application.CountA(dest.Range("A13:J510")) <> 0 Then
+        Err.Raise vbObjectError + 987, , "Excel 4.0マクロシートの拒否・原本閉鎖 FAIL"
+    End If
+    If Application.AutomationSecurity <> 2 Or Not Application.EnableEvents Then _
+        Err.Raise vbObjectError + 987, , "Excel 4.0マクロシート拒否後のExcel設定復元 FAIL"
     MMFTransferMacroEnabledImportTest = "PASS"
     GoTo Finish
 Failed:

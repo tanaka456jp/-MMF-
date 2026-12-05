@@ -9,8 +9,8 @@ LOAD = SEC.split("Public Sub MMF銘柄_繰越読込()", 1)[1].split("End Sub", 1
 class CarryLoadContracts(unittest.TestCase):
     def test_read_only_and_no_macros(self):
         self.assertIn("Application.AutomationSecurity = 3", LOAD)
-        self.assertIn("UpdateLinks:=0, ReadOnly:=True", LOAD)
-        self.assertIn("priorBook.Close SaveChanges:=False", LOAD)
+        self.assertIn("Set sourceView = MMF原本_保護ビューで開く(CStr(file))", LOAD)
+        self.assertIn("MMF原本_保護ビューを閉じる(sourceView)", LOAD)
         self.assertIn("Application.AutomationSecurity = oldSecurity", LOAD)
         self.assertIn("src.Cells(r, c).HasFormula", LOAD)
 
