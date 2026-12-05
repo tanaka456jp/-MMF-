@@ -321,6 +321,8 @@ try {
     }
     $book.Close($false)
     $book = $null
+    $stage = 'ledger row edits: hash the saved source before reopening'
+    $rowCopyHash = (Get-FileHash -LiteralPath $rowCopy -Algorithm SHA256).Hash
     $stage = 'ledger row edits: reopen with normal registered-ledger repair'
     $excel.EnableEvents = $true
     $excel.AutomationSecurity = 1
@@ -333,7 +335,7 @@ try {
         $ledger.Range('V14').Value2 -ne 60000 -or $ledger.Range('V15').Value2 -ne 48000 -or
         $ledger.Range('S15').Value2 -ne 12000) { throw 'Normal reopen did not restore a legacy ledger with a gap' }
     Write-Output 'LEDGER_ROW_EDITS=PASS'
-    $rowCopyHash = (Get-FileHash -LiteralPath $rowCopy -Algorithm SHA256).Hash
+    $stage = 'ledger row edits: prepare protected append probe'
     $excel.EnableEvents = $false
     $yearMacro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaSyntheticYearExportSelfTest"
     $stage = 'ledger row edits: reject a populated gap before any append'
