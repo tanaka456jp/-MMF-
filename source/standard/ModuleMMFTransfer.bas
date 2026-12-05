@@ -724,6 +724,14 @@ Public Function MMF移管_年末残高候補(ByVal targetYear As Long) As Varian
 End Function
 
 Private Function MMF移管_繰越残高抽出(ByVal journal As Worksheet, ByVal result As Collection, ByVal cutoff As Double) As Variant
+    Dim first As Variant
+    If cutoff < CDbl(journal.Range("B5").Value2) And result.Count > 0 Then
+        first = result(1)
+        If CStr(first(2)) = "期首残高（初回取引前）" Then
+            MMF移管_繰越残高抽出 = MMF移管_基準日残高抽出(result, CDbl(first(0)), cutoff, first(4), first(5))
+            Exit Function
+        End If
+    End If
     MMF移管_繰越残高抽出 = MMF移管_基準日残高抽出(result, CDbl(journal.Range("B5").Value2), cutoff, _
         Array(journal.Range("B7").Value2, journal.Range("C7").Value2, journal.Range("D7").Value2), _
         Array(journal.Range("B8").Value2, journal.Range("C8").Value2, journal.Range("D8").Value2))
@@ -2067,6 +2075,24 @@ Public Function MMF移管_統合まとめ表示先(ByVal code As String) As Work
     Set MMF移管_統合まとめ表示先 = summary
 End Function
 
+' A tab click also has to go through the replay and source comparison.
+Public Sub MMF移管_統合まとめ表示時照合(ByVal ws As Worksheet)
+    Dim title As Variant, checked As Collection, message As String
+    title = ws.Range("A1").Value2
+    If VarType(title) <> vbString Then title = ""
+    If ws.Name <> "統合口座別まとめ" And title <> "統合口座別まとめ（未反映・申告資料不可）" Then Exit Sub
+    On Error GoTo Failed
+    Set checked = MMF移管_保存済統合候補()
+    Exit Sub
+Failed:
+    message = Err.Description
+    On Error Resume Next
+    ThisWorkbook.Worksheets(INDEX_NAME).Activate
+    If Not (ActiveSheet Is ws) Then ws.Visible = xlSheetHidden
+    On Error GoTo 0
+    MsgBox "統合まとめの表示を中止しました：" & message, vbExclamation
+End Sub
+
 Public Sub MMF移管_統合再検証()
     Dim restored As Collection
     On Error GoTo Failed
@@ -2608,6 +2634,7 @@ Private Sub MMF移管_統合保存読込自己試験()
     snap = MMF移管_基準日残高抽出(restored, CDbl(identity(3)), CDbl(DateSerial(2023, 12, 31)), Array(60#, 60#, 6000#), Array(40#, 40#, 4800#))
     gn = snap(3)
     If gn(0) <> 60# Or gn(2) <> 6800# Then Err.Raise vbObjectError + 987, , "保存再読込年末 FAIL"
+    Call MMF移管_移管前年度残高自己試験(tmp, restored, CDbl(identity(3)))
     rec = restored(restored.Count)
     If CStr(rec(13)) <> "0001" Or Not IsEmpty(rec(8)) Or CDbl(rec(7)) <> 400# Then Err.Raise vbObjectError + 987, , "保存再読込約定 FAIL"
     ws.Unprotect Password:="1234"
@@ -2642,6 +2669,21 @@ Finish:
     Application.EnableEvents = oldEvents: Application.DisplayAlerts = oldAlerts
     On Error GoTo 0
     If Not ok Then Err.Raise vbObjectError + 987, , "統合保存読込自己試験 FAIL: " & msg
+End Sub
+
+Private Sub MMF移管_移管前年度残高自己試験(ByVal book As Workbook, ByVal later As Collection, ByVal baseline As Double)
+    Dim history As New Collection, rec As Variant, snapshot As Variant, general As Variant, journal As Worksheet
+    ' A temporary sheet plays the role of the journal for the historical cutoff.
+    Set journal = book.Worksheets.Add
+    journal.Range("B5").Value2 = baseline
+    history.Add Array(CDbl(DateSerial(2022, 12, 30)), 0#, "期首残高（初回取引前）", "", Array(60#, 60#, 6000#), Array(0#, 0#, 0#))
+    history.Add Array(CDbl(DateSerial(2022, 12, 30)), 12#, "既存買付", "一般口座", Array(60#, 60#, 6000#), Array(40#, 40#, 4800#))
+    For Each rec In later
+        history.Add rec
+    Next rec
+    snapshot = MMF移管_繰越残高抽出(journal, history, CDbl(DateSerial(2022, 12, 31)))
+    general = snapshot(3)
+    If general(0) <> 40# Or general(2) <> 4800# Then Err.Raise vbObjectError + 987, , "移管前年度末の保存残高 FAIL"
 End Sub
 
 Private Sub MMF移管_統合保存組自己試験(ByVal book As Workbook, ByVal joined As Collection, ByVal identity As Variant)

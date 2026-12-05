@@ -178,18 +178,17 @@ Public Sub MMF銘柄_リンク処理(ByVal Sh As Object, ByVal Target As Hyperli
     For Each ws In ThisWorkbook.Worksheets
         If MMF銘柄_登録行(ws) > 0 Then ws.Visible = xlSheetHidden
     Next ws
-    If Not integrated Is Nothing Then
-        integrated.Visible = xlSheetVisible
-        integrated.Activate
-        Exit Sub
-    End If
     For c = 4 To 6
         Set ws = MMF銘柄_シート(CStr(ix.Cells(r, c).Value2))
-        ws.Visible = xlSheetVisible
+        If c < 6 Or integrated Is Nothing Then ws.Visible = xlSheetVisible
         If c = 5 Then Set chosen = ws
     Next c
     Set printView = MMF銘柄_シート("A4縦印刷")
     If Not printView Is Nothing Then printView.Visible = xlSheetHidden
+    If Not integrated Is Nothing Then
+        integrated.Visible = xlSheetVisible
+        Set chosen = integrated
+    End If
     chosen.Activate
     Call MMF印刷_ボタン設置
     Call MMF操作_ボタン設置

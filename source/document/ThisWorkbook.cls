@@ -319,6 +319,13 @@ ChangeFailed:
            Err.Description, vbExclamation, "外貨建MMF"
 End Sub
 
+Private Sub Workbook_SheetActivate(ByVal Sh As Object)
+    Dim activeWs As Worksheet
+    If TypeName(Sh) <> "Worksheet" Then Exit Sub
+    Set activeWs = Sh
+    Call MMF移管_統合まとめ表示時照合(activeWs)
+End Sub
+
 Private Sub Workbook_SheetFollowHyperlink(ByVal Sh As Object, ByVal Target As Hyperlink)
     Call MMF銘柄_リンク処理(Sh, Target)
 End Sub

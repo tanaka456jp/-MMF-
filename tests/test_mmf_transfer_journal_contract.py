@@ -162,7 +162,11 @@ class TransferJournal(unittest.TestCase):
     def test_index_and_carry_consume_revalidated_saved_history(self):
         link = SEC.split("Public Sub MMF銘柄_リンク処理(", 1)[1].split("\nEnd Sub", 1)[0]
         self.assertLess(link.index("MMF移管_統合まとめ表示先"), link.index("ws.Visible = xlSheetHidden"))
-        self.assertLess(link.index("integrated.Activate"), link.index("chosen.Activate"))
+        self.assertLess(link.index("Set chosen = integrated"), link.index("chosen.Activate"))
+        self.assertIn("If c < 6 Or integrated Is Nothing Then ws.Visible = xlSheetVisible", link)
+        self.assertIn("Call MMF移管_統合まとめ表示時照合(activeWs)", W)
+        on_activate = S.split("Public Sub MMF移管_統合まとめ表示時照合(", 1)[1].split("\nEnd Sub", 1)[0]
+        self.assertLess(on_activate.index("MMF移管_保存済統合候補()"), on_activate.index("ws.Visible = xlSheetHidden"))
         resolve = S.split("Public Function MMF移管_統合まとめ表示先(", 1)[1].split("\nEnd Function", 1)[0]
         self.assertLess(resolve.index("StrComp(journalCode, code"), resolve.index("MMF移管_保存済統合候補()"))
         self.assertLess(resolve.index("MMF移管_保存済統合候補()"), resolve.index("Set MMF移管_統合まとめ表示先 = summary"))
