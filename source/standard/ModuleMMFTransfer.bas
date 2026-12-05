@@ -1,6 +1,8 @@
 Attribute VB_Name = "ModuleMMFTransfer"
 Option Explicit
 
+Private mIntegratedPrintSheet As Worksheet
+
 ' 取得価額を引き継ぐ特定口座から一般口座への払出しを試算する。
 ' 通常売買に変換せず、原本・取引行・確定済みまとめ表へ一切書き込まない。
 ' 証券会社の払出し資料の取得費を使用。費用・NISA・他社・異名義等は対象外。
@@ -2140,6 +2142,7 @@ Public Sub MMF移管_統合まとめ表示時照合(ByVal ws As Worksheet)
     If ws.Name <> "統合口座別まとめ" And title <> "統合口座別まとめ（未反映・申告資料不可）" Then Exit Sub
     On Error GoTo Failed
     Set checked = MMF移管_保存済統合候補()
+    If Not ThisWorkbook.ReadOnly Then Call MMF移管_統合印刷ボタン更新(ws)
     Exit Sub
 Failed:
     message = Err.Description
@@ -2148,6 +2151,111 @@ Failed:
     If Not (ActiveSheet Is ws) Then ws.Visible = xlSheetHidden
     On Error GoTo 0
     MsgBox "統合まとめの表示を中止しました：" & message, vbExclamation
+End Sub
+
+Private Sub MMF移管_統合印刷ボタン更新(ByVal ws As Worksheet)
+    Dim btn As Shape, area As Range, id As Variant, areaRef As Variant, caption As Variant, action As Variant
+    Dim i As Long, qualified As String, wasUnlocked As Boolean, errNo As Long, message As String
+    id = Array("MMF_CombinedDetailPreview", "MMF_CombinedYearPreview", "MMF_CombinedMonthPreview", "MMF_CombinedDetailPrint")
+    areaRef = Array("D2:E2", "F2:G2", "D3:E3", "F3:G3")
+    caption = Array("明細プレビュー", "年次プレビュー", "月次プレビュー", "明細を印刷")
+    action = Array("MMF移管_統合明細プレビュー", "MMF移管_統合年次プレビュー", "MMF移管_統合月次プレビュー", "MMF移管_統合明細印刷")
+
+    On Error GoTo Failed
+    For i = 0 To UBound(id)
+        qualified = "'" & Replace(ThisWorkbook.Name, "'", "''") & "'!" & CStr(action(i))
+        Set btn = Nothing
+        On Error Resume Next
+        Set btn = ws.Shapes(CStr(id(i)))
+        On Error GoTo Failed
+        If btn Is Nothing Then
+            If Not wasUnlocked Then
+                ws.Unprotect Password:="1234"
+                wasUnlocked = True
+            End If
+            Set area = ws.Range(CStr(areaRef(i)))
+            Set btn = ws.Shapes.AddFormControl(xlButtonControl, area.Left, area.Top, area.Width, area.Height)
+            btn.Name = CStr(id(i))
+            btn.TextFrame.Characters.Text = CStr(caption(i))
+        End If
+        If btn.OnAction <> qualified Then
+            If Not wasUnlocked Then
+                ws.Unprotect Password:="1234"
+                wasUnlocked = True
+            End If
+            btn.OnAction = qualified
+        End If
+    Next i
+    GoTo Finish
+Failed:
+    errNo = Err.Number: message = Err.Description
+Finish:
+    If wasUnlocked Then ws.Protect Password:="1234"
+    If errNo <> 0 Then Err.Raise errNo, , message
+End Sub
+
+Public Function MMF移管_統合印刷許可(ByVal ws As Worksheet) As Boolean
+    If mIntegratedPrintSheet Is Nothing Then Exit Function
+    MMF移管_統合印刷許可 = (ws Is mIntegratedPrintSheet)
+End Function
+
+Private Sub MMF移管_統合印刷実行(ByVal firstCol As Long, ByVal preview As Boolean)
+    Dim ws As Worksheet, target As Range, checked As Collection
+    Dim beforeArea As String, beforeTitles As String, beforeHeader As String, captured As Boolean, message As String
+    On Error GoTo Failed
+    If Not (ActiveWorkbook Is ThisWorkbook) Or Not mIntegratedPrintSheet Is Nothing Then Exit Sub
+    Set ws = ThisWorkbook.Worksheets("統合口座別まとめ")
+    If Not (ActiveSheet Is ws) Or ActiveWindow.SelectedSheets.Count <> 1 Then _
+        Err.Raise vbObjectError + 995, , "統合口座別まとめだけを選択してください。"
+    Set checked = MMF移管_保存済統合候補()
+    Set target = MMF移管_印刷範囲(ws, firstCol)
+    If Not preview Then
+        If MsgBox("統合明細（申告資料不可）を既定のプリンターへ送信しますか？", vbYesNo + vbQuestion + vbDefaultButton2) <> vbYes Then Exit Sub
+    End If
+    With ws.PageSetup
+        If .Orientation <> xlPortrait Or .PaperSize <> xlPaperA4 Or .Zoom <> False Or .FitToPagesWide <> 1 Then _
+            Err.Raise vbObjectError + 995, , "印刷設定をA4縦・横1ページにしてください。"
+        beforeArea = .PrintArea: beforeTitles = .PrintTitleRows: beforeHeader = .CenterHeader
+        captured = True
+        .PrintArea = target.Address
+        .PrintTitleRows = "$4:$5"
+        .CenterHeader = "検証用・申告資料不可" & vbLf & Replace(Left$(CStr(ws.Range("A2").Value2), 100), "&", "&&") & " " & CStr(ws.Range("A3").Value2)
+    End With
+    Set mIntegratedPrintSheet = ws
+    If preview Then
+        ws.PrintPreview EnableChanges:=False
+    Else
+        ws.PrintOut
+    End If
+    GoTo Finish
+Failed:
+    message = Err.Description
+Finish:
+    Set mIntegratedPrintSheet = Nothing
+    On Error Resume Next
+    If captured Then
+        ws.PageSetup.PrintArea = beforeArea
+        ws.PageSetup.PrintTitleRows = beforeTitles
+        ws.PageSetup.CenterHeader = beforeHeader
+    End If
+    On Error GoTo 0
+    If Len(message) > 0 Then MsgBox "統合まとめの印刷を中止しました：" & message, vbExclamation
+End Sub
+
+Public Sub MMF移管_統合明細プレビュー()
+    Call MMF移管_統合印刷実行(1, True)
+End Sub
+
+Public Sub MMF移管_統合年次プレビュー()
+    Call MMF移管_統合印刷実行(10, True)
+End Sub
+
+Public Sub MMF移管_統合月次プレビュー()
+    Call MMF移管_統合印刷実行(19, True)
+End Sub
+
+Public Sub MMF移管_統合明細印刷()
+    Call MMF移管_統合印刷実行(1, False)
 End Sub
 
 Public Sub MMF移管_統合再検証()
@@ -2784,6 +2892,7 @@ End Sub
 
 Private Sub MMF移管_統合保存組自己試験(ByVal book As Workbook, ByVal joined As Collection, ByVal identity As Variant)
     Dim history As Worksheet, summary As Worksheet, rendered As Worksheet, errNo As Long
+    Dim printed As Range
     On Error Resume Next
     Call MMF移管_統合保存組照合(book, history, summary)
     errNo = Err.Number
@@ -2793,6 +2902,15 @@ Private Sub MMF移管_統合保存組自己試験(ByVal book As Workbook, ByVal 
     Set rendered = book.Worksheets("統合口座別まとめ")
     If Not MMF移管_統合保存組照合(book, history, summary) Then Err.Raise vbObjectError + 987, , "統合保存組取得 FAIL"
     If Not (rendered Is summary) Then Err.Raise vbObjectError + 987, , "統合まとめ参照先 FAIL"
+    Call MMF移管_統合印刷ボタン更新(rendered)
+    Call MMF移管_統合印刷ボタン更新(rendered)
+    If rendered.Shapes.Count <> 4 Or Not rendered.ProtectContents Then Err.Raise vbObjectError + 987, , "統合印刷ボタン保護 FAIL"
+    If InStr(rendered.Shapes("MMF_CombinedMonthPreview").OnAction, "MMF移管_統合月次プレビュー") = 0 Then _
+        Err.Raise vbObjectError + 987, , "統合月次印刷ボタン FAIL"
+    Set printed = MMF移管_印刷範囲(rendered, 19)
+    If printed.Row <> 4 Or printed.Column <> 19 Or printed.Columns.Count <> 8 Then _
+        Err.Raise vbObjectError + 987, , "統合月次印刷範囲 FAIL"
+    If MMF移管_統合印刷許可(rendered) Then Err.Raise vbObjectError + 987, , "統合印刷通常経路拒否 FAIL"
     rendered.Name = "統合口座別まとめ変更"
     On Error Resume Next
     Call MMF移管_統合保存組照合(book, history, summary)

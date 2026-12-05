@@ -233,6 +233,7 @@ Private Sub Workbook_Open()
     Call MMF印刷_ボタン設置
     Call MMF操作_ボタン設置
     Call MMF銘柄_起動時設定
+    Call MMF銘柄_操作メニュー表示
 
 End Sub
 
@@ -255,6 +256,7 @@ Private Sub Workbook_BeforePrint(Cancel As Boolean)
 
     If Not (ActiveWorkbook Is Me) Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then Exit Sub
+    If MMF移管_統合印刷許可(ActiveSheet) Then Exit Sub
     Call MMF移管_通常処理停止
 
     If ActiveSheet.Name = "口座別まとめ" Or MMF銘柄_まとめ対象(ActiveSheet) Then

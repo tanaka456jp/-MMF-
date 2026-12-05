@@ -148,6 +148,29 @@ try {
     $book.Save()
     $book.Close($false)
     $book = $null
+    $stage = 'normal startup and menu bindings'
+    $startupCopy = Join-Path $work 'startup-menu.xlsm'
+    Copy-Item -LiteralPath $copy -Destination $startupCopy
+    $excel.EnableEvents = $true
+    $excel.AutomationSecurity = 1
+    $book = $excel.Workbooks.Open($startupCopy, 0, $false)
+    $excel.AutomationSecurity = 3
+    $excel.EnableEvents = $false
+    $activeMenu = $book.ActiveSheet
+    if ($activeMenu.Shapes.Count -ne 8) { throw 'Startup menu did not open with its eight actions' }
+    foreach ($action in @('Import','Index','Review','Opening','Check','Carry','Current','Next')) {
+        $menuButton = $activeMenu.Shapes.Item('MMF_Start' + $action)
+        $link = [string]$menuButton.OnAction
+        if (-not $link.StartsWith(("'" + $book.Name + "'!"), [StringComparison]::Ordinal)) {
+            throw 'Startup menu action is not bound to this workbook'
+        }
+        [void][Runtime.InteropServices.Marshal]::ReleaseComObject($menuButton)
+    }
+    [void][Runtime.InteropServices.Marshal]::ReleaseComObject($activeMenu)
+    $book.Close($false)
+    $book = $null
+    Write-Output 'NORMAL_STARTUP_MENU=PASS'
+    $stage = 'save/reopen working copy'
     $excel.AutomationSecurity = 1
     $book = $excel.Workbooks.Open($copy, 0, $false)
     $excel.AutomationSecurity = 3

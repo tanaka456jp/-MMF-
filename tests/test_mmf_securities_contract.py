@@ -15,6 +15,7 @@ class SecuritiesContracts(unittest.TestCase):
         for group in (config["components"], config["sync"]["managedComponents"]):
             self.assertIn("ModuleMMFSecurities", [c["name"] for c in group])
         self.assertIn("Call MMF銘柄_起動時設定", WB)
+        self.assertIn("Call MMF銘柄_操作メニュー表示", WB)
 
     def test_read_only_and_no_overwrite(self):
         self.assertIn("ReadOnly:=True", MODULE)

@@ -163,6 +163,18 @@ class TransferJournal(unittest.TestCase):
         self.assertNotIn(".Delete", export)
         for marker in ("統合追記重複拒否 FAIL", "統合追記以前の証跡改変拒否 FAIL", "統合追記複製 FAIL", "追加転記済み行保全 FAIL"):
             self.assertIn(marker, S)
+
+    def test_integrated_print_is_scoped_and_rechecks_before_output(self):
+        before_print = W.split("Private Sub Workbook_BeforePrint(", 1)[1].split("\nEnd Sub", 1)[0]
+        self.assertIn("If MMF移管_統合印刷許可(ActiveSheet) Then Exit Sub", before_print)
+        self.assertIn("Call MMF移管_通常処理停止", before_print)
+        route = S.split("Private Sub MMF移管_統合印刷実行(", 1)[1].split("\nEnd Sub", 1)[0]
+        for marker in ("ActiveWindow.SelectedSheets.Count <> 1", "MMF移管_保存済統合候補()", "xlPaperA4", "xlPortrait",
+                       "検証用・申告資料不可", "ws.PrintPreview EnableChanges:=False", "ws.PrintOut", "Set mIntegratedPrintSheet = Nothing"):
+            self.assertIn(marker, route)
+        self.assertLess(route.index("MMF移管_保存済統合候補()"), route.index("Set mIntegratedPrintSheet = ws"))
+        for marker in ("統合印刷ボタン保護 FAIL", "統合月次印刷範囲 FAIL", "統合印刷通常経路拒否 FAIL"):
+            self.assertIn(marker, S)
     def test_integration_readback_requires_source_comparison(self):
         f=S.split("Private Function MMF移管_統合保存読込(",1)[1].split("End Function",1)[0]
         for marker in ("HasFormula", "Not ws.Cells(r, c).Locked", "MMF移管_統合保存照合(ws, joined)", "MMF移管_統合識別検証(identity, joined)", "MMF移管_統合連続照合(joined, CStr(identity(2)))"):

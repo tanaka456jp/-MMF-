@@ -5,6 +5,8 @@ Option Explicit
 ' 既存MMFの台帳・数式・印刷を再利用し、銘柄ごとの独立シートを生成する。
 Private Const INDEX_NAME As String = "銘柄一覧"
 Private Const INDEX_TITLE As String = "有価証券取得費・銘柄一覧"
+Private Const START_NAME As String = "操作メニュー"
+Private Const START_TITLE As String = "有価証券取得費計算"
 Private Const EXCHANGE_SHEET As String = "取得費連携"
 Private Const REVIEW_SHEET As String = "取込確認"
 Private Const OPENING_SHEET As String = "期首残高確認"
@@ -156,6 +158,49 @@ Public Sub MMF銘柄_一覧表示()
     Dim ix As Worksheet
     Set ix = MMF銘柄_一覧取得()
     If Not ix Is Nothing Then ix.Activate
+End Sub
+
+Public Sub MMF銘柄_操作メニュー表示()
+    Dim menu As Worksheet, title As Variant
+    If ThisWorkbook.ProtectStructure Or ThisWorkbook.ReadOnly Then Exit Sub
+    On Error GoTo Failed
+    Set menu = MMF銘柄_シート(START_NAME)
+    If menu Is Nothing Then
+        Set menu = ThisWorkbook.Worksheets.Add(Before:=ThisWorkbook.Worksheets(1))
+        menu.Name = START_NAME
+        With menu
+            .Columns("A").ColumnWidth = 3
+            .Columns("B:E").ColumnWidth = 8
+            .Columns("F").ColumnWidth = 3
+            .Columns("G:J").ColumnWidth = 8
+            .Rows("4:7").RowHeight = 34
+            .Range("B1").Value2 = START_TITLE
+            .Range("B1").Font.Size = 18
+            .Range("B1").Font.Bold = True
+            .Range("B2").Value2 = "初回は「取引台帳を取込」。既存銘柄の明細・まとめ・移管は「銘柄一覧」を開きます。"
+            .Range("B2:J2").Merge
+            .Range("B2:J2").WrapText = True
+            .Rows(2).RowHeight = 32
+        End With
+    Else
+        title = menu.Range("B1").Value2
+        If IsError(title) Then GoTo Failed
+        If CStr(title) <> START_TITLE Or menu.Range("B1").HasFormula Then GoTo Failed
+    End If
+    Call MMF銘柄_確認ボタン(menu, "MMF_StartImport", menu.Range("B4:E4"), "取引台帳を取込", "MMF銘柄_一括取込")
+    Call MMF銘柄_確認ボタン(menu, "MMF_StartIndex", menu.Range("G4:J4"), "銘柄一覧", "MMF銘柄_一覧表示")
+    Call MMF銘柄_確認ボタン(menu, "MMF_StartReview", menu.Range("B5:E5"), "取込確認", "MMF銘柄_確認表示")
+    Call MMF銘柄_確認ボタン(menu, "MMF_StartOpening", menu.Range("G5:J5"), "期首残高確認", "MMF銘柄_期首表示")
+    Call MMF銘柄_確認ボタン(menu, "MMF_StartCheck", menu.Range("B6:E6"), "確認済計算", "MMF銘柄_確認済計算")
+    Call MMF銘柄_確認ボタン(menu, "MMF_StartCarry", menu.Range("G6:J6"), "翌年繰越候補", "MMF銘柄_繰越候補")
+    Call MMF銘柄_確認ボタン(menu, "MMF_StartCurrent", menu.Range("B7:E7"), "同一年の更新原本", "MMF銘柄_年内差分候補")
+    Call MMF銘柄_確認ボタン(menu, "MMF_StartNext", menu.Range("G7:J7"), "翌年分のみ取込候補", "MMF銘柄_翌年差分候補")
+    menu.Visible = xlSheetVisible
+    menu.Activate
+    Exit Sub
+Failed:
+    Call MMF銘柄_一覧表示
+    MsgBox "操作メニューを開けませんでした。「銘柄一覧」のボタンを使用してください。", vbExclamation
 End Sub
 
 Public Sub MMF銘柄_リンク処理(ByVal Sh As Object, ByVal Target As Hyperlink)
