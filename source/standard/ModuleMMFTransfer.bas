@@ -779,7 +779,8 @@ End Function
 ' Read-only adapter for a confirmed input table; never writes to the ledger.
 Public Sub MMF移管_追加原本取込()
     Dim ws As Worksheet, state As Variant
-    Dim chosen As Variant, r As Long, imported As Long, msg As String
+    Dim chosen As Variant, r As Long, c As Long, imported As Long, firstRow As Long, baseline As Double
+    Dim restored As Collection, finalSnapshot As Variant
     On Error GoTo Failed
     If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Then Exit Sub
     Set ws = ThisWorkbook.Worksheets("移管後追加入力")
@@ -790,10 +791,20 @@ Public Sub MMF移管_追加原本取込()
     Next r
     If CStr(ws.Range("B2").Value2) <> CStr(state(0)) Or CStr(ws.Range("B3").Value2) <> CStr(state(1)) Or CStr(ws.Range("B4").Value2) <> CStr(state(2)) Or CDbl(ws.Range("B5").Value2) <> CDbl(state(4)) Then Err.Raise vbObjectError + 994, , "開始情報が変化しました。"
     Call MMF移管_追加開始残高照合(ws, state)
-    If Application.CountA(ws.Range("A11:J510")) <> 0 Then Err.Raise vbObjectError + 994, , "既存入力を上書きしません。"
+    firstRow = 11: baseline = CDbl(state(4))
+    If Application.CountA(ws.Range("A11:J510")) <> 0 Then
+        ' Existing entries must match the verified copy before a second source can be added.
+        Set restored = MMF移管_保存済統合候補()
+        finalSnapshot = restored(restored.Count)
+        baseline = CDbl(finalSnapshot(0))
+        For c = 1 To 10
+            firstRow = Application.Max(firstRow, ws.Cells(ws.Rows.Count, c).End(xlUp).Row + 1)
+        Next c
+        If firstRow > 510 Then Err.Raise vbObjectError + 994, , "追加入力表の残り行がありません。"
+    End If
     chosen = Application.GetOpenFilename("Excel台帳 (*.xlsx;*.xlsm),*.xlsx;*.xlsm")
     If VarType(chosen) = vbBoolean Then Exit Sub
-    imported = MMF移管_追加原本経路(ws, CStr(chosen), CStr(state(0)), CDbl(state(4)))
+    imported = MMF移管_追加原本経路(ws, CStr(chosen), CStr(state(0)), baseline, firstRow)
     MsgBox CStr(imported) & "件を転記しました。口座と確認欄を原本に基づき入力してください。", vbInformation
     Exit Sub
 Failed:
@@ -801,13 +812,14 @@ Failed:
 End Sub
 
 ' Shared non-interactive path used by the file picker and the synthetic workbook test.
-Private Function MMF移管_追加原本経路(ByVal ws As Worksheet, ByVal path As String, ByVal code As String, ByVal baseline As Double) As Long
+Private Function MMF移管_追加原本経路(ByVal ws As Worksheet, ByVal path As String, ByVal code As String, ByVal baseline As Double, Optional ByVal firstRow As Long = 11) As Long
     Dim source As Workbook, opened As Workbook, rows As Collection
     Dim oldSecurity As Long, oldEvents As Boolean, captured As Boolean, errNo As Long, msg As String
     Dim expectedFormat As XlFileFormat
     On Error GoTo Failed
     If Not ws.ProtectContents Then Err.Raise vbObjectError + 994, , "保護済み入力表が必要です。"
-    If Application.CountA(ws.Range("A11:J510")) <> 0 Then Err.Raise vbObjectError + 994, , "既存入力を上書きしません。"
+    If firstRow < 11 Or firstRow > 510 Then Err.Raise vbObjectError + 994, , "追加入力表の残り行がありません。"
+    If Application.CountA(ws.Range("A" & firstRow & ":J510")) <> 0 Then Err.Raise vbObjectError + 994, , "既存入力を上書きしません。"
     Select Case LCase$(Mid$(path, InStrRev(path, ".") + 1))
         Case "xlsx": expectedFormat = xlOpenXMLWorkbook
         Case "xlsm": expectedFormat = xlOpenXMLWorkbookMacroEnabled
@@ -831,7 +843,7 @@ Private Function MMF移管_追加原本経路(ByVal ws As Worksheet, ByVal path 
     Set rows = MMF銘柄_移管追加原本候補(source, code, baseline)
     source.Close SaveChanges:=False
     Set source = Nothing
-    Call MMF移管_追加転記(ws, rows)
+    Call MMF移管_追加転記(ws, rows, firstRow)
     MMF移管_追加原本経路 = rows.Count
     GoTo Finish
 Failed:
@@ -847,12 +859,15 @@ Finish:
     If errNo <> 0 Then Err.Raise errNo, , msg
 End Function
 
-Private Sub MMF移管_追加転記(ByVal ws As Worksheet, ByVal rows As Collection)
+Private Sub MMF移管_追加転記(ByVal ws As Worksheet, ByVal rows As Collection, Optional ByVal firstRow As Long = 11)
     Dim data() As Variant, item As Variant, r As Long, writing As Boolean, errNo As Long, msg As String
+    Dim lastRow As Long
     On Error GoTo Failed
     If Not ws.ProtectContents Then Err.Raise vbObjectError + 994, , "保護済み入力表が必要です。"
     If rows Is Nothing Then Err.Raise vbObjectError + 994, , "追加対象がありません。"
-    If rows.Count = 0 Or rows.Count > 500 Then Err.Raise vbObjectError + 994, , "追加件数が不正です。"
+    If firstRow < 11 Or firstRow > 510 Or rows.Count = 0 Or rows.Count > 511 - firstRow Then _
+        Err.Raise vbObjectError + 994, , "取込件数に対して追加入力表の残り行が不足しています。"
+    lastRow = firstRow + rows.Count - 1
     ReDim data(1 To rows.Count, 1 To 9)
     For Each item In rows
         r = r + 1
@@ -870,15 +885,15 @@ Private Sub MMF移管_追加転記(ByVal ws As Worksheet, ByVal rows As Collecti
         End If
         data(r, 8) = "'" & CStr(item(7))
     Next item
-    If Application.CountA(ws.Range("A11:J510")) <> 0 Then Err.Raise vbObjectError + 994, , "入力先が変化しました。"
+    If Application.CountA(ws.Range("A" & firstRow & ":J510")) <> 0 Then Err.Raise vbObjectError + 994, , "入力先が変化しました。"
     writing = True
-    ws.Range("A11").Resize(rows.Count, 9).Value2 = data
-    If Application.CountA(ws.Range("D11:D510")) <> 0 Or Application.CountA(ws.Range("I11:I510")) <> 0 Then Err.Raise vbObjectError + 994, , "口座・確認欄は未確定である必要があります。"
+    ws.Range("A" & firstRow).Resize(rows.Count, 9).Value2 = data
+    If Application.CountA(ws.Range("D" & firstRow & ":D" & lastRow)) <> 0 Or Application.CountA(ws.Range("I" & firstRow & ":I" & lastRow)) <> 0 Then Err.Raise vbObjectError + 994, , "口座・確認欄は未確定である必要があります。"
     Exit Sub
 Failed:
     errNo = Err.Number: msg = Err.Description
     On Error Resume Next
-    If writing Then ws.Range("A11:I510").ClearContents
+    If writing Then ws.Range("A" & firstRow & ":I" & lastRow).ClearContents
     On Error GoTo 0
     Err.Raise errNo, , msg
 End Sub
@@ -905,6 +920,11 @@ Private Sub MMF移管_追加転記自己試験(ByVal ws As Worksheet)
     errNo = Err.Number
     On Error GoTo 0
     If errNo <> vbObjectError + 994 Or ws.Range("G11").Value2 <> 1400# Then Err.Raise vbObjectError + 987, , "追加転記上書き拒否 FAIL"
+    rows.Remove 1
+    rows.Add Array(45004#, 1#, "買付", Empty, 9#, 9#, 1200#, "synthetic later fill", Empty)
+    Call MMF移管_追加転記(ws, rows, 12)
+    If ws.Range("G11").Value2 <> 1400# Or ws.Range("G12").Value2 <> 1200# Then _
+        Err.Raise vbObjectError + 987, , "追加転記済み行保全 FAIL"
     ws.Unprotect Password:="1234"
 End Sub
 
@@ -1960,6 +1980,10 @@ Private Sub MMF移管_統合まとめ出力(ByVal target As Workbook, ByVal join
     Next existing
     Set ws = target.Worksheets.Add
     ws.Name = "統合口座別まとめ"
+    Call MMF移管_統合まとめ描画(ws, joined, identity)
+End Sub
+
+Private Sub MMF移管_統合まとめ描画(ByVal ws As Worksheet, ByVal joined As Collection, ByVal identity As Variant)
     With ws
         .Range("A1").Value2 = "統合口座別まとめ（未反映・申告資料不可）"
         .Range("A2:A3").NumberFormat = "@"
@@ -2134,8 +2158,8 @@ End Sub
 
 Private Function MMF移管_統合複製経路(ByVal original As Workbook, ByVal folder As String, ByVal joined As Collection, ByVal identity As Variant, ByRef backupPath As String) As String
     Dim fs As Object, drive As Object, ownFolder As Object, workPath As String, finalPath As String, ext As String
-    Dim app As Excel.Application, copied As Workbook, checkWs As Worksheet, msg As String, owned As Boolean, ws As Worksheet
-    Dim restored As Collection
+    Dim app As Excel.Application, copied As Workbook, checkWs As Worksheet, msg As String, owned As Boolean
+    Dim restored As Collection, previousHistory As Worksheet, previousSummary As Worksheet, appendAt As Long
     On Error GoTo Failed
     backupPath = ""
     If original.ReadOnly Or original.ProtectStructure Or original.Date1904 Then Err.Raise vbObjectError + 995, , "元ブックの状態が不正です"
@@ -2148,13 +2172,10 @@ Private Function MMF移管_統合複製経路(ByVal original As Workbook, ByVal 
         Case xlOpenXMLWorkbook: ext = ".xlsx"
         Case Else: Err.Raise vbObjectError + 995, , "複製対象の形式が不正です"
     End Select
-    For Each ws In original.Worksheets
-        If ws.Name = "移管統合保存試験" Then Err.Raise vbObjectError + 995, , "検証済み複製の再出力は禁止"
-        If VarType(ws.Range("A1").Value2) = vbString Then
-            If CStr(ws.Range("A1").Value2) = "移管統合保存試験（未反映・申告資料不可）" Then Err.Raise vbObjectError + 995, , "検証済み複製の再出力は禁止"
-        End If
-    Next ws
-    Set ws = Nothing
+    If MMF移管_統合保存組照合(original, previousHistory, previousSummary) Then
+        appendAt = MMF移管_統合追記開始(previousHistory, previousSummary, joined, identity)
+    End If
+    Set previousHistory = Nothing: Set previousSummary = Nothing
     Set fs = CreateObject("Scripting.FileSystemObject")
     If Not folder Like "[A-Za-z]:\*" Then Err.Raise vbObjectError + 995, , "固定ローカルドライブを選択してください"
     If Not fs.FolderExists(folder) Then Err.Raise vbObjectError + 995, , "保存先がありません"
@@ -2175,11 +2196,25 @@ Private Function MMF移管_統合複製経路(ByVal original As Workbook, ByVal 
     Call MMF移管_統合複製構成照合(original, copied, 0)
     app.Calculation = xlCalculationManual
     app.CalculateBeforeSave = False
-    Call MMF移管_統合保存出力(copied, joined)
-    Set checkWs = copied.Worksheets("移管統合保存試験")
-    Call MMF移管_統合識別出力(checkWs, identity)
-    Set checkWs = Nothing
-    Call MMF移管_統合まとめ出力(copied, joined, identity)
+    If appendAt = 0 Then
+        Call MMF移管_統合保存出力(copied, joined)
+        Set checkWs = copied.Worksheets("移管統合保存試験")
+        Call MMF移管_統合識別出力(checkWs, identity)
+        Set checkWs = Nothing
+        Call MMF移管_統合まとめ出力(copied, joined, identity)
+    Else
+        If Not MMF移管_統合保存組照合(copied, previousHistory, previousSummary) Then _
+            Err.Raise vbObjectError + 995, , "複製の追記先がありません。"
+        If MMF移管_統合追記開始(previousHistory, previousSummary, joined, identity) <> appendAt Then _
+            Err.Raise vbObjectError + 995, , "複製の追記位置が一致しません。"
+        previousHistory.Unprotect Password:="1234"
+        Call MMF移管_統合保存範囲出力(previousHistory, joined, appendAt)
+        previousHistory.Protect Password:="1234"
+        Call MMF移管_統合保存照合(previousHistory, joined)
+        previousSummary.Unprotect Password:="1234"
+        Call MMF移管_統合まとめ描画(previousSummary, joined, identity)
+        Set previousHistory = Nothing: Set previousSummary = Nothing
+    End If
     copied.Save
     copied.Close SaveChanges:=False
     Set copied = Nothing
@@ -2188,7 +2223,11 @@ Private Function MMF移管_統合複製経路(ByVal original As Workbook, ByVal 
     Set app = MMF移管_統合専用Excel(): owned = True
     Set copied = app.Workbooks.Open(Filename:=workPath, UpdateLinks:=0, ReadOnly:=True, AddToMru:=False)
     If Not copied.ReadOnly Or StrComp(copied.FullName, workPath, vbTextCompare) <> 0 Or Not (copied.Application Is app) Then Err.Raise vbObjectError + 995, , "複製再読込先不正"
-    Call MMF移管_統合複製構成照合(original, copied, 2)
+    If appendAt = 0 Then
+        Call MMF移管_統合複製構成照合(original, copied, 2)
+    Else
+        Call MMF移管_統合複製構成照合(original, copied, 0)
+    End If
     Set checkWs = copied.Worksheets("移管統合保存試験")
     Call MMF移管_統合保存照合(checkWs, joined)
     Call MMF移管_統合識別照合(checkWs, identity)
@@ -2209,6 +2248,7 @@ Failed:
     msg = Err.Description
     On Error Resume Next
     Set checkWs = Nothing
+    Set previousHistory = Nothing: Set previousSummary = Nothing
     If owned Then
         If Not copied Is Nothing Then
             If Not (copied Is original) And (copied.Application Is app) Then copied.Close SaveChanges:=False
@@ -2219,6 +2259,22 @@ Failed:
     ' バックアップと失敗した作業中ファイルは申告不可名のまま保全する。
     On Error GoTo 0
     Err.Raise vbObjectError + 995, , "統合複製出力失敗：" & msg
+End Function
+
+Private Function MMF移管_統合追記開始(ByVal history As Worksheet, ByVal summary As Worksheet, ByVal joined As Collection, ByVal identity As Variant) As Long
+    Dim stored As Collection, prefix As New Collection, lastSaved As Variant, firstAdded As Variant, i As Long
+    Set stored = MMF移管_統合保存読込(history, identity)
+    Call MMF移管_統合まとめ照合(summary, stored, identity)
+    If joined.Count <= stored.Count Then Err.Raise vbObjectError + 995, , "新規取引なし。検証済み複製の再出力は禁止です。"
+    For i = 1 To stored.Count
+        prefix.Add joined(i)
+    Next i
+    Call MMF移管_統合保存照合(history, prefix)
+    lastSaved = stored(stored.Count)
+    firstAdded = joined(stored.Count + 1)
+    If CDbl(firstAdded(0)) <= CDbl(lastSaved(0)) Then _
+        Err.Raise vbObjectError + 995, , "確認済み最終日以前の取引は追記できません。"
+    MMF移管_統合追記開始 = stored.Count + 1
 End Function
 
 Private Function MMF移管_統合保存行(ByVal rec As Variant) As Variant
@@ -2268,8 +2324,8 @@ Private Sub MMF移管_統合保存照合(ByVal ws As Worksheet, ByVal joined As 
 End Sub
 
 Private Sub MMF移管_統合保存出力(ByVal target As Workbook, ByVal joined As Collection, Optional ByVal injectStage As Long = 0)
-    Dim ws As Worksheet, existing As Worksheet, rec As Variant, vals As Variant, data() As Variant
-    Dim r As Long, c As Long, oldAlerts As Boolean, oldEvents As Boolean, errNo As Long, msg As String
+    Dim ws As Worksheet, existing As Worksheet
+    Dim oldAlerts As Boolean, oldEvents As Boolean, errNo As Long, msg As String
     Dim sheetCount As Long, rollbackFailed As Boolean, previousSheet As Object
     If target Is ThisWorkbook Then Err.Raise vbObjectError + 995, , "元台帳への統合保存は禁止"
     If target.ReadOnly Or target.ProtectStructure Or target.Date1904 Then Err.Raise vbObjectError + 995, , "複製先が書込不可"
@@ -2281,17 +2337,6 @@ Private Sub MMF移管_統合保存出力(ByVal target As Workbook, ByVal joined 
             If CStr(existing.Range("A1").Value2) = "移管統合保存試験（未反映・申告資料不可）" Then Err.Raise vbObjectError + 995, , "既存統合保存表を上書きしません"
         End If
     Next existing
-    ReDim data(1 To joined.Count, 1 To 19)
-    For Each rec In joined
-        vals = MMF移管_統合保存行(rec): r = r + 1
-        For c = 0 To 18
-            If c = 17 Or c = 18 Then
-                If Len(CStr(vals(c))) > 0 Then data(r, c + 1) = "'" & CStr(vals(c))
-            Else
-                data(r, c + 1) = vals(c)
-            End If
-        Next c
-    Next rec
     oldAlerts = Application.DisplayAlerts: oldEvents = Application.EnableEvents
     sheetCount = target.Worksheets.Count
     Set previousSheet = target.ActiveSheet
@@ -2302,12 +2347,8 @@ Private Sub MMF移管_統合保存出力(ByVal target As Workbook, ByVal joined 
     ws.Name = "移管統合保存試験"
     ws.Range("A1").Value2 = "移管統合保存試験（未反映・申告資料不可）"
     ws.Range("A5:S5").Value = Array("日付", "同日順", "種別", "口座", "特定数量", "特定外貨簿価", "特定円貨簿価", "一般数量", "一般外貨簿価", "一般円貨簿価", "一般円単価", "外貨損益", "円貨損益", "収録範囲", "取引数量", "取引外貨額", "取引円貨額", "証跡・台帳参照", "約定ID")
-    ws.Range("C6:D" & (joined.Count + 5)).NumberFormat = "@"
-    ws.Range("N6:N" & (joined.Count + 5)).NumberFormat = "@"
-    ws.Range("R6:S" & (joined.Count + 5)).NumberFormat = "@"
-    ws.Range("A6").Resize(joined.Count, 19).Value2 = data
+    Call MMF移管_統合保存範囲出力(ws, joined, 1)
     Call MMF移管_統合保存中断(injectStage, 2)
-    ws.Range("A6:A" & (joined.Count + 5)).NumberFormat = "yyyy/mm/dd"
     ws.Cells.Locked = True
     ws.Protect Password:="1234"
     Call MMF移管_統合保存照合(ws, joined)
@@ -2329,6 +2370,28 @@ Failed:
     On Error GoTo 0
     If rollbackFailed Then Err.Raise vbObjectError + 996, , "統合保存の復元失敗。複製を保存せず閉じてください。"
     Err.Raise errNo, , msg
+End Sub
+
+Private Sub MMF移管_統合保存範囲出力(ByVal ws As Worksheet, ByVal joined As Collection, ByVal first As Long)
+    Dim vals As Variant, data() As Variant, i As Long, r As Long, c As Long, firstRow As Long, lastRow As Long
+    firstRow = first + 5: lastRow = joined.Count + 5
+    ReDim data(1 To joined.Count - first + 1, 1 To 19)
+    For i = first To joined.Count
+        vals = MMF移管_統合保存行(joined(i))
+        r = i - first + 1
+        For c = 0 To 18
+            If c = 17 Or c = 18 Then
+                If Len(CStr(vals(c))) > 0 Then data(r, c + 1) = "'" & CStr(vals(c))
+            Else
+                data(r, c + 1) = vals(c)
+            End If
+        Next c
+    Next i
+    ws.Range("C" & firstRow & ":D" & lastRow).NumberFormat = "@"
+    ws.Range("N" & firstRow & ":N" & lastRow).NumberFormat = "@"
+    ws.Range("R" & firstRow & ":S" & lastRow).NumberFormat = "@"
+    ws.Range("A" & firstRow).Resize(UBound(data, 1), 19).Value2 = data
+    ws.Range("A" & firstRow & ":A" & lastRow).NumberFormat = "yyyy/mm/dd"
 End Sub
 
 Private Sub MMF移管_統合保存中断(ByVal injectStage As Long, ByVal currentStage As Long)
@@ -2730,9 +2793,11 @@ Private Sub MMF移管_統合保存組自己試験(ByVal book As Workbook, ByVal 
 End Sub
 
 Private Sub MMF移管_統合複製経路自己試験()
-    Dim fs As Object, folder As String, path As String, backupPath As String, resultPath As String, msg As String
-    Dim original As Workbook, joined As New Collection, ok As Boolean, created As Boolean, oldEvents As Boolean, oldAlerts As Boolean
-    Dim ev As New Collection, later As Collection, rec As Variant
+    Dim fs As Object, folder As String, path As String, backupPath As String, resultPath As String, nextPath As String, msg As String
+    Dim original As Workbook, savedCopy As Workbook, savedHistory As Worksheet, savedSummary As Worksheet
+    Dim joined As New Collection, ok As Boolean, created As Boolean, oldEvents As Boolean, oldAlerts As Boolean
+    Dim ev As New Collection, later As Collection, rec As Variant, extended As Collection, altered As New Collection
+    Dim identity As Variant, errNo As Long, pos As Long, i As Long
     oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts
     On Error GoTo Failed
     Application.EnableEvents = False: Application.DisplayAlerts = False
@@ -2751,15 +2816,47 @@ Private Sub MMF移管_統合複製経路自己試験()
     For Each rec In later
         joined.Add rec
     Next rec
-    resultPath = MMF移管_統合複製経路(original, folder, joined, Array("0001", "=synthetic name", "USD", 45002#), backupPath)
+    identity = Array("0001", "=synthetic name", "USD", 45002#)
+    resultPath = MMF移管_統合複製経路(original, folder, joined, identity, backupPath)
     If Not fs.FileExists(resultPath) Or Not fs.FileExists(backupPath) Then Err.Raise vbObjectError + 987, , "統合複製経路ファイル FAIL"
     If original.Worksheets.Count <> 1 Or original.Worksheets(1).Range("A1").Value2 <> "synthetic export" Then Err.Raise vbObjectError + 987, , "統合複製経路原本 FAIL"
+    Set savedCopy = Application.Workbooks.Open(Filename:=resultPath, UpdateLinks:=0, ReadOnly:=False, AddToMru:=False)
+    If Not MMF移管_統合保存組照合(savedCopy, savedHistory, savedSummary) Then Err.Raise vbObjectError + 987, , "統合追記試験の既存保存 FAIL"
+    On Error Resume Next
+    pos = MMF移管_統合追記開始(savedHistory, savedSummary, joined, identity)
+    errNo = Err.Number
+    On Error GoTo Failed
+    If errNo <> vbObjectError + 995 Then Err.Raise vbObjectError + 987, , "統合追記重複拒否 FAIL"
+    rec = joined(joined.Count)
+    Set ev = New Collection
+    ev.Add Array(45005#, 1#, "BUY", "特定口座", 10#, 10#, 1500#, "synthetic follow-up", "0009")
+    Set later = MMF移管_時系列試算(rec(4), rec(5), ev, "USD")
+    Set extended = MMF移管_追加連結(joined, later)
+    For i = 1 To extended.Count
+        rec = extended(i)
+        If i = 2 Then rec(12) = "altered proof"
+        altered.Add rec
+    Next i
+    On Error Resume Next
+    pos = MMF移管_統合追記開始(savedHistory, savedSummary, altered, identity)
+    errNo = Err.Number
+    On Error GoTo Failed
+    If errNo <> vbObjectError + 995 Then Err.Raise vbObjectError + 987, , "統合追記以前の証跡改変拒否 FAIL"
+    Set savedHistory = Nothing: Set savedSummary = Nothing
+    nextPath = MMF移管_統合複製経路(savedCopy, folder, extended, identity, backupPath)
+    If Not fs.FileExists(nextPath) Or Not fs.FileExists(backupPath) Then Err.Raise vbObjectError + 987, , "統合追記複製 FAIL"
+    Set savedHistory = savedCopy.Worksheets("移管統合保存試験")
+    Call MMF移管_統合保存照合(savedHistory, joined)
+    Set savedHistory = Nothing
     ok = True
     GoTo Finish
 Failed:
     msg = Err.Description
 Finish:
     On Error Resume Next
+    Set savedHistory = Nothing: Set savedSummary = Nothing
+    If Not savedCopy Is Nothing Then savedCopy.Close SaveChanges:=False
+    Set savedCopy = Nothing
     If Not original Is Nothing Then original.Close SaveChanges:=False
     Set original = Nothing
     If created Then fs.DeleteFolder folder, True
