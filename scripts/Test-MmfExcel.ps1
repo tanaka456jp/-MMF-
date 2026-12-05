@@ -83,7 +83,9 @@ try {
     Write-Output 'TRANSFER_XLSM_FIXTURE=START'
     $fixturePath = Join-Path $work 'synthetic-append.xlsm'
     $fixtureData = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $root 'tests/fixtures/mmf-native-append.json') | ConvertFrom-Json
+    $stage = 'create macro-enabled source fixture workbook'
     $sourceFixture = $excel.Workbooks.Add(-4167) # xlWBATWorksheet
+    $stage = 'write macro-enabled source fixture cells'
     $sourceFixture.Date1904 = $false
     $fixtureSheet = $sourceFixture.Worksheets.Item(1)
     $fixtureSheet.Name = 'SYNTH'
@@ -94,15 +96,20 @@ try {
             $value = $fixtureRow[$c]
             if ($null -eq $value) { continue }
             if ($value -isnot [string]) { $value = [double]$value }
-            $fixtureSheet.Cells.Item(5 + $r, 1 + $c).Value2 = $value
+            $fixtureCell = $fixtureSheet.Cells.Item(5 + $r, 1 + $c)
+            [void]$fixtureCell.GetType().InvokeMember('Value2', [Reflection.BindingFlags]::SetProperty, $null, $fixtureCell, @($value))
+            [void][Runtime.InteropServices.Marshal]::ReleaseComObject($fixtureCell)
         }
     }
+    $stage = 'insert synthetic Workbook_Open into source fixture'
     $fixtureCode = $sourceFixture.VBProject.VBComponents.Item($sourceFixture.CodeName).CodeModule
     $fixtureCode.AddFromString("Private Sub Workbook_Open()`r`n    Worksheets(1).Range(""G7"").Value2 = 9999`r`nEnd Sub")
     if (-not $sourceFixture.HasVBProject) { throw 'Synthetic xlsm missing its VBA project' }
+    $stage = 'save macro-enabled source fixture'
     $sourceFixture.SaveAs($fixturePath, 52) # xlOpenXMLWorkbookMacroEnabled
     [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($fixtureCode)
     [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($fixtureSheet)
+    $stage = 'close macro-enabled source fixture'
     $sourceFixture.Close($false)
     $sourceFixture = $null
     $fixtureHash = (Get-FileHash -LiteralPath $fixturePath -Algorithm SHA256).Hash
