@@ -169,6 +169,14 @@ class TransferJournal(unittest.TestCase):
             self.assertIn(marker,f)
         self.assertNotIn(".Save",f)
         self.assertNotIn(".Value2 =",f)
+
+    def test_repeated_native_import_rejects_overlapping_history_before_transferring(self):
+        extraction = SEC.split("Public Function MMF銘柄_移管追加原本候補(", 1)[1].split("\nEnd Function", 1)[0]
+        self.assertLess(extraction.index("If rejectOverlap And day <= baseline"), extraction.index("If day > baseline Then"))
+        self.assertIn('raw.Name & "!" & CStr(r)', extraction)
+        path = S.split("Private Function MMF移管_追加原本経路(", 1)[1].split("\nEnd Function", 1)[0]
+        self.assertLess(path.index("baseline, firstRow > 11)"), path.index("MMF移管_追加転記(ws, rows, firstRow)"))
+        self.assertIn("追加原本重複期間の拒否 FAIL", S)
         g=S.split("Public Function MMF移管_保存済統合候補()",1)[1].split("End Function",1)[0]
         for marker in ("MMF移管_繰越統合履歴()", "MMF移管_統合保存読込(ws, identity)", "MMF移管_統合保存照合(ws, expected)", "MMF移管_統合まとめ照合"):
             self.assertIn(marker,g)

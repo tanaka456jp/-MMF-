@@ -840,7 +840,7 @@ Private Function MMF移管_追加原本経路(ByVal ws As Worksheet, ByVal path 
         If expectedFormat <> xlOpenXMLWorkbook Or source.FileFormat <> xlOpenXMLStrictWorkbook Then _
             Err.Raise vbObjectError + 994, , "取込元の拡張子とExcelファイル形式が一致しません。"
     End If
-    Set rows = MMF銘柄_移管追加原本候補(source, code, baseline)
+    Set rows = MMF銘柄_移管追加原本候補(source, code, baseline, firstRow > 11)
     source.Close SaveChanges:=False
     Set source = Nothing
     Call MMF移管_追加転記(ws, rows, firstRow)
@@ -972,6 +972,15 @@ Private Sub MMF移管_追加原本自己試験(ByVal ws As Worksheet)
     If ws.Range("A12").Value2 <> 45004# Or ws.Range("C12").Value2 <> "売付" Or ws.Range("E12").Value2 <> 3# Or Not IsEmpty(ws.Range("G12").Value2) Then Err.Raise vbObjectError + 987, , "追加原本売付 FAIL"
     If Application.CountA(ws.Range("D11:D510")) <> 0 Or Application.CountA(ws.Range("I11:I510")) <> 0 Or ws.Range("H11").HasFormula Then Err.Raise vbObjectError + 987, , "追加原本未確定 FAIL"
     If Application.AutomationSecurity <> 3 Or Application.EnableEvents Then Err.Raise vbObjectError + 987, , "追加原本設定復元 FAIL"
+
+    ' A later row must not conceal a historical correction in a repeated import.
+    ws.Range("A12:I510").ClearContents
+    On Error Resume Next
+    n = MMF移管_追加原本経路(ws, path, "SYNTH|USD", 45003#, 12)
+    errNo = Err.Number
+    On Error GoTo Failed
+    If errNo <> vbObjectError + 967 Or Application.CountA(ws.Range("A12:J510")) <> 0 Or ws.Range("G11").Value2 <> 1400# Then _
+        Err.Raise vbObjectError + 987, , "追加原本重複期間の拒否 FAIL"
 
     ' Reopen the same source to establish that the import did not modify it.
     Set fixture = Application.Workbooks.Open(Filename:=path, UpdateLinks:=0, ReadOnly:=False, AddToMru:=False)

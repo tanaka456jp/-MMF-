@@ -640,7 +640,7 @@ Private Function MMF銘柄_原本期首(ByVal balance As Worksheet, ByVal sheetN
 End Function
 
 ' Extract only later native-source rows; account and yen confirmation remain mandatory.
-Public Function MMF銘柄_移管追加原本候補(ByVal source As Workbook, ByVal code As String, ByVal baseline As Double) As Collection
+Public Function MMF銘柄_移管追加原本候補(ByVal source As Workbook, ByVal code As String, ByVal baseline As Double, Optional ByVal rejectOverlap As Boolean = False) As Collection
     Dim raw As Worksheet, result As New Collection, headers As Variant, meta As Variant
     Dim r As Long, c As Long, last As Long, day As Double, prior As Double, kind As String, q As Double
     If source Is ThisWorkbook Then Err.Raise vbObjectError + 967, , "外部原本を指定してください。"
@@ -663,6 +663,8 @@ Public Function MMF銘柄_移管追加原本候補(ByVal source As Workbook, ByV
                         day = MMF銘柄_数値(raw.Cells(r, 1).Value2)
                         If day < 61# Or day > 2958465# Or day <> Fix(day) Or day < prior Then Err.Raise vbObjectError + 967, , "原本日付が不正です。"
                         prior = day
+                        If rejectOverlap And day <= baseline Then _
+                            Err.Raise vbObjectError + 967, , raw.Name & "!" & CStr(r) & "：確認済み最終日以前の取引があります。最終日後の明細だけを含む原本を指定してください。"
                         If day > baseline Then
                             kind = MMF銘柄_文字(raw.Cells(r, 2).Value2)
                             Select Case kind
@@ -672,7 +674,7 @@ Public Function MMF銘柄_移管追加原本候補(ByVal source As Workbook, ByV
                                 Case "売", "売付", "売却"
                                     kind = "売付": q = MMF銘柄_数値(raw.Cells(r, 5).Value2)
                                     If MMF銘柄_数値(raw.Cells(r, 3).Value2) <> 0 Then Err.Raise vbObjectError + 967, , "数量不整合"
-                                Case Else: Err.Raise vbObjectError + 967, , "未対応取引区分"
+                                Case Else: Err.Raise vbObjectError + 967, , raw.Name & "!" & CStr(r) & "：未対応取引区分「" & kind & "」"
                             End Select
                             If q <= 0 Or MMF銘柄_数値(raw.Cells(r, 6).Value2) <= 0 Then Err.Raise vbObjectError + 967, , "数量・外貨額不正"
                             result.Add Array(day, r, kind, Empty, q, raw.Cells(r, 6).Value2, raw.Cells(r, 7).Value2, raw.Name & "!" & CStr(r) & " / " & MMF銘柄_文字(raw.Cells(r, 11).Value2) & " p." & MMF銘柄_文字(raw.Cells(r, 12).Value2), Empty)
