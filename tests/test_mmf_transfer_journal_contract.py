@@ -173,7 +173,7 @@ class TransferJournal(unittest.TestCase):
             self.assertIn(marker, route)
         self.assertLess(route.index("MMF移管_保存済統合候補()"), route.index("MMF移管_統合印刷用ブック"))
         preparation = S.split("Private Function MMF移管_統合印刷用ブック(", 1)[1].split("\nEnd Function", 1)[0]
-        for marker in ("Workbooks.Add(xlWBATWorksheet)", "dest.Value2 = target.Value2", "xlPaperA4", "xlPortrait",
+        for marker in ("Workbooks.Add(xlWBATWorksheet)", "target.Offset(1, 0).Resize", 'Case 19: printed.Range("A1").Value2 = "月次残高"', "xlPaperA4", "xlPortrait",
                        "検証用・申告資料不可", "printedBook.Close SaveChanges:=False"):
             self.assertIn(marker, preparation)
         self.assertNotIn("target.Copy", preparation)

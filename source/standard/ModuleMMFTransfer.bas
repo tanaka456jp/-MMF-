@@ -2230,7 +2230,14 @@ Private Function MMF移管_統合印刷用ブック(ByVal source As Worksheet, B
     Set printed = printedBook.Worksheets(1)
     printed.Name = "統合まとめ（検証用）"
     Set dest = printed.Range("A1").Resize(target.Rows.Count, target.Columns.Count)
-    dest.Value2 = target.Value2
+    Select Case firstCol
+        Case 1: printed.Range("A1").Value2 = "取引明細・残高（丸め前）"
+        Case 10: printed.Range("A1").Value2 = "年次残高"
+        Case 19: printed.Range("A1").Value2 = "月次残高"
+    End Select
+    ' The headers and body are reconciled. The source's section caption row is not copied.
+    printed.Range("A2").Resize(target.Rows.Count - 1, target.Columns.Count).Value2 = _
+        target.Offset(1, 0).Resize(target.Rows.Count - 1, target.Columns.Count).Value2
     printed.Range("A1:H2").Font.Bold = True
     printed.Range("A2:H2").Interior.Color = RGB(228, 235, 243)
     printed.Range("A3:B" & target.Rows.Count).NumberFormat = "yyyy/mm/dd"
@@ -2937,14 +2944,28 @@ End Sub
 
 Private Sub MMF移管_統合印刷用ブック自己試験(ByVal source As Worksheet)
     Dim printedBook As Workbook, printed As Worksheet, success As Boolean
+    Dim modes As Variant, titles As Variant, i As Long
     On Error GoTo Finish
-    Set printedBook = MMF移管_統合印刷用ブック(source, 19)
-    Set printed = printedBook.Worksheets(1)
-    If printedBook.Worksheets.Count <> 1 Then GoTo Finish
-    If printed.Range("A2").Value2 <> source.Range("S5").Value2 Then GoTo Finish
-    If printed.PageSetup.PaperSize <> xlPaperA4 Or printed.PageSetup.Orientation <> xlPortrait Then GoTo Finish
-    If InStr(printed.PageSetup.CenterHeader, "申告資料不可") = 0 Then GoTo Finish
-    If Application.CountA(printed.Range("J1:Z20")) <> 0 Or printed.Shapes.Count <> 0 Then GoTo Finish
+    source.Unprotect Password:="1234"
+    source.Range("T4").Value2 = "synthetic unverified caption"
+    source.Protect Password:="1234"
+    modes = Array(1, 10, 19)
+    titles = Array("取引明細・残高（丸め前）", "年次残高", "月次残高")
+    For i = 0 To UBound(modes)
+        Set printedBook = MMF移管_統合印刷用ブック(source, CLng(modes(i)))
+        Set printed = printedBook.Worksheets(1)
+        If printedBook.Worksheets.Count <> 1 Then GoTo Finish
+        If printed.Range("A1").Value2 <> titles(i) Or Not IsEmpty(printed.Range("B1").Value2) Then GoTo Finish
+        If printed.Range("A2").Value2 <> source.Cells(5, modes(i)).Value2 Then GoTo Finish
+        If printed.Range("A4").Value2 <> source.Cells(7, modes(i)).Value2 Then GoTo Finish
+        If printed.Range("C4").Value2 <> source.Cells(7, modes(i) + 2).Value2 Then GoTo Finish
+        If printed.PageSetup.PaperSize <> xlPaperA4 Or printed.PageSetup.Orientation <> xlPortrait Then GoTo Finish
+        If InStr(printed.PageSetup.CenterHeader, "申告資料不可") = 0 Then GoTo Finish
+        If Application.CountA(printed.Range("J1:Z20")) <> 0 Or printed.Shapes.Count <> 0 Then GoTo Finish
+        Set printed = Nothing
+        printedBook.Close SaveChanges:=False
+        Set printedBook = Nothing
+    Next i
     success = True
 Finish:
     On Error Resume Next
