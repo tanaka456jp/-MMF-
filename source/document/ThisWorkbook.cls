@@ -232,6 +232,8 @@ Private Sub Workbook_Open()
     ' 各口座のA4印刷ボタンを設置・更新
     Call MMF印刷_ボタン設置
     Call MMF操作_ボタン設置
+    Call MMF銘柄_起動時設定
+    Call MMF銘柄_操作メニュー表示
 
 End Sub
 
@@ -251,12 +253,20 @@ End Sub
 ' 通常の出納帳・台帳や別ブックの印刷には介入しない。
 Private Sub Workbook_BeforePrint(Cancel As Boolean)
     On Error GoTo PrintFailed
+    Call MMF移管_通常処理停止
 
     If Not (ActiveWorkbook Is Me) Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then Exit Sub
 
-    If ActiveSheet.Name = "口座別まとめ" Then
+    If ActiveSheet.Name = "口座別まとめ" Or MMF銘柄_まとめ対象(ActiveSheet) Then
         If Not MMF口座_まとめ更新(False) Then Cancel = True
+        Exit Sub
+    End If
+    If MMF銘柄_口座種別(ActiveSheet) <> "" Then
+        If MMF移管_未対応行(ActiveSheet) > 0 Then
+            Cancel = True
+            MsgBox "未対応の特殊取引が記載されているため、印刷を中止しました。", vbExclamation
+        End If
         Exit Sub
     End If
     If ActiveSheet.Name <> "A4縦印刷" Then Exit Sub
@@ -276,10 +286,47 @@ End Sub
 Private Sub Workbook_SheetChange(ByVal Sh As Object, ByVal Target As Range)
     On Error GoTo ChangeFailed
     Call MMF台帳_構造変更時修復(Sh, Target)
+    If TypeName(Sh) <> "Worksheet" Then Exit Sub
+    If MMF銘柄_口座種別(Sh) <> "" Then
+        If Not Application.Intersect(Target, Sh.Range("B3:F4,A12:Y" & Sh.Rows.Count)) Is Nothing Then
+            Call MMF口座_まとめ未更新("台帳変更：" & Sh.Name, Sh)
+        End If
+        Exit Sub
+    End If
+    If MMF銘柄_まとめ対象(Sh) Then
+        If Not Application.Intersect(Target, Sh.Range("K5")) Is Nothing Then
+            Call MMF口座_まとめ未更新("集計設定変更", Sh)
+        End If
+        Exit Sub
+    End If
+    Select Case Sh.Name
+        Case "一般口座", "特定口座"
+            If Not Application.Intersect(Target, Sh.Range("B3:F4,A12:Y" & Sh.Rows.Count)) Is Nothing Then
+                Call MMF口座_まとめ未更新("台帳変更：" & Sh.Name, Sh)
+            End If
+        Case "為替データ"
+            Call MMF銘柄_為替変更
+            Call MMF口座_まとめ未更新("為替データ変更", Me.Worksheets("MMF取引台帳"))
+        Case "口座別まとめ"
+            If Not Application.Intersect(Target, Sh.Range("K2,K5")) Is Nothing Then
+                Call MMF口座_まとめ未更新("集計設定変更", Sh)
+            End If
+    End Select
     Exit Sub
 
 ChangeFailed:
     MsgBox "MMFの行変更時の数式確認に失敗しました。" & vbCrLf & _
            "台帳上部の「計算式修復」ボタンを押してください。" & vbCrLf & _
            Err.Description, vbExclamation, "外貨建MMF"
+End Sub
+
+Private Sub Workbook_SheetActivate(ByVal Sh As Object)
+    Dim activeWs As Worksheet
+    If TypeName(Sh) <> "Worksheet" Then Exit Sub
+    Set activeWs = Sh
+    Call MMF移管_統合まとめ表示時照合(activeWs)
+End Sub
+
+Private Sub Workbook_SheetFollowHyperlink(ByVal Sh As Object, ByVal Target As Hyperlink)
+    Call MMF銘柄_リンク処理(Sh, Target)
 End Sub

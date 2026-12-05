@@ -17,6 +17,7 @@ Public Function MMF台帳_対象(ByVal ws As Worksheet) As Boolean
         Case "MMF取引台帳", "一般口座", "特定口座"
             MMF台帳_対象 = True
     End Select
+    If MMF銘柄_口座種別(ws) <> "" Then MMF台帳_対象 = True
 End Function
 
 ' F7専用: 選択行の入力データを削除し、その下の入力だけを上へ詰める。
@@ -38,7 +39,7 @@ Private Sub MMF台帳_選択行編集(ByVal addMode As Boolean)
     Dim oldEvents As Boolean, oldScreen As Boolean, oldCalc As XlCalculation
     Dim wasProtected As Boolean, stateTaken As Boolean, success As Boolean
     Dim actionName As String, errDetail As String
-    Dim inputsBefore As Variant, dataChanged As Boolean
+    Dim inputsBefore As Variant, dataChanged As Boolean, summaryUpdated As Boolean
 
     If mRowHandling Then Exit Sub
     On Error GoTo Failed
@@ -172,7 +173,7 @@ CleanExit:
     On Error GoTo 0
     If success Then
         ' まとめ表の更新は任意。異常な別口座の取引があっても行編集を巻き戻さない。
-        Call MMF口座_まとめ更新(True)
+        summaryUpdated = MMF口座_まとめ更新(False)
         ' まとめ表の再集計後も操作元の台帳に戻す。
         ws.Activate
         If addMode Then
@@ -180,8 +181,13 @@ CleanExit:
         Else
             ws.Cells(selectedRows(n), 1).Select
         End If
-        MsgBox "安全な行" & actionName & "を実行しました。" & vbCrLf & _
-               "入力データと移動平均取得費を再計算しました。", vbInformation, "外貨建MMF"
+        If summaryUpdated Then
+            MsgBox "安全な行" & actionName & "を実行しました。" & vbCrLf & _
+                   "入力データと移動平均取得費を再計算しました。", vbInformation, "外貨建MMF"
+        Else
+            MsgBox "行" & actionName & "は実行済みです。ただし口座別まとめは未更新です。" & vbCrLf & _
+                   "入力・計算式を確認し、まとめ表更新を実行してください。", vbExclamation, "外貨建MMF"
+        End If
     End If
     Exit Sub
 
@@ -273,6 +279,7 @@ Public Sub MMF台帳_計算式修復()
         Exit Sub
     End If
     If MMF台帳_数式復元(ws, False) Then
+        Call MMF口座_まとめ未更新("計算式修復：" & ws.Name, ws)
         MsgBox "K:Yの計算式を修復しました。" & vbCrLf & _
                "A:Jの入力データは変更していません。", vbInformation, "外貨建MMF"
     End If
@@ -481,6 +488,9 @@ Private Function MMF操作_台帳バー(ByVal ws As Worksheet) As String
     If ws.Name = "MMF取引台帳" Then
         MMF操作_図形 ws, ws.Range("I9:J9"), "MMF_UI_Import", _
             "2口座作成", "MMF操作_口座作成", RGB(31, 90, 130)
+    ElseIf MMF銘柄_口座種別(ws) <> "" Then
+        MMF操作_図形 ws, ws.Range("I9:J9"), "MMF_UI_Import", _
+            "銘柄一覧へ", "MMF銘柄_一覧表示", RGB(31, 90, 130)
     Else
         MMF操作_図形 ws, ws.Range("I9:J9"), "MMF_UI_Import", _
             "別ブック取込", "MMF口座_別ブックから取込", RGB(31, 90, 130)

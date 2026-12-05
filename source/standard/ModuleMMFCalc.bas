@@ -171,3 +171,29 @@ Failed:
            errorText, vbExclamation, "外貨建MMF"
     Resume CleanUp
 End Function
+
+' No.1466 の国内株式（1株単位、取得・譲渡費用を反映済みの整数円）。
+' 直前の譲渡で再評価した残存株式の円価を、以後の買付費用と合算してから呼び出す。
+' 結果は税務単価、売却取得費、残存取得費、売却損益。
+Public Function MMFDomesticShareDisposal(ByVal heldQuantity As Double, ByVal heldCost As Double, _
+                                        ByVal soldQuantity As Double, ByVal netProceeds As Double) As Variant
+    Const MAX_EXCEL_INTEGER As Double = 999999999999999#
+    Dim quantity As Variant, cost As Variant, sold As Variant, unit As Variant
+    Dim basis As Variant, carried As Variant
+    If heldQuantity < 1# Or heldCost < 1# Or soldQuantity < 1# Or netProceeds < 0# Then GoTo Invalid
+    If heldQuantity > MAX_EXCEL_INTEGER Or heldCost > MAX_EXCEL_INTEGER Or netProceeds > MAX_EXCEL_INTEGER Then GoTo Invalid
+    If soldQuantity > heldQuantity Then GoTo Invalid
+    If heldQuantity <> Fix(heldQuantity) Or heldCost <> Fix(heldCost) Then GoTo Invalid
+    If soldQuantity <> Fix(soldQuantity) Or netProceeds <> Fix(netProceeds) Then GoTo Invalid
+
+    quantity = CDec(heldQuantity): cost = CDec(heldCost): sold = CDec(soldQuantity)
+    unit = Fix(cost / quantity)
+    If unit * quantity < cost Then unit = unit + CDec(1)
+    basis = unit * sold
+    carried = unit * (quantity - sold)
+    If basis > CDec(MAX_EXCEL_INTEGER) Or carried > CDec(MAX_EXCEL_INTEGER) Then GoTo Invalid
+    MMFDomesticShareDisposal = Array(CDbl(unit), CDbl(basis), CDbl(carried), CDbl(CDec(netProceeds) - basis))
+    Exit Function
+Invalid:
+    Err.Raise vbObjectError + 610, , "国内株式の数量と円貨額を、整数の確認済み金額で指定してください。"
+End Function
