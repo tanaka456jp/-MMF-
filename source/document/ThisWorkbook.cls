@@ -253,11 +253,10 @@ End Sub
 ' 通常の出納帳・台帳や別ブックの印刷には介入しない。
 Private Sub Workbook_BeforePrint(Cancel As Boolean)
     On Error GoTo PrintFailed
+    Call MMF移管_通常処理停止
 
     If Not (ActiveWorkbook Is Me) Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then Exit Sub
-    If MMF移管_統合印刷許可(ActiveSheet) Then Exit Sub
-    Call MMF移管_通常処理停止
 
     If ActiveSheet.Name = "口座別まとめ" Or MMF銘柄_まとめ対象(ActiveSheet) Then
         If Not MMF口座_まとめ更新(False) Then Cancel = True

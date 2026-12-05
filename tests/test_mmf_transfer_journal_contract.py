@@ -166,14 +166,18 @@ class TransferJournal(unittest.TestCase):
 
     def test_integrated_print_is_scoped_and_rechecks_before_output(self):
         before_print = W.split("Private Sub Workbook_BeforePrint(", 1)[1].split("\nEnd Sub", 1)[0]
-        self.assertIn("If MMF移管_統合印刷許可(ActiveSheet) Then Exit Sub", before_print)
-        self.assertIn("Call MMF移管_通常処理停止", before_print)
+        self.assertLess(before_print.index("Call MMF移管_通常処理停止"), before_print.index("If Not (ActiveWorkbook Is Me)"))
         route = S.split("Private Sub MMF移管_統合印刷実行(", 1)[1].split("\nEnd Sub", 1)[0]
-        for marker in ("ActiveWindow.SelectedSheets.Count <> 1", "MMF移管_保存済統合候補()", "xlPaperA4", "xlPortrait",
-                       "検証用・申告資料不可", "ws.PrintPreview EnableChanges:=False", "ws.PrintOut", "Set mIntegratedPrintSheet = Nothing"):
+        for marker in ("ActiveWindow.SelectedSheets.Count <> 1", "MMF移管_保存済統合候補()",
+                       "printedBook.Worksheets(1).PrintPreview EnableChanges:=False", "printedBook.Worksheets(1).PrintOut", "printedBook.Close SaveChanges:=False"):
             self.assertIn(marker, route)
-        self.assertLess(route.index("MMF移管_保存済統合候補()"), route.index("Set mIntegratedPrintSheet = ws"))
-        for marker in ("統合印刷ボタン保護 FAIL", "統合月次印刷範囲 FAIL", "統合印刷通常経路拒否 FAIL"):
+        self.assertLess(route.index("MMF移管_保存済統合候補()"), route.index("MMF移管_統合印刷用ブック"))
+        preparation = S.split("Private Function MMF移管_統合印刷用ブック(", 1)[1].split("\nEnd Function", 1)[0]
+        for marker in ("Workbooks.Add(xlWBATWorksheet)", "dest.Value2 = target.Value2", "xlPaperA4", "xlPortrait",
+                       "検証用・申告資料不可", "printedBook.Close SaveChanges:=False"):
+            self.assertIn(marker, preparation)
+        self.assertNotIn("target.Copy", preparation)
+        for marker in ("統合印刷ボタン保護 FAIL", "統合月次印刷範囲 FAIL", "統合印刷専用ブック FAIL"):
             self.assertIn(marker, S)
     def test_integration_readback_requires_source_comparison(self):
         f=S.split("Private Function MMF移管_統合保存読込(",1)[1].split("End Function",1)[0]

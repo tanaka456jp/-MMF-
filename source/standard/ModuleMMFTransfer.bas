@@ -1,8 +1,6 @@
 Attribute VB_Name = "ModuleMMFTransfer"
 Option Explicit
 
-Private mIntegratedPrintSheet As Worksheet
-
 ' 取得価額を引き継ぐ特定口座から一般口座への払出しを試算する。
 ' 通常売買に変換せず、原本・取引行・確定済みまとめ表へ一切書き込まない。
 ' 証券会社の払出し資料の取得費を使用。費用・NISA・他社・異名義等は対象外。
@@ -2194,53 +2192,71 @@ Finish:
     If errNo <> 0 Then Err.Raise errNo, , message
 End Sub
 
-Public Function MMF移管_統合印刷許可(ByVal ws As Worksheet) As Boolean
-    If mIntegratedPrintSheet Is Nothing Then Exit Function
-    MMF移管_統合印刷許可 = (ws Is mIntegratedPrintSheet)
-End Function
-
 Private Sub MMF移管_統合印刷実行(ByVal firstCol As Long, ByVal preview As Boolean)
-    Dim ws As Worksheet, target As Range, checked As Collection
-    Dim beforeArea As String, beforeTitles As String, beforeHeader As String, captured As Boolean, message As String
+    Dim ws As Worksheet, printedBook As Workbook, checked As Collection, message As String
     On Error GoTo Failed
-    If Not (ActiveWorkbook Is ThisWorkbook) Or Not mIntegratedPrintSheet Is Nothing Then Exit Sub
+    If Not (ActiveWorkbook Is ThisWorkbook) Then Exit Sub
     Set ws = ThisWorkbook.Worksheets("統合口座別まとめ")
     If Not (ActiveSheet Is ws) Or ActiveWindow.SelectedSheets.Count <> 1 Then _
         Err.Raise vbObjectError + 995, , "統合口座別まとめだけを選択してください。"
     Set checked = MMF移管_保存済統合候補()
-    Set target = MMF移管_印刷範囲(ws, firstCol)
     If Not preview Then
         If MsgBox("統合明細（申告資料不可）を既定のプリンターへ送信しますか？", vbYesNo + vbQuestion + vbDefaultButton2) <> vbYes Then Exit Sub
     End If
-    With ws.PageSetup
-        If .Orientation <> xlPortrait Or .PaperSize <> xlPaperA4 Or .Zoom <> False Or .FitToPagesWide <> 1 Then _
-            Err.Raise vbObjectError + 995, , "印刷設定をA4縦・横1ページにしてください。"
-        beforeArea = .PrintArea: beforeTitles = .PrintTitleRows: beforeHeader = .CenterHeader
-        captured = True
-        .PrintArea = target.Address
-        .PrintTitleRows = "$4:$5"
-        .CenterHeader = "検証用・申告資料不可" & vbLf & Replace(Left$(CStr(ws.Range("A2").Value2), 100), "&", "&&") & " " & CStr(ws.Range("A3").Value2)
-    End With
-    Set mIntegratedPrintSheet = ws
+    Set printedBook = MMF移管_統合印刷用ブック(ws, firstCol)
     If preview Then
-        ws.PrintPreview EnableChanges:=False
+        printedBook.Worksheets(1).PrintPreview EnableChanges:=False
     Else
-        ws.PrintOut
+        printedBook.Worksheets(1).PrintOut
     End If
     GoTo Finish
 Failed:
     message = Err.Description
 Finish:
-    Set mIntegratedPrintSheet = Nothing
     On Error Resume Next
-    If captured Then
-        ws.PageSetup.PrintArea = beforeArea
-        ws.PageSetup.PrintTitleRows = beforeTitles
-        ws.PageSetup.CenterHeader = beforeHeader
-    End If
+    If Not printedBook Is Nothing Then printedBook.Close SaveChanges:=False
     On Error GoTo 0
     If Len(message) > 0 Then MsgBox "統合まとめの印刷を中止しました：" & message, vbExclamation
 End Sub
+
+' Excel preview can offer workbook-wide printing. Only the selected table exists in this temporary book.
+Private Function MMF移管_統合印刷用ブック(ByVal source As Worksheet, ByVal firstCol As Long) As Workbook
+    Dim printedBook As Workbook, printed As Worksheet, target As Range, dest As Range
+    Dim col As Long, errNo As Long, message As String
+    On Error GoTo Failed
+    Set target = MMF移管_印刷範囲(source, firstCol)
+    Set printedBook = Application.Workbooks.Add(xlWBATWorksheet)
+    printedBook.Date1904 = False
+    Set printed = printedBook.Worksheets(1)
+    printed.Name = "統合まとめ（検証用）"
+    Set dest = printed.Range("A1").Resize(target.Rows.Count, target.Columns.Count)
+    dest.Value2 = target.Value2
+    printed.Range("A1:H2").Font.Bold = True
+    printed.Range("A2:H2").Interior.Color = RGB(228, 235, 243)
+    printed.Range("A3:B" & target.Rows.Count).NumberFormat = "yyyy/mm/dd"
+    printed.Range("D3:H" & target.Rows.Count).NumberFormat = "#,##0.########"
+    For col = 1 To target.Columns.Count
+        printed.Columns(col).ColumnWidth = target.Columns(col).ColumnWidth
+    Next col
+    With printed.PageSetup
+        .Orientation = xlPortrait
+        .PaperSize = xlPaperA4
+        .Zoom = False
+        .FitToPagesWide = 1
+        .FitToPagesTall = False
+        .PrintArea = dest.Address
+        .PrintTitleRows = "$1:$2"
+        .CenterHeader = "検証用・申告資料不可" & vbLf & Replace(Left$(CStr(source.Range("A2").Value2), 100), "&", "&&") & " " & CStr(source.Range("A3").Value2)
+    End With
+    Set MMF移管_統合印刷用ブック = printedBook
+    Exit Function
+Failed:
+    errNo = Err.Number: message = Err.Description
+    On Error Resume Next
+    If Not printedBook Is Nothing Then printedBook.Close SaveChanges:=False
+    On Error GoTo 0
+    Err.Raise errNo, , message
+End Function
 
 Public Sub MMF移管_統合明細プレビュー()
     Call MMF移管_統合印刷実行(1, True)
@@ -2910,13 +2926,32 @@ Private Sub MMF移管_統合保存組自己試験(ByVal book As Workbook, ByVal 
     Set printed = MMF移管_印刷範囲(rendered, 19)
     If printed.Row <> 4 Or printed.Column <> 19 Or printed.Columns.Count <> 8 Then _
         Err.Raise vbObjectError + 987, , "統合月次印刷範囲 FAIL"
-    If MMF移管_統合印刷許可(rendered) Then Err.Raise vbObjectError + 987, , "統合印刷通常経路拒否 FAIL"
+    Call MMF移管_統合印刷用ブック自己試験(rendered)
     rendered.Name = "統合口座別まとめ変更"
     On Error Resume Next
     Call MMF移管_統合保存組照合(book, history, summary)
     errNo = Err.Number
     On Error GoTo 0
     If errNo <> vbObjectError + 995 Then Err.Raise vbObjectError + 987, , "統合まとめ改名拒否 FAIL"
+End Sub
+
+Private Sub MMF移管_統合印刷用ブック自己試験(ByVal source As Worksheet)
+    Dim printedBook As Workbook, printed As Worksheet, success As Boolean
+    On Error GoTo Finish
+    Set printedBook = MMF移管_統合印刷用ブック(source, 19)
+    Set printed = printedBook.Worksheets(1)
+    If printedBook.Worksheets.Count <> 1 Then GoTo Finish
+    If printed.Range("A2").Value2 <> source.Range("S5").Value2 Then GoTo Finish
+    If printed.PageSetup.PaperSize <> xlPaperA4 Or printed.PageSetup.Orientation <> xlPortrait Then GoTo Finish
+    If InStr(printed.PageSetup.CenterHeader, "申告資料不可") = 0 Then GoTo Finish
+    If Application.CountA(printed.Range("J1:Z20")) <> 0 Or printed.Shapes.Count <> 0 Then GoTo Finish
+    success = True
+Finish:
+    On Error Resume Next
+    Set printed = Nothing
+    If Not printedBook Is Nothing Then printedBook.Close SaveChanges:=False
+    On Error GoTo 0
+    If Not success Then Err.Raise vbObjectError + 987, , "統合印刷専用ブック FAIL"
 End Sub
 
 Private Sub MMF移管_統合複製経路自己試験()
