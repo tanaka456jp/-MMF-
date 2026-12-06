@@ -239,6 +239,7 @@ try {
     if (-not (Test-Path -LiteralPath $fullStaged -PathType Leaf)) { throw 'Staged file missing' }
     $stage = 'synthetic native import and delta export: hash staged file'
     $stageHash = (Get-FileHash -LiteralPath $fullStaged -Algorithm SHA256).Hash
+    Write-Output 'NATIVE_INPUT_FORMULA_REJECTION=PASS'
     Write-Output 'DELTA_EXPORT=PASS'
     $book.Close($false)
     $book = $null

@@ -15,6 +15,7 @@ Private Const OPENING_TITLE As String = "有価証券期首残高・履歴確認
 Private Const FIRST_INDEX As Long = 5
 Private Const MAX_SECURITIES As Long = 200
 Private Const MAX_TRADES As Long = 5000
+Private Const FORMULA_INPUT_MESSAGE As String = "取込元または確認入力に数式があります。値を確認してください。"
 Private mBusy As Boolean
 ' テスト専用の状態。通常の操作では空欄・Falseのまま。
 Private mSmokeMode As Boolean
@@ -242,6 +243,17 @@ Failed:
     MsgBox "銘柄の表示を中止しました：" & Err.Description, vbExclamation
 End Sub
 
+Private Sub MMF銘柄_値入力を確認(ByVal source As Range)
+    Dim hasFormula As Variant
+    hasFormula = source.HasFormula
+    ' HasFormulaは、値と数式が混在する範囲に対してNullを返す。
+    If Not IsNull(hasFormula) Then
+        If Not CBool(hasFormula) Then Exit Sub
+    End If
+    Err.Raise vbObjectError + 963, , FORMULA_INPUT_MESSAGE & " " & _
+              source.Worksheet.Name & "!" & source.Address(False, False)
+End Sub
+
 Private Function MMF銘柄_文字(ByVal v As Variant) As String
     If IsError(v) Or IsNull(v) Then Err.Raise vbObjectError + 963, , "連携表にExcelエラーがあります。"
     MMF銘柄_文字 = Trim$(CStr(v))
@@ -384,6 +396,7 @@ Private Sub MMF銘柄_取込実行(ByVal reviewed As Boolean)
         lastRow = Application.Max(lastRow, src.Cells(src.Rows.Count, c).End(xlUp).Row)
     Next c
     If lastRow - headerRow > 100000 Or (lastRow = headerRow And Not reviewed) Then Err.Raise vbObjectError + 966, , "明細が空または上限超過です。"
+    Call MMF銘柄_値入力を確認(src.Range("A" & headerRow & ":P" & lastRow))
     If lastRow > headerRow Then a = src.Range("A" & headerRow + 1 & ":P" & lastRow).Value2
     Set groups = CreateObject("Scripting.Dictionary")
     Set names = CreateObject("Scripting.Dictionary")
@@ -758,6 +771,7 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
     On Error GoTo Failed
     If balance Is Nothing Then Err.Raise vbObjectError + 967, , "原本の残高照合シートがありません。"
     If Not MMF銘柄_原本見出し(balance, balanceHeaders) Then Err.Raise vbObjectError + 967, , "残高照合の列構成が異なります。"
+    Call MMF銘柄_値入力を確認(balance.Range("A5:L" & balance.Cells(balance.Rows.Count, "A").End(xlUp).Row))
     For Each raw In source.Worksheets
         Select Case raw.Name
             Case "取引一覧（統合）", "分配金（参考）", "残高照合", "資料収録状況", "原本検証", "集計・注記"
@@ -777,6 +791,7 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
                             last = Application.Max(last, raw.Cells(raw.Rows.Count, c).End(xlUp).Row)
                         Next c
                         If last - 5 > 2 * MAX_TRADES Then Err.Raise vbObjectError + 967, , "原本明細が上限超過です。"
+                        Call MMF銘柄_値入力を確認(raw.Range("A1:L" & last))
                         noTradeDay = 0#
                         If last > 5 Then
                         a = raw.Range("A6:L" & last).Value2
@@ -953,6 +968,7 @@ Private Function MMF銘柄_期首読込(ByVal names As Object, ByVal currencies 
     Set expected = CreateObject("Scripting.Dictionary")
     last = ws.Cells(ws.Rows.Count, "A").End(xlUp).Row
     If last - 4 <> 2 * names.Count Then Err.Raise vbObjectError + 968, , "銘柄と期首残高の行数が一致しません。"
+    Call MMF銘柄_値入力を確認(ws.Range("A4:J" & last))
     For r = 5 To last
         code = MMF銘柄_文字(ws.Cells(r, 1).Value2)
         acct = MMF銘柄_文字(ws.Cells(r, 4).Value2)
@@ -1733,6 +1749,7 @@ Public Sub MMF銘柄_差分候補()
     balanceHeaders = Array("基準日", "銘柄", "通貨", "期末数量（原本）", "前期末数量", "当期買付数量", "当期売付数量", "当期増減（口）", "差額（口）", "判定", "出典PDF", "PDF頁")
     Set balance = source.Worksheets("残高照合")
     If Not MMF銘柄_原本見出し(balance, balanceHeaders) Then Err.Raise vbObjectError + 972, , "残高照合の列構成が異なります。"
+    Call MMF銘柄_値入力を確認(balance.Range("A5:L" & balance.Cells(balance.Rows.Count, "A").End(xlUp).Row))
     For Each raw In source.Worksheets
         Select Case raw.Name
             Case "取引一覧（統合）", "分配金（参考）", "残高照合", "資料収録状況", "原本検証", "集計・注記"
@@ -1751,6 +1768,7 @@ Public Sub MMF銘柄_差分候補()
                             lastRaw = Application.Max(lastRaw, raw.Cells(raw.Rows.Count, c).End(xlUp).Row)
                         Next c
                         If lastRaw - 5 > 2 * MAX_TRADES Then Err.Raise vbObjectError + 972, , "原本明細が上限超過です。"
+                        Call MMF銘柄_値入力を確認(raw.Range("A1:L" & lastRaw))
                         If lastRaw > 5 Then
                             a = raw.Range("A6:L" & lastRaw).Value2
                             prior = 0#
@@ -3697,7 +3715,7 @@ End Sub
 ' CI専用。顧客ファイルを受け取らず、専用の空のコピー内で架空データだけを作成する。
 Public Function MMFDeltaSyntheticExportSelfTest() As String
     Dim ix As Worksheet, review As Worksheet, opening As Worksheet, candidate As Worksheet
-    Dim fs As Object, initialPath As String, updatedPath As String, outputPath As String
+    Dim fs As Object, initialPath As String, updatedPath As String, formulaPath As String, outputPath As String
     Dim oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean, errorNo As Long, errorText As String
     On Error GoTo Failed
     If mSmokeDiagnostic Then mSmokeStage = "isolation"
@@ -3728,7 +3746,18 @@ Public Function MMFDeltaSyntheticExportSelfTest() As String
     If mSmokeDiagnostic Then mSmokeStage = "fixture_updated"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Call MMF銘柄_合成原本(updatedPath, True)
-    mSmokeMode = True: mSmokeSource = initialPath
+    formulaPath = fs.BuildPath(ThisWorkbook.Path, "synthetic-formula.xlsx")
+    Call MMF銘柄_合成原本(formulaPath, False, "trade")
+    mSmokeMode = True: mSmokeSource = formulaPath
+    If mSmokeDiagnostic Then mSmokeStage = "reject_original_formula"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    Call MMF銘柄_合成入力数式拒否(False)
+    mSmokeSource = fs.BuildPath(ThisWorkbook.Path, "synthetic-balance-formula.xlsx")
+    Call MMF銘柄_合成原本(mSmokeSource, False, "balance")
+    If mSmokeDiagnostic Then mSmokeStage = "reject_original_balance_formula"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    Call MMF銘柄_合成入力数式拒否(False)
+    mSmokeSource = initialPath
     If mSmokeDiagnostic Then mSmokeStage = "native_import"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Call MMF銘柄_取込実行(False)
@@ -3743,6 +3772,16 @@ Public Function MMFDeltaSyntheticExportSelfTest() As String
     review.Range("P5:P7").Value2 = "確認済"
     opening.Range("E5:G6").Value2 = 0#
     opening.Range("H5:H6").Value2 = "確認済"
+    If mSmokeDiagnostic Then mSmokeStage = "reject_review_formula"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    review.Range("K5").Formula = "=10000+10000"
+    Call MMF銘柄_合成入力数式拒否(True)
+    review.Range("K5").Value2 = 20000#
+    If mSmokeDiagnostic Then mSmokeStage = "reject_opening_formula"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    opening.Range("E5").Formula = "=0"
+    Call MMF銘柄_合成入力数式拒否(True)
+    opening.Range("E5").Value2 = 0#
     If mSmokeDiagnostic Then mSmokeStage = "confirmed_calculation"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Call MMF銘柄_取込実行(True)
@@ -3750,6 +3789,10 @@ Public Function MMFDeltaSyntheticExportSelfTest() As String
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     If MMF銘柄_差分既存照合() <> 3 Then Err.Raise vbObjectError + 986, , "初回合成取込が不一致です。"
     Call MMF銘柄_合成売却前照合
+    mSmokeSource = formulaPath
+    If mSmokeDiagnostic Then mSmokeStage = "reject_delta_formula"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    Call MMF銘柄_合成入力数式拒否(False, True)
     If mSmokeDiagnostic Then mSmokeStage = "delta_candidate"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     mSmokeSource = updatedPath
@@ -3785,7 +3828,26 @@ Failed:
     Err.Raise errorNo, , errorText
 End Function
 
-Private Sub MMF銘柄_合成原本(ByVal filePath As String, ByVal updated As Boolean)
+Private Sub MMF銘柄_合成入力数式拒否(ByVal reviewed As Boolean, Optional ByVal difference As Boolean = False)
+    Dim detail As String, sheetCount As Long, windowCount As Long
+    sheetCount = ThisWorkbook.Worksheets.Count
+    windowCount = Application.ProtectedViewWindows.Count
+    On Error Resume Next
+    If difference Then
+        Call MMF銘柄_差分候補
+    Else
+        Call MMF銘柄_取込実行(reviewed)
+    End If
+    detail = Err.Description
+    Err.Clear
+    On Error GoTo 0
+    If InStr(1, detail, FORMULA_INPUT_MESSAGE, vbBinaryCompare) = 0 Or _
+       ThisWorkbook.Worksheets.Count <> sheetCount Or Application.ProtectedViewWindows.Count <> windowCount Then
+        Err.Raise vbObjectError + 986, , "合成入力の数式拒否・状態保全が不合格です。"
+    End If
+End Sub
+
+Private Sub MMF銘柄_合成原本(ByVal filePath As String, ByVal updated As Boolean, Optional ByVal formulaInput As String = "")
     Dim wb As Workbook, raw As Worksheet, bal As Worksheet, fs As Object
     Dim errorNo As Long, errorText As String
     On Error GoTo Failed
@@ -3808,6 +3870,8 @@ Private Sub MMF銘柄_合成原本(ByVal filePath As String, ByVal updated As Bo
         bal.Range("A8:L8").Value = Array(CDbl(DateSerial(2025, 9, 30)), raw.Name, "USD", 210#, 210#, 0#, 0#, 0#, 0#, "一致", "fixture.pdf", "7")
         bal.Range("A9:L9").Value = Array(CDbl(DateSerial(2025, 12, 31)), raw.Name, "USD", 210#, 210#, 0#, 0#, 0#, 0#, "一致", "fixture.pdf", "8")
     End If
+    If formulaInput = "trade" Then raw.Range("G6").Formula = "=10000+10000"
+    If formulaInput = "balance" Then bal.Range("D6").Formula = "=250"
     wb.SaveAs Filename:=filePath, FileFormat:=xlOpenXMLWorkbook
     wb.Close SaveChanges:=False
     Exit Sub

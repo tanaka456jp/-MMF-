@@ -5,6 +5,19 @@ ROOT = Path(__file__).resolve().parents[1]
 MOD = (ROOT / "source/standard/ModuleMMFSecurities.bas").read_text(encoding="utf-8")
 
 class NativeImportContracts(unittest.TestCase):
+    def test_formula_rejection_precedes_input_reading_or_ledger_commit(self):
+        handler = MOD.split("Private Sub MMF銘柄_値入力を確認(", 1)[1].split("End Sub", 1)[0]
+        self.assertIn("source.HasFormula", handler)
+        self.assertIn("If Not IsNull(hasFormula) Then", handler)
+        self.assertIn("FORMULA_INPUT_MESSAGE", handler)
+        self.assertIn('MMF銘柄_値入力を確認(src.Range("A" & headerRow', MOD)
+        self.assertIn('MMF銘柄_値入力を確認(raw.Range("A1:L" & last))', MOD)
+        self.assertIn('MMF銘柄_値入力を確認(ws.Range("A4:J" & last))', MOD)
+        test = MOD.split("Public Function MMFDeltaSyntheticExportSelfTest()", 1)[1].split("End Function", 1)[0]
+        self.assertIn('MMF銘柄_値入力を確認(raw.Range("A1:L" & lastRaw))', MOD)
+        self.assertEqual(MOD.count('MMF銘柄_値入力を確認(balance.Range("A5:L"'), 2)
+        self.assertEqual(test.count("Call MMF銘柄_合成入力数式拒否("), 5)
+
     def test_native_file_extensions_and_fallback(self):
         self.assertIn("*.xlsm;*.xlsx", MOD)
         self.assertIn("Call MMF銘柄_原本取込(source, sourceView)", MOD)
