@@ -62,3 +62,7 @@ Runnerの有効化には隔離環境の準備と管理者による明示的な�
 Windows Excel の合成データ試験で、先頭・途中に空行のある台帳、日付の逆転、前行の残高式欠落、行削除、保存後の通常起動を確認した。備考や数式のある行を空行扱いしないことをVBAの拒否結果で検証し、空行を残したまま翌年分を複製、再読込した。新しい売却の取得費6,000円、譲渡益4,000円、残存取得費42,000円を照合し、同じ原本の再取込で明細が増えないことを確認した。
 
 取引台帳の取込元は保護ビューで開く。通常の xlsx と VBA を含む xlsm を使い、元ファイルのSHA256を照合した。命令の入っていないExcel 4.0マクロシートを含む合成原本を使用し、転記前に専用の拒否エラーが返り、保護ビューが閉じることを確認した。従来の為替取得に使用する .xls はこの取引台帳取込の対象外。[Microsoft Excelの保護ビュー](https://learn.microsoft.com/ja-jp/office/vba/api/excel.protectedviewwindow) [ExcelのAutomationSecurity](https://learn.microsoft.com/ja-jp/office/vba/api/excel.application.automationsecurity)
+
+## 2026-12-06 統合口座台帳の実機CI
+
+`9af09d435db4d66a22fa0e080fbf6c0c51297a77` の静的CIは286件すべて合格。専用の Windows Excel で VBA のコンパイル、移管・口座別台帳の保存、再読込、欄内外の改変拒否、証跡・約定 ID を保った追記と既存回帰試験が合格した。専用実機CIの検証データはすべて合成。 [静的CI](https://github.com/tanaka456jp/-MMF-/actions/runs/47613070399) [Windows Excel総合実機CI](https://github.com/tanaka456jp/-MMF-/actions/runs/47613067484)

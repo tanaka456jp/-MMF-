@@ -154,6 +154,12 @@ try {
         throw 'Domestic full disposal failed to clear the validated balance'
     }
     Write-Output 'DOMESTIC_TAX_REFERENCE=PASS'
+    $stage = 'general equity tax replay including transfer'
+    $generalEquityMacro = "'" + $book.Name + "'!ModuleMMFCalc.MMFGeneralEquityTaxSelfTest"
+    if ([string]$excel.Run($generalEquityMacro) -cne 'PASS') {
+        throw 'General equity tax replay differs from the independent reference'
+    }
+    Write-Output 'GENERAL_EQUITY_TAX_REPLAY=PASS'
     $stage = 'synthetic delta probe before save'
     $probeMacro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaProbe"
     if ([string]$excel.Run($probeMacro) -cne 'PASS') { throw 'Delta module probe failed before save' }
@@ -251,6 +257,10 @@ try {
     if (-not $book.ReadOnly) { throw 'Staged copy must be read-only' }
     $reimportMacro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaSyntheticReimportSelfTest"
     if ([string]$excel.Run($reimportMacro) -cne 'PASS') { throw 'Synthetic delta reimport failed' }
+    $stage = 'general equity tax from saved ledger'
+    $generalEquityLedgerMacro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFGeneralEquityLedgerSmoke"
+    if ([string]$excel.Run($generalEquityLedgerMacro) -cne 'PASS') { throw 'Tax replay did not read actual saved ledger amounts' }
+    Write-Output 'GENERAL_EQUITY_SAVED_LEDGER=PASS'
     $book.Close($false)
     $book = $null
     if ((Get-FileHash -LiteralPath $fullStaged -Algorithm SHA256).Hash -ne $stageHash) { throw 'Staged file hash changed' }

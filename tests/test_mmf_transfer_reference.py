@@ -43,14 +43,10 @@ def scenario():
     ]
 
 
-def write_journal(path, rows, formula=None):
+def worksheet_xml(records, formula=None):
     out = ET.Element("worksheet")
     ET.SubElement(out, "sheetProtection", sheet="1")
     data = ET.SubElement(out, "sheetData")
-    records = [
-        (REFERENCE.TITLE,), ("銘柄コード", "SYNTH"), ("銘柄名", "Synthetic USD"),
-        ("通貨", "USD", "移管基準日", D(45001)), REFERENCE.HEADERS, *rows,
-    ]
     for i, values in enumerate(records, 1):
         target = ET.SubElement(data, "row", r=str(i))
         for j, value in enumerate(values):
@@ -65,18 +61,53 @@ def write_journal(path, rows, formula=None):
                 ET.SubElement(cell, "v").text = str(value)
             if ref == formula:
                 ET.SubElement(cell, "f").text = "1+1"
-    book = (
-        '<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-        f'<sheets><sheet name="{REFERENCE.SHEET}" r:id="rId1"/></sheets></workbook>'
-    )
-    relations = (
-        '<Relationships><Relationship Id="rId1" Type="urn:test/worksheet" '
-        'Target="worksheets/sheet1.xml"/></Relationships>'
-    )
+    return ET.tostring(out, encoding="utf-8")
+
+
+def write_journal(path, rows, formula=None, *, projections=None):
+    schema = (None, None, None, "口座台帳 v1") if projections is not None else ()
+    records = [
+        (REFERENCE.TITLE,), ("銘柄コード", "SYNTH", *schema), ("銘柄名", "Synthetic USD"),
+        ("通貨", "USD", "移管基準日", D(45001)), REFERENCE.HEADERS, *rows,
+    ]
+    sheets = {REFERENCE.SHEET: worksheet_xml(records, formula)}
+    for name, projection in (projections or {}).items():
+        sheets[name] = worksheet_xml(projection)
     with ZipFile(path, "w") as package:
-        package.writestr("xl/workbook.xml", book)
-        package.writestr("xl/_rels/workbook.xml.rels", relations)
-        package.writestr("xl/worksheets/sheet1.xml", ET.tostring(out, encoding="utf-8"))
+        workbook = ET.Element("workbook", {"xmlns:r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships"})
+        catalog = ET.SubElement(workbook, "sheets")
+        relations = ET.Element("Relationships")
+        for index, (name, sheet) in enumerate(sheets.items(), 1):
+            rel = f"rId{index}"
+            target = f"worksheets/sheet{index}.xml"
+            ET.SubElement(catalog, "sheet", {"name": name, "r:id": rel})
+            ET.SubElement(relations, "Relationship", Id=rel, Type="urn:test/worksheet", Target=target)
+            package.writestr(f"xl/{target}", sheet)
+        package.writestr("xl/workbook.xml", ET.tostring(workbook, encoding="utf-8"))
+        package.writestr("xl/_rels/workbook.xml.rels", ET.tostring(relations, encoding="utf-8"))
+
+
+def bare_transfer_views():
+    headers = (
+        "日付", "同日順", "種別", "口座", "数量増減", "残高数量", "外貨取得費残高",
+        "円貨取得費残高", "口座内取得単価（円）", "外貨譲渡損益", "円貨譲渡損益",
+        "取引外貨額", "取引円貨額", "証跡・台帳参照", "約定ID", "収録範囲",
+    )
+    result = {}
+    for account, opening, move, balance in (
+        ("特定口座", (20, 40, 2000, 100), -10, (10, 20, 1000, 100)),
+        ("一般口座", (0, 0, 0, None), 10, (10, 20, 1000, 100)),
+    ):
+        result[f"統合{account}台帳"] = [
+            ("統合口座台帳（申告資料不可）",),
+            (account, "SYNTH", "USD"),
+            ("統合済み履歴を表示。移管・追加は銘柄一覧から実行してください。",),
+            (),
+            headers,
+            (45001, 0, REFERENCE.BOUNDARY, account, None, *opening, *([None] * 6), REFERENCE.OPENING_SCOPE),
+            (45002, 1, "TRANSFER", account, move, *balance, None, None, 20, 1000, "synthetic", None, REFERENCE.TRANSFER_SCOPE),
+        ]
+    return result
 
 
 class TransferReplayTest(unittest.TestCase):
@@ -160,6 +191,27 @@ class TransferReplayTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertNotIn("private", proc.stderr)
         self.assertNotIn("account.xlsm", proc.stderr)
+
+    def test_independent_account_views_and_rejection_of_extra_figures(self):
+        rows = [
+            row(45001, 0, REFERENCE.BOUNDARY, None, (20, 40, 2000), (0, 0, 0), None),
+            row(45002, 1, "TRANSFER", "特定口座", (10, 20, 1000), (10, 20, 1000), 100,
+                amounts=(10, 20, 1000), evidence=True),
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "synthetic-project.xlsm"
+            projections = bare_transfer_views()
+            write_journal(path, rows, projections=projections)
+            self.assertEqual(REFERENCE.verify(*REFERENCE.read_ledger(path)), (2, 1, 0))
+            ordinary = projections["統合一般口座台帳"]
+            ordinary[-1] += (999,)
+            write_journal(path, rows, projections=projections)
+            with self.assertRaisesRegex(REFERENCE.LedgerMismatch, "projection cells"):
+                REFERENCE.read_ledger(path)
+            projections.pop("統合一般口座台帳")
+            write_journal(path, rows, projections=projections)
+            with self.assertRaisesRegex(REFERENCE.LedgerMismatch, "projection pair"):
+                REFERENCE.read_ledger(path)
 
     def test_read_only_file_and_formula_rejection(self):
         with tempfile.TemporaryDirectory() as folder:

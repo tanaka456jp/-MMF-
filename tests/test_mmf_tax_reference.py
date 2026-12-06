@@ -2,6 +2,7 @@
 
 import unittest
 from decimal import Decimal, ROUND_CEILING, localcontext
+from pathlib import Path
 
 
 class MMFTaxReference(unittest.TestCase):
@@ -36,3 +37,18 @@ class MMFTaxReference(unittest.TestCase):
             proportional_second = (first_cost - proportional_first + 4_350_000) * 6000 / second_quantity
             self.assertEqual((first_basis - proportional_first).quantize(Decimal("0.01")), Decimal("2142.86"))
             self.assertEqual((second_basis - proportional_second).quantize(Decimal("0.01")), Decimal("4571.43"))
+
+
+    def test_stock_tax_report_reconciles_source_before_replaying_sales(self):
+        root = Path(__file__).resolve().parents[1]
+        securities = (root / "source/standard/ModuleMMFSecurities.bas").read_text(encoding="utf-8-sig")
+        transfers = (root / "source/standard/ModuleMMFTransfer.bas").read_text(encoding="utf-8-sig")
+        report = securities.split("Public Sub MMF銘柄_一般株式取得費()", 1)[1].split("End Sub", 1)[0]
+        self.assertLess(report.index("MMF移管_一般株式履歴"), report.index("MMF一般株式明細"))
+        self.assertLess(report.index("MMF一般株式明細"), report.index("Workbooks.Add"))
+        reader = transfers.split("Public Function MMF移管_一般株式履歴(", 1)[1].split("End Function", 1)[0]
+        self.assertIn("MMF移管_保存済統合候補()", reader)
+        self.assertLess(reader.index("MMF移管_株式円貨額照合"), reader.index("Set MMF移管_一般株式履歴 = replay"))
+        check = transfers.split("Private Sub MMF移管_株式円貨額照合(", 1)[1].split("End Sub", 1)[0]
+        self.assertIn("MMF為替_取得(raw(1, 1), raw(1, 8), ccy)", check)
+        self.assertIn("If yen <> CDbl(rec(11)) Then GoTo Invalid", check)

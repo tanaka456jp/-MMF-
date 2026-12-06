@@ -35,74 +35,130 @@ def text_at(node):
     return "".join(direct + runs)
 
 
+def worksheet_cells(xlsx, workbook, relations, shared, name, *, journal=False):
+    sheets = [node for node in workbook.findall("{*}sheets/{*}sheet") if node.get("name") == name]
+    if len(sheets) != 1:
+        raise LedgerMismatch("verified sheet")
+    rel_id = next(value for key, value in sheets[0].attrib.items() if key.endswith("}id"))
+    relation, = (node for node in relations if node.get("Id") == rel_id)
+    if relation.get("TargetMode") == "External" or not relation.get("Type", "").endswith("/worksheet"):
+        raise LedgerMismatch("verified worksheet relation")
+    target = relation.get("Target")
+    part = PurePosixPath(target.lstrip("/") if target.startswith("/") else f"xl/{target}")
+    if not part.is_relative_to("xl/worksheets") or ".." in part.parts:
+        raise LedgerMismatch("verified worksheet part")
+    sheet = ET.fromstring(xlsx.read(str(part)))
+    protection = sheet.find("{*}sheetProtection")
+    if protection is None or protection.get("sheet") not in {"1", "true"}:
+        raise LedgerMismatch("verified sheet protection")
+    cells = {}
+    for cell in sheet.findall("{*}sheetData/{*}row/{*}c"):
+        address = cell.attrib["r"]
+        if journal and not re.fullmatch(r"[A-S][1-9][0-9]*", address):
+            continue
+        if not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]*", address):
+            raise LedgerMismatch("invalid cell address")
+        if cell.find("{*}f") is not None or address in cells:
+            raise LedgerMismatch(f"unexpected formula or duplicate at {address}")
+        cell_type = cell.get("t", "n")
+        value = cell.findtext("{*}v")
+        if cell_type == "inlineStr":
+            decoded = text_at(cell.find("{*}is"))
+        elif value is None:
+            continue
+        elif cell_type == "s":
+            index = int(value)
+            if not 0 <= index < len(shared):
+                raise LedgerMismatch(f"invalid shared string at {address}")
+            decoded = shared[index]
+        elif cell_type == "n":
+            decoded = Decimal(value)
+        else:
+            raise LedgerMismatch(f"invalid value type at {address}")
+        cells[address] = decoded
+    return cells
+
+
 def read_ledger(path):
-    """Read immutable cell values from the saved journal without starting Excel."""
+    """Read and cross-check the protected saved worksheets without starting Excel."""
     with ZipFile(path) as xlsx:
         workbook = ET.fromstring(xlsx.read("xl/workbook.xml"))
         props = workbook.find("{*}workbookPr")
         if props is not None and props.get("date1904") in {"1", "true"}:
             raise LedgerMismatch("date system")
-        sheets = [s for s in workbook.findall("{*}sheets/{*}sheet") if s.get("name") == SHEET]
-        if len(sheets) != 1:
-            raise LedgerMismatch("journal sheet")
-        rel_id = next(v for k, v in sheets[0].attrib.items() if k.endswith("}id"))
-        rels = ET.fromstring(xlsx.read("xl/_rels/workbook.xml.rels"))
-        rel, = (r for r in rels if r.get("Id") == rel_id)
-        if rel.get("TargetMode") == "External" or not rel.get("Type", "").endswith("/worksheet"):
-            raise LedgerMismatch("journal relation")
-        target = rel.get("Target")
-        part = PurePosixPath(target.lstrip("/") if target.startswith("/") else f"xl/{target}")
-        if not part.is_relative_to("xl/worksheets") or ".." in part.parts:
-            raise LedgerMismatch("journal part")
-        sheet = ET.fromstring(xlsx.read(str(part)))
-        protection = sheet.find("{*}sheetProtection")
-        if protection is None or protection.get("sheet") not in {"1", "true"}:
-            raise LedgerMismatch("journal protection")
+        relations = ET.fromstring(xlsx.read("xl/_rels/workbook.xml.rels"))
         shared = []
         if "xl/sharedStrings.xml" in xlsx.namelist():
             shared = [text_at(si) for si in ET.fromstring(xlsx.read("xl/sharedStrings.xml"))]
-        cells = {}
-        for cell in sheet.findall("{*}sheetData/{*}row/{*}c"):
-            address = cell.attrib["r"]
-            if not re.fullmatch(r"[A-S][1-9][0-9]*", address):
-                continue
-            if cell.find("{*}f") is not None or address in cells:
-                raise LedgerMismatch(f"unexpected formula or duplicate at {address}")
-            cell_type = cell.get("t", "n")
-            value = cell.findtext("{*}v")
-            if cell_type == "inlineStr":
-                decoded = text_at(cell.find("{*}is"))
-            elif value is None:
-                continue
-            elif cell_type == "s":
-                index = int(value)
-                if not 0 <= index < len(shared):
-                    raise LedgerMismatch(f"invalid shared string at {address}")
-                decoded = shared[index]
-            elif cell_type == "n":
-                decoded = Decimal(value)
-            else:
-                raise LedgerMismatch(f"invalid value type at {address}")
-            cells[address] = decoded
-
-    if cells.get("A1") != TITLE or tuple(cells.get(c + "5") for c in "ABCDEFGHIJKLMNOPQRS") != HEADERS:
-        raise LedgerMismatch("journal header")
-    if (cells.get("A2"), cells.get("A3"), cells.get("A4"), cells.get("C4")) != (
-        "銘柄コード", "銘柄名", "通貨", "移管基準日"
-    ):
-        raise LedgerMismatch("journal identity header")
-    for address in ("B2", "B3"):
-        label = cells.get(address)
-        if not isinstance(label, str) or not label.strip():
-            raise LedgerMismatch(f"missing journal identity at {address}")
-    currency = cells.get("B4")
-    if not isinstance(currency, str) or re.fullmatch("[A-Z]{3}", currency) is None:
-        raise LedgerMismatch("currency")
-    last = max(int(address[1:]) for address in cells)
-    if not 6 <= last <= ROW_LIMIT:
-        raise LedgerMismatch("journal row count")
-    rows = [tuple(cells.get(c + str(r)) for c in "ABCDEFGHIJKLMNOPQRS") for r in range(6, last + 1)]
+        cells = worksheet_cells(xlsx, workbook, relations, shared, SHEET, journal=True)
+        if cells.get("A1") != TITLE or tuple(cells.get(c + "5") for c in "ABCDEFGHIJKLMNOPQRS") != HEADERS:
+            raise LedgerMismatch("journal header")
+        if (cells.get("A2"), cells.get("A3"), cells.get("A4"), cells.get("C4")) != (
+            "銘柄コード", "銘柄名", "通貨", "移管基準日"
+        ):
+            raise LedgerMismatch("journal identity header")
+        for address in ("B2", "B3"):
+            label = cells.get(address)
+            if not isinstance(label, str) or not label.strip():
+                raise LedgerMismatch(f"missing journal identity at {address}")
+        currency = cells.get("B4")
+        if not isinstance(currency, str) or re.fullmatch("[A-Z]{3}", currency) is None:
+            raise LedgerMismatch("currency")
+        last = max(int(address[1:]) for address in cells)
+        if not 6 <= last <= ROW_LIMIT:
+            raise LedgerMismatch("journal row count")
+        rows = [tuple(cells.get(c + str(r)) for c in "ABCDEFGHIJKLMNOPQRS") for r in range(6, last + 1)]
+        names = {node.get("name") for node in workbook.findall("{*}sheets/{*}sheet")}
+        projections = {"統合一般口座台帳", "統合特定口座台帳"}
+        schema = cells.get("F2")
+        if schema is not None or names & projections:
+            if schema != "口座台帳 v1" or not projections <= names:
+                raise LedgerMismatch("account projection pair")
+            for account in ACCOUNT:
+                sheet = worksheet_cells(xlsx, workbook, relations, shared, f"統合{account}台帳")
+                verify_account_projection(sheet, rows, account, cells["B2"], currency)
     return currency, cells.get("D4"), rows
+
+
+def verify_account_projection(sheet, rows, account, code, currency):
+    headings = (
+        "日付", "同日順", "種別", "口座", "数量増減", "残高数量", "外貨取得費残高",
+        "円貨取得費残高", "口座内取得単価（円）", "外貨譲渡損益", "円貨譲渡損益",
+        "取引外貨額", "取引円貨額", "証跡・台帳参照", "約定ID", "収録範囲",
+    )
+    columns = "ABCDEFGHIJKLMNOP"
+    expected = {
+        "A1": "統合口座台帳（申告資料不可）", "A2": account, "B2": code, "C2": currency,
+        "A3": "統合済み履歴を表示。移管・追加は銘柄一覧から実行してください。",
+    }
+    expected.update({f"{column}5": label for column, label in zip(columns, headings)})
+    index = ACCOUNT[account]
+    row_index = 6
+    with localcontext() as context:
+        context.prec = 50
+        for row in rows:
+            kind = row[2]
+            if kind not in (OPENING, BOUNDARY, "TRANSFER") and row[3] != account:
+                continue
+            qty, foreign, yen = row[4 + 3 * index:7 + 3 * index]
+            unit = yen / qty if qty else None
+            move = row[14]
+            if kind in ("SELL", "既存売付") or (kind == "TRANSFER" and index == 0):
+                move = -move
+            record = (row[0], row[1], kind, account, move, qty, foreign, yen, unit,
+                      *row[11:13], *row[15:19], row[13])
+            expected.update({f"{column}{row_index}": value for column, value in zip(columns, record)
+                             if value is not None and value != ""})
+            row_index += 1
+    if expected.keys() != sheet.keys():
+        raise LedgerMismatch("account projection cells")
+    for address, required in expected.items():
+        actual = sheet[address]
+        if isinstance(required, Decimal):
+            column, row = re.fullmatch(r"([A-Z]+)([0-9]+)", address).groups()
+            compare(actual, required, int(row), column)
+        elif actual != required:
+            raise LedgerMismatch(f"account projection text at {address}")
 
 
 def numeric(value, row, column, *, nonnegative=True):
