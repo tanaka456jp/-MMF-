@@ -43,7 +43,8 @@ Public Sub MMF印刷_A4印刷()
     ' 口座別台帳のボタンから押した場合は、クリック元の口座を印刷する。
     ' 旧「MMF取引台帳」や印刷ビューからの操作は従来の選択設定を維持。
     If Not returnWs Is Nothing Then
-        If returnWs.Name = "一般口座" Or returnWs.Name = "特定口座" Then
+        If returnWs.Name = "一般口座" Or returnWs.Name = "特定口座" Or _
+           MMF銘柄_口座種別(returnWs) <> "" Then
             On Error Resume Next
             Set printWs = ThisWorkbook.Worksheets(PRINT_SHEET)
             On Error GoTo PrintFailed
@@ -110,6 +111,13 @@ Public Sub MMF印刷_ボタン設置()
         End If
         Set ledger = Nothing
     Next nameValue
+    For Each ledger In ThisWorkbook.Worksheets
+        If MMF銘柄_口座種別(ledger) <> "" And ledger.Visible = xlSheetVisible Then
+            If Not ledger.ProtectContents Then
+                MMF印刷_ボタン更新 ledger, ledger.Range("I3:L4"), "MMF_A4PrintButtonLedger"
+            End If
+        End If
+    Next ledger
 
     On Error Resume Next
     Set output = ThisWorkbook.Worksheets(PRINT_SHEET)
@@ -225,7 +233,7 @@ End Function
 Private Function MMF印刷_更新本体(ByVal quiet As Boolean) As Boolean
     Dim wb As Workbook
     Dim src As Worksheet, out As Worksheet
-    Dim sourceName As String
+    Dim sourceName As String, accountLabel As String
     Dim data() As Variant
     Dim heads As Variant, widths As Variant
     Dim rowNo As Long, lastSource As Long, lastOutput As Long
@@ -242,6 +250,7 @@ Private Function MMF印刷_更新本体(ByVal quiet As Boolean) As Boolean
     oldScreen = Application.ScreenUpdating
     stateCaptured = True
     On Error GoTo Failed
+    Call MMF移管_通常処理停止
 
     mUpdating = True
     Set wb = ThisWorkbook
@@ -286,6 +295,14 @@ Private Function MMF印刷_更新本体(ByVal quiet As Boolean) As Boolean
                   "台帳の項目構成が想定と異なります。対象シート名と11行目の項目をご確認ください。"
     End If
 
+    accountLabel = MMF銘柄_口座種別(src)
+    If accountLabel = "" Then
+        accountLabel = sourceName
+    Else
+        rowNo = MMF移管_未対応行(src)
+        If rowNo > 0 Then Err.Raise vbObjectError + 424, , src.Name & "!" & rowNo & "：特殊取引は未対応です。通常売買として印刷しません。"
+    End If
+
     ' 日付欠落でも他の入力が存在する取引は除外しない。
     ' 511行を超えて追加した明細も範囲判定に含める。
     lastSource = STANDARD_LAST_ROW
@@ -305,7 +322,11 @@ Private Function MMF印刷_更新本体(ByVal quiet As Boolean) As Boolean
     For rowNo = FIRST_SOURCE_ROW To lastSource
         If Application.CountA(src.Range("A" & rowNo & ":J" & rowNo)) > 0 Then
             n = n + 1
-            If CStr(src.Cells(rowNo, "K").Value2) <> "OK" Then bad = bad + 1
+            If IsError(src.Cells(rowNo, "K").Value2) Then
+                bad = bad + 1
+            ElseIf CStr(src.Cells(rowNo, "K").Value2) <> "OK" Then
+                bad = bad + 1
+            End If
         End If
     Next rowNo
 
@@ -327,6 +348,7 @@ Private Function MMF印刷_更新本体(ByVal quiet As Boolean) As Boolean
         out.Name = PRINT_SHEET
     End If
 
+    out.Visible = xlSheetVisible
     wasProtected = out.ProtectContents
     If wasProtected Then out.Unprotect Password:=PRINT_PASSWORD
 
@@ -362,7 +384,8 @@ Private Function MMF印刷_更新本体(ByVal quiet As Boolean) As Boolean
         .Range("A2:F2").Merge
         .Range("G2:J2").Merge
         .Range("K2:L2").Merge
-        .Range("A2").Formula = "=""銘柄・口座：""&" & MMF印刷_参照(sourceName, "B", 3)
+        .Range("A2").Formula = "=""銘柄・口座：""&" & MMF印刷_参照(sourceName, "B", 3) & _
+            "&" & Chr$(34) & "／" & Replace(accountLabel, Chr$(34), Chr$(34) & Chr$(34)) & Chr$(34)
         .Range("G2").Formula = "=""通貨：""&" & MMF印刷_参照(sourceName, "F", 3)
         .Range("K2").Formula = "=""出力：""&TEXT(TODAY(),""yy/m/d"")"
         .Range("A2:L2").Interior.Color = RGB(219, 234, 243)

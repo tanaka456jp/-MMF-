@@ -53,7 +53,7 @@ class AccountSummaryContractTests(unittest.TestCase):
         self.assertIn('SUMMARY_SHEET As String = "口座別まとめ"', SOURCE)
         self.assertIn('If qty(1) + qty(2) > 0 Then', SOURCE)
         self.assertIn('CStr(prevYear) & "年12月31日現在"', SOURCE)
-        self.assertIn('avgPrice = Round(totalCost / total, 9)', SOURCE)
+        self.assertIn('If genQty > 0# Then avgPrice = generalCost / genQty', SOURCE)
         self.assertIn('WorksheetFunction.Round(total * valuePerUnit, 0)', SOURCE)
 
     def test_summary_is_only_from_two_account_sheets(self):
@@ -90,11 +90,11 @@ class AccountSummaryContractTests(unittest.TestCase):
             "に既存取引があります。上書きはしません。",
             "期首残高があります。上書きせず中止しました。",
             "Application.AutomationSecurity = 3",
-            "Set sourceBook = Application.Workbooks.Open(",
-            "ReadOnly:=True",
+            "Set sourceView = MMF原本_保護ビューで開く(selectedFile)",
+            "Set sourceBook = sourceView.Workbook",
             "If dataWritten Then",
             "If appStateSaved Then",
-            "sourceBook.Close SaveChanges:=False",
+            "MMF原本_保護ビューを閉じる(sourceView)",
         ):
             with self.subTest(term=term):
                 self.assertIn(term, SOURCE)
