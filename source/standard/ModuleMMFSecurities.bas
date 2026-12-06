@@ -3911,41 +3911,46 @@ End Sub
 ' 保存完了後の終了時にExcelが異常終了した場合は、その子プロセスの終了を待つ。
 ' 書き込んだファイルは呼出側の別Excelによる照合を通るまで公開しない。
 Public Sub MMF銘柄_保存済み書込Excel終了(ByRef copyBook As Workbook, ByRef copyExcel As Excel.Application)
-    Dim processId As Long, processHandle As LongPtr, errNo As Long, msg As String, outcome As Long
+    Dim processId As Long, processHandle As LongPtr, errNo As Long, msg As String
     If (copyBook Is ThisWorkbook) Or (copyExcel Is Application) Or Not (copyBook.Application Is copyExcel) Then _
         Err.Raise vbObjectError + 984, , "別Excelの終了は禁止です。"
-    If Not copyBook.Saved Or copyBook.ReadOnly Then Err.Raise vbObjectError + 984, , "書込み用複製の保存を確認できません。"
-    If GetWindowThreadProcessId(CLngPtr(copyExcel.Hwnd), processId) = 0 Or processId = 0 Then _
-        Err.Raise vbObjectError + 984, , "書込み用Excelのプロセスを確認できません。"
-    processHandle = OpenProcess(PROCESS_SYNCHRONIZE, 0, processId)
-    If processHandle = 0 Then Err.Raise vbObjectError + 984, , "書込み用Excelの終了を監視できません。"
+    If copyBook.ReadOnly Then Err.Raise vbObjectError + 984, , "書込み用複製が読取専用になっています。"
 
+    ' HWND interrogation is needed only to establish exit after a disconnected COM call.
+    ' Successful synchronous Close and Quit are followed by a separate read-only validation.
     On Error Resume Next
+    If GetWindowThreadProcessId(CLngPtr(copyExcel.Hwnd), processId) <> 0 And processId <> 0 Then
+        processHandle = OpenProcess(PROCESS_SYNCHRONIZE, 0, processId)
+    End If
+    If mSmokeDiagnostic Then mSmokeStage = "copy_writer_close"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    Err.Clear
     copyBook.Close SaveChanges:=False
     errNo = Err.Number: msg = Err.Description
-    Set copyBook = Nothing
     If errNo = 0 Then
+        Set copyBook = Nothing
+        If mSmokeDiagnostic Then mSmokeStage = "copy_writer_quit"
+        If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
         Err.Clear
         copyExcel.Quit
         errNo = Err.Number: msg = Err.Description
     End If
-    If errNo = 0 Then Set copyExcel = Nothing
-    If errNo = 0 Or errNo = RPC_CALL_FAILED Or errNo = RPC_OBJECT_DISCONNECTED Then
-        outcome = WaitForSingleObject(processHandle, 5000)
-        If outcome = WAIT_PROCESS_EXIT Then
-            Set copyExcel = Nothing
-            If errNo <> 0 And mSmokeDiagnostic Then
-                mSmokeStage = "copy_writer_process_exited_after_disconnect"
-                MMFDeltaWriteCheckpoint
+    If errNo = RPC_CALL_FAILED Or errNo = RPC_OBJECT_DISCONNECTED Then
+        If mSmokeDiagnostic Then mSmokeStage = "copy_writer_wait_after_disconnect"
+        If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+        If processHandle <> 0 Then
+            If WaitForSingleObject(processHandle, 30000) = WAIT_PROCESS_EXIT Then
+                errNo = 0
+                If mSmokeDiagnostic Then mSmokeStage = "copy_writer_process_exited_after_disconnect"
+                If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
             End If
-            errNo = 0
-        ElseIf errNo = 0 Then
-            errNo = vbObjectError + 984: msg = "書込み用Excelが終了しませんでした。"
         End If
     End If
-    Call CloseHandle(processHandle)
+    If processHandle <> 0 Then Call CloseHandle(processHandle)
     On Error GoTo 0
     If errNo <> 0 Then Err.Raise errNo, , msg
+    Set copyBook = Nothing
+    Set copyExcel = Nothing
 End Sub
 
 ' 反映試験ファイルを信頼済みの隔離Excelで読取専用に開いて実行する。
