@@ -188,6 +188,8 @@ Public Sub MMF銘柄_商品別取得費()
     Dim row As Long, c As Long, last As Long, message As String, selectionCode As Variant
     Dim profile As String, account As String, question As String, requireConfirmedYen As Boolean
     Dim receiptDates As Object, yearMode As VbMsgBoxResult, receiptMode As Boolean, reportWidth As Long
+    Dim fundQuote As Long, fundDecimals As Long, fundInput As Variant, moneyFormat As String, receiptRequired As Boolean
+    Dim fundCondition As String
     On Error GoTo Failed
     Set ix = MMF銘柄_一覧取得()
     If ix Is Nothing Then GoTo ChooseSecurity
@@ -204,9 +206,11 @@ Public Sub MMF銘柄_商品別取得費()
         "1  国内・外国株式（一般口座）" & vbCrLf & _
         "2  円建て投資信託・1万口基準（一般口座）" & vbCrLf & _
         "3  外貨建MMF・SBI証券（特定口座）" & vbCrLf & _
-        "4  上場株式・野村證券（特定口座）", "商品別の取得費", 1, Type:=1)
+        "4  上場株式・野村證券（特定口座）" & vbCrLf & _
+        "5  外貨建MMF・野村證券（特定口座、端数条件を指定）", "商品別の取得費", 1, Type:=1)
     If VarType(selectionCode) = vbBoolean Then Exit Sub
-    account = "一般口座"
+    account = "一般口座": fundDecimals = -1
+    moneyFormat = "#,##0.####"
     Select Case CDbl(selectionCode)
         Case 1#
             profile = "株式"
@@ -221,25 +225,49 @@ Public Sub MMF銘柄_商品別取得費()
             question = "1口単位で入力され、取得・譲渡の円貨額をすべて確認したSBI証券の外貨建MMF"
         Case 4#
             profile = "上場株式・野村特定口座"
-            account = "特定口座"
+            account = "特定口座": receiptRequired = True
             requireConfirmedYen = True
             question = "1株単位で円貨額を確認済みの野村證券の上場株式。同日は買付を先行して計算します。"
+        Case 5#
+            profile = "外貨建MMF・野村特定口座"
+            account = "特定口座": receiptRequired = True
+            requireConfirmedYen = True
+            fundInput = Application.InputBox("取得単価の基準口数を資料で確認し、1・100・10000のいずれかを入力してください。", _
+                "外貨建MMFの基準口数", Type:=1)
+            If VarType(fundInput) = vbBoolean Then Exit Sub
+            If CDbl(fundInput) <> 1# And CDbl(fundInput) <> 100# And CDbl(fundInput) <> 10000# Then _
+                Err.Raise vbObjectError + 610, , "基準口数には1・100・10000のいずれかを入力してください。"
+            fundQuote = CLng(fundInput)
+            fundInput = Application.InputBox("円貨取得単価の切上げ桁数を資料で確認してください。整数円は0、小数は1～4を入力します。", _
+                "外貨建MMFの端数条件", Type:=1)
+            If VarType(fundInput) = vbBoolean Then Exit Sub
+            If CDbl(fundInput) < 0# Or CDbl(fundInput) > 4# Or CDbl(fundInput) <> Fix(CDbl(fundInput)) Then _
+                Err.Raise vbObjectError + 610, , "切上げの桁数は0～4を入力してください。"
+            fundDecimals = CLng(fundInput)
+            moneyFormat = "#,##0.########"
+            If fundDecimals = 0 Then fundCondition = "1円単位" Else fundCondition = "小数第" & fundDecimals & "位まで"
+            fundCondition = fundQuote & "口当たりの円貨取得単価を" & fundCondition & "切り上げ。"
+            question = "野村證券の公募公社債投信の特定口座。同日は売却を先行して計算します。" & vbCrLf & fundCondition
         Case Else
-            MsgBox "商品区分には1～4の番号を入力してください。", vbInformation
+            MsgBox "商品区分には1～5の番号を入力してください。", vbInformation
             Exit Sub
     End Select
+    If receiptRequired Then question = question & vbCrLf & "原本受渡日を照合し、受渡日で年次集計します。"
     If MsgBox(label & vbCrLf & question & vbCrLf & _
         "費用・為替反映後の円貨額、税務計算の繰越取得費、同日取引の台帳順を資料で確認してから実行してください。", _
         vbYesNo + vbQuestion + vbDefaultButton2, "商品別の取得費") <> vbYes Then Exit Sub
     Set history = MMF移管_商品別取得費履歴(code, label, ccy, opening, account, requireConfirmedYen)
-    If (profile = "投資信託・1万口" And ccy <> "JPY") Or (profile = "外貨建MMF・SBI特定口座" And ccy = "JPY") Then _
+    If (profile = "投資信託・1万口" And ccy <> "JPY") Or (Left$(profile, Len("外貨建MMF")) = "外貨建MMF" And ccy = "JPY") Then _
         Err.Raise vbObjectError + 610, , "台帳の通貨が選択した商品区分と一致しません。"
-    yearMode = MsgBox("年次確認の基準を選んでください。野村の特定口座の年分は受渡日基準です。" & vbCrLf & _
-        "はい：原本で確認済みの受渡日　いいえ：台帳日付", vbYesNoCancel + vbQuestion + vbDefaultButton2, "年次確認の基準")
-    If yearMode = vbCancel Then Exit Sub
-    receiptMode = (yearMode = vbYes)
+    receiptMode = receiptRequired
+    If Not receiptRequired Then
+        yearMode = MsgBox("年次確認の基準を選んでください。" & vbCrLf & _
+            "はい：原本で確認済みの受渡日　いいえ：台帳日付", vbYesNoCancel + vbQuestion + vbDefaultButton2, "年次確認の基準")
+        If yearMode = vbCancel Then Exit Sub
+        receiptMode = (yearMode = vbYes)
+    End If
     If receiptMode Then Set receiptDates = MMF銘柄_受渡日証跡(code, account)
-    Set detail = MMF商品別取得費明細(history, opening, profile, account, receiptDates)
+    Set detail = MMF商品別取得費明細(history, opening, profile, account, receiptDates, fundQuote, fundDecimals)
     If detail.Count = 0 Then
         Set accountSheet = MMF銘柄_シート(CStr(ix.Cells(row, IIf(account = "一般口座", 4, 5)).Value2))
         noTradeDate = MMF銘柄_無取引基準日(accountSheet)
@@ -271,7 +299,12 @@ Public Sub MMF銘柄_商品別取得費()
         .Range("D2").Value2 = account
         .Range("E2").Value2 = profile
         .Range("A3").Resize(1, reportWidth).Merge
-        question = IIf(profile = "上場株式・野村特定口座", "同日は買付先行で計算。", "取引は台帳順で計算。")
+        Select Case profile
+            Case "上場株式・野村特定口座": question = "同日は買付先行で計算。"
+            Case "外貨建MMF・野村特定口座"
+                question = "同日は売却先行で計算。" & fundCondition
+            Case Else: question = "取引は台帳順で計算。"
+        End Select
         If receiptMode Then
             .Range("A3").Value2 = question & "年次確認は原本で確認した受渡日と移管日を使用します。"
         Else
@@ -288,7 +321,7 @@ Public Sub MMF銘柄_商品別取得費()
             .Range("K6:K" & last).NumberFormat = "yyyy/mm/dd"
         End If
         .Range("A6:A" & last).NumberFormat = "yyyy/mm/dd"
-        .Range("C6:I" & last).NumberFormat = "#,##0.####"
+        .Range("C6:I" & last).NumberFormat = moneyFormat
         .Range("A5").Resize(1, reportWidth).Interior.Color = RGB(31, 70, 95)
         .Range("A5").Resize(1, reportWidth).Font.Color = vbWhite
         .Range("A5").Resize(1, reportWidth).Font.Bold = True
@@ -296,7 +329,7 @@ Public Sub MMF銘柄_商品別取得費()
         .Columns("J").ColumnWidth = 32
         .Protect Password:="1234"
     End With
-    Call MMF銘柄_商品別年次出力(report, periods, receiptMode)
+    Call MMF銘柄_商品別年次出力(report, periods, receiptMode, moneyFormat, fundCondition)
     ws.Activate
     On Error GoTo PrintSetupFailed
     Call MMF銘柄_取得費印刷設定(ws, ws.Range("A1").Resize(last, reportWidth).Address)
@@ -321,7 +354,7 @@ Private Sub MMF銘柄_取得費印刷設定(ByVal ws As Worksheet, ByVal area As
         .CenterHeader = "検証用・申告資料不可" & Chr$(10) & _
             Replace(Left$(CStr(ws.Range("A2").Value2), 80) & " / " & CStr(ws.Range("D2").Value2) & " / " & CStr(ws.Range("C2").Value2), "&", "&&")
         .PrintArea = area
-        .PrintTitleRows = "$5:$5"
+        .PrintTitleRows = IIf(Len(CStr(ws.Range("A4").Value2)) > 0, "$4:$5", "$5:$5")
         .PaperSize = xlPaperA4
         .Orientation = xlPortrait
         .Zoom = False
@@ -330,7 +363,8 @@ Private Sub MMF銘柄_取得費印刷設定(ByVal ws As Worksheet, ByVal area As
     End With
 End Sub
 
-Private Sub MMF銘柄_商品別年次出力(ByVal report As Workbook, ByVal periods As Collection, ByVal receiptMode As Boolean)
+Private Sub MMF銘柄_商品別年次出力(ByVal report As Workbook, ByVal periods As Collection, _
+        ByVal receiptMode As Boolean, ByVal moneyFormat As String, ByVal fundCondition As String)
     Dim ws As Worksheet, r As Long, c As Long, period As Variant, data() As Variant
     If periods.Count = 0 Then Exit Sub
     ReDim data(1 To periods.Count, 1 To 6)
@@ -347,12 +381,16 @@ Private Sub MMF銘柄_商品別年次出力(ByVal report As Workbook, ByVal peri
         report.Worksheets(1).Range("A2:E2").Copy Destination:=.Range("A2")
         .Range("A3").Value2 = IIf(receiptMode, "原本の受渡日・移管日に基づく表示です。", "台帳の日付に基づく表示です。") & _
             "年末までの収録範囲を資料で確認してください。"
+        If Len(fundCondition) > 0 Then
+            .Range("A4:F4").Merge
+            .Range("A4").Value2 = "同日は売却先行で計算。" & fundCondition
+        End If
         .Range("A5:F5").Value2 = Array("基準日", "収録範囲", "残高数量", "円貨取得費残高", "期間の譲渡損益", _
             IIf(receiptMode, "直近受渡日・移管日", "直近取引日"))
         .Range("A6").Resize(periods.Count, 6).Value2 = data
         .Range("A6:A" & 5 + periods.Count).NumberFormat = "yyyy/mm/dd"
         .Range("F6:F" & 5 + periods.Count).NumberFormat = "yyyy/mm/dd"
-        .Range("C6:E" & 5 + periods.Count).NumberFormat = "#,##0.####"
+        .Range("C6:E" & 5 + periods.Count).NumberFormat = moneyFormat
         .Range("A5:F5").Interior.Color = RGB(31, 70, 95)
         .Range("A5:F5").Font.Color = vbWhite
         .Columns("A:F").ColumnWidth = 20
@@ -360,6 +398,31 @@ Private Sub MMF銘柄_商品別年次出力(ByVal report As Workbook, ByVal peri
         .Protect Password:="1234"
     End With
 End Sub
+
+Public Function MMFNomuraFundPrintLayoutSelfTest() As String
+    Dim report As Workbook, ws As Worksheet, periods As New Collection
+    Dim area As String, condition As String
+    On Error GoTo Finish
+    Set report = Workbooks.Add(xlWBATWorksheet)
+    report.Worksheets(1).Range("A2:E2").Value2 = Array("synthetic", "synthetic", "USD", "特定口座", "外貨建MMF・野村特定口座")
+    periods.Add Array(45002#, "最終受渡日・移管日現在", 200#, 331#, 49.98, 45002#)
+    condition = "100口当たりの円貨取得単価を小数第2位まで切り上げ。"
+    Call MMF銘柄_商品別年次出力(report, periods, True, "#,##0.########", condition)
+    Set ws = report.Worksheets(2)
+    area = "$A$1:$F$6"
+    Call MMF銘柄_取得費印刷設定(ws, area)
+    If ws.Name <> "受渡日基準の年次確認" Or Not ws.ProtectContents Then GoTo Finish
+    If InStr(1, CStr(ws.Range("A4").Value2), condition, vbBinaryCompare) = 0 Then GoTo Finish
+    If ws.Range("E6").Value2 <> 49.98 Or ws.Range("F6").Value2 <> 45002# Then GoTo Finish
+    With ws.PageSetup
+        If .PrintArea <> area Or .Orientation <> xlPortrait Or .PaperSize <> xlPaperA4 Then GoTo Finish
+        If .PrintTitleRows <> "$4:$5" Or .FitToPagesWide <> 1 Then GoTo Finish
+    End With
+    MMFNomuraFundPrintLayoutSelfTest = "PASS"
+Finish:
+    On Error Resume Next
+    If Not report Is Nothing Then report.Close SaveChanges:=False
+End Function
 
 Public Sub MMF銘柄_一覧表示()
     Dim ix As Worksheet

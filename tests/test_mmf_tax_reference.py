@@ -93,3 +93,26 @@ class MMFTaxReference(unittest.TestCase):
         self.assertEqual(unit * sold, Decimal(1000))
         self.assertEqual(proceeds - unit * sold, Decimal(200))
         self.assertEqual(unit * (opening_shares + same_day_shares - sold), Decimal(3000))
+
+    def test_nomura_fund_settlement_priority_and_configured_rounding(self):
+        opening_quantity, opening_cost = Decimal(300), Decimal(400)
+        later_buy_quantity, later_buy_cost = Decimal(200), Decimal(331)
+        sold, proceeds = Decimal(100), Decimal(150)
+        display_quantity = Decimal(100)
+        rounding_unit = Decimal("0.01")
+        unit = (opening_cost * display_quantity / opening_quantity).quantize(rounding_unit, rounding=ROUND_CEILING)
+        basis = unit * sold / display_quantity
+        remaining = unit * (opening_quantity - sold) / display_quantity
+        self.assertEqual(unit, Decimal("133.34"))
+        self.assertEqual(basis, Decimal("133.34"))
+        self.assertEqual(proceeds - basis, Decimal("16.66"))
+        self.assertEqual(remaining, Decimal("266.68"))
+        self.assertEqual(remaining + later_buy_cost, Decimal("597.68"))
+        last_qty = opening_quantity - sold + later_buy_quantity
+        self.assertEqual(last_qty, Decimal(400))
+        full_basis = unit * opening_quantity / display_quantity
+        self.assertEqual(full_basis, Decimal("400.02"))
+        self.assertEqual(Decimal(450) - full_basis, Decimal("49.98"))
+        self.assertEqual(unit * (opening_quantity - opening_quantity) / display_quantity + later_buy_cost, Decimal(331))
+        buy_first_unit = ((opening_cost + later_buy_cost) * display_quantity / (opening_quantity + later_buy_quantity))
+        self.assertEqual(buy_first_unit.quantize(rounding_unit, rounding=ROUND_CEILING), Decimal("146.20"))

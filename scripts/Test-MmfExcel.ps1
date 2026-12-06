@@ -178,6 +178,16 @@ try {
         throw 'Same-day listed-stock ordering differs from the reference'
     }
     Write-Output 'NOMURA_LISTED_STOCK_SAME_DAY=PASS'
+    $stage = 'Nomura public bond fund same-day sell priority and configured denomination'
+    $nomuraFundMacro = "'" + $book.Name + "'!ModuleMMFCalc.MMFNomuraFundProfileSelfTest"
+    if ([string]$excel.Run($nomuraFundMacro) -cne 'PASS') {
+        throw 'Nomura fund choice differs from the independent reference'
+    }
+    Write-Output 'NOMURA_FUND_CONFIGURED_ROUNDING=PASS'
+    $stage = 'Nomura fund A4 annual layout preserves the applied rule'
+    $nomuraPrintMacro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFNomuraFundPrintLayoutSelfTest"
+    if ([string]$excel.Run($nomuraPrintMacro) -cne 'PASS') { throw 'Nomura fund annual print layout failed' }
+    Write-Output 'NOMURA_FUND_ANNUAL_PRINT_LAYOUT=PASS'
     $stage = 'synthetic delta probe before save'
     $probeMacro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaProbe"
     if ([string]$excel.Run($probeMacro) -cne 'PASS') { throw 'Delta module probe failed before save' }
