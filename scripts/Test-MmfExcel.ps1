@@ -356,10 +356,16 @@ try {
     Write-Output 'LEDGER_GAP_REJECTION=START'
     $rejectGap = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaGappedLedgerRejectionTest"
     $gapCell = $ledger.Range('J13')
+    $gapCase = 0
     foreach ($content in @('synthetic note', '=""')) {
+        $gapCase++
+        Write-Output ('LEDGER_GAP_CASE=' + $gapCase + ':BEGIN')
         $gapCell.Formula = $content
         $ledger.Calculate()
-        if ([string]$excel.Run($rejectGap) -cne 'PASS' -or
+        Write-Output ('LEDGER_GAP_CASE=' + $gapCase + ':INVOKE')
+        $caseResult = [string]$excel.Run($rejectGap)
+        Write-Output ('LEDGER_GAP_CASE=' + $gapCase + ':RETURN')
+        if ($caseResult -cne 'PASS' -or
             (Test-Path -LiteralPath (Join-Path $rowWork 'synthetic-2026-q1.xlsx'))) {
             throw 'A nonempty input row was skipped as an empty gap'
         }
@@ -369,8 +375,9 @@ try {
     [void][Runtime.InteropServices.Marshal]::ReleaseComObject($ledger)
     $stage = 'ledger row edits: append the following year with a preserved gap'
     Write-Output 'LEDGER_GAP_REJECTION=PASS'
-    Write-Output 'LEDGER_GAP_EXPORT=START'
+    Write-Output 'LEDGER_GAP_APPEND=BEGIN'
     $rowOutput = [IO.Path]::GetFullPath([string]$excel.Run($yearMacro))
+    Write-Output 'LEDGER_GAP_APPEND=RETURN'
     if (-not $rowOutput.StartsWith($rowWork + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
         $rowOutput -eq $rowCopy -or -not (Test-Path -LiteralPath $rowOutput -PathType Leaf)) { throw 'Gapped append output is missing' }
     $book.Close($false)
