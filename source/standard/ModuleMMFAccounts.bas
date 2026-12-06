@@ -321,24 +321,50 @@ Failed:
 End Sub
 
 Public Sub MMF口座_まとめ表更新()
+    Dim output As Worksheet
+    On Error GoTo Failed
+    If ActiveWorkbook Is ThisWorkbook Then
+        If TypeName(ActiveSheet) = "Worksheet" Then Set output = MMF移管_標準まとめ取得(ActiveSheet)
+    End If
+    If Not output Is Nothing Then
+        output.Visible = xlSheetVisible
+        output.Activate
+        Exit Sub
+    End If
     If MMF口座_まとめ更新(False) Then
         ThisWorkbook.Worksheets(MMF銘柄_関連名(SUMMARY_SHEET)).Activate
         MsgBox "一般口座・特定口座の取引からまとめ表を更新しました。", vbInformation
     End If
+    Exit Sub
+Failed:
+    MsgBox "口座別まとめを開けませんでした。" & vbCrLf & Err.Description, vbExclamation
 End Sub
 
 Public Sub MMF口座_まとめ表印刷()
-    Dim ws As Worksheet, returnSheet As Worksheet
+    Dim ws As Worksheet, returnSheet As Worksheet, printBook As Workbook
     On Error GoTo PrintFailed
     If ActiveWorkbook Is ThisWorkbook Then
         If TypeName(ActiveSheet) = "Worksheet" Then Set returnSheet = ActiveSheet
     End If
+    Set ws = MMF移管_標準まとめ取得(returnSheet)
+    If Not ws Is Nothing Then
+        ws.Visible = xlSheetVisible
+        ws.Select Replace:=True
+        Call MMF移管_統合明細プレビュー
+        GoTo CleanExit
+    End If
     If Not MMF口座_まとめ更新(False) Then Exit Sub
     Set ws = ThisWorkbook.Worksheets(MMF銘柄_関連名(SUMMARY_SHEET))
-    ws.Select Replace:=True
-    Application.Dialogs(xlDialogPrint).Show
+    If MMF移管_履歴候補あり() Then
+        Set printBook = MMF口座_まとめ印刷用ブック(ws)
+        printBook.Worksheets(1).PrintPreview EnableChanges:=False
+    Else
+        ws.Select Replace:=True
+        Application.Dialogs(xlDialogPrint).Show
+    End If
 CleanExit:
     On Error Resume Next
+    If Not printBook Is Nothing Then printBook.Close SaveChanges:=False
     If Not returnSheet Is Nothing Then returnSheet.Activate
     On Error GoTo 0
     Exit Sub
@@ -347,6 +373,61 @@ PrintFailed:
            Err.Description, vbExclamation, "外貨建MMF"
     Resume CleanExit
 End Sub
+
+Private Function MMF口座_まとめ印刷用ブック(ByVal source As Worksheet) As Workbook
+    Dim printed As Workbook, ws As Worksheet, target As Range, values As Variant, last As Long
+    Dim row As Long, col As Long, failureNumber As Long, message As String
+    On Error GoTo Failed
+    Set target = source.Range(source.PageSetup.PrintArea)
+    If target.Areas.Count <> 1 Or target.Row <> 1 Or target.Column <> 1 Or target.Columns.Count <> 8 Then _
+        Err.Raise vbObjectError + 832, , "まとめ表の印刷範囲を確認してください。"
+    last = target.Rows.Count
+    values = target.Value2
+    For row = 1 To last
+        For col = 1 To 8
+            If VarType(values(row, col)) = vbString Then values(row, col) = "'" & CStr(values(row, col))
+        Next col
+    Next row
+    Set printed = Workbooks.Add(xlWBATWorksheet)
+    Set ws = printed.Worksheets(1)
+    With ws
+        .Name = "口座別まとめ"
+        .Range("A1:H" & last).Value2 = values
+        For row = 1 To 4
+            .Range("A" & row & ":H" & row).Merge
+        Next row
+        For col = 1 To 8
+            .Columns(col).ColumnWidth = source.Columns(col).ColumnWidth
+        Next col
+        .Range("A1:H1").Font.Bold = True
+        .Range("A3:H4").WrapText = True
+        .Rows("1:4").RowHeight = 24
+        .Range("A5:H5").Interior.Color = RGB(31, 70, 95)
+        .Range("A5:H5").Font.Color = vbWhite
+        .Range("A5:H5").Font.Bold = True
+        .Range("A5:H5").WrapText = True
+        .Rows(5).RowHeight = 32
+        .Range("A6:B" & last).NumberFormat = "yyyy/mm/dd"
+        .Range("D6:H" & last).NumberFormat = "#,##0.########"
+        With .PageSetup
+            .PrintArea = "$A$1:$H$" & last
+            .PrintTitleRows = "$1:$5"
+            .PaperSize = xlPaperA4
+            .Orientation = xlPortrait
+            .Zoom = False
+            .FitToPagesWide = 1
+            .FitToPagesTall = False
+        End With
+    End With
+    Set MMF口座_まとめ印刷用ブック = printed
+    Exit Function
+Failed:
+    failureNumber = Err.Number: message = Err.Description
+    On Error Resume Next
+    If Not printed Is Nothing Then printed.Close SaveChanges:=False
+    On Error GoTo 0
+    Err.Raise failureNumber, , message
+End Function
 
 ' Ctrl+Pで直接印刷する場合にも最新データへ更新する。
 ' 旧集計を最新の申告資料と誤認しないための表示。入力・設定値は変更しない。
@@ -391,10 +472,10 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
     oldEvents = Application.EnableEvents
     oldScreen = Application.ScreenUpdating
     On Error GoTo Failure
-    Call MMF移管_通常処理停止
 
     trialMode = Not (trialGen Is Nothing And trialSpec Is Nothing And trialOut Is Nothing)
     If trialMode Then
+        Call MMF移管_通常処理停止
         If trialGen Is Nothing Or trialSpec Is Nothing Or trialOut Is Nothing Then Err.Raise vbObjectError + 832, , "一時まとめ表の3シートが必要です。"
         If Not (trialGen.Parent Is ThisWorkbook) Or Not (trialSpec.Parent Is ThisWorkbook) Or Not (trialOut.Parent Is ThisWorkbook) Then Err.Raise vbObjectError + 832, , "一時まとめ表のブックが不正です。"
         If Not trialGen.Name Like "MMF_TMP_G####" Or Not trialSpec.Name Like "MMF_TMP_S####" Or Not trialOut.Name Like "MMF_TMP_M####" Then Err.Raise vbObjectError + 832, , "正式シートへの試算出力は禁止です。"
@@ -408,6 +489,7 @@ Public Function MMF口座_まとめ更新(Optional ByVal quiet As Boolean = True
             If TypeName(ActiveSheet) = "Worksheet" Then Set context = ActiveSheet
         End If
     End If
+    Call MMF移管_通常処理停止(context)
     summaryName = MMF銘柄_関連名(SUMMARY_SHEET, context)
     managed = (summaryName <> SUMMARY_SHEET)
     If managed Then

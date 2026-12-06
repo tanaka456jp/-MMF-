@@ -111,8 +111,7 @@ class ChronologyContract(unittest.TestCase):
         join_test, id_cell_test = join_test.split("Private Sub MMF移管_追加ID入力自己試験(", 1)
         for fragment in (".Cells(", ".Range(", "Workbooks.Add", "ThisWorkbook", "ActiveWorkbook", ".Save"):
             self.assertNotIn(fragment, join_test)
-        self.assertTrue(id_cell_test.strip().endswith("End Sub"))
-        self.assertEqual(1, id_cell_test.count("End Sub"))
+        id_cell_test = id_cell_test.split("\nEnd Sub", 1)[0]
         for fragment in ("ThisWorkbook", "ActiveWorkbook", "ActiveSheet", "Workbooks.Add", ".Save", ".Delete"):
             self.assertNotIn(fragment, id_cell_test)
         for line in id_cell_test.splitlines():

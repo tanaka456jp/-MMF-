@@ -47,7 +47,7 @@ class MMFTaxReference(unittest.TestCase):
         self.assertLess(report.index("MMF移管_商品別取得費履歴"), report.index("MMF商品別取得費明細"))
         self.assertLess(report.index("MMF商品別取得費明細"), report.index("Workbooks.Add"))
         reader = transfers.split("Public Function MMF移管_商品別取得費履歴(", 1)[1].split("End Function", 1)[0]
-        self.assertIn("MMF移管_保存済統合候補()", reader)
+        self.assertIn("MMF移管_保存済統合候補(True)", reader)
         self.assertLess(reader.index("MMF移管_取引円貨額照合"), reader.index("Set MMF移管_商品別取得費履歴 = replay"))
         check = transfers.split("Private Sub MMF移管_取引円貨額照合(", 1)[1].split("End Sub", 1)[0]
         self.assertIn("MMF為替_取得(raw(1, 1), raw(1, 8), ccy)", check)

@@ -62,6 +62,16 @@ Private Function MMF銘柄_登録行(ByVal ws As Worksheet) As Long
     Next r
 End Function
 
+Public Function MMF銘柄_登録コード(ByVal ws As Worksheet) As String
+    Dim r As Long, ix As Worksheet, code As Variant
+    r = MMF銘柄_登録行(ws)
+    If r = 0 Then Exit Function
+    Set ix = MMF銘柄_一覧取得()
+    If ix.Cells(r, 1).HasFormula Then Exit Function
+    code = ix.Cells(r, 1).Value2
+    If VarType(code) = vbString Then MMF銘柄_登録コード = Trim$(CStr(code))
+End Function
+
 Public Function MMF銘柄_口座種別(ByVal ws As Worksheet) As String
     Dim r As Long, ix As Worksheet
     r = MMF銘柄_登録行(ws)

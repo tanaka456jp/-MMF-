@@ -34,7 +34,7 @@ class TransferJournal(unittest.TestCase):
         for token in ("Set result = MMF移管_繰越統合履歴()", "MMF移管_繰越残高抽出(journal, result"):
             self.assertIn(token,f)
         g=S.split("Private Function MMF移管_繰越統合履歴()",1)[1].split("End Function",1)[0]
-        for token in ("MMF移管_繰越履歴選択(ThisWorkbook)", "MMF移管_統合履歴候補()", "MMF移管_追加入力候補(inputWs)"):
+        for token in ("MMF移管_繰越履歴選択(ThisWorkbook)", "MMF移管_統合履歴候補()", "MMF移管_追加入力候補(inputWs, allowEmpty:=True)"):
             self.assertIn(token,g)
         h=S.split("Private Function MMF移管_繰越残高抽出(",1)[1].split("End Function",1)[0]
         self.assertIn("MMF移管_基準日残高抽出(result",h)
@@ -155,7 +155,7 @@ class TransferJournal(unittest.TestCase):
             self.assertIn(marker,S)
 
     def test_integrated_account_detail_is_protected_and_reconciled_on_open(self):
-        saved = S.split("Public Function MMF移管_保存済統合候補()", 1)[1].split("\nEnd Function", 1)[0]
+        saved = S.split("Public Function MMF移管_保存済統合候補(", 1)[1].split("\nEnd Function", 1)[0]
         self.assertLess(saved.index("MMF移管_統合口座再照合(ws, expected, identity)"),
                         saved.index("Set MMF移管_保存済統合候補 = restored"))
         pair = S.split("Private Function MMF移管_統合口座組取得(", 1)[1].split("\nEnd Function", 1)[0]
@@ -165,6 +165,19 @@ class TransferJournal(unittest.TestCase):
         for marker in ("統合一般口座の移管・売却 FAIL", "統合特定口座の移管・分離 FAIL",
                        "統合口座台帳の損益改変拒否 FAIL", "統合口座台帳の追加反映 FAIL",
                        "統合口座台帳の領域外改変拒否 FAIL", "統合口座台帳の注意書き改変拒否 FAIL"):
+            self.assertIn(marker, S)
+
+    def test_standard_summary_reads_only_the_revalidated_saved_rows(self):
+        guard = S.split("Public Sub MMF移管_通常処理停止(", 1)[1].split("\nEnd Sub", 1)[0]
+        self.assertLess(guard.index("MMF移管_保存済統合候補(True)"), guard.index("If StrComp(code"))
+        getter = S.split("Private Function MMF移管_保存範囲再計算(", 1)[1].split("\nEnd Function", 1)[0]
+        for marker in ("savedCount - prior.Count", "MMF移管_繰越履歴選択", "MMF移管_追加入力候補(inputWs, approvedRows)"):
+            self.assertIn(marker, getter)
+        actions = A.split("Public Sub MMF口座_まとめ表更新()", 1)[1].split("Private", 1)[0]
+        self.assertIn("MMF移管_標準まとめ取得", actions)
+        self.assertIn("MMF口座_まとめ印刷用ブック(ws)", actions)
+        self.assertIn("printBook.Close SaveChanges:=False", actions)
+        for marker in ("未確認追加を含む保存範囲 FAIL", "未確認追加の確定拒否 FAIL", "保存範囲内の確認削除拒否 FAIL"):
             self.assertIn(marker, S)
 
     def test_existing_integrated_copy_accepts_only_validated_later_rows(self):
@@ -183,10 +196,10 @@ class TransferJournal(unittest.TestCase):
         before_print = W.split("Private Sub Workbook_BeforePrint(", 1)[1].split("\nEnd Sub", 1)[0]
         self.assertLess(before_print.index("Call MMF移管_通常処理停止"), before_print.index("If Not (ActiveWorkbook Is Me)"))
         route = S.split("Private Sub MMF移管_統合印刷実行(", 1)[1].split("\nEnd Sub", 1)[0]
-        for marker in ("ActiveWindow.SelectedSheets.Count <> 1", "MMF移管_保存済統合候補()",
+        for marker in ("ActiveWindow.SelectedSheets.Count <> 1", "MMF移管_保存済統合候補(True)",
                        "printedBook.Worksheets(1).PrintPreview EnableChanges:=False", "printedBook.Worksheets(1).PrintOut", "printedBook.Close SaveChanges:=False"):
             self.assertIn(marker, route)
-        self.assertLess(route.index("MMF移管_保存済統合候補()"), route.index("MMF移管_統合印刷用ブック"))
+        self.assertLess(route.index("MMF移管_保存済統合候補(True)"), route.index("MMF移管_統合印刷用ブック"))
         preparation = S.split("Private Function MMF移管_統合印刷用ブック(", 1)[1].split("\nEnd Function", 1)[0]
         for marker in ("Workbooks.Add(xlWBATWorksheet)", "target.Offset(1, 0).Resize", 'Case 19: printed.Range("A1").Value2 = "月次残高"', "xlPaperA4", "xlPortrait",
                        "検証用・申告資料不可", "printedBook.Close SaveChanges:=False"):
@@ -213,7 +226,7 @@ class TransferJournal(unittest.TestCase):
 
     def test_repeat_source_comparison_is_read_only_and_detects_duplicate_evidence(self):
         route = S.split("Public Sub MMF移管_追加原本再照合()", 1)[1].split("\nEnd Sub", 1)[0]
-        self.assertLess(route.index("MMF移管_保存済統合候補()"), route.index("MMF移管_再照合原本読込"))
+        self.assertLess(route.index("MMF移管_保存済統合候補(True)"), route.index("MMF移管_再照合原本読込"))
         match = S.split("Private Function MMF移管_追加原本履歴照合(", 1)[1].split("\nEnd Function", 1)[0]
         self.assertIn("remaining.Remove proof", match)
         self.assertIn("CDbl(rec(11))", match)
@@ -230,7 +243,7 @@ class TransferJournal(unittest.TestCase):
         path = S.split("Private Function MMF移管_追加原本経路(", 1)[1].split("\nEnd Function", 1)[0]
         self.assertLess(path.index("baseline, firstRow > 11 Or scopeYear > 0)"), path.index("MMF移管_追加転記(ws, rows, firstRow)"))
         self.assertIn("追加原本重複期間の拒否 FAIL", S)
-        g=S.split("Public Function MMF移管_保存済統合候補()",1)[1].split("End Function",1)[0]
+        g=S.split("Public Function MMF移管_保存済統合候補(",1)[1].split("End Function",1)[0]
         for marker in ("MMF移管_繰越統合履歴()", "MMF移管_統合保存読込(ws, identity)", "MMF移管_統合保存照合(ws, expected)", "MMF移管_統合まとめ照合"):
             self.assertIn(marker,g)
         self.assertIn('"MMF_TransferRevalidate"',SEC)
@@ -246,10 +259,10 @@ class TransferJournal(unittest.TestCase):
         self.assertIn("specificView.Visible = xlSheetVisible", link)
         self.assertIn("Call MMF移管_統合まとめ表示時照合(activeWs)", W)
         on_activate = S.split("Public Sub MMF移管_統合まとめ表示時照合(", 1)[1].split("\nEnd Sub", 1)[0]
-        self.assertLess(on_activate.index("MMF移管_保存済統合候補()"), on_activate.index("ws.Visible = xlSheetHidden"))
+        self.assertLess(on_activate.index("MMF移管_保存済統合候補(True)"), on_activate.index("ws.Visible = xlSheetHidden"))
         resolve = S.split("Public Function MMF移管_統合まとめ表示先(", 1)[1].split("\nEnd Function", 1)[0]
-        self.assertLess(resolve.index("StrComp(journalCode, code"), resolve.index("MMF移管_保存済統合候補()"))
-        self.assertLess(resolve.index("MMF移管_保存済統合候補()"), resolve.index("Set MMF移管_統合まとめ表示先 = summary"))
+        self.assertLess(resolve.index("StrComp(journalCode, code"), resolve.index("MMF移管_保存済統合候補(True)"))
+        self.assertLess(resolve.index("MMF移管_保存済統合候補(True)"), resolve.index("Set MMF移管_統合まとめ表示先 = summary"))
         for procedure, end in (("Public Function MMF移管_年末残高候補(", "Function"),
                                ("Public Sub MMF移管_繰越候補作成(", "Sub")):
             carry = S.split(procedure, 1)[1].split("\nEnd " + end, 1)[0]
@@ -325,7 +338,7 @@ class TransferJournal(unittest.TestCase):
         self.assertIn("Optional ByVal requireTransfer As Boolean = True",S)
         self.assertIn("If requireTransfer And Not hasTransfer Then Err.Raise",S)
         f=S.split("Public Function MMF移管_追加入力候補(",1)[1].split("End Function",1)[0]
-        for token in ("inputWs.ProtectContents", "MMF移管_統合残高候補()", "MMF移管_入力イベント(inputWs, CDbl(state(4)), False)", "MMF移管_追加統合候補(ev)"):
+        for token in ("inputWs.ProtectContents", "MMF移管_統合残高候補()", "MMF移管_入力イベント(inputWs, CDbl(state(4)), False, approvedRows)", "MMF移管_追加統合候補(ev)"):
             self.assertIn(token,f)
         self.assertNotIn(".Save",f)
     def test_append_duplicate_evidence_and_stop_guard(self):

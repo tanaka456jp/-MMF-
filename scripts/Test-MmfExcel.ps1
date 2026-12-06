@@ -271,6 +271,36 @@ try {
     $book = $null
     if ((Get-FileHash -LiteralPath $fullStaged -Algorithm SHA256).Hash -ne $stageHash) { throw 'Staged file hash changed' }
     Write-Output 'DELTA_REIMPORT=PASS'
+    $stage = 'integrated workflow from registered synthetic ledger'
+    $integrationWork = Join-Path $work 'transfer-workflow'
+    $null = New-Item -ItemType Directory -Path $integrationWork
+    $integrationBase = Join-Path $integrationWork 'mmf-integrated-workflow.xlsm'
+    Copy-Item -LiteralPath $fullStaged -Destination $integrationBase
+    $baseHash = (Get-FileHash -LiteralPath $integrationBase -Algorithm SHA256).Hash
+    $excel.AutomationSecurity = 1
+    $book = $excel.Workbooks.Open($integrationBase, 0, $false)
+    $excel.AutomationSecurity = 3
+    $build = "'" + $book.Name + "'!ModuleMMFTransfer.MMFTransferIntegratedWorkflowBuild"
+    $verified = [string]$excel.Run($build)
+    if ([string]::IsNullOrEmpty($verified) -or $verified.StartsWith('FAIL|')) { throw 'Integrated synthetic workflow failed to save' }
+    $verified = [IO.Path]::GetFullPath($verified)
+    if (-not $verified.StartsWith($integrationWork + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Integrated synthetic workbook outside the isolated folder'
+    }
+    $book.Close($false)
+    $book = $null
+    if ((Get-FileHash -LiteralPath $integrationBase -Algorithm SHA256).Hash -ne $baseHash) { throw 'Integrated workflow changed its source' }
+    $stage = 'reopen integrated workbook and dispatch ordinary account summary'
+    $verifiedHash = (Get-FileHash -LiteralPath $verified -Algorithm SHA256).Hash
+    $excel.AutomationSecurity = 1
+    $book = $excel.Workbooks.Open($verified, 0, $true)
+    $excel.AutomationSecurity = 3
+    $reopen = "'" + $book.Name + "'!ModuleMMFTransfer.MMFTransferIntegratedWorkflowReadback"
+    if ([string]$excel.Run($reopen) -cne 'PASS') { throw 'Integrated saved-ledger route failed readback or pending-tail validation' }
+    $book.Close($false)
+    $book = $null
+    if ((Get-FileHash -LiteralPath $verified -Algorithm SHA256).Hash -ne $verifiedHash) { throw 'Integrated readback changed the file' }
+    Write-Output 'INTEGRATED_REGISTERED_LEDGER_WORKFLOW=PASS'
     $stage = 'ledger row edits: open writable synthetic copy'
     $rowWork = Join-Path $work 'mmf-excel-row-edits'
     $null = New-Item -ItemType Directory -Path $rowWork
