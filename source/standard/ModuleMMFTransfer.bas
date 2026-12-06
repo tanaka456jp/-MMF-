@@ -2877,9 +2877,11 @@ Private Sub MMF移管_統合まとめ出力(ByVal target As Workbook, ByVal join
     If target Is ThisWorkbook Then Err.Raise vbObjectError + 995, , "元台帳への統合まとめ書込みは禁止"
     If target.ReadOnly Or target.ProtectStructure Then Err.Raise vbObjectError + 995, , "統合まとめ複製先が書込不可"
     For Each existing In target.Worksheets
-        If existing.Name = "統合口座別まとめ" Then Err.Raise vbObjectError + 995, , "既存統合まとめを上書きしません"
-        If VarType(existing.Range("A1").Value2) = vbString Then
-            If CStr(existing.Range("A1").Value2) = "統合口座別まとめ（未反映・申告資料不可）" Then Err.Raise vbObjectError + 995, , "既存統合まとめを上書きしません"
+        If MMF移管_保管接頭辞(existing) = "" Then
+            If existing.Name = "統合口座別まとめ" Then Err.Raise vbObjectError + 995, , "既存統合まとめを上書きしません"
+            If VarType(existing.Range("A1").Value2) = vbString Then
+                If CStr(existing.Range("A1").Value2) = "統合口座別まとめ（未反映・申告資料不可）" Then Err.Raise vbObjectError + 995, , "既存統合まとめを上書きしません"
+            End If
         End If
     Next existing
     Set ws = target.Worksheets.Add
@@ -3451,12 +3453,14 @@ Private Function MMF移管_統合複製経路(ByVal original As Workbook, ByVal 
     Dim fs As Object, drive As Object, ownFolder As Object, workPath As String, finalPath As String, ext As String
     Dim app As Excel.Application, copied As Workbook, checkWs As Worksheet, msg As String, owned As Boolean
     Dim restored As Collection, previousHistory As Worksheet, previousSummary As Worksheet, appendAt As Long
-    Dim addedSheets As Long
+    Dim addedSheets As Long, catalog As Worksheet, archived As Object
     On Error GoTo Failed
     backupPath = ""
     If original.ReadOnly Or original.ProtectStructure Or original.Date1904 Then Err.Raise vbObjectError + 995, , "元ブックの状態が不正です"
     If joined Is Nothing Then Err.Raise vbObjectError + 995, , "統合履歴なし"
     If joined.Count = 0 Then Err.Raise vbObjectError + 995, , "統合履歴なし"
+    Set archived = MMF移管_保管台帳照合(original, catalog)
+    If archived.Exists(CStr(identity(0))) Then Err.Raise vbObjectError + 995, , "保管中の銘柄は切替後に保存してください。"
     Call MMF移管_統合識別検証(identity, joined)
     Call MMF移管_統合連続照合(joined, CStr(identity(2)))
     Select Case original.FileFormat
@@ -3523,6 +3527,8 @@ Private Function MMF移管_統合複製経路(ByVal original As Workbook, ByVal 
     Set copied = app.Workbooks.Open(Filename:=workPath, UpdateLinks:=0, ReadOnly:=True, AddToMru:=False)
     If Not copied.ReadOnly Or StrComp(copied.FullName, workPath, vbTextCompare) <> 0 Or Not (copied.Application Is app) Then Err.Raise vbObjectError + 995, , "複製再読込先不正"
     Call MMF移管_統合複製構成照合(original, copied, addedSheets)
+    Set archived = MMF移管_保管台帳照合(copied, catalog)
+    Set catalog = Nothing
     Set checkWs = copied.Worksheets("移管統合保存試験")
     Call MMF移管_統合保存照合(checkWs, joined)
     Call MMF移管_統合識別照合(checkWs, identity)
