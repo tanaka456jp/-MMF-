@@ -278,68 +278,146 @@ End Function
 
 ' 1株単位の商品について、確定済みの円貨額から一般口座の税務取得費を計算する。
 ' 既存台帳の丸めや移管試算の参考損益は使用せず、順序、数量、対価を読み直す。
-Public Function MMF一般株式明細(ByVal history As Collection, ByVal opening As Variant) As Collection
+Public Function MMF商品別取得費明細(ByVal history As Collection, ByVal opening As Variant, _
+        Optional ByVal profile As String = "株式", Optional ByVal account As String = "一般口座") As Collection
     Dim detail As New Collection, evt As Variant, result As Variant, before As Variant
-    Dim qty As Double, yen As Double, traded As Double, amount As Double, action As String
+    Dim qty As Double, yen As Variant, traded As Double, amount As Variant, action As String
     Dim unit As Variant, basis As Variant, gain As Variant, day As Double, priorDay As Double
-    Dim row As Long, startKind As String
+    Dim row As Long, startKind As String, accountIndex As Long, quoteQuantity As Long, unitScale As Long, costScale As Long
+    costScale = 10000
+    Select Case profile
+        Case "株式"
+            If account <> "一般口座" Then GoTo Invalid
+            quoteQuantity = 1: unitScale = 1: costScale = 1
+        Case "投資信託・1万口"
+            If account <> "一般口座" Then GoTo Invalid
+            quoteQuantity = 10000: unitScale = 1
+        Case "外貨建MMF・SBI特定口座"
+            If account <> "特定口座" Then GoTo Invalid
+            quoteQuantity = 1: unitScale = 10000
+        Case Else
+            GoTo Invalid
+    End Select
+    If account = "一般口座" Then accountIndex = 5 Else accountIndex = 4
     If history.Count > 0 Then
         evt = history(1)
         If UBound(evt) <> 5 Then GoTo Invalid
-        before = evt(5)
+        before = evt(accountIndex)
         If before(0) <> opening(0) Or before(2) <> opening(2) Then GoTo Invalid
         startKind = CStr(evt(2))
         If startKind <> "期首残高（初回取引前）" And startKind <> "移管開始残高" Then GoTo Invalid
     End If
-    qty = MMF株式整数(opening(0)): yen = MMF株式整数(opening(2))
-    If (qty = 0#) <> (yen = 0#) Then GoTo Invalid
+    qty = CDbl(MMF取得費数値(opening(0)))
+    yen = MMF取得費数値(opening(2), costScale)
+    If (qty = 0#) <> (yen = CDec(0)) Then GoTo Invalid
     For Each evt In history
         row = row + 1
         If UBound(evt) = 13 Then
             action = CStr(evt(2))
-            If CStr(evt(3)) = "一般口座" Or action = "TRANSFER" Then
+            If CStr(evt(3)) = account Or action = "TRANSFER" Then
                 day = CDbl(evt(0))
                 If day < 61# Or day > 2958465# Or day <> Fix(day) Or day < priorDay Then GoTo Invalid
                 priorDay = day
-                traded = MMF株式整数(evt(9)): amount = MMF株式整数(evt(11))
+                traded = CDbl(MMF取得費数値(evt(9)))
+                If action = "TRANSFER" Then
+                    amount = MMF取得費数値(evt(11), costScale)
+                Else
+                    amount = MMF取得費数値(evt(11))
+                End If
                 If traded < 1# Then GoTo Invalid
                 unit = Empty: basis = Empty: gain = Empty
                 Select Case action
                     Case "既存買付", "BUY", "TRANSFER"
-                        If amount < 1# Or qty + traded > MAX_EXCEL_INTEGER Or yen + amount > MAX_EXCEL_INTEGER Then GoTo Invalid
-                        qty = qty + traded: yen = yen + amount
-                        If action = "TRANSFER" Then action = "移管受入" Else action = "買付"
+                        If amount <= CDec(0) Then GoTo Invalid
+                        If action = "TRANSFER" And account = "特定口座" Then
+                            If traded > qty Or CDec(amount) > yen Then GoTo Invalid
+                            qty = qty - traded: yen = yen - CDec(amount)
+                            If (qty = 0#) <> (yen = CDec(0)) Then GoTo Invalid
+                            action = "移管払出"
+                        Else
+                            If qty + traded > MAX_EXCEL_INTEGER Or yen + CDec(amount) > CDec(MAX_EXCEL_INTEGER) Then GoTo Invalid
+                            qty = qty + traded: yen = yen + CDec(amount)
+                            If action = "TRANSFER" Then action = "移管受入" Else action = "買付"
+                        End If
                     Case "既存売付", "SELL"
-                        result = MMFDomesticShareDisposal(qty, yen, traded, amount)
-                        qty = qty - traded: yen = result(2)
+                        If profile = "株式" Then
+                            result = MMFDomesticShareDisposal(qty, CDbl(yen), traded, amount)
+                        Else
+                            result = MMF口数基準譲渡(qty, yen, traded, amount, quoteQuantity, unitScale)
+                        End If
+                        qty = qty - traded: yen = CDec(result(2))
                         unit = result(0): basis = result(1): gain = result(3)
                         action = "譲渡"
                     Case Else
                         GoTo Invalid
                 End Select
-                detail.Add Array(day, action, traded, amount, unit, basis, gain, qty, yen, CStr(evt(12)))
+                detail.Add Array(day, action, traded, CDbl(amount), unit, basis, gain, qty, CDbl(yen), CStr(evt(12)))
             End If
         End If
     Next evt
-    Set MMF一般株式明細 = detail
+    Set MMF商品別取得費明細 = detail
     Exit Function
 Invalid:
     Err.Raise vbObjectError + 610, , "株式の期首・確定円貨額・日時順・数量を確認してください。履歴行：" & row
 End Function
 
-Private Function MMF株式整数(ByVal value As Variant) As Double
-    Dim amount As Double
+' 最終取引年は年末とせず、元の台帳日時点の残高を表示する。
+Public Function MMF商品別年次確認(ByVal detail As Collection, Optional ByVal noTradeDate As Double = 0#, _
+                                         Optional ByVal opening As Variant) As Collection
+    Dim periods As New Collection, rec As Variant, day As Double, lastDay As Double
+    Dim currentYear As Long, eventYear As Long, held As Double, yen As Double, yearGain As Variant
+    yearGain = CDec(0)
+    For Each rec In detail
+        day = CDbl(rec(0))
+        eventYear = Year(CDate(day))
+        If currentYear = 0 Then currentYear = eventYear
+        Do While currentYear < eventYear
+            periods.Add Array(CDbl(DateSerial(currentYear, 12, 31)), "台帳上の年末残高", held, yen, CDbl(yearGain), lastDay)
+            currentYear = currentYear + 1
+            yearGain = CDec(0)
+        Loop
+        held = CDbl(rec(7)): yen = CDbl(rec(8)): lastDay = day
+        If Not IsEmpty(rec(6)) Then yearGain = yearGain + CDec(rec(6))
+    Next rec
+    If currentYear > 0 Then
+        periods.Add Array(lastDay, "最終取引日現在", held, yen, CDbl(yearGain), lastDay)
+    ElseIf noTradeDate > 0# And Not IsMissing(opening) Then
+        periods.Add Array(noTradeDate, "無取引・原本基準日", opening(0), opening(2), Empty, Empty)
+    End If
+    Set MMF商品別年次確認 = periods
+End Function
+
+Private Function MMF口数基準譲渡(ByVal held As Double, ByVal cost As Variant, ByVal sold As Double, _
+                                ByVal proceeds As Double, ByVal quoteQuantity As Long, ByVal decimalMultiplier As Long) As Variant
+    Dim scaledCost As Variant, scaledUnit As Variant, unit As Variant, basis As Variant, carry As Variant
+    If held <= 0# Or sold <= 0# Or sold > held Or cost <= 0# Then _
+        Err.Raise vbObjectError + 610, , "譲渡口数と取得費残高を確認してください。"
+    scaledCost = cost * CDec(quoteQuantity) * CDec(decimalMultiplier)
+    scaledUnit = Fix(scaledCost / CDec(held))
+    If scaledUnit * CDec(held) < scaledCost Then scaledUnit = scaledUnit + CDec(1)
+    unit = scaledUnit / CDec(decimalMultiplier)
+    basis = unit * CDec(sold) / CDec(quoteQuantity)
+    carry = unit * CDec(held - sold) / CDec(quoteQuantity)
+    If basis > CDec(MAX_EXCEL_INTEGER) Or carry > CDec(MAX_EXCEL_INTEGER) Then _
+        Err.Raise vbObjectError + 610, , "譲渡取得費または残存取得費が数値上限を超えています。"
+    MMF口数基準譲渡 = Array(CDbl(unit), CDbl(basis), carry, CDbl(CDec(proceeds) - basis))
+End Function
+
+Private Function MMF取得費数値(ByVal value As Variant, Optional ByVal decimalMultiplier As Long = 1) As Variant
+    Dim amount As Variant, scaled As Variant
     Select Case VarType(value)
         Case vbByte, vbInteger, vbLong, vbSingle, vbDouble, vbCurrency, vbDecimal
-            amount = CDbl(value)
+            amount = CDec(value)
         Case Else
             GoTo Invalid
     End Select
-    If amount < 0# Or amount > MAX_EXCEL_INTEGER Or amount <> Fix(amount) Then GoTo Invalid
-    MMF株式整数 = amount
+    If amount < CDec(0) Or amount > CDec(MAX_EXCEL_INTEGER) Then GoTo Invalid
+    scaled = amount * CDec(decimalMultiplier)
+    If scaled <> Fix(scaled) Then GoTo Invalid
+    MMF取得費数値 = amount
     Exit Function
 Invalid:
-    Err.Raise vbObjectError + 610, , "株式の数量・円貨額には確認済みの非負整数が必要です。"
+    Err.Raise vbObjectError + 610, , "商品の数量単位または円貨額の小数桁数が不正です。"
 End Function
 
 Public Function MMFGeneralEquityTaxSelfTest() As String
@@ -354,7 +432,7 @@ Public Function MMFGeneralEquityTaxSelfTest() As String
     history.Add Array(45300#, 1#, "BUY", "一般口座", Empty, Empty, Empty, Empty, Empty, 5000#, 29000#, 4350000#, "synthetic FX", "")
     history.Add Array(45300#, 2#, "SELL", "一般口座", Empty, Empty, Empty, Empty, Empty, 6000#, 38000#, 5700000#, "synthetic FX", "")
     history.Add Array(45301#, 1#, "SELL", "一般口座", Empty, Empty, Empty, Empty, Empty, 3000#, 13000#, 2000000#, "synthetic FX", "")
-    Set detail = MMF一般株式明細(history, opening)
+    Set detail = MMF商品別取得費明細(history, opening)
     If detail.Count <> 6 Then Exit Function
     rec = detail(2)
     If CStr(rec(1)) <> "移管受入" Or Not IsEmpty(rec(6)) Or rec(8) <> 5700000# Then Exit Function
@@ -368,4 +446,50 @@ Public Function MMFGeneralEquityTaxSelfTest() As String
     Exit Function
 Failed:
     MMFGeneralEquityTaxSelfTest = "FAIL"
+End Function
+
+Public Function MMFFundTaxProfileSelfTest() As String
+    Dim domestic As New Collection, foreign As New Collection, carried As New Collection, detail As Collection, rec As Variant
+    Dim zero As Variant, opening As Variant, periods As Collection, noTrade As New Collection, transfer As New Collection
+    On Error GoTo Failed
+    zero = Array(0#, 0#, 0#)
+    domestic.Add Array(45000#, 0#, "期首残高（初回取引前）", "", zero, zero)
+    domestic.Add Array(45000#, 1#, "BUY", "一般口座", Empty, Empty, Empty, Empty, Empty, 10003#, 10000#, 10000#, "synthetic", "")
+    domestic.Add Array(45001#, 1#, "SELL", "一般口座", Empty, Empty, Empty, Empty, Empty, 3#, 4#, 4#, "synthetic", "")
+    Set detail = MMF商品別取得費明細(domestic, zero, "投資信託・1万口", "一般口座")
+    rec = detail(2)
+    If rec(4) <> 9998# Or rec(5) <> 2.9994 Or rec(6) <> 1.0006 Or rec(7) <> 10000# Or rec(8) <> 9998# Then Exit Function
+
+    foreign.Add Array(45000#, 0#, "期首残高（初回取引前）", "", zero, zero)
+    foreign.Add Array(45000#, 1#, "BUY", "特定口座", Empty, Empty, Empty, Empty, Empty, 9999#, 99.99, 15000#, "synthetic", "")
+    foreign.Add Array(45001#, 1#, "SELL", "特定口座", Empty, Empty, Empty, Empty, Empty, 5000#, 50#, 7600#, "synthetic", "")
+    Set detail = MMF商品別取得費明細(foreign, zero, "外貨建MMF・SBI特定口座", "特定口座")
+    rec = detail(2)
+    If rec(4) <> 1.5002 Or rec(5) <> 7501# Or rec(6) <> 99# Or rec(7) <> 4999# Or rec(8) <> 7499.4998 Then Exit Function
+    opening = Array(rec(7), 49.99, rec(8))
+    foreign.Add Array(45660#, 1#, "SELL", "特定口座", Empty, Empty, Empty, Empty, Empty, 4999#, 49.99, 8000#, "synthetic later year", "")
+    Set detail = MMF商品別取得費明細(foreign, zero, "外貨建MMF・SBI特定口座", "特定口座")
+    Set periods = MMF商品別年次確認(detail)
+    If periods.Count <> 3 Then Exit Function
+    rec = periods(1): If rec(3) <> 7499.4998 Or rec(4) <> 99# Then Exit Function
+    rec = periods(2): If rec(3) <> 7499.4998 Or rec(4) <> 0# Then Exit Function
+    rec = periods(3): If rec(3) <> 0# Or rec(4) <> 500.5002 Then Exit Function
+    carried.Add Array(45400#, 0#, "期首残高（初回取引前）", "", opening, zero)
+    carried.Add Array(45401#, 1#, "SELL", "特定口座", Empty, Empty, Empty, Empty, Empty, 4999#, 49.99, 8000#, "synthetic carry", "")
+    Set detail = MMF商品別取得費明細(carried, opening, "外貨建MMF・SBI特定口座", "特定口座")
+    rec = detail(1)
+    If rec(5) <> 7499.4998 Or rec(6) <> 500.5002 Or rec(7) <> 0# Or rec(8) <> 0# Then Exit Function
+    Set periods = MMF商品別年次確認(noTrade, 45291#, opening)
+    If periods.Count <> 1 Then Exit Function
+    rec = periods(1)
+    If rec(3) <> 7499.4998 Or Not IsEmpty(rec(4)) Or Not IsEmpty(rec(5)) Then Exit Function
+    transfer.Add Array(45000#, 0#, "移管開始残高", "", Array(10000#, 8000#, 8000#), zero)
+    transfer.Add Array(45001#, 1#, "TRANSFER", "特定口座", Empty, Empty, Empty, Empty, Empty, 1#, 0.8, 0.8, "synthetic transfer", "")
+    Set detail = MMF商品別取得費明細(transfer, zero, "投資信託・1万口", "一般口座")
+    rec = detail(1)
+    If rec(7) <> 1# Or rec(8) <> 0.8 Or Not IsEmpty(rec(6)) Then Exit Function
+    MMFFundTaxProfileSelfTest = "PASS"
+    Exit Function
+Failed:
+    MMFFundTaxProfileSelfTest = "FAIL"
 End Function

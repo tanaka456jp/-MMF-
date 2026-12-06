@@ -160,6 +160,12 @@ try {
         throw 'General equity tax replay differs from the independent reference'
     }
     Write-Output 'GENERAL_EQUITY_TAX_REPLAY=PASS'
+    $stage = 'fund and foreign MMF denomination profiles'
+    $fundMacro = "'" + $book.Name + "'!ModuleMMFCalc.MMFFundTaxProfileSelfTest"
+    if ([string]$excel.Run($fundMacro) -cne 'PASS') {
+        throw 'Fund denominational profile differs from the independent reference'
+    }
+    Write-Output 'FUND_DENOMINATION_PROFILES=PASS'
     $stage = 'synthetic delta probe before save'
     $probeMacro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaProbe"
     if ([string]$excel.Run($probeMacro) -cne 'PASS') { throw 'Delta module probe failed before save' }

@@ -43,12 +43,27 @@ class MMFTaxReference(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         securities = (root / "source/standard/ModuleMMFSecurities.bas").read_text(encoding="utf-8-sig")
         transfers = (root / "source/standard/ModuleMMFTransfer.bas").read_text(encoding="utf-8-sig")
-        report = securities.split("Public Sub MMF銘柄_一般株式取得費()", 1)[1].split("End Sub", 1)[0]
-        self.assertLess(report.index("MMF移管_一般株式履歴"), report.index("MMF一般株式明細"))
-        self.assertLess(report.index("MMF一般株式明細"), report.index("Workbooks.Add"))
-        reader = transfers.split("Public Function MMF移管_一般株式履歴(", 1)[1].split("End Function", 1)[0]
+        report = securities.split("Public Sub MMF銘柄_商品別取得費()", 1)[1].split("End Sub", 1)[0]
+        self.assertLess(report.index("MMF移管_商品別取得費履歴"), report.index("MMF商品別取得費明細"))
+        self.assertLess(report.index("MMF商品別取得費明細"), report.index("Workbooks.Add"))
+        reader = transfers.split("Public Function MMF移管_商品別取得費履歴(", 1)[1].split("End Function", 1)[0]
         self.assertIn("MMF移管_保存済統合候補()", reader)
-        self.assertLess(reader.index("MMF移管_株式円貨額照合"), reader.index("Set MMF移管_一般株式履歴 = replay"))
-        check = transfers.split("Private Sub MMF移管_株式円貨額照合(", 1)[1].split("End Sub", 1)[0]
+        self.assertLess(reader.index("MMF移管_取引円貨額照合"), reader.index("Set MMF移管_商品別取得費履歴 = replay"))
+        check = transfers.split("Private Sub MMF移管_取引円貨額照合(", 1)[1].split("End Sub", 1)[0]
         self.assertIn("MMF為替_取得(raw(1, 1), raw(1, 8), ccy)", check)
         self.assertIn("If yen <> CDbl(rec(11)) Then GoTo Invalid", check)
+
+
+    def test_fund_and_mmf_denominations_apply_separate_rounding(self):
+        with localcontext() as context:
+            context.prec = 40
+            domestic_unit = (Decimal(10000) * 10000 / 10003).to_integral_value(rounding=ROUND_CEILING)
+            self.assertEqual(domestic_unit, 9998)
+            domestic_cost = domestic_unit * 3 / 10000
+            self.assertEqual(domestic_cost, Decimal("2.9994"))
+            self.assertEqual(4 - domestic_cost, Decimal("1.0006"))
+            mmf_unit = (Decimal(15000) / 9999).quantize(Decimal("0.0001"), rounding=ROUND_CEILING)
+            self.assertEqual(mmf_unit, Decimal("1.5002"))
+            self.assertEqual(mmf_unit * 5000, 7501)
+            self.assertEqual(mmf_unit * 4999, Decimal("7499.4998"))
+            self.assertEqual(7600 - mmf_unit * 5000, 99)

@@ -127,7 +127,7 @@ Public Sub MMF銘柄_起動時設定()
     End If
     ix.Range("A3").Value2 = "銘柄の行を選択"
     If ix.Rows(3).RowHeight < 29 Then ix.Rows(3).RowHeight = 29
-    Call MMF銘柄_確認ボタン(ix, "MMF_GeneralEquityTax", ix.Range("B3"), "一般口座の株式取得費", "MMF銘柄_一般株式取得費")
+    Call MMF銘柄_確認ボタン(ix, "MMF_GeneralEquityTax", ix.Range("B3"), "商品別の取得費", "MMF銘柄_商品別取得費")
     On Error Resume Next
     Set btn = ix.Shapes("MMF_SecuritiesImport")
     On Error GoTo Failed
@@ -153,16 +153,19 @@ Public Sub MMF銘柄_起動時設定()
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferAppendImport", ix.Range("AP2:AR2"), "追加原本取込", "MMF移管_追加原本取込")
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferExportCopy", ix.Range("AS2:AU2"), "統合複製（申告不可）", "MMF移管_統合複製試験")
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferRevalidate", ix.Range("AV2:AX2"), "統合複製の再検証", "MMF移管_統合再検証")
+    Call MMF銘柄_確認ボタン(ix, "MMF_TransferSourceRecheck", ix.Range("AY2:BA2"), "追加原本の再照合", "MMF移管_追加原本再照合")
     ix.Activate
     Exit Sub
 Failed:
     MsgBox "銘柄一覧の準備ができませんでした：" & Err.Description, vbExclamation
 End Sub
 
-Public Sub MMF銘柄_一般株式取得費()
-    Dim ix As Worksheet, report As Workbook, ws As Worksheet, history As Collection, detail As Collection
+Public Sub MMF銘柄_商品別取得費()
+    Dim ix As Worksheet, report As Workbook, ws As Worksheet, accountSheet As Worksheet
+    Dim history As Collection, detail As Collection, periods As Collection, noTradeDate As Double
     Dim code As String, label As String, ccy As String, opening As Variant, rec As Variant, data() As Variant
-    Dim row As Long, c As Long, last As Long, message As String
+    Dim row As Long, c As Long, last As Long, message As String, selectionCode As Variant
+    Dim profile As String, account As String, question As String, requireConfirmedYen As Boolean
     On Error GoTo Failed
     Set ix = MMF銘柄_一覧取得()
     If ix Is Nothing Then GoTo ChooseSecurity
@@ -175,11 +178,40 @@ Public Sub MMF銘柄_一般株式取得費()
     code = MMF銘柄_文字(ix.Cells(row, 1).Value2)
     If code = "" Then GoTo ChooseSecurity
     label = MMF銘柄_文字(ix.Cells(row, 2).Value2)
-    If MsgBox(label & vbCrLf & "1株単位の国内株式または外国株式の一般口座ですか？" & vbCrLf & _
+    selectionCode = Application.InputBox("商品と口座を選んでください。" & vbCrLf & _
+        "1  国内・外国株式（一般口座）" & vbCrLf & _
+        "2  円建て投資信託・1万口基準（一般口座）" & vbCrLf & _
+        "3  外貨建MMF・SBI証券（特定口座）", "商品別の取得費", 1, Type:=1)
+    If VarType(selectionCode) = vbBoolean Then Exit Sub
+    account = "一般口座"
+    Select Case CDbl(selectionCode)
+        Case 1#
+            profile = "株式"
+            question = "数量が1株単位の国内・外国株式"
+        Case 2#
+            profile = "投資信託・1万口"
+            question = "1万口当たり円未満切上げで、元本払戻金のない円建て投資信託"
+        Case 3#
+            profile = "外貨建MMF・SBI特定口座"
+            account = "特定口座"
+            requireConfirmedYen = True
+            question = "1口単位で入力され、取得・譲渡の円貨額をすべて確認したSBI証券の外貨建MMF"
+        Case Else
+            MsgBox "商品区分には1～3の番号を入力してください。", vbInformation
+            Exit Sub
+    End Select
+    If MsgBox(label & vbCrLf & question & vbCrLf & _
         "費用・為替反映後の円貨額、税務計算の繰越取得費、同日取引の台帳順を資料で確認してから実行してください。", _
-        vbYesNo + vbQuestion + vbDefaultButton2, "一般口座の株式取得費") <> vbYes Then Exit Sub
-    Set history = MMF移管_一般株式履歴(code, label, ccy, opening)
-    Set detail = MMF一般株式明細(history, opening)
+        vbYesNo + vbQuestion + vbDefaultButton2, "商品別の取得費") <> vbYes Then Exit Sub
+    Set history = MMF移管_商品別取得費履歴(code, label, ccy, opening, account, requireConfirmedYen)
+    If (profile = "投資信託・1万口" And ccy <> "JPY") Or (requireConfirmedYen And ccy = "JPY") Then _
+        Err.Raise vbObjectError + 610, , "台帳の通貨が選択した商品区分と一致しません。"
+    Set detail = MMF商品別取得費明細(history, opening, profile, account)
+    If detail.Count = 0 Then
+        Set accountSheet = MMF銘柄_シート(CStr(ix.Cells(row, IIf(account = "一般口座", 4, 5)).Value2))
+        noTradeDate = MMF銘柄_無取引基準日(accountSheet)
+    End If
+    Set periods = MMF商品別年次確認(detail, noTradeDate, opening)
 
     ReDim data(1 To detail.Count + 1, 1 To 10)
     data(1, 2) = "期首残高"
@@ -196,20 +228,22 @@ Public Sub MMF銘柄_一般株式取得費()
     Set report = Workbooks.Add(xlWBATWorksheet)
     Set ws = report.Worksheets(1)
     With ws
-        .Name = "一般口座の株式取得費"
-        .Range("A1").Value2 = "一般口座の株式取得費（検証用・申告資料不可）"
+        .Name = "商品別の取得費"
+        .Range("A1").Value2 = "商品別の取得費（検証用・申告資料不可）"
         .Range("A2").Value2 = "'" & label
         .Range("B2").Value2 = "'" & code
         .Range("C2").Value2 = ccy
+        .Range("D2").Value2 = account
+        .Range("E2").Value2 = profile
         .Range("A3:J3").Merge
         .Range("A3").Value2 = "台帳の日付順・同日順で計算。申告年分は約定日・受渡日と適用する基準を原本で確認してください。"
         .Range("A3").WrapText = True
         .Rows(3).RowHeight = 31
-        .Range("A5:J5").Value2 = Array("台帳日付", "種別", "取引株数", "取引円貨額", "税務単価", _
-            "譲渡取得費", "譲渡損益", "残高株数", "円貨取得費残高", "証跡・台帳参照")
+        .Range("A5:J5").Value2 = Array("台帳日付", "種別", "取引数量", "取引円貨額", "取得単価", _
+            "譲渡取得費", "譲渡損益", "残高数量", "円貨取得費残高", "証跡・台帳参照")
         .Range("A6:J" & last).Value2 = data
         .Range("A6:A" & last).NumberFormat = "yyyy/mm/dd"
-        .Range("C6:I" & last).NumberFormat = "#,##0"
+        .Range("C6:I" & last).NumberFormat = "#,##0.####"
         .Range("A5:J5").Interior.Color = RGB(31, 70, 95)
         .Range("A5:J5").Font.Color = vbWhite
         .Range("A5:J5").Font.Bold = True
@@ -217,20 +251,14 @@ Public Sub MMF銘柄_一般株式取得費()
         .Columns("J").ColumnWidth = 32
         .Protect Password:="1234"
     End With
+    Call MMF銘柄_商品別年次出力(report, periods)
+    ws.Activate
     On Error GoTo PrintSetupFailed
-    With ws.PageSetup
-        .CenterHeader = "検証用・申告資料不可"
-        .PrintArea = "$A$1:$J$" & last
-        .PrintTitleRows = "$5:$5"
-        .PaperSize = xlPaperA4
-        .Orientation = xlPortrait
-        .Zoom = False
-        .FitToPagesWide = 1
-        .FitToPagesTall = False
-    End With
+    Call MMF銘柄_取得費印刷設定(ws, "$A$1:$J$" & last)
+    If periods.Count > 0 Then Call MMF銘柄_取得費印刷設定(report.Worksheets(2), "$A$1:$F$" & 5 + periods.Count)
     Exit Sub
 PrintSetupFailed:
-    MsgBox "株式取得費を表示しました。A4印刷設定は適用できなかったため、印刷前にページ設定を確認してください。", vbInformation
+    MsgBox "取得費を表示しました。A4印刷設定は適用できなかったため、印刷前にページ設定を確認してください。", vbInformation
     Exit Sub
 ChooseSecurity:
     MsgBox "銘柄一覧で対象銘柄の行内のセルを選んでください。", vbInformation
@@ -240,7 +268,50 @@ Failed:
     On Error Resume Next
     If Not report Is Nothing Then report.Close SaveChanges:=False
     On Error GoTo 0
-    MsgBox "株式取得費の計算を中止しました。" & vbCrLf & message, vbExclamation
+    MsgBox "商品別取得費の計算を中止しました。" & vbCrLf & message, vbExclamation
+End Sub
+
+Private Sub MMF銘柄_取得費印刷設定(ByVal ws As Worksheet, ByVal area As String)
+    With ws.PageSetup
+        .CenterHeader = "検証用・申告資料不可" & Chr$(10) & _
+            Replace(Left$(CStr(ws.Range("A2").Value2), 80) & " / " & CStr(ws.Range("D2").Value2) & " / " & CStr(ws.Range("C2").Value2), "&", "&&")
+        .PrintArea = area
+        .PrintTitleRows = "$5:$5"
+        .PaperSize = xlPaperA4
+        .Orientation = xlPortrait
+        .Zoom = False
+        .FitToPagesWide = 1
+        .FitToPagesTall = False
+    End With
+End Sub
+
+Private Sub MMF銘柄_商品別年次出力(ByVal report As Workbook, ByVal periods As Collection)
+    Dim ws As Worksheet, r As Long, c As Long, period As Variant, data() As Variant
+    If periods.Count = 0 Then Exit Sub
+    ReDim data(1 To periods.Count, 1 To 6)
+    For Each period In periods
+        r = r + 1
+        For c = 1 To 6
+            data(r, c) = period(c - 1)
+        Next c
+    Next period
+    Set ws = report.Worksheets.Add(After:=report.Worksheets(1))
+    With ws
+        .Name = "台帳日付別の年次確認"
+        .Range("A1").Value2 = "年次残高・取得費繰越の確認（検証用・申告資料不可）"
+        report.Worksheets(1).Range("A2:E2").Copy Destination:=.Range("A2")
+        .Range("A3").Value2 = "台帳の日付に基づく表示です。年末までの収録範囲と適用日付を資料で確認してください。"
+        .Range("A5:F5").Value2 = Array("基準日", "収録範囲", "残高数量", "円貨取得費残高", "期間の譲渡損益", "直近取引日")
+        .Range("A6").Resize(periods.Count, 6).Value2 = data
+        .Range("A6:A" & 5 + periods.Count).NumberFormat = "yyyy/mm/dd"
+        .Range("F6:F" & 5 + periods.Count).NumberFormat = "yyyy/mm/dd"
+        .Range("C6:E" & 5 + periods.Count).NumberFormat = "#,##0.####"
+        .Range("A5:F5").Interior.Color = RGB(31, 70, 95)
+        .Range("A5:F5").Font.Color = vbWhite
+        .Columns("A:F").ColumnWidth = 20
+        .Columns("B").ColumnWidth = 23
+        .Protect Password:="1234"
+    End With
 End Sub
 
 Public Sub MMF銘柄_一覧表示()
@@ -284,6 +355,13 @@ Public Sub MMF銘柄_操作メニュー表示()
     Call MMF銘柄_確認ボタン(menu, "MMF_StartCarry", menu.Range("G6:J6"), "翌年繰越候補", "MMF銘柄_繰越候補")
     Call MMF銘柄_確認ボタン(menu, "MMF_StartCurrent", menu.Range("B7:E7"), "同一年の更新原本", "MMF銘柄_年内差分候補")
     Call MMF銘柄_確認ボタン(menu, "MMF_StartNext", menu.Range("G7:J7"), "翌年分のみ取込候補", "MMF銘柄_翌年差分候補")
+    If Not MMF銘柄_シート("移管統合保存試験") Is Nothing Then
+        menu.Rows("8:9").RowHeight = 34
+        Call MMF銘柄_確認ボタン(menu, "MMF_StartTransferValidate", menu.Range("B8:E8"), "統合口座台帳を開く", "MMF移管_統合再検証")
+        Call MMF銘柄_確認ボタン(menu, "MMF_StartTransferCarry", menu.Range("G8:J8"), "移管後の翌年繰越", "MMF移管_繰越候補作成")
+        Call MMF銘柄_確認ボタン(menu, "MMF_StartTransferSource", menu.Range("B9:E9"), "移管後の追加原本取込", "MMF移管_追加原本取込")
+        Call MMF銘柄_確認ボタン(menu, "MMF_StartTransferRecheck", menu.Range("G9:J9"), "追加原本の再照合", "MMF移管_追加原本再照合")
+    End If
     menu.Visible = xlSheetVisible
     menu.Activate
     Exit Sub
@@ -4055,8 +4133,8 @@ Public Function MMFGeneralEquityLedgerSmoke() As String
     If ix Is Nothing Then Exit Function
     code = MMF銘柄_文字(ix.Cells(FIRST_INDEX, 1).Value2)
     If code <> "SyntheticUSD|USD" Then Exit Function
-    Set history = MMF移管_一般株式履歴(code, label, ccy, opening)
-    Set detail = MMF一般株式明細(history, opening)
+    Set history = MMF移管_商品別取得費履歴(code, label, ccy, opening)
+    Set detail = MMF商品別取得費明細(history, opening)
     If detail.Count <> 3 Or ccy <> "USD" Then Exit Function
     rec = detail(3)
     If rec(4) <> 300# Or rec(5) <> 12000# Or rec(6) <> 12000# Then Exit Function
@@ -4065,7 +4143,7 @@ Public Function MMFGeneralEquityLedgerSmoke() As String
     original = gen.Range("P14").Formula
     gen.Range("P14").Formula = "=150000"
     On Error Resume Next
-    Set history = MMF移管_一般株式履歴(code, label, ccy, opening)
+    Set history = MMF移管_商品別取得費履歴(code, label, ccy, opening)
     rejected = Err.Number
     On Error GoTo Failed
     gen.Range("P14").Formula = original
@@ -4075,7 +4153,7 @@ Public Function MMFGeneralEquityLedgerSmoke() As String
     gen.Range("G14").Value2 = 150000#
     gen.Calculate
     On Error Resume Next
-    Set history = MMF移管_一般株式履歴(code, label, ccy, opening)
+    Set history = MMF移管_商品別取得費履歴(code, label, ccy, opening)
     rejected = Err.Number
     On Error GoTo Failed
     gen.Range("G14").Value2 = confirmedYen

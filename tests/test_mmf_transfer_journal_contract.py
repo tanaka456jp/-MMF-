@@ -201,6 +201,18 @@ class TransferJournal(unittest.TestCase):
         self.assertNotIn(".Save",f)
         self.assertNotIn(".Value2 =",f)
 
+    def test_repeat_source_comparison_is_read_only_and_detects_duplicate_evidence(self):
+        route = S.split("Public Sub MMF移管_追加原本再照合()", 1)[1].split("\nEnd Sub", 1)[0]
+        self.assertLess(route.index("MMF移管_保存済統合候補()"), route.index("MMF移管_再照合原本読込"))
+        match = S.split("Private Function MMF移管_追加原本履歴照合(", 1)[1].split("\nEnd Function", 1)[0]
+        self.assertIn("remaining.Remove proof", match)
+        self.assertIn("CDbl(rec(11))", match)
+        for token in (".Save", ".Value2 =", "MMF移管_追加転記"):
+            self.assertNotIn(token, route + match)
+        for marker in ("追加原本再照合の入力保全 FAIL", "追加原本再照合の金額変更拒否 FAIL",
+                       "追加原本再照合の重複拒否 FAIL"):
+            self.assertIn(marker, S)
+
     def test_repeated_native_import_rejects_overlapping_history_before_transferring(self):
         extraction = SEC.split("Public Function MMF銘柄_移管追加原本候補(", 1)[1].split("\nEnd Function", 1)[0]
         self.assertLess(extraction.index("If rejectOverlap And day <= baseline"), extraction.index("If day > baseline Then"))

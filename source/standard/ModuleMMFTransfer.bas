@@ -276,7 +276,8 @@ Public Function MMF移管_要別処理(ByVal label As Variant) As Boolean
         Case "移管", "移管入庫", "移管出庫", "移管入", "移管出", "口座移管", "口座振替", _
              "払出", "払出し", "払い出し", "振替", "分割", "株式分割", "併合", "株式併合", _
              "特定→一般", "一般→特定", "特定口座→一般口座", "一般口座→特定口座", _
-             "NISA移管", "贈与", "相続"
+             "NISA移管", "贈与", "相続", "元本払戻金", "特別分配金", _
+             "元本払戻金（特別分配金）", "元本払戻金(特別分配金)"
             MMF移管_要別処理 = True
     End Select
 End Function
@@ -818,6 +819,79 @@ Failed:
     MsgBox "原本取込中止：" & Err.Description, vbInformation
 End Sub
 
+Public Sub MMF移管_追加原本再照合()
+    Dim saved As Collection, imported As Collection, state As Variant, chosen As Variant, checked As Long
+    On Error GoTo Failed
+    If Not (ActiveWorkbook Is ThisWorkbook) Then Exit Sub
+    Set saved = MMF移管_保存済統合候補()
+    state = MMF移管_統合残高候補()
+    chosen = Application.GetOpenFilename("Excel台帳 (*.xlsx;*.xlsm),*.xlsx;*.xlsm")
+    If VarType(chosen) = vbBoolean Then Exit Sub
+    Set imported = MMF移管_再照合原本読込(CStr(chosen), CStr(state(0)), CDbl(state(4)))
+    checked = MMF移管_追加原本履歴照合(saved, imported, CDbl(state(4)))
+    MsgBox "追加原本 " & checked & "件の約定日・種別・数量・記載額・証跡が保存履歴と一致しました。", vbInformation
+    Exit Sub
+Failed:
+    MsgBox "追加原本の再照合を中止しました。" & vbCrLf & Err.Description, vbExclamation
+End Sub
+
+Private Function MMF移管_再照合原本読込(ByVal path As String, ByVal code As String, ByVal baseline As Double) As Collection
+    Dim sourceView As ProtectedViewWindow, oldSecurity As Long, oldEvents As Boolean, errNo As Long, msg As String
+    oldSecurity = Application.AutomationSecurity: oldEvents = Application.EnableEvents
+    On Error GoTo Failed
+    Application.AutomationSecurity = 3
+    Application.EnableEvents = False
+    Set sourceView = MMF原本_保護ビューで開く(path)
+    Set MMF移管_再照合原本読込 = MMF銘柄_移管追加原本候補(sourceView.Workbook, code, baseline)
+    Call MMF原本_保護ビューを閉じる(sourceView)
+    GoTo Finish
+Failed:
+    errNo = Err.Number: msg = Err.Description
+Finish:
+    On Error Resume Next
+    If Not sourceView Is Nothing Then sourceView.Close
+    Application.AutomationSecurity = oldSecurity
+    Application.EnableEvents = oldEvents
+    On Error GoTo 0
+    If errNo <> 0 Then Err.Raise errNo, , msg
+End Function
+
+Private Function MMF移管_追加原本履歴照合(ByVal saved As Collection, ByVal imported As Collection, ByVal baseline As Double) As Long
+    Dim remaining As Object, rec As Variant, item As Variant, proof As String, expected As String, row As Long
+    Set remaining = CreateObject("Scripting.Dictionary")
+    remaining.CompareMode = vbBinaryCompare
+    For Each rec In saved
+        If UBound(rec) = 13 And CDbl(rec(0)) > baseline Then
+            If CStr(rec(2)) = "BUY" Or CStr(rec(2)) = "SELL" Then
+                proof = CStr(CLng(rec(0))) & Chr$(30) & CStr(rec(12))
+                If remaining.Exists(proof) Then GoTo Invalid
+                remaining.Add proof, rec
+            End If
+        End If
+    Next rec
+    If imported.Count = 0 Then GoTo Invalid
+    For Each item In imported
+        row = CLng(item(1))
+        proof = CStr(CLng(item(0))) & Chr$(30) & CStr(item(7))
+        If Not remaining.Exists(proof) Then GoTo Invalid
+        rec = remaining(proof)
+        expected = IIf(CStr(rec(2)) = "BUY", "買付", "売付")
+        If CStr(item(2)) <> expected Then GoTo Invalid
+        Call MMF移管_統合数値照合(CDbl(item(4)), CDbl(rec(9)))
+        Call MMF移管_統合数値照合(CDbl(item(5)), CDbl(rec(10)))
+        If Not IsEmpty(item(6)) Then
+            If Len(CStr(item(6))) > 0 Then
+                If MMF移管_数値(item(6), "原本円貨額") <> CDbl(rec(11)) Then GoTo Invalid
+            End If
+        End If
+        remaining.Remove proof
+    Next item
+    MMF移管_追加原本履歴照合 = imported.Count
+    Exit Function
+Invalid:
+    Err.Raise vbObjectError + 995, , "保存済み追加履歴と原本の照合に失敗しました。原本行：" & row
+End Function
+
 ' Shared non-interactive path used by the file picker and the synthetic workbook test.
 Private Function MMF移管_追加原本経路(ByVal ws As Worksheet, ByVal path As String, ByVal code As String, ByVal baseline As Double, Optional ByVal firstRow As Long = 11) As Long
     Dim source As Workbook, sourceView As ProtectedViewWindow, rows As Collection
@@ -923,6 +997,7 @@ End Sub
 
 Private Sub MMF移管_追加原本自己試験(ByVal ws As Worksheet)
     Dim fixture As Workbook, raw As Worksheet, fs As Object, folder As String, path As String
+    Dim saved As New Collection, imported As Collection, changed As New Collection, rec As Variant
     Dim labels As Variant, c As Long, oldEvents As Boolean, oldSecurity As Long, oldAlerts As Boolean
     Dim n As Long, errNo As Long, msg As String, ok As Boolean, created As Boolean
     oldEvents = Application.EnableEvents: oldSecurity = Application.AutomationSecurity: oldAlerts = Application.DisplayAlerts
@@ -963,6 +1038,31 @@ Private Sub MMF移管_追加原本自己試験(ByVal ws As Worksheet)
     If ws.Range("A12").Value2 <> 45004# Or ws.Range("C12").Value2 <> "売付" Or ws.Range("E12").Value2 <> 3# Or Not IsEmpty(ws.Range("G12").Value2) Then Err.Raise vbObjectError + 987, , "追加原本売付 FAIL"
     If Application.CountA(ws.Range("D11:D510")) <> 0 Or Application.CountA(ws.Range("I11:I510")) <> 0 Or ws.Range("H11").HasFormula Then Err.Raise vbObjectError + 987, , "追加原本未確定 FAIL"
     If Application.AutomationSecurity <> 3 Or Application.EnableEvents Then Err.Raise vbObjectError + 987, , "追加原本設定復元 FAIL"
+
+    Set imported = MMF移管_再照合原本読込(path, "SYNTH|USD", 45002#)
+    saved.Add Array(45003#, 1#, "BUY", "特定口座", Empty, Empty, Empty, Empty, Empty, 10#, 10#, 1400#, "SYNTH!7 / synthetic.pdf p.2", "0007")
+    saved.Add Array(45004#, 1#, "SELL", "特定口座", Empty, Empty, Empty, Empty, Empty, 3#, 3#, 510#, "SYNTH!8 /  p.", "0008")
+    saved.Add Array(45005#, 1#, "BUY", "特定口座", Empty, Empty, Empty, Empty, Empty, 11#, 11#, 1500#, "SYNTH!7 / synthetic.pdf p.2", "0009")
+    If MMF移管_追加原本履歴照合(saved, imported, 45002#) <> 2 Then _
+        Err.Raise vbObjectError + 987, , "追加原本再照合 FAIL"
+    If Application.CountA(ws.Range("A11:J510")) <> 13 Or ws.Range("G11").Value2 <> 1400# Then _
+        Err.Raise vbObjectError + 987, , "追加原本再照合の入力保全 FAIL"
+    rec = imported(1): rec(6) = 1500#
+    changed.Add rec
+    changed.Add imported(2)
+    On Error Resume Next
+    n = MMF移管_追加原本履歴照合(saved, changed, 45002#)
+    errNo = Err.Number
+    On Error GoTo Failed
+    If errNo <> vbObjectError + 995 Then Err.Raise vbObjectError + 987, , "追加原本再照合の金額変更拒否 FAIL"
+    Set changed = New Collection
+    changed.Add imported(1)
+    changed.Add imported(1)
+    On Error Resume Next
+    n = MMF移管_追加原本履歴照合(saved, changed, 45002#)
+    errNo = Err.Number
+    On Error GoTo Failed
+    If errNo <> vbObjectError + 995 Then Err.Raise vbObjectError + 987, , "追加原本再照合の重複拒否 FAIL"
 
     ' A later row must not conceal a historical correction in a repeated import.
     ws.Range("A12:I510").ClearContents
@@ -1207,14 +1307,17 @@ End Function
 
 ' 独立した確認用シート。正式まとめ表は上書きしない。
 ' Read-only projection of validated pre-transfer ledger snapshots.
-Public Function MMF移管_一般株式履歴(ByVal code As String, ByRef label As String, ByRef ccy As String, ByRef opening As Variant) As Collection
-    Dim gen As Worksheet, spec As Worksheet, history As Worksheet, summary As Worksheet, journal As Worksheet
+Public Function MMF移管_商品別取得費履歴(ByVal code As String, ByRef label As String, ByRef ccy As String, ByRef opening As Variant, _
+        Optional ByVal account As String = "一般口座", Optional ByVal requireConfirmedYen As Boolean = False) As Collection
+    Dim gen As Worksheet, spec As Worksheet, ledger As Worksheet, history As Worksheet, summary As Worksheet, journal As Worksheet
     Dim replay As Collection, rec As Variant, integrated As Boolean
     Call MMF移管_登録口座取得(code, spec, gen, label, ccy)
-    If CStr(gen.Range("F3").Value2) <> ccy Then Err.Raise vbObjectError + 610, , "銘柄一覧と一般口座の通貨が一致しません。"
-    If gen.Range("F3").HasFormula Or gen.Range("B4").HasFormula Or gen.Range("D4").HasFormula Or gen.Range("F4").HasFormula Then _
+    If account = "一般口座" Then Set ledger = gen Else Set ledger = spec
+    If MMF銘柄_口座種別(ledger) <> account Then Err.Raise vbObjectError + 610, , "取得費計算の対象口座が不正です。"
+    If CStr(ledger.Range("F3").Value2) <> ccy Then Err.Raise vbObjectError + 610, , "銘柄一覧と口座台帳の通貨が一致しません。"
+    If ledger.Range("F3").HasFormula Or ledger.Range("B4").HasFormula Or ledger.Range("D4").HasFormula Or ledger.Range("F4").HasFormula Then _
         Err.Raise vbObjectError + 610, , "通貨と期首取得費には確認済みの値を使用してください。"
-    opening = Array(gen.Range("B4").Value2, gen.Range("D4").Value2, gen.Range("F4").Value2)
+    opening = Array(ledger.Range("B4").Value2, ledger.Range("D4").Value2, ledger.Range("F4").Value2)
     If MMF移管_統合保存組照合(ThisWorkbook, history, summary) Then
         Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
         Set replay = MMF移管_保存済統合候補()
@@ -1227,16 +1330,17 @@ Public Function MMF移管_一般株式履歴(ByVal code As String, ByRef label A
         Set replay = MMF移管_既存履歴投影(spec, gen, 2958465#)
     End If
     For Each rec In replay
-        If CStr(rec(3)) = "一般口座" And _
+        If CStr(rec(3)) = account And _
            (CStr(rec(2)) = "既存買付" Or CStr(rec(2)) = "既存売付") Then
-            Call MMF移管_株式円貨額照合(gen, ccy, rec)
+            Call MMF移管_取引円貨額照合(ledger, ccy, rec, requireConfirmedYen)
         End If
     Next rec
-    Set MMF移管_一般株式履歴 = replay
+    Set MMF移管_商品別取得費履歴 = replay
 End Function
 
 ' 旧計算列の式を書き換えられても、確認値から円貨額を再現できなければ採用しない。
-Private Sub MMF移管_株式円貨額照合(ByVal ws As Worksheet, ByVal ccy As String, ByVal rec As Variant)
+Private Sub MMF移管_取引円貨額照合(ByVal ws As Worksheet, ByVal ccy As String, ByVal rec As Variant, _
+                                    ByVal requireConfirmedYen As Boolean)
     Dim row As Long, raw As Variant, hasFormula As Variant
     Dim foreign As Double, yen As Double, rate As Variant
     row = CLng(rec(1))
@@ -1257,6 +1361,8 @@ Private Sub MMF移管_株式円貨額照合(ByVal ws As Worksheet, ByVal ccy As 
     ElseIf Not IsEmpty(raw(1, 7)) Then
         yen = MMF移管_数値(raw(1, 7), "確認円貨額")
     Else
+        If requireConfirmedYen Then _
+            Err.Raise vbObjectError + 610, , "この商品の既存取引には資料で確認した円貨額が必要です。台帳行：" & row
         rate = raw(1, 9)
         If IsEmpty(rate) Then rate = MMF為替_取得(raw(1, 1), raw(1, 8), ccy)
         If IsError(rate) Then GoTo Invalid

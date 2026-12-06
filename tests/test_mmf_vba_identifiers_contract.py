@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-# Built-in type names are invalid variable/parameter names.
-TYPES = r"Currency|Date|String|Integer|Long|Double|Boolean|Object|Variant|Byte|Single|Decimal"
+# Type names and the Scale statement are invalid VBA identifiers.
+TYPES = r"Currency|Date|String|Integer|Long|Double|Boolean|Object|Variant|Byte|Single|Decimal|Scale"
 PARAM = re.compile(r"\b(?:ByVal|ByRef|Optional|ParamArray)\s+(" + TYPES + r")\s+(?:As\b|\()", re.I)
 DECL = re.compile(r"^\s*(?:Dim|Static|Private|Public|Const)\s+(" + TYPES + r")\s+(?:As\b|\()", re.I)
 
@@ -33,6 +33,7 @@ class VBAIdentifierContracts(unittest.TestCase):
         self.assertEqual([(1,"currency")], violations("Public Function FX(ByVal currency As Variant) As Variant"))
         self.assertEqual([(1,"Currency")], violations("Private Function F(ByRef Currency As String) As String"))
         self.assertEqual([], violations("Public Function FX(ByVal currencyCode As String) As Currency"))
+        self.assertEqual([(1, "scale")], violations("Private Function F(ByVal scale As Long) As Double"))
         self.assertEqual([], violations("' ByVal currency As Variant"))
 
     def test_transfer_chronology_parameters_and_references(self):
