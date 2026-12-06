@@ -354,13 +354,16 @@ Public Sub MMF銘柄_操作メニュー表示()
     Call MMF銘柄_確認ボタン(menu, "MMF_StartCheck", menu.Range("B6:E6"), "確認済計算", "MMF銘柄_確認済計算")
     Call MMF銘柄_確認ボタン(menu, "MMF_StartCarry", menu.Range("G6:J6"), "翌年繰越候補", "MMF銘柄_繰越候補")
     Call MMF銘柄_確認ボタン(menu, "MMF_StartCurrent", menu.Range("B7:E7"), "同一年の更新原本", "MMF銘柄_年内差分候補")
-    Call MMF銘柄_確認ボタン(menu, "MMF_StartNext", menu.Range("G7:J7"), "翌年分のみ取込候補", "MMF銘柄_翌年差分候補")
-    If Not MMF銘柄_シート("移管統合保存試験") Is Nothing Then
-        menu.Rows("8:9").RowHeight = 34
+    If MMF銘柄_シート("移管統合保存試験") Is Nothing Then
+        Call MMF銘柄_確認ボタン(menu, "MMF_StartNext", menu.Range("G7:J7"), "翌年分のみ取込候補", "MMF銘柄_翌年差分候補")
+    Else
+        menu.Rows("8:10").RowHeight = 34
         Call MMF銘柄_確認ボタン(menu, "MMF_StartTransferValidate", menu.Range("B8:E8"), "統合口座台帳を開く", "MMF移管_統合再検証")
         Call MMF銘柄_確認ボタン(menu, "MMF_StartTransferCarry", menu.Range("G8:J8"), "移管後の翌年繰越", "MMF移管_繰越候補作成")
         Call MMF銘柄_確認ボタン(menu, "MMF_StartTransferSource", menu.Range("B9:E9"), "移管後の追加原本取込", "MMF移管_追加原本取込")
+        Call MMF銘柄_確認ボタン(menu, "MMF_StartNext", menu.Range("G7:J7"), "移管後の翌年原本取込", "MMF移管_翌年原本取込")
         Call MMF銘柄_確認ボタン(menu, "MMF_StartTransferRecheck", menu.Range("G9:J9"), "追加原本の再照合", "MMF移管_追加原本再照合")
+        Call MMF銘柄_確認ボタン(menu, "MMF_StartTransferInput", menu.Range("B10:E10"), "移管後の追加入力", "MMF移管_追加入力作成")
     End If
     menu.Visible = xlSheetVisible
     menu.Activate
@@ -4184,6 +4187,48 @@ End Sub
 
 
 ' 期首基準が曖昧な期間限定資料は認めない。対象年の第1四半期からの残高証跡を要求。
+Public Sub MMF銘柄_移管翌年原本照合(ByVal source As Workbook, ByVal code As String, _
+                                        ByVal scopeYear As Long, ByVal expected As Double, ByVal rows As Collection)
+    Dim balance As Worksheet, headers As Variant, pos As Long, last As Long, item As Variant
+    Dim sheetName As String, ccy As String, data() As Variant, row As Long, baseQty As Double, closing As Double
+    Dim sourceRow As Long, discrepancy As Variant
+    pos = InStrRev(code, "|")
+    If pos <= 1 Or Len(code) - pos <> 3 Then Err.Raise vbObjectError + 972, , "翌年原本の銘柄と通貨を特定できません。"
+    Set balance = source.Worksheets("残高照合")
+    headers = Array("基準日", "銘柄", "通貨", "期末数量（原本）", "前期末数量", "当期買付数量", _
+                    "当期売付数量", "当期増減（口）", "差額（口）", "判定", "出典PDF", "PDF頁")
+    If Not MMF銘柄_原本見出し(balance, headers) Then Err.Raise vbObjectError + 972, , "翌年原本の残高照合の列構成が異なります。"
+    last = balance.Cells(balance.Rows.Count, "A").End(xlUp).Row
+    Call MMF銘柄_値入力を確認(balance.Range("A5:L" & last))
+    sheetName = Left$(code, pos - 1): ccy = Right$(code, 3)
+    Call MMF銘柄_翌年原本期間確認(balance, sheetName, ccy, scopeYear, expected)
+    For sourceRow = 6 To last
+        If MMF銘柄_文字(balance.Cells(sourceRow, 2).Value2) = sheetName And MMF銘柄_文字(balance.Cells(sourceRow, 3).Value2) = ccy Then
+            discrepancy = balance.Cells(sourceRow, 9).Value2
+            If IsEmpty(discrepancy) Or Not IsNumeric(discrepancy) Then GoTo InvalidBalance
+            If CDbl(discrepancy) <> 0# Or MMF銘柄_文字(balance.Cells(sourceRow, 10).Value2) <> "一致" Then GoTo InvalidBalance
+            If MMF銘柄_文字(balance.Cells(sourceRow, 11).Value2) = "" Or _
+               MMF銘柄_文字(balance.Cells(sourceRow, 12).Value2) = "" Then GoTo InvalidBalance
+        End If
+    Next sourceRow
+    If rows.Count = 0 Then
+        baseQty = MMF銘柄_無取引原本残高(balance, sheetName, ccy, closing)
+    Else
+        ReDim data(1 To rows.Count, 1 To 5)
+        For Each item In rows
+            row = row + 1
+            data(row, 1) = item(0)
+            If CStr(item(2)) = "買付" Then data(row, 3) = item(4) Else data(row, 5) = item(4)
+        Next item
+        baseQty = MMF銘柄_原本期首(balance, sheetName, ccy, data)
+        item = MMF銘柄_差分原本末(balance, sheetName, ccy)
+    End If
+    If Abs(baseQty - expected) > 0.000001 Then Err.Raise vbObjectError + 987, , "翌年原本の明細から照合した期首数量が繰越と一致しません。"
+    Exit Sub
+InvalidBalance:
+    Err.Raise vbObjectError + 972, , "翌年原本の残高判定・差額・出典を確認してください。照合表の行：" & sourceRow
+End Sub
+
 Private Sub MMF銘柄_翌年原本期間確認(ByVal balance As Worksheet, ByVal sheetName As String, ByVal ccy As String, ByVal scopeYear As Long, ByVal expected As Double)
     Dim r As Long, hits As Long, dayNo As Double
     For r = 6 To balance.Cells(balance.Rows.Count, "A").End(xlUp).Row

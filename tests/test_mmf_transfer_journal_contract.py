@@ -201,6 +201,16 @@ class TransferJournal(unittest.TestCase):
         self.assertNotIn(".Save",f)
         self.assertNotIn(".Value2 =",f)
 
+    def test_next_year_transfer_import_uses_verified_account_carry_before_writing(self):
+        action = S.split("Private Sub MMF移管_追加原本操作(", 1)[1].split("\nEnd Sub", 1)[0]
+        self.assertLess(action.index("MMF移管_保存済統合候補()"), action.index("MMF移管_繰越取込残高"))
+        self.assertLess(action.index("MMF移管_繰越取込残高"), action.index("MMF移管_追加原本経路"))
+        path = S.split("Private Function MMF移管_追加原本経路(", 1)[1].split("\nEnd Function", 1)[0]
+        self.assertLess(path.index("MMF銘柄_移管翌年原本照合"), path.index("MMF移管_追加転記"))
+        for marker in ("繰越残高と一致する翌年原本取込 FAIL", "翌年原本期首不一致の拒否 FAIL",
+                       "取込対象の繰越取得費改変拒否 FAIL"):
+            self.assertIn(marker, S)
+
     def test_repeat_source_comparison_is_read_only_and_detects_duplicate_evidence(self):
         route = S.split("Public Sub MMF移管_追加原本再照合()", 1)[1].split("\nEnd Sub", 1)[0]
         self.assertLess(route.index("MMF移管_保存済統合候補()"), route.index("MMF移管_再照合原本読込"))
@@ -218,7 +228,7 @@ class TransferJournal(unittest.TestCase):
         self.assertLess(extraction.index("If rejectOverlap And day <= baseline"), extraction.index("If day > baseline Then"))
         self.assertIn('raw.Name & "!" & CStr(r)', extraction)
         path = S.split("Private Function MMF移管_追加原本経路(", 1)[1].split("\nEnd Function", 1)[0]
-        self.assertLess(path.index("baseline, firstRow > 11)"), path.index("MMF移管_追加転記(ws, rows, firstRow)"))
+        self.assertLess(path.index("baseline, firstRow > 11 Or scopeYear > 0)"), path.index("MMF移管_追加転記(ws, rows, firstRow)"))
         self.assertIn("追加原本重複期間の拒否 FAIL", S)
         g=S.split("Public Function MMF移管_保存済統合候補()",1)[1].split("End Function",1)[0]
         for marker in ("MMF移管_繰越統合履歴()", "MMF移管_統合保存読込(ws, identity)", "MMF移管_統合保存照合(ws, expected)", "MMF移管_統合まとめ照合"):
@@ -260,7 +270,7 @@ class TransferJournal(unittest.TestCase):
         self.assertNotIn(".Save",f)
         self.assertNotIn(".Value2 =",f)
     def test_append_import_guards_and_button(self):
-        f=S.split("Public Sub MMF移管_追加原本取込()",1)[1].split("End Sub",1)[0]
+        f=S.split("Private Sub MMF移管_追加原本操作(",1)[1].split("End Sub",1)[0]
         for token in ('Application.GetOpenFilename', 'MMF移管_追加開始残高照合(ws, state)', 'MMF移管_保存済統合候補()', 'MMF移管_追加原本経路(ws, CStr(chosen)'):
             self.assertIn(token,f)
         path=S.split("Private Function MMF移管_追加原本経路(",1)[1].split("End Function",1)[0]

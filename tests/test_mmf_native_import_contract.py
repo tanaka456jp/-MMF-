@@ -15,7 +15,9 @@ class NativeImportContracts(unittest.TestCase):
         self.assertIn('MMF銘柄_値入力を確認(ws.Range("A4:J" & last))', MOD)
         test = MOD.split("Public Function MMFDeltaSyntheticExportSelfTest()", 1)[1].split("End Function", 1)[0]
         self.assertIn('MMF銘柄_値入力を確認(raw.Range("A1:L" & lastRaw))', MOD)
-        self.assertEqual(MOD.count('MMF銘柄_値入力を確認(balance.Range("A5:L"'), 2)
+        self.assertEqual(MOD.count('MMF銘柄_値入力を確認(balance.Range("A5:L"'), 3)
+        carry = MOD.split("Public Sub MMF銘柄_移管翌年原本照合(", 1)[1].split("End Sub", 1)[0]
+        self.assertLess(carry.index("MMF銘柄_値入力を確認"), carry.index("MMF銘柄_翌年原本期間確認"))
         self.assertEqual(test.count("Call MMF銘柄_合成入力数式拒否("), 5)
 
     def test_native_file_extensions_and_fallback(self):

@@ -786,9 +786,17 @@ End Function
 ' Combined preview; the protected journal remains unchanged.
 ' Read-only adapter for a confirmed input table; never writes to the ledger.
 Public Sub MMF移管_追加原本取込()
+    Call MMF移管_追加原本操作(False)
+End Sub
+
+Public Sub MMF移管_翌年原本取込()
+    Call MMF移管_追加原本操作(True)
+End Sub
+
+Private Sub MMF移管_追加原本操作(ByVal nextYear As Boolean)
     Dim ws As Worksheet, state As Variant
     Dim chosen As Variant, r As Long, c As Long, imported As Long, firstRow As Long, baseline As Double
-    Dim restored As Collection, finalSnapshot As Variant
+    Dim restored As Collection, finalSnapshot As Variant, inputYear As Variant, scopeYear As Long, openingQty As Double
     On Error GoTo Failed
     If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Then Exit Sub
     Set ws = ThisWorkbook.Worksheets("移管後追加入力")
@@ -810,10 +818,23 @@ Public Sub MMF移管_追加原本取込()
         Next c
         If firstRow > 510 Then Err.Raise vbObjectError + 994, , "追加入力表の残り行がありません。"
     End If
+    If nextYear Then
+        inputYear = Application.InputBox("検証済み繰越表の対象年（西暦）", "移管後の翌年原本取込", Type:=1)
+        If VarType(inputYear) = vbBoolean Then Exit Sub
+        If inputYear < 1902# Or inputYear > 9999# Or inputYear <> Fix(inputYear) Then _
+            Err.Raise vbObjectError + 995, , "対象年が不正です。"
+        scopeYear = CLng(inputYear)
+        If restored Is Nothing Then Set restored = MMF移管_保存済統合候補()
+        openingQty = MMF移管_繰越取込残高(ThisWorkbook.Worksheets(JOURNAL_NAME), restored, state, scopeYear)
+    End If
     chosen = Application.GetOpenFilename("Excel台帳 (*.xlsx;*.xlsm),*.xlsx;*.xlsm")
     If VarType(chosen) = vbBoolean Then Exit Sub
-    imported = MMF移管_追加原本経路(ws, CStr(chosen), CStr(state(0)), baseline, firstRow)
-    MsgBox CStr(imported) & "件を転記しました。口座と確認欄を原本に基づき入力してください。", vbInformation
+    imported = MMF移管_追加原本経路(ws, CStr(chosen), CStr(state(0)), baseline, firstRow, scopeYear, openingQty)
+    If imported = 0 Then
+        MsgBox "原本の無取引期間と繰越数量が一致しました。追加する取引はありません。", vbInformation
+    Else
+        MsgBox CStr(imported) & "件を転記しました。口座と確認欄を原本に基づき入力してください。", vbInformation
+    End If
     Exit Sub
 Failed:
     MsgBox "原本取込中止：" & Err.Description, vbInformation
@@ -893,8 +914,9 @@ Invalid:
 End Function
 
 ' Shared non-interactive path used by the file picker and the synthetic workbook test.
-Private Function MMF移管_追加原本経路(ByVal ws As Worksheet, ByVal path As String, ByVal code As String, ByVal baseline As Double, Optional ByVal firstRow As Long = 11) As Long
-    Dim source As Workbook, sourceView As ProtectedViewWindow, rows As Collection
+Private Function MMF移管_追加原本経路(ByVal ws As Worksheet, ByVal path As String, ByVal code As String, ByVal baseline As Double, _
+        Optional ByVal firstRow As Long = 11, Optional ByVal scopeYear As Long = 0, Optional ByVal openingQty As Double = 0#) As Long
+    Dim source As Workbook, sourceView As ProtectedViewWindow, rows As Collection, item As Variant
     Dim oldSecurity As Long, oldEvents As Boolean, captured As Boolean, errNo As Long, msg As String
     On Error GoTo Failed
     If Not ws.ProtectContents Then Err.Raise vbObjectError + 994, , "保護済み入力表が必要です。"
@@ -905,10 +927,17 @@ Private Function MMF移管_追加原本経路(ByVal ws As Worksheet, ByVal path 
     Application.EnableEvents = False
     Set sourceView = MMF原本_保護ビューで開く(path)
     Set source = sourceView.Workbook
-    Set rows = MMF銘柄_移管追加原本候補(source, code, baseline, firstRow > 11)
+    Set rows = MMF銘柄_移管追加原本候補(source, code, baseline, firstRow > 11 Or scopeYear > 0)
+    If scopeYear > 0 Then
+        Call MMF銘柄_移管翌年原本照合(source, code, scopeYear, openingQty, rows)
+        For Each item In rows
+            If Year(CDate(CDbl(item(0)))) <> scopeYear Then _
+                Err.Raise vbObjectError + 995, , "対象年以外の取引が混在しています。"
+        Next item
+    End If
     Set source = Nothing
     Call MMF原本_保護ビューを閉じる(sourceView)
-    Call MMF移管_追加転記(ws, rows, firstRow)
+    If rows.Count > 0 Or scopeYear = 0 Then Call MMF移管_追加転記(ws, rows, firstRow)
     MMF移管_追加原本経路 = rows.Count
     GoTo Finish
 Failed:
@@ -996,7 +1025,7 @@ End Sub
 
 
 Private Sub MMF移管_追加原本自己試験(ByVal ws As Worksheet)
-    Dim fixture As Workbook, raw As Worksheet, fs As Object, folder As String, path As String
+    Dim fixture As Workbook, raw As Worksheet, balance As Worksheet, fs As Object, folder As String, path As String
     Dim saved As New Collection, imported As Collection, changed As New Collection, rec As Variant
     Dim labels As Variant, c As Long, oldEvents As Boolean, oldSecurity As Long, oldAlerts As Boolean
     Dim n As Long, errNo As Long, msg As String, ok As Boolean, created As Boolean
@@ -1089,6 +1118,60 @@ Private Sub MMF移管_追加原本自己試験(ByVal ws As Worksheet)
     On Error GoTo Failed
     If errNo <> vbObjectError + 967 Or Application.CountA(ws.Range("A11:I510")) <> 0 Then Err.Raise vbObjectError + 987, , "追加原本数式拒否 FAIL"
     If Application.AutomationSecurity <> 3 Or Application.EnableEvents Then Err.Raise vbObjectError + 987, , "追加原本失敗設定復元 FAIL"
+
+    Set fixture = Application.Workbooks.Open(Filename:=path, UpdateLinks:=0, ReadOnly:=False, AddToMru:=False)
+    Set raw = fixture.Worksheets(1)
+    raw.Range("A6").Value2 = CDbl(DateSerial(2024, 1, 10))
+    raw.Range("A7").Value2 = CDbl(DateSerial(2024, 1, 11))
+    raw.Range("A8").Value2 = CDbl(DateSerial(2024, 2, 10))
+    raw.Range("G8").ClearContents
+    Set balance = fixture.Worksheets.Add(After:=raw)
+    balance.Name = "残高照合"
+    balance.Range("A5:L5").Value2 = Array("基準日", "銘柄", "通貨", "期末数量（原本）", "前期末数量", "当期買付数量", _
+        "当期売付数量", "当期増減（口）", "差額（口）", "判定", "出典PDF", "PDF頁")
+    balance.Range("A6:L6").Value2 = Array(CDbl(DateSerial(2024, 3, 31)), "SYNTH", "USD", 42#, 30#, 15#, 3#, 12#, 0#, "一致", "synthetic.pdf", 3#)
+    Set raw = Nothing: Set balance = Nothing
+    fixture.Save
+    fixture.Close SaveChanges:=False
+    Set fixture = Nothing
+    On Error Resume Next
+    n = MMF移管_追加原本経路(ws, path, "SYNTH|USD", CDbl(DateSerial(2023, 12, 31)), 11, 2024, 31#)
+    errNo = Err.Number
+    On Error GoTo Failed
+    If errNo <> vbObjectError + 987 Or Application.CountA(ws.Range("A11:J510")) <> 0 Then _
+        Err.Raise vbObjectError + 987, , "翌年原本期首不一致の拒否 FAIL"
+    n = MMF移管_追加原本経路(ws, path, "SYNTH|USD", CDbl(DateSerial(2023, 12, 31)), 11, 2024, 30#)
+    If n <> 3 Or ws.Range("A11").Value2 <> CDbl(DateSerial(2024, 1, 10)) Then _
+        Err.Raise vbObjectError + 987, , "繰越残高と一致する翌年原本取込 FAIL"
+    ws.Range("A11:I510").ClearContents
+
+    Set fixture = Application.Workbooks.Open(Filename:=path, UpdateLinks:=0, ReadOnly:=False, AddToMru:=False)
+    Set raw = fixture.Worksheets("SYNTH")
+    Set balance = fixture.Worksheets("残高照合")
+    raw.Range("A6:L8").ClearContents
+    balance.Range("D6:I6").Value2 = Array(30#, 30#, 0#, 0#, 0#, 0#)
+    balance.Range("A7:L7").Value2 = Array(CDbl(DateSerial(2024, 6, 30)), "SYNTH", "USD", 30#, 30#, 0#, 0#, 0#, 0#, "一致", "synthetic.pdf", 4#)
+    balance.Range("I6:K6").Value2 = Array(1#, "不一致", Empty)
+    fixture.Save
+    Set raw = Nothing: Set balance = Nothing
+    fixture.Close SaveChanges:=False
+    Set fixture = Nothing
+    On Error Resume Next
+    n = MMF移管_追加原本経路(ws, path, "SYNTH|USD", CDbl(DateSerial(2023, 12, 31)), 11, 2024, 30#)
+    errNo = Err.Number
+    On Error GoTo Failed
+    If errNo <> vbObjectError + 972 Or Application.CountA(ws.Range("A11:J510")) <> 0 Then _
+        Err.Raise vbObjectError + 987, , "第1四半期の残高証跡不一致拒否 FAIL"
+    Set fixture = Application.Workbooks.Open(Filename:=path, UpdateLinks:=0, ReadOnly:=False, AddToMru:=False)
+    Set balance = fixture.Worksheets("残高照合")
+    balance.Range("I6:K6").Value2 = Array(0#, "一致", "synthetic.pdf")
+    Set balance = Nothing
+    fixture.Save
+    fixture.Close SaveChanges:=False
+    Set fixture = Nothing
+    n = MMF移管_追加原本経路(ws, path, "SYNTH|USD", CDbl(DateSerial(2023, 12, 31)), 11, 2024, 30#)
+    If n <> 0 Or Application.CountA(ws.Range("A11:J510")) <> 0 Then _
+        Err.Raise vbObjectError + 987, , "無取引翌年の繰越・原本照合 FAIL"
     ws.Unprotect Password:="1234"
     ok = True
     GoTo Finish
@@ -1836,6 +1919,48 @@ Finish:
     On Error GoTo 0
     MsgBox msg, vbInformation
 End Sub
+
+Private Function MMF移管_繰越取込残高(ByVal journal As Worksheet, ByVal saved As Collection, _
+                                    ByVal state As Variant, ByVal scopeYear As Long) As Double
+    Dim carry As Worksheet, snapshot As Variant, balances As Variant, account As Variant
+    Dim closing As Double, r As Long, c As Long, unit As Variant, last As Variant
+    closing = CDbl(DateSerial(scopeYear - 1, 12, 31))
+    If saved.Count = 0 Then GoTo Invalid
+    last = saved(saved.Count)
+    If CDbl(last(0)) > closing Then _
+        Err.Raise vbObjectError + 995, , "保存済み取引の年以前です。同じ年の取引には追加原本取込を使ってください。"
+    snapshot = MMF移管_繰越残高抽出(journal, saved, closing)
+    On Error Resume Next
+    Set carry = journal.Parent.Worksheets("移管繰越候補_" & scopeYear)
+    On Error GoTo 0
+    If carry Is Nothing Then GoTo Invalid
+    If Not carry.ProtectContents Then GoTo Invalid
+    If CStr(carry.Range("A1").Value2) <> "移管後の翌年繰越候補（未反映・申告資料不可）" Then GoTo Invalid
+    Call MMF移管_履歴値照合(carry.Range("B3"), closing)
+    balances = Array(snapshot(3), snapshot(2))
+    For r = 6 To 7
+        For c = 1 To 4
+            If carry.Cells(r, c).HasFormula Or Not carry.Cells(r, c).Locked Then GoTo Invalid
+        Next c
+        If CStr(carry.Cells(r, 1).Value2) <> CStr(state(0)) Or _
+           CStr(carry.Cells(r, 2).Value2) <> CStr(state(1)) Or _
+           CStr(carry.Cells(r, 3).Value2) <> CStr(state(2)) Then GoTo Invalid
+        If CStr(carry.Cells(r, 4).Value2) <> IIf(r = 6, "一般口座", "特定口座") Then GoTo Invalid
+        account = balances(r - 6)
+        For c = 0 To 2
+            Call MMF移管_履歴値照合(carry.Cells(r, 5 + c), account(c))
+        Next c
+        unit = Empty
+        If r = 6 And CDbl(account(0)) > 0# Then unit = CDbl(account(2)) / CDbl(account(0))
+        Call MMF移管_履歴値照合(carry.Cells(r, 8), unit)
+        Call MMF移管_履歴値照合(carry.Cells(r, 9), closing)
+        Call MMF移管_履歴値照合(carry.Cells(r, 10), snapshot(1))
+        MMF移管_繰越取込残高 = MMF移管_繰越取込残高 + CDbl(account(0))
+    Next r
+    Exit Function
+Invalid:
+    Err.Raise vbObjectError + 995, , "対象年の移管後繰越表を作成し、口座別の期首数量・取得費を確認してください。"
+End Function
 
 Public Sub MMF移管_繰越候補作成()
     Dim journal As Worksheet, out As Worksheet, history As Worksheet, summary As Worksheet, result As Collection
@@ -3030,6 +3155,7 @@ Private Sub MMF移管_繰越選択自己試験()
     Dim tmp As Workbook, ws As Worksheet, selected As Worksheet, other As Worksheet
     Dim oldAlerts As Boolean, oldEvents As Boolean, ok As Boolean, errNo As Long, msg As String
     Dim ev As New Collection, later As Collection, snap As Variant, g As Variant, s As Variant
+    Dim carry As Worksheet, closing As Double, checked As Double, prior As New Collection
     oldAlerts = Application.DisplayAlerts: oldEvents = Application.EnableEvents
     On Error GoTo Failed
     Application.DisplayAlerts = False: Application.EnableEvents = False
@@ -3073,6 +3199,38 @@ Private Sub MMF移管_繰越選択自己試験()
     snap = MMF移管_基準日残高抽出(later, CDbl(DateSerial(2023, 12, 27)), CDbl(DateSerial(2024, 12, 31)), Array(60#, 60#, 6000#), Array(40#, 40#, 4800#))
     s = snap(2)
     If s(0) <> 65# Or s(2) <> 6700# Or CBool(snap(4)) Then Err.Raise vbObjectError + 987, , "繰越追加翌年残高 FAIL"
+
+    ws.Range("B5").Value2 = CDbl(DateSerial(2023, 12, 27))
+    ws.Range("B7:D7").Value2 = Array(60#, 60#, 6000#)
+    ws.Range("B8:D8").Value2 = Array(40#, 40#, 4800#)
+    Set carry = tmp.Worksheets.Add(After:=ws)
+    carry.Name = "移管繰越候補_2024"
+    closing = CDbl(DateSerial(2023, 12, 31))
+    carry.Range("A1").Value2 = "移管後の翌年繰越候補（未反映・申告資料不可）"
+    carry.Range("B3").Value2 = closing
+    carry.Range("A6:J6").Value2 = Array("SYNTH|USD", "Synthetic", "USD", "一般口座", 25#, 25#, 3100#, 124#, closing, closing - 2#)
+    carry.Range("A7:J7").Value2 = Array("SYNTH|USD", "Synthetic", "USD", "特定口座", 60#, 60#, 6000#, Empty, closing, closing - 2#)
+    carry.Protect Password:="1234"
+    prior.Add later(1): prior.Add later(2)
+    checked = MMF移管_繰越取込残高(ws, prior, Array("SYNTH|USD", "Synthetic", "USD"), 2024)
+    If checked <> 85# Then Err.Raise vbObjectError + 987, , "取込対象の両口座繰越照合 FAIL"
+    carry.Unprotect Password:="1234"
+    carry.Range("G6").Value2 = 3200#
+    carry.Protect Password:="1234"
+    On Error Resume Next
+    checked = MMF移管_繰越取込残高(ws, prior, Array("SYNTH|USD", "Synthetic", "USD"), 2024)
+    errNo = Err.Number
+    On Error GoTo Failed
+    If errNo <> vbObjectError + 995 Then Err.Raise vbObjectError + 987, , "取込対象の繰越取得費改変拒否 FAIL"
+    carry.Unprotect Password:="1234"
+    carry.Range("G6").Value2 = 3100#
+    carry.Protect Password:="1234"
+    On Error Resume Next
+    checked = MMF移管_繰越取込残高(ws, later, Array("SYNTH|USD", "Synthetic", "USD"), 2024)
+    errNo = Err.Number
+    On Error GoTo Failed
+    If errNo <> vbObjectError + 995 Then Err.Raise vbObjectError + 987, , "保存済み年への繰越原本拒否 FAIL"
+    Set carry = Nothing
     ok = True
     GoTo Finish
 Failed:
