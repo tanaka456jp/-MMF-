@@ -323,6 +323,34 @@ try {
     $book = $null
     if ((Get-FileHash -LiteralPath $verified -Algorithm SHA256).Hash -ne $verifiedHash) { throw 'Integrated readback changed the file' }
     Write-Output 'INTEGRATED_REGISTERED_LEDGER_WORKFLOW=PASS'
+    $stage = 'multi-security transfer scope saves an unrelated verified ledger'
+    $scopeBase = Join-Path $integrationWork 'mmf-multi-scope.xlsm'
+    Copy-Item -LiteralPath $verified -Destination $scopeBase
+    $scopeBaseHash = (Get-FileHash -LiteralPath $scopeBase -Algorithm SHA256).Hash
+    $excel.AutomationSecurity = 1
+    $book = $excel.Workbooks.Open($scopeBase, 0, $false)
+    $excel.AutomationSecurity = 3
+    $scopeBuild = "'" + $book.Name + "'!ModuleMMFTransfer.MMFTransferMultiScopeBuild"
+    $scopeVerified = [string]$excel.Run($scopeBuild)
+    if ($scopeVerified.StartsWith('FAIL|') -or $scopeVerified.Length -eq 0) { throw 'Multi-security scope failed to save' }
+    $scopeVerified = [IO.Path]::GetFullPath($scopeVerified)
+    if (-not $scopeVerified.StartsWith($integrationWork + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Multi-security scope outside the isolated folder'
+    }
+    $book.Close($false)
+    $book = $null
+    if ((Get-FileHash -LiteralPath $scopeBase -Algorithm SHA256).Hash -ne $scopeBaseHash) { throw 'Multi-security save changed its source' }
+    $stage = 'verify, switch and reopen both security scopes'
+    $scopeHash = (Get-FileHash -LiteralPath $scopeVerified -Algorithm SHA256).Hash
+    $excel.AutomationSecurity = 1
+    $book = $excel.Workbooks.Open($scopeVerified, 0, $true)
+    $excel.AutomationSecurity = 3
+    $scopeReadback = "'" + $book.Name + "'!ModuleMMFTransfer.MMFTransferMultiScopeReadback"
+    if ([string]$excel.Run($scopeReadback) -cne 'PASS') { throw 'Multi-security scope readback failed' }
+    $book.Close($false)
+    $book = $null
+    if ((Get-FileHash -LiteralPath $scopeVerified -Algorithm SHA256).Hash -ne $scopeHash) { throw 'Multi-security validation changed the saved file' }
+    Write-Output 'MULTIPLE_TRANSFER_SCOPES=PASS'
     $stage = 'ledger row edits: open writable synthetic copy'
     $rowWork = Join-Path $work 'mmf-excel-row-edits'
     $null = New-Item -ItemType Directory -Path $rowWork

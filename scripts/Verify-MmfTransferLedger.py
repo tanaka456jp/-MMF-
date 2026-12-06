@@ -26,6 +26,12 @@ TRANSFER_SCOPE = "移管後試算・丸め前"
 APPEND_INPUT = "移管後追加入力"
 SOURCE_RECEIPT_HEADER = "原本受渡日（保護）"
 SAVED_RECEIPT_HEADER = "追加原本受渡日"
+SCOPE_CATALOG = "移管対象管理"
+SCOPE_TITLE = "保護済み移管対象 v1"
+TRANSFER_JOURNAL = "移管履歴候補"
+TRANSFER_SUMMARY = "統合口座別まとめ"
+SOURCE_JOURNAL_TITLE = "移管履歴候補 v1（通常台帳未反映・申告不可）"
+SAVED_SUMMARY_TITLE = "統合口座別まとめ（未反映・申告資料不可）"
 
 
 class LedgerMismatch(ValueError):
@@ -84,7 +90,7 @@ def worksheet_cells(xlsx, workbook, relations, shared, name, *, journal=False, r
     return cells
 
 
-def read_ledger(path):
+def read_ledger(path, prefix="", expected_code=None):
     """Read and cross-check the protected saved worksheets without starting Excel."""
     with ZipFile(path) as xlsx:
         workbook = ET.fromstring(xlsx.read("xl/workbook.xml"))
@@ -95,7 +101,7 @@ def read_ledger(path):
         shared = []
         if "xl/sharedStrings.xml" in xlsx.namelist():
             shared = [text_at(si) for si in ET.fromstring(xlsx.read("xl/sharedStrings.xml"))]
-        cells = worksheet_cells(xlsx, workbook, relations, shared, SHEET, journal=True)
+        cells = worksheet_cells(xlsx, workbook, relations, shared, prefix + SHEET, journal=True)
         if cells.get("A1") != TITLE or tuple(cells.get(c + "5") for c in "ABCDEFGHIJKLMNOPQRS") != HEADERS:
             raise LedgerMismatch("journal header")
         if (cells.get("A2"), cells.get("A3"), cells.get("A4"), cells.get("C4")) != (
@@ -106,6 +112,8 @@ def read_ledger(path):
             label = cells.get(address)
             if not isinstance(label, str) or not label.strip():
                 raise LedgerMismatch(f"missing journal identity at {address}")
+        if expected_code is not None and cells["B2"] != expected_code:
+            raise LedgerMismatch("scope identity")
         currency = cells.get("B4")
         if not isinstance(currency, str) or re.fullmatch("[A-Z]{3}", currency) is None:
             raise LedgerMismatch("currency")
@@ -115,19 +123,89 @@ def read_ledger(path):
         rows = [tuple(cells.get(c + str(r)) for c in "ABCDEFGHIJKLMNOPQRS") for r in range(6, last + 1)]
         names = {node.get("name") for node in workbook.findall("{*}sheets/{*}sheet")}
         receipt_input = (
-            worksheet_cells(xlsx, workbook, relations, shared, APPEND_INPUT, receipt_input=True)
-            if APPEND_INPUT in names else {}
+            worksheet_cells(xlsx, workbook, relations, shared, prefix + APPEND_INPUT, receipt_input=True)
+            if prefix + APPEND_INPUT in names else {}
         )
         verify_saved_receipts(cells, rows, receipt_input)
-        projections = {"統合一般口座台帳", "統合特定口座台帳"}
+        projections = {f"{prefix}統合{account}台帳" for account in ACCOUNT}
         schema = cells.get("F2")
         if schema is not None or names & projections:
             if schema != "口座台帳 v1" or not projections <= names:
                 raise LedgerMismatch("account projection pair")
             for account in ACCOUNT:
-                sheet = worksheet_cells(xlsx, workbook, relations, shared, f"統合{account}台帳")
+                sheet = worksheet_cells(xlsx, workbook, relations, shared, f"{prefix}統合{account}台帳")
                 verify_account_projection(sheet, rows, account, cells["B2"], currency)
     return currency, cells.get("D4"), rows
+
+
+def workbook_scopes(path):
+    with ZipFile(path) as package:
+        workbook = ET.fromstring(package.read("xl/workbook.xml"))
+        sheets = {node.get("name"): node.get("state", "visible") for node in workbook.findall("{*}sheets/{*}sheet")}
+        archives = {name for name in sheets if name and re.match(r"M[0-9]{4}_", name)}
+        scopes = {"": None} if SHEET in sheets else {}
+        if SCOPE_CATALOG not in sheets:
+            if archives:
+                raise LedgerMismatch("missing scope catalog")
+            return scopes
+        if sheets[SCOPE_CATALOG] != "veryHidden":
+            raise LedgerMismatch("scope catalog visibility")
+        relations = ET.fromstring(package.read("xl/_rels/workbook.xml.rels"))
+        shared = []
+        if "xl/sharedStrings.xml" in package.namelist():
+            shared = [text_at(si) for si in ET.fromstring(package.read("xl/sharedStrings.xml"))]
+        catalog = worksheet_cells(package, workbook, relations, shared, SCOPE_CATALOG)
+        if catalog.get("A1") != SCOPE_TITLE:
+            raise LedgerMismatch("scope catalog title")
+        last = max(int(address[1:]) for address in catalog)
+        if last > 202:
+            raise LedgerMismatch("scope catalog size")
+        codes = set()
+        if "" in scopes:
+            active = worksheet_cells(package, workbook, relations, shared, SHEET, journal=True)
+            codes.add(active.get("B2"))
+        for row in range(3, last + 1):
+            code, prefix, members = (catalog.get(f"{column}{row}") for column in "ABC")
+            if not isinstance(code, str) or not code or code in codes:
+                raise LedgerMismatch("duplicate or missing scope code")
+            if not isinstance(prefix, str) or not re.fullmatch(r"M[0-9]{4}_", prefix) or prefix in scopes:
+                raise LedgerMismatch("duplicate or missing scope prefix")
+            if not isinstance(members, str):
+                raise LedgerMismatch("missing scope membership")
+            members = members.splitlines()
+            required = {SHEET, TRANSFER_JOURNAL, TRANSFER_SUMMARY}
+            actual = {name for name in archives if name.startswith(prefix)}
+            expected = {prefix + role for role in members}
+            if (len(members) != len(expected) or not required <= set(members) or expected != actual
+                    or any(sheets[name] != "veryHidden" for name in expected)):
+                raise LedgerMismatch("scope membership or protection")
+            saved = worksheet_cells(package, workbook, relations, shared, prefix + SHEET, journal=True)
+            journal = worksheet_cells(package, workbook, relations, shared, prefix + TRANSFER_JOURNAL)
+            summary = worksheet_cells(package, workbook, relations, shared, prefix + TRANSFER_SUMMARY)
+            identity = (code, saved.get("B3"), saved.get("B4"))
+            if (saved.get("B2") != code or journal.get("A1") != SOURCE_JOURNAL_TITLE
+                    or tuple(journal.get(f"B{i}") for i in (2, 3, 4)) != identity
+                    or summary.get("A1") != SAVED_SUMMARY_TITLE
+                    or (summary.get("A2"), summary.get("A3")) != identity[1:]):
+                raise LedgerMismatch("scope worksheet identity")
+            scopes[prefix] = code
+            codes.add(code)
+            archives.difference_update(actual)
+        if archives:
+            raise LedgerMismatch("undocumented archive scope")
+        return scopes
+
+
+def verify_workbook(path):
+    scopes = workbook_scopes(path)
+    if not scopes:
+        raise LedgerMismatch("no verified transfer scope")
+    totals = [0, 0, 0]
+    for prefix, code in scopes.items():
+        result = verify(*read_ledger(path, prefix, code))
+        for i, count in enumerate(result):
+            totals[i] += count
+    return (*totals, len(scopes))
 
 
 def verify_saved_receipts(cells, rows, source):
@@ -343,14 +421,15 @@ def main():
         print("FAIL: specify an absolute local XLSM or XLSX path", file=sys.stderr)
         return 2
     try:
-        rows, transfers, storage = verify(*read_ledger(path))
+        rows, transfers, storage, scopes = verify_workbook(path)
     except LedgerMismatch as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1
     except (OSError, BadZipFile, ET.ParseError, InvalidOperation, KeyError, ValueError, IndexError, StopIteration, TypeError, AttributeError):
         print("FAIL: missing or invalid verified workbook", file=sys.stderr)
         return 1
-    print(f"PASS: rows={rows}, transfers={transfers}, representational_differences={storage}")
+    suffix = f", scopes={scopes}" if scopes > 1 else ""
+    print(f"PASS: rows={rows}, transfers={transfers}, representational_differences={storage}{suffix}")
     return 0
 
 

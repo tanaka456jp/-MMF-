@@ -357,7 +357,7 @@ class TransferJournal(unittest.TestCase):
         self.assertNotIn("ev(1)",key_line)
         self.assertNotIn("evidence",key_line)
         self.assertLess(f.index("economicSeen.Exists(economicKey)"),f.index("Set MMF移管_追加試算 ="))
-        g=S.split("Public Function MMF移管_履歴候補あり()",1)[1].split("End Function",1)[0]
+        g=S.split("Public Function MMF移管_履歴候補あり(",1)[1].split("End Function",1)[0]
         for name in ("移管後追加入力", "移管追加まとめ候補"):
             self.assertIn('ws.Name = "'+name+'"',g)
             self.assertIn('= "'+name+'（未反映・申告資料不可）"',g)

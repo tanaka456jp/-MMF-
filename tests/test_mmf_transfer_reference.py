@@ -43,9 +43,10 @@ def scenario():
     ]
 
 
-def worksheet_xml(records, formula=None):
+def worksheet_xml(records, formula=None, *, protected=True):
     out = ET.Element("worksheet")
-    ET.SubElement(out, "sheetProtection", sheet="1")
+    if protected:
+        ET.SubElement(out, "sheetProtection", sheet="1")
     data = ET.SubElement(out, "sheetData")
     for i, values in enumerate(records, 1):
         target = ET.SubElement(data, "row", r=str(i))
@@ -64,13 +65,35 @@ def worksheet_xml(records, formula=None):
     return ET.tostring(out, encoding="utf-8")
 
 
-def write_journal(path, rows, formula=None, *, projections=None):
+def write_journal(path, rows, formula=None, *, projections=None, archive=None):
     schema = (None, None, None, "口座台帳 v1") if projections is not None else ()
     records = [
         (REFERENCE.TITLE,), ("銘柄コード", "SYNTH", *schema), ("銘柄名", "Synthetic USD"),
         ("通貨", "USD", "移管基準日", D(45001)), REFERENCE.HEADERS, *rows,
     ]
     sheets = {REFERENCE.SHEET: worksheet_xml(records, formula)}
+    hidden = set()
+    if archive is not None:
+        prefix = "M0002_"
+        members = [REFERENCE.SHEET, "移管履歴候補", "統合口座別まとめ"]
+        archived = [*records]
+        archived[1] = ("銘柄コード", "SYNTH-ARCHIVE", *schema)
+        sheets[prefix + REFERENCE.SHEET] = worksheet_xml(archived)
+        sheets[prefix + members[1]] = worksheet_xml(
+            [(REFERENCE.SOURCE_JOURNAL_TITLE,), (None, "SYNTH-ARCHIVE"), (None, "Synthetic USD"), (None, "USD")],
+            protected=archive != "unprotected_journal",
+        )
+        if archive != "missing_summary":
+            sheets[prefix + members[2]] = worksheet_xml(
+                [(REFERENCE.SAVED_SUMMARY_TITLE,), ("Synthetic USD",), ("USD",)],
+                protected=archive != "unprotected_summary",
+            )
+        code = "SYNTH" if archive == "duplicate_active" else "SYNTH-ARCHIVE"
+        sheets[REFERENCE.SCOPE_CATALOG] = worksheet_xml([
+            (REFERENCE.SCOPE_TITLE,), ("銘柄コード", "保管接頭辞", "保管したシート名"),
+            (code, prefix, "\n".join(members)),
+        ])
+        hidden = {REFERENCE.SCOPE_CATALOG, *(prefix + role for role in members)}
     for name, projection in (projections or {}).items():
         sheets[name] = worksheet_xml(projection)
     with ZipFile(path, "w") as package:
@@ -80,7 +103,10 @@ def write_journal(path, rows, formula=None, *, projections=None):
         for index, (name, sheet) in enumerate(sheets.items(), 1):
             rel = f"rId{index}"
             target = f"worksheets/sheet{index}.xml"
-            ET.SubElement(catalog, "sheet", {"name": name, "r:id": rel})
+            attributes = {"name": name, "r:id": rel}
+            if name in hidden:
+                attributes["state"] = "veryHidden"
+            ET.SubElement(catalog, "sheet", attributes)
             ET.SubElement(relations, "Relationship", Id=rel, Type="urn:test/worksheet", Target=target)
             package.writestr(f"xl/{target}", sheet)
         package.writestr("xl/workbook.xml", ET.tostring(workbook, encoding="utf-8"))
@@ -111,6 +137,17 @@ def bare_transfer_views():
 
 
 class TransferReplayTest(unittest.TestCase):
+    def test_archived_and_active_scopes_replay_without_an_excel_session(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "example.xlsx"
+            write_journal(path, scenario(), archive="valid")
+            self.assertEqual(REFERENCE.verify_workbook(path), (12, 2, 0, 2))
+            for defect in ("missing_summary", "duplicate_active", "unprotected_journal", "unprotected_summary"):
+                with self.subTest(defect=defect):
+                    write_journal(path, scenario(), archive=defect)
+                    with self.assertRaisesRegex(REFERENCE.LedgerMismatch, "scope|protection"):
+                        REFERENCE.verify_workbook(path)
+
     def test_both_accounts_same_day_sale_and_general_zero(self):
         self.assertEqual(REFERENCE.verify("USD", D(45001), scenario()), (6, 1, 0))
 

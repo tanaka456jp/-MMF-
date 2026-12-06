@@ -12,6 +12,8 @@ Private Const INTEGRATED_GENERAL As String = "統合一般口座台帳"
 Private Const INTEGRATED_SPECIFIC As String = "統合特定口座台帳"
 Private Const INTEGRATED_ACCOUNT_TITLE As String = "統合口座台帳（申告資料不可）"
 Private Const INTEGRATED_ACCOUNT_SCHEMA As String = "口座台帳 v1"
+Private Const SCOPES_NAME As String = "移管対象管理"
+Private Const SCOPES_TITLE As String = "保護済み移管対象 v1"
 Private Const SOURCE_RECEIPT_HEADER As String = "原本受渡日（保護）"
 Private Const SAVED_RECEIPT_HEADER As String = "追加原本受渡日"
 Private Const INTEGRATED_ACCOUNT_NOTE As String = "統合済み履歴を表示。移管・追加は銘柄一覧から実行してください。"
@@ -147,6 +149,7 @@ Public Sub MMF移管_試算表示()
     Set spec = ThisWorkbook.Worksheets(CStr(ix.Cells(r, 5).Value2))
     If MMF銘柄_口座種別(gen) <> "一般口座" Or MMF銘柄_口座種別(spec) <> "特定口座" Then GoTo SelectRow
     If MMF銘柄_関連名("一般口座", spec) <> gen.Name Then GoTo SelectRow
+    Call MMF移管_通常処理停止(gen)
     label = CStr(spec.Range("B3").Value2): ccy = CStr(spec.Range("F3").Value2)
     If label = "" Or ccy = "" Or label <> CStr(gen.Range("B3").Value2) Or ccy <> CStr(gen.Range("F3").Value2) Then GoTo SelectRow
     If MsgBox("対象：" & label & vbCrLf & _
@@ -333,6 +336,8 @@ Public Sub MMF移管_時系列入力作成()
     If Not (ActiveSheet Is ix) Then Err.Raise vbObjectError + 994, , "銘柄一覧で銘柄行を選択してください。"
     If ActiveCell.Row < 5 Or ActiveCell.Row > 204 Then Err.Raise vbObjectError + 994, , "銘柄行を選択してください。"
     code = CStr(ix.Cells(ActiveCell.Row, 1).Value2)
+    Call MMF移管_選択銘柄保管確認(code)
+    If MMF移管_履歴候補あり(True) Then Err.Raise vbObjectError + 994, , "現在の移管対象を確認し、「移管対象を切替」を使用してください。"
     Call MMF移管_登録口座取得(code, spec, gen, label, ccy)
     baseline = MMF移管_時系列基準(spec, gen, s, g)
     On Error Resume Next
@@ -400,6 +405,7 @@ Public Sub MMF移管_追加入力作成()
     Dim state As Variant
     Set ix = ThisWorkbook.Worksheets(INDEX_NAME)
     state = MMF移管_統合残高候補()
+    Call MMF移管_選択行確認(CStr(state(0)))
     code = CStr(state(0)): label = CStr(state(1)): ccy = CStr(state(2))
     baseline = CDbl(state(4)): s = state(5): g = state(6)
     On Error Resume Next
@@ -531,6 +537,7 @@ Public Sub MMF移管_時系列入力試算()
     On Error GoTo Failed
     If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Or ThisWorkbook.ProtectStructure Or ThisWorkbook.Date1904 Then Exit Sub
     Set inputWs = ThisWorkbook.Worksheets("移管売買入力")
+    Call MMF移管_選択行確認(CStr(inputWs.Range("B2").Value2))
     If Not inputWs.ProtectContents Or CStr(inputWs.Range("A1").Value2) <> "移管・売買時系列入力（未反映・申告資料不可）" Then Err.Raise vbObjectError + 994, , "保護済み専用入力表が必要です。"
     If MsgBox("各移管は同一名義・同一金融機関の特定→一般で、取得費引継額を資料で確認済み、費用なしですか？売買の金額・同日順序も確認済みの場合だけ試算します。", vbYesNo + vbQuestion + vbDefaultButton2) <> vbYes Then Exit Sub
     code = CStr(inputWs.Range("B2").Value2)
@@ -606,9 +613,17 @@ End Sub
 
 
 ' 履歴候補がある間は旧方式で申告・更新を進めない。
-Public Function MMF移管_履歴候補あり() As Boolean
-    Dim ws As Worksheet
+Public Function MMF移管_履歴候補あり(Optional ByVal activeOnly As Boolean = False) As Boolean
+    Dim ws As Worksheet, prefix As String
     For Each ws In ThisWorkbook.Worksheets
+        prefix = MMF移管_保管接頭辞(ws)
+        If activeOnly And prefix <> "" Then GoTo ContinueSheet
+        If prefix <> "" Or ws.Name = SCOPES_NAME Then
+            If Not activeOnly Then
+                MMF移管_履歴候補あり = True
+                Exit Function
+            End If
+        End If
         If ws.Name = JOURNAL_NAME Or ws.Name = "移管まとめ候補" Or ws.Name Like "移管繰越候補_*" Or ws.Name = "移管後追加入力" Or ws.Name = "移管追加まとめ候補" Or ws.Name = "移管統合保存試験" Or ws.Name = "統合口座別まとめ" _
            Or ws.Name = INTEGRATED_GENERAL Or ws.Name = INTEGRATED_SPECIFIC Then
             MMF移管_履歴候補あり = True
@@ -621,14 +636,316 @@ Public Function MMF移管_履歴候補あり() As Boolean
                 Exit Function
             End If
         End If
+ContinueSheet:
     Next ws
 End Function
+
+Private Function MMF移管_作業タブ名(ByVal name As String) As Boolean
+    Select Case name
+        Case JOURNAL_NAME, "移管売買入力", "移管売買連続試算", "移管まとめ候補", "移管後追加入力", "移管追加まとめ候補", _
+             "移管統合保存試験", "統合口座別まとめ", INTEGRATED_GENERAL, INTEGRATED_SPECIFIC
+            MMF移管_作業タブ名 = True
+        Case Else
+            MMF移管_作業タブ名 = (name Like "移管繰越候補_####")
+    End Select
+End Function
+
+Private Function MMF移管_移管作業標識(ByVal title As Variant) As Boolean
+    If VarType(title) <> vbString Then Exit Function
+    Select Case CStr(title)
+        Case JOURNAL_TITLE, INTEGRATED_ACCOUNT_TITLE, "移管・売買時系列入力（未反映・申告資料不可）", _
+             "移管・売買連続試算（未反映・申告資料不可）", "移管後追加入力（未反映・申告資料不可）", _
+             "移管まとめ候補（未反映・申告資料不可）", "移管追加まとめ候補（未反映・申告資料不可）", _
+             "移管後の翌年繰越候補（未反映・申告資料不可）", "移管統合保存試験（未反映・申告資料不可）", _
+             "統合口座別まとめ（未反映・申告資料不可）"
+            MMF移管_移管作業標識 = True
+    End Select
+End Function
+
+Private Function MMF移管_保管接頭辞(ByVal ws As Worksheet) As String
+    If ws.Name Like "M####_*" Then
+        If Not MMF移管_作業タブ名(Mid$(ws.Name, 7)) Or Not ws.ProtectContents Or ws.Visible <> xlSheetVeryHidden Then _
+            Err.Raise vbObjectError + 995, , "保管済みの移管シートの名前または保護状態が不正です。"
+        MMF移管_保管接頭辞 = Left$(ws.Name, 6)
+    End If
+End Function
+
+Private Function MMF移管_銘柄保管接頭辞(ByVal code As String) As String
+    Dim spec As Worksheet, gen As Worksheet, label As String, ccy As String
+    Call MMF移管_登録口座取得(code, spec, gen, label, ccy)
+    If Not gen.Name Like "S####_一般口座" Or Left$(spec.Name, 5) <> Left$(gen.Name, 5) Then _
+        Err.Raise vbObjectError + 995, , "移管対象の口座台帳を識別できません。"
+    MMF移管_銘柄保管接頭辞 = "M" & Mid$(gen.Name, 2, 4) & "_"
+End Function
+
+Private Sub MMF移管_選択銘柄保管確認(ByVal code As String)
+    Dim ws As Worksheet, catalog As Worksheet, names As Object, prefix As String
+    Set names = MMF移管_保管台帳照合(ThisWorkbook, catalog)
+    If names.Exists(code) Then
+        prefix = MMF移管_銘柄保管接頭辞(code)
+        If StrComp(CStr(names(code)), prefix, vbBinaryCompare) <> 0 Then _
+            Err.Raise vbObjectError + 995, , "保管した移管履歴の銘柄コードが不正です。"
+        Err.Raise vbObjectError + 995, , "この銘柄には保管済みの統合台帳があります。銘柄一覧の「移管対象を切替」を使用してください。"
+    End If
+End Sub
+
+Private Function MMF移管_保管台帳照合(ByVal book As Workbook, ByRef catalog As Worksheet) As Object
+    Dim codes As Object, prefixes As Object, roles As Object
+    Dim ws As Worksheet, journal As Worksheet, history As Worksheet, summary As Worksheet, cell As Range
+    Dim prefix As String, code As String, role As Variant, row As Long, last As Long
+    Set codes = CreateObject("Scripting.Dictionary")
+    Set prefixes = CreateObject("Scripting.Dictionary")
+    Set catalog = Nothing
+    For Each ws In book.Worksheets
+        If ws.Name = SCOPES_NAME Then Set catalog = ws
+        prefix = MMF移管_保管接頭辞(ws)
+        If prefix <> "" Then
+            If Not prefixes.Exists(prefix) Then prefixes.Add prefix, CreateObject("Scripting.Dictionary")
+            Set roles = prefixes(prefix)
+            roles.Add Mid$(ws.Name, 7), True
+        End If
+    Next ws
+    If catalog Is Nothing Then
+        If prefixes.Count <> 0 Then GoTo Invalid
+        Set MMF移管_保管台帳照合 = codes
+        Exit Function
+    End If
+    If Not catalog.ProtectContents Or catalog.Visible <> xlSheetVeryHidden Then GoTo Invalid
+    If catalog.Range("A1").HasFormula Or Not catalog.Range("A1").Locked Or CStr(catalog.Range("A1").Value2) <> SCOPES_TITLE Then GoTo Invalid
+    last = Application.Max(catalog.Cells(catalog.Rows.Count, "A").End(xlUp).Row, _
+        catalog.Cells(catalog.Rows.Count, "B").End(xlUp).Row, catalog.Cells(catalog.Rows.Count, "C").End(xlUp).Row)
+    If last > 202 Then GoTo Invalid
+    For row = 3 To last
+        code = CStr(catalog.Cells(row, 1).Value2): prefix = CStr(catalog.Cells(row, 2).Value2)
+        If code = "" Or Not prefix Like "M####_" Or codes.Exists(code) Or Not prefixes.Exists(prefix) Then GoTo Invalid
+        For Each cell In catalog.Cells(row, 1).Resize(1, 3)
+            If Not cell.Locked Or cell.HasFormula Or VarType(cell.Value2) <> vbString Then GoTo Invalid
+        Next cell
+        Set roles = prefixes(prefix)
+        For Each role In Split(CStr(catalog.Cells(row, 3).Value2), vbLf)
+            If Not roles.Exists(role) Then GoTo Invalid
+            roles.Remove role
+        Next role
+        If roles.Count <> 0 Then GoTo Invalid
+        On Error GoTo Invalid
+        Set journal = book.Worksheets(prefix & JOURNAL_NAME)
+        Set history = book.Worksheets(prefix & "移管統合保存試験")
+        Set summary = book.Worksheets(prefix & "統合口座別まとめ")
+        On Error GoTo 0
+        If journal.Range("B2").HasFormula Or Not journal.Range("B2").Locked Or CStr(journal.Range("B2").Value2) <> code Then GoTo Invalid
+        If history.Range("B2").HasFormula Or Not history.Range("B2").Locked Or CStr(history.Range("B2").Value2) <> code Then GoTo Invalid
+        If Not summary.ProtectContents Then GoTo Invalid
+        If MMF移管_銘柄保管接頭辞(code) <> prefix Then GoTo Invalid
+        codes.Add code, prefix
+        prefixes.Remove prefix
+    Next row
+    If prefixes.Count <> 0 Then GoTo Invalid
+    Set MMF移管_保管台帳照合 = codes
+    Exit Function
+Invalid:
+    Err.Raise vbObjectError + 995, , "保管中の移管タブと移管対象管理が揃っていません。"
+End Function
+
+Private Function MMF移管_保管登録行(ByVal catalog As Worksheet, ByVal code As String, ByVal prefix As String) As Long
+    Dim r As Long, last As Long, cell As Range, value As String
+    If Not catalog.ProtectContents Or catalog.Visible <> xlSheetVeryHidden Then GoTo Invalid
+    If catalog.Range("A1").HasFormula Or Not catalog.Range("A1").Locked Or CStr(catalog.Range("A1").Value2) <> SCOPES_TITLE Then GoTo Invalid
+    last = Application.Max(catalog.Cells(catalog.Rows.Count, "A").End(xlUp).Row, _
+        catalog.Cells(catalog.Rows.Count, "B").End(xlUp).Row, catalog.Cells(catalog.Rows.Count, "C").End(xlUp).Row)
+    If last > 202 Then GoTo Invalid
+    For r = 3 To last
+        For Each cell In catalog.Cells(r, 1).Resize(1, 3)
+            If Not cell.Locked Or cell.HasFormula Or VarType(cell.Value2) <> vbString Then GoTo Invalid
+        Next cell
+        value = CStr(catalog.Cells(r, 1).Value2)
+        If StrComp(value, code, vbBinaryCompare) = 0 Or CStr(catalog.Cells(r, 2).Value2) = prefix Then
+            If StrComp(value, code, vbBinaryCompare) <> 0 Or CStr(catalog.Cells(r, 2).Value2) <> prefix Or _
+                MMF移管_保管登録行 <> 0 Then GoTo Invalid
+            MMF移管_保管登録行 = r
+        End If
+    Next r
+    Exit Function
+Invalid:
+    Err.Raise vbObjectError + 995, , "移管対象管理の識別情報が不正です。"
+End Function
+
+Private Sub MMF移管_選択行確認(ByVal activeCode As String)
+    Dim ix As Worksheet, selected As Variant, row As Long
+    Set ix = ThisWorkbook.Worksheets(INDEX_NAME)
+    If Not (ActiveSheet Is ix) Then Exit Sub
+    If TypeName(Selection) <> "Range" Then Exit Sub
+    row = ActiveCell.Row
+    If row < 5 Or row > 204 Then Exit Sub
+    selected = ix.Cells(row, 1).Value2
+    If IsEmpty(selected) Then Exit Sub
+    If ix.Cells(row, 1).HasFormula Or VarType(selected) <> vbString Then _
+        Err.Raise vbObjectError + 995, , "選択した銘柄コードが不正です。"
+    If StrComp(CStr(selected), activeCode, vbBinaryCompare) <> 0 Then _
+        Err.Raise vbObjectError + 995, , "選択行は現在の移管対象と異なります。「移管対象を切替」を使用してください。"
+End Sub
+
+Public Sub MMF移管_対象切替()
+    Dim ix As Worksheet, code As String
+    On Error GoTo Failed
+    If Not (ActiveWorkbook Is ThisWorkbook) Then Exit Sub
+    Set ix = ThisWorkbook.Worksheets(INDEX_NAME)
+    If Not (ActiveSheet Is ix) Or ActiveCell.Row < 5 Or ActiveCell.Row > 204 Then _
+        Err.Raise vbObjectError + 995, , "銘柄一覧で切替先の行を選択してください。"
+    If ix.Cells(ActiveCell.Row, 1).HasFormula Then Err.Raise vbObjectError + 995, , "選択した銘柄コードが不正です。"
+    code = CStr(ix.Cells(ActiveCell.Row, 1).Value2)
+    Call MMF移管_対象切替本体(code)
+    MsgBox "選択した銘柄に切り替えました。銘柄名をクリックすると台帳を開けます。", vbInformation
+    Exit Sub
+Failed:
+    MsgBox "移管対象の切替を中止しました。" & vbCrLf & Err.Description, vbExclamation
+End Sub
+
+Private Sub MMF移管_対象切替本体(ByVal code As String)
+    Dim book As Workbook, ws As Worksheet, catalog As Worksheet, history As Worksheet, summary As Worksheet
+    Dim oldActive As New Collection, oldTarget As New Collection, saved As Collection, item As Variant, archived As Object
+    Dim currentCode As String, currentPrefix As String, targetPrefix As String, prefix As String, roles As String
+    Dim priorValues As Variant, data(1 To 200, 1 To 3) As Variant, targetRow As Long, r As Long, n As Long, last As Long
+    Dim events As Boolean, alerts As Boolean, changed As Boolean, created As Boolean, errNo As Long, msg As String
+    Dim rollbackFailed As Boolean, captured As Boolean, stage As String
+    On Error GoTo Failed
+    stage = "切替先の登録照合"
+    Set book = ThisWorkbook
+    If book.ProtectStructure Or book.Date1904 Then Err.Raise vbObjectError + 995, , "保護されたブックの移管対象は切り替えられません。"
+    targetPrefix = MMF移管_銘柄保管接頭辞(code)
+    stage = "保管中のシート照合"
+    Set archived = MMF移管_保管台帳照合(book, catalog)
+    If Not catalog Is Nothing Then
+        targetRow = MMF移管_保管登録行(catalog, code, targetPrefix)
+        priorValues = catalog.Range("A3:C202").Value2
+        last = catalog.Cells(catalog.Rows.Count, "A").End(xlUp).Row
+        For r = 3 To last
+            If r <> targetRow Then
+                n = n + 1
+                data(n, 1) = "'" & CStr(priorValues(r - 2, 1))
+                data(n, 2) = "'" & CStr(priorValues(r - 2, 2))
+                data(n, 3) = "'" & CStr(priorValues(r - 2, 3))
+            End If
+        Next r
+    End If
+    stage = "現在の保存済み台帳の照合"
+    If MMF移管_統合保存組照合(book, history, summary) Then
+        Set saved = MMF移管_保存済統合候補()
+        currentCode = CStr(history.Range("B2").Value2)
+        If StrComp(currentCode, code, vbBinaryCompare) = 0 Then Exit Sub
+        currentPrefix = MMF移管_銘柄保管接頭辞(currentCode)
+        If Not catalog Is Nothing Then
+            If MMF移管_保管登録行(catalog, currentCode, currentPrefix) <> 0 Then _
+                Err.Raise vbObjectError + 995, , "同じ銘柄の保管済み移管履歴があります。"
+        End If
+        n = n + 1
+        If n > 200 Then Err.Raise vbObjectError + 995, , "保管できる移管対象数の上限に達しました。"
+        data(n, 1) = "'" & currentCode: data(n, 2) = "'" & currentPrefix
+    ElseIf MMF移管_履歴候補あり(True) Then
+        Err.Raise vbObjectError + 995, , "移管候補を統合複製に保存してから対象を切り替えてください。"
+    End If
+    stage = "切替前のシート一覧照合"
+    For Each ws In book.Worksheets
+        prefix = MMF移管_保管接頭辞(ws)
+        If prefix <> "" Then
+            If catalog Is Nothing Then Err.Raise vbObjectError + 995, , "移管対象管理がありません。"
+            If prefix = currentPrefix Then Err.Raise vbObjectError + 995, , "切替前の移管タブ名が既に使われています。"
+            If prefix = targetPrefix Then oldTarget.Add Array(ws, ws.Name, ws.Visible)
+        ElseIf MMF移管_作業タブ名(ws.Name) Then
+            If currentPrefix = "" Or Not ws.ProtectContents Then _
+                Err.Raise vbObjectError + 995, , "未保存の移管入力を確定してから対象を切り替えてください。"
+            oldActive.Add Array(ws, ws.Name, ws.Visible)
+            If roles <> "" Then roles = roles & vbLf
+            roles = roles & ws.Name
+        ElseIf MMF移管_移管作業標識(ws.Range("A1").Value2) Then
+            Err.Raise vbObjectError + 995, , "移管シートが改名されています。元のシート名を確認してください。"
+        End If
+    Next ws
+    If currentPrefix <> "" Then data(n, 3) = "'" & roles
+    If (oldTarget.Count > 0) <> (targetRow > 0) Then Err.Raise vbObjectError + 995, , "切替先の保管台帳と登録が一致しません。"
+    If oldActive.Count = 0 And oldTarget.Count = 0 Then Exit Sub
+    If oldTarget.Count > 0 Then
+        Set history = book.Worksheets(targetPrefix & "移管統合保存試験")
+        If history.Range("B2").HasFormula Or Not history.Range("B2").Locked Or CStr(history.Range("B2").Value2) <> code Then _
+            Err.Raise vbObjectError + 995, , "切替先の銘柄と統合履歴が一致しません。"
+    End If
+
+    events = Application.EnableEvents: alerts = Application.DisplayAlerts: captured = True
+    stage = "保管と展開"
+    Application.EnableEvents = False
+    Application.DisplayAlerts = False
+    book.Worksheets(INDEX_NAME).Activate
+    changed = True
+    For Each item In oldActive
+        Set ws = item(0)
+        ws.Visible = xlSheetVeryHidden
+        ws.Name = currentPrefix & CStr(item(1))
+    Next item
+    For Each item In oldTarget
+        Set ws = item(0)
+        ws.Name = Mid$(CStr(item(1)), 7)
+        ws.Visible = xlSheetVisible
+    Next item
+    stage = "移管対象管理の更新"
+    If catalog Is Nothing Then
+        Set catalog = book.Worksheets.Add
+        created = True
+        catalog.Name = SCOPES_NAME
+        catalog.Range("A1").Value2 = SCOPES_TITLE
+        catalog.Range("A2:C2").Value2 = Array("銘柄コード", "保管接頭辞", "保管したシート名")
+        catalog.Range("A3:C202").NumberFormat = "@"
+    Else
+        catalog.Unprotect Password:="1234"
+    End If
+    catalog.Range("A3:C202").Value2 = data
+    catalog.Protect Password:="1234"
+    book.Worksheets(INDEX_NAME).Activate
+    catalog.Visible = xlSheetVeryHidden
+    stage = "切替後の台帳照合"
+    Set archived = MMF移管_保管台帳照合(book, catalog)
+    If oldTarget.Count > 0 Then Set saved = MMF移管_保存済統合候補()
+    GoTo Finish
+
+Failed:
+    errNo = Err.Number: msg = Err.Description
+    On Error Resume Next
+    If changed Then
+        Err.Clear
+        For Each item In oldTarget
+            Set ws = item(0)
+            ws.Visible = item(2)
+            ws.Name = item(1)
+        Next item
+        For Each item In oldActive
+            Set ws = item(0)
+            ws.Name = item(1)
+            ws.Visible = item(2)
+        Next item
+        If created Then
+            catalog.Delete
+        ElseIf Not catalog Is Nothing Then
+            catalog.Unprotect Password:="1234"
+            catalog.Range("A3:C202").Value2 = priorValues
+            catalog.Protect Password:="1234"
+        End If
+        If Err.Number <> 0 Then rollbackFailed = True
+    End If
+Finish:
+    If captured Then
+        Application.EnableEvents = events
+        Application.DisplayAlerts = alerts
+    End If
+    On Error GoTo 0
+    If rollbackFailed Then Err.Raise vbObjectError + 995, , "移管対象の復元が完了していません。ブックを保存せずに閉じてください。"
+    If errNo <> 0 Then Err.Raise errNo, , stage & vbCrLf & msg
+End Sub
 
 Public Sub MMF移管_通常処理停止(Optional ByVal context As Worksheet = Nothing)
     Dim history As Worksheet, summary As Worksheet, checked As Collection, code As String
     If Not MMF移管_履歴候補あり() Then Exit Sub
     code = MMF銘柄_登録コード(context)
     If code <> "" Then
+        Call MMF移管_選択銘柄保管確認(code)
+        If Not MMF移管_履歴候補あり(True) Then Exit Sub
         If MMF移管_統合保存組照合(ThisWorkbook, history, summary) Then
             Set checked = MMF移管_保存済統合候補(True)
             If StrComp(code, CStr(history.Range("B2").Value2), vbBinaryCompare) <> 0 Then Exit Sub
@@ -717,6 +1034,7 @@ End Function
 Private Function MMF移管_繰越履歴選択(ByVal book As Workbook) As Worksheet
     Dim ws As Worksheet, inputWs As Worksheet, marker As Variant, hasSummary As Boolean
     For Each ws In book.Worksheets
+        If MMF移管_保管接頭辞(ws) <> "" Then GoTo ContinueSheet
         marker = ws.Range("A1").Value2
         If IsError(marker) Then Err.Raise vbObjectError + 995, , "繰越対象の識別標識が不正です。"
         If ws.Name = "移管後追加入力" Or CStr(marker) = "移管後追加入力（未反映・申告資料不可）" Then
@@ -725,6 +1043,7 @@ Private Function MMF移管_繰越履歴選択(ByVal book As Workbook) As Workshe
             Set inputWs = ws
         End If
         If ws.Name = "移管追加まとめ候補" Or CStr(marker) = "移管追加まとめ候補（未反映・申告資料不可）" Then hasSummary = True
+ContinueSheet:
     Next ws
     If hasSummary And inputWs Is Nothing Then Err.Raise vbObjectError + 995, , "追加まとめ候補の元入力がありません。"
     Set MMF移管_繰越履歴選択 = inputWs
@@ -823,6 +1142,7 @@ Private Sub MMF移管_追加原本操作(ByVal nextYear As Boolean)
     Set ws = ThisWorkbook.Worksheets("移管後追加入力")
     If Not ws.ProtectContents Or CStr(ws.Range("A1").Value2) <> "移管後追加入力（未反映・申告資料不可）" Then Err.Raise vbObjectError + 994, , "追加入力表が不正です。"
     state = MMF移管_統合残高候補()
+    Call MMF移管_選択行確認(CStr(state(0)))
     For r = 2 To 5
         If ws.Cells(r, 2).HasFormula Or Not ws.Cells(r, 2).Locked Then Err.Raise vbObjectError + 994, , "開始証跡が不正です。"
     Next r
@@ -867,6 +1187,7 @@ Public Sub MMF移管_未保存追加取消()
     If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Or ThisWorkbook.ProtectStructure Then Exit Sub
     Set inputWs = MMF移管_繰越履歴選択(ThisWorkbook)
     If inputWs Is Nothing Then Err.Raise vbObjectError + 994, , "追加入力表がありません。"
+    Call MMF移管_選択行確認(CStr(inputWs.Range("B2").Value2))
     Set pending = MMF移管_未保存追加範囲(inputWs)
     If pending Is Nothing Then GoTo EmptyInput
     If Application.CountA(pending) = 0 Then GoTo EmptyInput
@@ -902,12 +1223,14 @@ Private Sub MMF移管_未保存追加消去(ByVal inputWs As Worksheet, ByVal pe
     Dim draft As Worksheet, ws As Worksheet, data As Variant, formulas As Variant, r As Long, c As Long, sheetCount As Long
     Dim oldEvents As Boolean, oldAlerts As Boolean, started As Boolean, errNo As Long, msg As String
     For Each ws In ThisWorkbook.Worksheets
+        If MMF移管_保管接頭辞(ws) <> "" Then GoTo ContinueSheet
         If ws.Name = "移管追加まとめ候補" Then
             Set draft = ws
         ElseIf VarType(ws.Range("A1").Value2) = vbString Then
             If CStr(ws.Range("A1").Value2) = "移管追加まとめ候補（未反映・申告資料不可）" Then _
                 Err.Raise vbObjectError + 994, , "統合試算の名前が変更されています。"
         End If
+ContinueSheet:
     Next ws
     If Not draft Is Nothing Then
         If draft.Range("A1").HasFormula Or Not draft.Range("A1").Locked Or Not draft.ProtectContents Or _
@@ -960,6 +1283,7 @@ Public Sub MMF移管_追加原本再照合()
     Set receiptDates = CreateObject("Scripting.Dictionary")
     Set saved = MMF移管_保存済統合候補(True, receiptDates)
     state = MMF移管_統合残高候補()
+    Call MMF移管_選択行確認(CStr(state(0)))
     chosen = Application.GetOpenFilename("Excel台帳 (*.xlsx;*.xlsm),*.xlsx;*.xlsm")
     If VarType(chosen) = vbBoolean Then Exit Sub
     Set imported = MMF移管_再照合原本読込(CStr(chosen), CStr(state(0)), CDbl(state(4)))
@@ -1656,6 +1980,7 @@ Public Function MMF移管_商品別取得費履歴(ByVal code As String, ByRef l
         Optional ByVal account As String = "一般口座", Optional ByVal requireConfirmedYen As Boolean = False) As Collection
     Dim gen As Worksheet, spec As Worksheet, ledger As Worksheet, history As Worksheet, summary As Worksheet, journal As Worksheet
     Dim replay As Collection, rec As Variant, integrated As Boolean
+    Call MMF移管_選択銘柄保管確認(code)
     Call MMF移管_登録口座取得(code, spec, gen, label, ccy)
     If account = "一般口座" Then Set ledger = gen Else Set ledger = spec
     If MMF銘柄_口座種別(ledger) <> account Then Err.Raise vbObjectError + 610, , "取得費計算の対象口座が不正です。"
@@ -1668,7 +1993,7 @@ Public Function MMF移管_商品別取得費履歴(ByVal code As String, ByRef l
         Set replay = MMF移管_保存済統合候補(True)
         integrated = (StrComp(CStr(journal.Range("B2").Value2), code, vbBinaryCompare) = 0)
     Else
-        Call MMF移管_通常処理停止
+        Call MMF移管_通常処理停止(ledger)
     End If
     If Not integrated Then
         Call MMF銘柄_株式元台帳照合
@@ -1981,6 +2306,7 @@ Public Sub MMF移管_まとめ候補作成()
     If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Or ThisWorkbook.ProtectStructure Or ThisWorkbook.Date1904 Then Exit Sub
     Set joined = MMF移管_統合履歴候補()
     Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
+    Call MMF移管_選択行確認(CStr(journal.Range("B2").Value2))
     label = CStr(journal.Range("B3").Value2)
     ccy = CStr(journal.Range("B4").Value2)
     For Each existing In ThisWorkbook.Worksheets
@@ -2049,6 +2375,7 @@ Public Sub MMF移管_追加まとめ候補作成()
     If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Or ThisWorkbook.ProtectStructure Or ThisWorkbook.Date1904 Then Exit Sub
     Set joined = MMF移管_追加入力候補(ThisWorkbook.Worksheets("移管後追加入力"))
     Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
+    Call MMF移管_選択行確認(CStr(journal.Range("B2").Value2))
     label = CStr(journal.Range("B3").Value2)
     ccy = CStr(journal.Range("B4").Value2)
     For Each existing In ThisWorkbook.Worksheets
@@ -2113,8 +2440,10 @@ Public Sub MMF移管_履歴候補作成()
     Dim oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean, success As Boolean
     On Error GoTo Failed
     If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Or ThisWorkbook.ProtectStructure Or ThisWorkbook.Date1904 Then Exit Sub
-    Call MMF移管_通常処理停止
+    If MMF移管_履歴候補あり(True) Then Err.Raise vbObjectError + 995, , "現在の移管履歴がすでにあります。"
     Set src = ThisWorkbook.Worksheets("移管売買入力")
+    Call MMF移管_選択行確認(CStr(src.Range("B2").Value2))
+    Call MMF移管_選択銘柄保管確認(CStr(src.Range("B2").Value2))
     If MsgBox("同一名義・同一金融機関の特定→一般の払出資料・引継取得費・費用なし・売買金額・順序を確認済みですか？通常台帳には未反映です。以後、通常集計・印刷・取込・繰越を停止します。", vbYesNo + vbQuestion + vbDefaultButton2) <> vbYes Then Exit Sub
     Set result = MMF移管_履歴再計算(src, "移管・売買時系列入力（未反映・申告資料不可）", ev, s, g, baseline, code, label, ccy)
     ReDim data(1 To ev.Count, 1 To 21)
@@ -2232,6 +2561,7 @@ Public Sub MMF移管_繰越候補作成()
     On Error GoTo Failed
     If Not (ActiveWorkbook Is ThisWorkbook) Or ThisWorkbook.ReadOnly Or ThisWorkbook.ProtectStructure Or ThisWorkbook.Date1904 Then Exit Sub
     Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
+    Call MMF移管_選択行確認(CStr(journal.Range("B2").Value2))
     Set result = MMF移管_履歴検証(journal, code, label, ccy, baseline)
     If MMF移管_統合保存組照合(ThisWorkbook, history, summary) Then
         Set result = MMF移管_保存済統合候補()
@@ -2311,6 +2641,7 @@ Public Sub MMF移管_統合複製試験()
     If ThisWorkbook.FileFormat <> xlOpenXMLWorkbookMacroEnabled Then Err.Raise vbObjectError + 995, , "xlsmブックが必要です。"
     Set joined = MMF移管_繰越統合履歴()
     Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
+    Call MMF移管_選択行確認(CStr(journal.Range("B2").Value2))
     identity = Array(CStr(journal.Range("B2").Value2), CStr(journal.Range("B3").Value2), CStr(journal.Range("B4").Value2), CDbl(journal.Range("B5").Value2))
     Set dialog = Application.FileDialog(4)
     dialog.Title = "外部同期されていないローカル保存先を選択"
@@ -2632,6 +2963,7 @@ Private Function MMF移管_統合口座組取得(ByVal book As Workbook, ByVal h
     Dim ws As Worksheet, title As Variant, schema As Variant
     Set generalView = Nothing: Set specificView = Nothing
     For Each ws In book.Worksheets
+        If MMF移管_保管接頭辞(ws) <> "" Then GoTo ContinueSheet
         title = ws.Range("A1").Value2
         If VarType(title) <> vbString Then title = ""
         Select Case ws.Name
@@ -2640,6 +2972,7 @@ Private Function MMF移管_統合口座組取得(ByVal book As Workbook, ByVal h
             Case Else
                 If title = INTEGRATED_ACCOUNT_TITLE Then GoTo Invalid
         End Select
+ContinueSheet:
     Next ws
     With history.Range("F2")
         If .HasFormula Or Not .Locked Then GoTo Invalid
@@ -2822,10 +3155,13 @@ End Function
 Public Function MMF移管_保存済統合候補(Optional ByVal savedOnly As Boolean = False, _
         Optional ByVal receiptDates As Object = Nothing, Optional ByVal selectedCode As String = "") As Collection
     Dim expected As Collection, restored As Collection, journal As Worksheet
-    Dim ws As Worksheet, summary As Worksheet, identity As Variant
+    Dim ws As Worksheet, summary As Worksheet, identity As Variant, catalog As Worksheet, archived As Object
+    Set archived = MMF移管_保管台帳照合(ThisWorkbook, catalog)
     If Not MMF移管_統合保存組照合(ThisWorkbook, ws, summary) Then _
         Err.Raise vbObjectError + 995, , "保存済み統合履歴がありません。"
     Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
+    If archived.Exists(CStr(journal.Range("B2").Value2)) Then _
+        Err.Raise vbObjectError + 995, , "同じ銘柄の現行台帳と保管済み台帳が重複しています。"
     identity = Array(CStr(journal.Range("B2").Value2), CStr(journal.Range("B3").Value2), CStr(journal.Range("B4").Value2), CDbl(journal.Range("B5").Value2))
     Set restored = MMF移管_統合保存読込(ws, identity)
     If savedOnly Then
@@ -2864,6 +3200,7 @@ Private Function MMF移管_統合保存組照合(ByVal book As Workbook, ByRef h
     Set history = Nothing
     Set summary = Nothing
     For Each ws In book.Worksheets
+        If MMF移管_保管接頭辞(ws) <> "" Then GoTo ContinueSheet
         title = ws.Range("A1").Value2
         If VarType(title) <> vbString Then title = ""
         If ws.Name = "移管統合保存試験" Or title = "移管統合保存試験（未反映・申告資料不可）" Then
@@ -2873,6 +3210,7 @@ Private Function MMF移管_統合保存組照合(ByVal book As Workbook, ByRef h
             If Not summary Is Nothing Or ws.Name <> "統合口座別まとめ" Then GoTo Invalid
             Set summary = ws
         End If
+ContinueSheet:
     Next ws
     If history Is Nothing And summary Is Nothing Then Exit Function
     If history Is Nothing Or summary Is Nothing Then GoTo Invalid
@@ -2887,6 +3225,7 @@ Public Function MMF移管_統合まとめ表示先(ByVal code As String, _
         Optional ByRef generalView As Worksheet = Nothing, Optional ByRef specificView As Worksheet = Nothing) As Worksheet
     Dim history As Worksheet, summary As Worksheet, journal As Worksheet, checked As Collection
     Dim journalCode As String
+    Call MMF移管_選択銘柄保管確認(code)
     If Not MMF移管_統合保存組照合(ThisWorkbook, history, summary) Then Exit Function
     Set journal = ThisWorkbook.Worksheets(JOURNAL_NAME)
     If Not journal.ProtectContents Then Err.Raise vbObjectError + 995, , "保存済み移管履歴の保護がありません。"
@@ -2922,6 +3261,7 @@ End Function
 
 Public Function MMF移管_統合表示タブ(ByVal ws As Worksheet) As Boolean
     Dim title As Variant
+    If MMF移管_保管接頭辞(ws) <> "" Then Exit Function
     Select Case ws.Name
         Case INTEGRATED_GENERAL, INTEGRATED_SPECIFIC, "統合口座別まとめ"
             MMF移管_統合表示タブ = True
@@ -2937,6 +3277,7 @@ End Function
 Public Sub MMF移管_統合まとめ表示時照合(ByVal ws As Worksheet)
     Dim title As Variant, checked As Collection, message As String
     Dim isSummary As Boolean, isAccount As Boolean
+    If MMF移管_保管接頭辞(ws) <> "" Then Exit Sub
     title = ws.Range("A1").Value2
     If VarType(title) <> vbString Then title = ""
     isSummary = (ws.Name = "統合口座別まとめ" Or title = "統合口座別まとめ（未反映・申告資料不可）")
@@ -3093,6 +3434,7 @@ Public Sub MMF移管_統合再検証()
     Set restored = MMF移管_保存済統合候補(True)
     If Not MMF移管_統合保存組照合(ThisWorkbook, history, summary) Then _
         Err.Raise vbObjectError + 995, , "統合履歴とまとめが見つかりません。"
+    Call MMF移管_選択行確認(CStr(history.Range("B2").Value2))
     If MMF移管_統合口座組取得(ThisWorkbook, history, generalView, specificView) Then
         generalView.Visible = xlSheetVisible
         specificView.Visible = xlSheetVisible
@@ -3287,10 +3629,12 @@ Private Sub MMF移管_統合保存出力(ByVal target As Workbook, ByVal joined 
     If joined Is Nothing Then Err.Raise vbObjectError + 995, , "統合保存対象なし"
     If joined.Count = 0 Then Err.Raise vbObjectError + 995, , "統合保存対象なし"
     For Each existing In target.Worksheets
+        If MMF移管_保管接頭辞(existing) <> "" Then GoTo ContinueSheet
         If existing.Name = "移管統合保存試験" Then Err.Raise vbObjectError + 995, , "既存統合保存表を上書きしません"
         If VarType(existing.Range("A1").Value2) = vbString Then
             If CStr(existing.Range("A1").Value2) = "移管統合保存試験（未反映・申告資料不可）" Then Err.Raise vbObjectError + 995, , "既存統合保存表を上書きしません"
         End If
+ContinueSheet:
     Next existing
     oldAlerts = Application.DisplayAlerts: oldEvents = Application.EnableEvents
     sheetCount = target.Worksheets.Count
@@ -4376,18 +4720,28 @@ End Sub
 
 ' Real build/readback from the ordinary synthetic import; no customer path is accepted.
 Public Function MMFTransferIntegratedWorkflowBuild() As String
-    Dim spec As Worksheet, gen As Worksheet, journal As Worksheet, inputWs As Worksheet
-    Dim state As Variant, s As Variant, g As Variant, identity As Variant
-    Dim ev As New Collection, result As Collection, joined As Collection, rec As Variant
-    Dim baseline As Double, label As String, ccy As String, backupPath As String, fs As Object
+    Dim identity As Variant, joined As Collection, backupPath As String, fs As Object
     On Error GoTo Failed
     If ThisWorkbook.Name <> "mmf-integrated-workflow.xlsm" Or ThisWorkbook.ReadOnly Then Exit Function
     Set fs = CreateObject("Scripting.FileSystemObject")
     If Not fs.GetFileName(fs.GetParentFolderName(ThisWorkbook.Path)) Like "mmf-excel-*" Then Exit Function
-    Call MMF移管_登録口座取得("SyntheticUSD|USD", spec, gen, label, ccy)
+    Call MMF移管_合成統合準備("SyntheticUSD|USD", identity)
+    Set joined = MMF移管_繰越統合履歴()
+    MMFTransferIntegratedWorkflowBuild = MMF移管_統合複製経路(ThisWorkbook, ThisWorkbook.Path, joined, identity, backupPath)
+    Exit Function
+Failed:
+    MMFTransferIntegratedWorkflowBuild = "FAIL|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Private Sub MMF移管_合成統合準備(ByVal code As String, ByRef identity As Variant, Optional ByVal saleJPY As Double = 10000#)
+    Dim spec As Worksheet, gen As Worksheet, journal As Worksheet, inputWs As Worksheet
+    Dim state As Variant, s As Variant, g As Variant, baseline As Double, label As String, ccy As String
+    Dim ev As New Collection, result As Collection
+    Call MMF移管_登録口座取得(code, spec, gen, label, ccy)
     baseline = MMF移管_時系列基準(spec, gen, s, g)
-    If s(0) <> 50# Or s(2) <> 18000# Or g(0) <> 160# Or g(2) <> 48000# Then Exit Function
-    identity = Array("SyntheticUSD|USD", label, ccy, baseline)
+    If s(0) <> 50# Or s(2) <> 18000# Or g(0) <> 160# Or g(2) <> 48000# Then _
+        Err.Raise vbObjectError + 987, , "合成統合の期首が不正です。"
+    identity = Array(code, label, ccy, baseline)
 
     Set journal = ThisWorkbook.Worksheets.Add
     journal.Name = JOURNAL_NAME
@@ -4410,17 +4764,148 @@ Public Function MMFTransferIntegratedWorkflowBuild() As String
     inputWs.Range("B8:D8").Value2 = state(6)
     inputWs.Range("A11:I12").Locked = False
     inputWs.Range("J11").NumberFormat = "@"
-    inputWs.Range("A11:H11").Value2 = Array(baseline + 2#, 1#, "売付", "一般口座", 30#, 110#, 10000#, "synthetic sale")
+    inputWs.Range("A11:H11").Value2 = Array(baseline + 2#, 1#, "売付", "一般口座", 30#, 110#, saleJPY, "synthetic sale")
     inputWs.Range("I11").Value2 = "確認済"
     inputWs.Range("K10").Value2 = SOURCE_RECEIPT_HEADER
     inputWs.Range("K11").Value2 = baseline + 4#
     inputWs.Range("J11").Value2 = "'0001"
     inputWs.Protect Password:="1234"
+End Sub
+
+Public Function MMFTransferMultiScopeBuild() As String
+    Dim fs As Object, ix As Worksheet, opening As Worksheet, review As Worksheet, copy As Worksheet
+    Dim tabName As Variant, last As Long, r As Long, identity As Variant, joined As Collection, path As String, stage As String
+    Const secondCode As String = "SyntheticSecond|USD"
+    On Error GoTo Failed
+    stage = "synthetic guard"
+    If ThisWorkbook.Name <> "mmf-multi-scope.xlsm" Or ThisWorkbook.ReadOnly Then GoTo Failed
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    If fs.GetFileName(ThisWorkbook.Path) <> "transfer-workflow" Then GoTo Failed
+    If Not fs.GetFileName(fs.GetParentFolderName(ThisWorkbook.Path)) Like "mmf-excel-*" Then GoTo Failed
+    stage = "copy registered sheets"
+    Set ix = ThisWorkbook.Worksheets(INDEX_NAME)
+    Set opening = ThisWorkbook.Worksheets("期首残高確認")
+    Set review = ThisWorkbook.Worksheets("取込確認")
+    For Each tabName In Array("一般口座", "特定口座", "口座別まとめ")
+        ' The visible index fixes the insertion point even when the copied tab is hidden.
+        ThisWorkbook.Worksheets("S0001_" & CStr(tabName)).Copy Before:=ix
+        Set copy = ix.Previous
+        copy.Name = "S0002_" & CStr(tabName)
+        If CStr(tabName) <> "口座別まとめ" Then
+            copy.Unprotect Password:="1234"
+            copy.Range("B3").Value2 = "Synthetic Second"
+            copy.Protect Password:="1234"
+            copy.Calculate
+        End If
+    Next tabName
+    ix.Range("A6:F6").Value2 = Array(secondCode, "Synthetic Second", "USD", "S0002_一般口座", "S0002_特定口座", "S0002_口座別まとめ")
+    ix.Hyperlinks.Add Anchor:=ix.Range("B6"), Address:="", SubAddress:="'銘柄一覧'!B6"
+    opening.Unprotect Password:="1234"
+    opening.Range("A7:J8").Value2 = opening.Range("A5:J6").Value2
+    For r = 7 To 8
+        opening.Cells(r, 1).Value2 = secondCode
+        opening.Cells(r, 2).Value2 = "Synthetic Second"
+    Next r
+    opening.Protect Password:="1234"
+    review.Unprotect Password:="1234"
+    last = review.Cells(review.Rows.Count, "A").End(xlUp).Row
+    review.Range("A" & last + 1).Resize(last - 4, 23).Value2 = review.Range("A5:W" & last).Value2
+    For r = last + 1 To last + last - 4
+        review.Cells(r, 1).Value2 = secondCode
+        review.Cells(r, 2).Value2 = "Synthetic Second"
+    Next r
+    review.Protect Password:="1234"
+    stage = "verify second registration before switching"
+    If MMF移管_銘柄保管接頭辞(secondCode) <> "M0002_" Then GoTo Failed
+    stage = "verify first proof after second register"
+    Set joined = MMF移管_保存済統合候補()
+    stage = "archive first registered symbol"
+    Call MMF移管_対象切替本体(secondCode)
+    stage = "verify first archive"
+    If ThisWorkbook.Worksheets("M0001_移管統合保存試験").Visible <> xlSheetVeryHidden Then GoTo Failed
+    stage = "prepare second history"
+    Call MMF移管_合成統合準備(secondCode, identity, 11100#)
     Set joined = MMF移管_繰越統合履歴()
-    MMFTransferIntegratedWorkflowBuild = MMF移管_統合複製経路(ThisWorkbook, ThisWorkbook.Path, joined, identity, backupPath)
+    stage = "save multi-scope copy"
+    MMFTransferMultiScopeBuild = MMF移管_統合複製経路(ThisWorkbook, ThisWorkbook.Path, joined, identity, path)
     Exit Function
 Failed:
-    MMFTransferIntegratedWorkflowBuild = "FAIL|" & CStr(Err.Number) & "|" & Err.Description
+    MMFTransferMultiScopeBuild = "FAIL|" & stage & "|" & CStr(Err.Number) & "|" & Err.Description
+End Function
+
+Public Function MMFTransferMultiScopeReadback() As String
+    Dim fs As Object, parent As String, saved As Collection, summary As Worksheet, before As Variant, back As Variant
+    Dim rejected As Long, ix As Worksheet, archive As Worksheet, inputWs As Worksheet, receipt As Range, oldReceipt As Double
+    On Error GoTo Failed
+    If Not ThisWorkbook.ReadOnly Or ThisWorkbook.Name <> "移管統合検証済_申告不可.xlsm" Then Exit Function
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    parent = fs.GetParentFolderName(ThisWorkbook.Path)
+    If fs.GetFileName(parent) <> "transfer-workflow" Then Exit Function
+    If Not fs.GetFileName(fs.GetParentFolderName(parent)) Like "mmf-excel-*" Then Exit Function
+    Set saved = MMF移管_保存済統合候補()
+    before = saved(saved.Count)
+    If before(7) <> 1900# Or before(11) <> 11100# Then Exit Function
+    Set summary = MMF移管_統合まとめ表示先("SyntheticSecond|USD")
+    If summary Is Nothing Then Exit Function
+    Set ix = ThisWorkbook.Worksheets(INDEX_NAME)
+    Call MMF銘柄_リンク処理(ix, ix.Range("B6").Hyperlinks(1))
+    If Not (ActiveSheet Is summary) Then Exit Function
+    If ThisWorkbook.Worksheets("M0001_統合口座別まとめ").Visible <> xlSheetVeryHidden Then Exit Function
+    If ThisWorkbook.Worksheets("M0001_" & INTEGRATED_GENERAL).Visible <> xlSheetVeryHidden Then Exit Function
+    ix.Activate
+    ix.Range("B5").Select
+    On Error Resume Next
+    Call MMF移管_選択行確認("SyntheticSecond|USD")
+    rejected = Err.Number
+    On Error GoTo Failed
+    If rejected <> vbObjectError + 995 Then Exit Function
+    Set inputWs = ThisWorkbook.Worksheets("移管後追加入力")
+    inputWs.Name = "合成改名入力"
+    On Error Resume Next
+    Call MMF移管_対象切替本体("SyntheticUSD|USD")
+    rejected = Err.Number
+    On Error GoTo Failed
+    If rejected <> vbObjectError + 995 Or inputWs.Name <> "合成改名入力" Then Exit Function
+    If ThisWorkbook.Worksheets("M0001_統合口座別まとめ").Visible <> xlSheetVeryHidden Then Exit Function
+    inputWs.Name = "移管後追加入力"
+    On Error Resume Next
+    Set summary = MMF移管_統合まとめ表示先("SyntheticUSD|USD")
+    rejected = Err.Number
+    On Error GoTo Failed
+    If rejected <> vbObjectError + 995 Then Exit Function
+    Set archive = ThisWorkbook.Worksheets("M0001_移管統合保存試験")
+    Set receipt = archive.Cells(archive.Rows.Count, "T").End(xlUp)
+    oldReceipt = CDbl(receipt.Value2)
+    archive.Unprotect Password:="1234"
+    receipt.Value2 = oldReceipt + 1#
+    archive.Protect Password:="1234"
+    On Error Resume Next
+    Call MMF移管_対象切替本体("SyntheticUSD|USD")
+    rejected = Err.Number
+    On Error GoTo Failed
+    If rejected <> vbObjectError + 995 Or archive.Visible <> xlSheetVeryHidden Then Exit Function
+    If CStr(ThisWorkbook.Worksheets("移管統合保存試験").Range("B2").Value2) <> "SyntheticSecond|USD" Then Exit Function
+    archive.Unprotect Password:="1234"
+    receipt.Value2 = oldReceipt
+    archive.Protect Password:="1234"
+    Call MMF移管_対象切替本体("SyntheticUSD|USD")
+    Set summary = MMF移管_統合まとめ表示先("SyntheticUSD|USD")
+    If summary Is Nothing Then Exit Function
+    If ThisWorkbook.Worksheets("M0002_移管統合保存試験").Visible <> xlSheetVeryHidden Then Exit Function
+    Set saved = MMF移管_保存済統合候補()
+    back = saved(saved.Count)
+    If back(7) <> 800# Or back(11) <> 10000# Or back(13) <> "0001" Then Exit Function
+    Call MMF移管_対象切替本体("SyntheticSecond|USD")
+    Set summary = MMF移管_統合まとめ表示先("SyntheticSecond|USD")
+    If summary Is Nothing Then Exit Function
+    If ThisWorkbook.Worksheets("M0001_移管統合保存試験").Visible <> xlSheetVeryHidden Then Exit Function
+    Set saved = MMF移管_保存済統合候補()
+    back = saved(saved.Count)
+    If back(7) <> before(7) Or back(11) <> before(11) Then Exit Function
+    MMFTransferMultiScopeReadback = "PASS"
+    Exit Function
+Failed:
+    MMFTransferMultiScopeReadback = "FAIL|" & CStr(Err.Number) & "|" & Err.Description
 End Function
 
 Public Function MMFTransferIntegratedWorkflowReadback() As String

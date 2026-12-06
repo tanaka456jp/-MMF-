@@ -175,6 +175,7 @@ Public Sub MMF銘柄_起動時設定()
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferRevalidate", ix.Range("AV2:AX2"), "統合複製の再検証", "MMF移管_統合再検証")
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferSourceRecheck", ix.Range("AY2:BA2"), "追加原本の再照合", "MMF移管_追加原本再照合")
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferDiscardAppend", ix.Range("G3:I3"), "未保存の追加を取消", "MMF移管_未保存追加取消")
+    Call MMF銘柄_確認ボタン(ix, "MMF_TransferSelectScope", ix.Range("J3:L3"), "移管対象を切替", "MMF移管_対象切替")
     ix.Activate
     Exit Sub
 Failed:
@@ -2380,7 +2381,7 @@ Private Function MMF銘柄_受渡日証跡(ByVal code As String, ByVal account A
     Dim dates As Object, checked As Long, saved As Collection
     Set dates = CreateObject("Scripting.Dictionary")
     checked = MMF銘柄_差分既存照合(dates, code, account)
-    If MMF移管_履歴候補あり() Then Set saved = MMF移管_保存済統合候補(True, dates, code)
+    If MMF移管_履歴候補あり(True) Then Set saved = MMF移管_保存済統合候補(True, dates, code)
     Set MMF銘柄_受渡日証跡 = dates
 End Function
 
