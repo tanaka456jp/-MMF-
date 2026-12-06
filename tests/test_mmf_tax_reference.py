@@ -1,6 +1,7 @@
 """Decimal reference for the domestic whole-share example in NTA No. 1466."""
 
 import unittest
+from datetime import date
 from decimal import Decimal, ROUND_CEILING, localcontext
 from pathlib import Path
 
@@ -67,3 +68,28 @@ class MMFTaxReference(unittest.TestCase):
             self.assertEqual(mmf_unit * 5000, 7501)
             self.assertEqual(mmf_unit * 4999, Decimal("7499.4998"))
             self.assertEqual(7600 - mmf_unit * 5000, 99)
+
+
+    def test_receipt_date_year_and_confirmed_source_are_independent(self):
+        executed = date(2024, 12, 30)
+        received = date(2025, 1, 6)
+        gain = Decimal(6000) - Decimal(10000) * Decimal(5) / 10
+        self.assertEqual({executed.year: gain}, {2024: Decimal(1000)})
+        self.assertEqual({received.year: gain}, {2025: Decimal(1000)})
+        root = Path(__file__).resolve().parents[1]
+        ledgers = (root / "source/standard/ModuleMMFSecurities.bas").read_text(encoding="utf-8-sig")
+        report = (root / "source/standard/ModuleMMFCalc.bas").read_text(encoding="utf-8-sig")
+        self.assertIn('dates.Add CStr(rowNo), receipt', ledgers)
+        self.assertIn('review.Cells(r, "V").HasFormula Or Not review.Cells(r, "V").Locked', ledgers)
+        self.assertIn('If IsEmpty(receipt) Then GoTo MissingReceipt', report)
+        self.assertIn('CDbl(receipt) < priorReceipt', report)
+
+
+    def test_nomura_listed_stock_buys_precede_same_day_sales(self):
+        opening_shares, opening_cost = Decimal(100), Decimal(1000)
+        same_day_shares, same_day_cost = Decimal(100), Decimal(3000)
+        sold, proceeds = Decimal(50), Decimal(1200)
+        unit = (opening_cost + same_day_cost) / (opening_shares + same_day_shares)
+        self.assertEqual(unit * sold, Decimal(1000))
+        self.assertEqual(proceeds - unit * sold, Decimal(200))
+        self.assertEqual(unit * (opening_shares + same_day_shares - sold), Decimal(3000))

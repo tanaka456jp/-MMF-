@@ -166,6 +166,18 @@ try {
         throw 'Fund denominational profile differs from the independent reference'
     }
     Write-Output 'FUND_DENOMINATION_PROFILES=PASS'
+    $stage = 'receipt-date year boundary and missing chronology evidence'
+    $datesMacro = "'" + $book.Name + "'!ModuleMMFCalc.MMFReceiptYearProfileSelfTest"
+    if ([string]$excel.Run($datesMacro) -cne 'PASS') {
+        throw 'Receipt-date year grouping differs from the reference'
+    }
+    Write-Output 'RECEIPT_DATE_TAX_YEAR=PASS'
+    $stage = 'Nomura listed-stock same-day buy priority'
+    $orderMacro = "'" + $book.Name + "'!ModuleMMFCalc.MMFNomuraListedSharesSelfTest"
+    if ([string]$excel.Run($orderMacro) -cne 'PASS') {
+        throw 'Same-day listed-stock ordering differs from the reference'
+    }
+    Write-Output 'NOMURA_LISTED_STOCK_SAME_DAY=PASS'
     $stage = 'synthetic delta probe before save'
     $probeMacro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaProbe"
     if ([string]$excel.Run($probeMacro) -cne 'PASS') { throw 'Delta module probe failed before save' }

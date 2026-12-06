@@ -226,7 +226,7 @@ class TransferJournal(unittest.TestCase):
 
     def test_repeat_source_comparison_is_read_only_and_detects_duplicate_evidence(self):
         route = S.split("Public Sub MMF移管_追加原本再照合()", 1)[1].split("\nEnd Sub", 1)[0]
-        self.assertLess(route.index("MMF移管_保存済統合候補(True)"), route.index("MMF移管_再照合原本読込"))
+        self.assertLess(route.index("MMF移管_保存済統合候補(True, receiptDates)"), route.index("MMF移管_再照合原本読込"))
         match = S.split("Private Function MMF移管_追加原本履歴照合(", 1)[1].split("\nEnd Function", 1)[0]
         self.assertIn("remaining.Remove proof", match)
         self.assertIn("CDbl(rec(11))", match)
@@ -297,7 +297,7 @@ class TransferJournal(unittest.TestCase):
         self.assertIn("Call MMF移管_追加原本自己試験(ws)",S)
 
         h=S.split("Private Sub MMF移管_追加転記(",1)[1].split("End Sub",1)[0]
-        for token in ('If writing Then ws.Range("A" & firstRow & ":I" & lastRow).ClearContents', '口座・確認欄は未確定', 'MMF移管_数値(item(6), "円貨額")'):
+        for token in ('ws.Range("A" & firstRow & ":K" & lastRow).ClearContents', '口座・確認欄は未確定', 'MMF移管_数値(item(6), "円貨額")'):
             self.assertIn(token,h)
         self.assertIn("Call MMF移管_追加転記自己試験(ws)",S)
         self.assertNotIn("ThisWorkbook.Save",f)
@@ -370,7 +370,7 @@ class TransferJournal(unittest.TestCase):
         self.assertIn("Call MMF移管_追加ID入力自己試験(ws)",S)
         self.assertIn('idKey = CStr(MMF移管_数値(ev(0), "追加取引日"))',f)
         self.assertIn('約定ID（任意）',S)
-        self.assertIn('inputCols = 10',S)
+        self.assertIn('inputCols = 11',S)
         self.assertIn('CountA(ws.Range("A11:J510"))',S)
     def test_append_candidate_rejects_overlapping_dates(self):
         f=S.split("Public Function MMF移管_追加取引候補(",1)[1].split("End Function",1)[0]

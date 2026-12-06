@@ -279,16 +279,22 @@ End Function
 ' 1株単位の商品について、確定済みの円貨額から一般口座の税務取得費を計算する。
 ' 既存台帳の丸めや移管試算の参考損益は使用せず、順序、数量、対価を読み直す。
 Public Function MMF商品別取得費明細(ByVal history As Collection, ByVal opening As Variant, _
-        Optional ByVal profile As String = "株式", Optional ByVal account As String = "一般口座") As Collection
+        Optional ByVal profile As String = "株式", Optional ByVal account As String = "一般口座", _
+        Optional ByVal receiptDates As Object = Nothing) As Collection
     Dim detail As New Collection, evt As Variant, result As Variant, before As Variant
     Dim qty As Double, yen As Variant, traded As Double, amount As Variant, action As String
-    Dim unit As Variant, basis As Variant, gain As Variant, day As Double, priorDay As Double
+    Dim unit As Variant, basis As Variant, gain As Variant, day As Double, priorDay As Double, receipt As Variant
+    Dim priorReceipt As Double
     Dim row As Long, startKind As String, accountIndex As Long, quoteQuantity As Long, unitScale As Long, costScale As Long
     costScale = 10000
     Select Case profile
         Case "株式"
             If account <> "一般口座" Then GoTo Invalid
             quoteQuantity = 1: unitScale = 1: costScale = 1
+        Case "上場株式・野村特定口座"
+            If account <> "特定口座" Then GoTo Invalid
+            quoteQuantity = 1: unitScale = 1: costScale = 1
+            Set history = MMF商品別買付先行(history, account, receiptDates)
         Case "投資信託・1万口"
             If account <> "一般口座" Then GoTo Invalid
             quoteQuantity = 10000: unitScale = 1
@@ -318,6 +324,14 @@ Public Function MMF商品別取得費明細(ByVal history As Collection, ByVal o
                 day = CDbl(evt(0))
                 If day < 61# Or day > 2958465# Or day <> Fix(day) Or day < priorDay Then GoTo Invalid
                 priorDay = day
+                receipt = Empty
+                If Not receiptDates Is Nothing Then
+                    receipt = MMF商品別受渡日(evt, receiptDates)
+                    If IsEmpty(receipt) Then GoTo MissingReceipt
+                    If CDbl(receipt) < day Or CDbl(receipt) < priorReceipt Then _
+                        Err.Raise vbObjectError + 610, , "受渡日と台帳順が一致しません。年次区分を原本で確認してください。"
+                    priorReceipt = CDbl(receipt)
+                End If
                 traded = CDbl(MMF取得費数値(evt(9)))
                 If action = "TRANSFER" Then
                     amount = MMF取得費数値(evt(11), costScale)
@@ -340,7 +354,7 @@ Public Function MMF商品別取得費明細(ByVal history As Collection, ByVal o
                             If action = "TRANSFER" Then action = "移管受入" Else action = "買付"
                         End If
                     Case "既存売付", "SELL"
-                        If profile = "株式" Then
+                        If quoteQuantity = 1 And unitScale = 1 Then
                             result = MMFDomesticShareDisposal(qty, CDbl(yen), traded, amount)
                         Else
                             result = MMF口数基準譲渡(qty, yen, traded, amount, quoteQuantity, unitScale)
@@ -351,28 +365,115 @@ Public Function MMF商品別取得費明細(ByVal history As Collection, ByVal o
                     Case Else
                         GoTo Invalid
                 End Select
-                detail.Add Array(day, action, traded, CDbl(amount), unit, basis, gain, qty, CDbl(yen), CStr(evt(12)))
+                detail.Add Array(day, action, traded, CDbl(amount), unit, basis, gain, qty, CDbl(yen), CStr(evt(12)), receipt)
             End If
         End If
     Next evt
     Set MMF商品別取得費明細 = detail
     Exit Function
 Invalid:
-    Err.Raise vbObjectError + 610, , "株式の期首・確定円貨額・日時順・数量を確認してください。履歴行：" & row
+    Err.Raise vbObjectError + 610, , "商品の期首・確定円貨額・日時順・数量を確認してください。履歴行：" & row
+MissingReceipt:
+    Err.Raise vbObjectError + 610, , "原本の受渡日を確認できない取引があります。履歴行：" & row
+End Function
+
+Private Function MMF商品別受渡日(ByVal evt As Variant, ByVal dates As Object) As Variant
+    Dim key As String
+    Select Case CStr(evt(2))
+        Case "既存買付", "既存売付"
+            key = CStr(CLng(evt(1)))
+        Case "BUY", "SELL"
+            key = MMF移管_追加受渡日キー(evt)
+        Case "TRANSFER"
+            MMF商品別受渡日 = CDbl(evt(0))
+            Exit Function
+        Case Else
+            Exit Function
+    End Select
+    If dates.Exists(key) Then MMF商品別受渡日 = dates(key)
+End Function
+
+Private Function MMF商品別買付先行(ByVal history As Collection, ByVal account As String, _
+        ByVal receiptDates As Object) As Collection
+    Dim ordered As New Collection, sales As New Collection, rec As Variant, sale As Variant
+    Dim day As Double, prior As Double, moved As Boolean, bought As Boolean, action As String
+    Dim receipt As Variant, lastReceipt As Double, tradeAtLastReceipt As Double
+    For Each rec In history
+        day = CDbl(rec(0))
+        If day < prior Then Err.Raise vbObjectError + 610, , "台帳の約定日順が不正です。"
+        If day > prior Then
+            For Each sale In sales
+                ordered.Add sale
+            Next sale
+            Set sales = New Collection
+            moved = False: bought = False: prior = day
+        End If
+        If UBound(rec) = 5 Then
+            ordered.Add rec
+        Else
+            action = CStr(rec(2))
+            If Not receiptDates Is Nothing Then
+                If action = "TRANSFER" Or CStr(rec(3)) = account Then
+                    receipt = MMF商品別受渡日(rec, receiptDates)
+                    If Not IsEmpty(receipt) Then
+                        If CDbl(receipt) < lastReceipt Then GoTo UnclearOrder
+                        If lastReceipt > 0# Then
+                            If (tradeAtLastReceipt = day) <> (lastReceipt = CDbl(receipt)) Then GoTo UnclearOrder
+                        End If
+                        lastReceipt = CDbl(receipt): tradeAtLastReceipt = day
+                    End If
+                End If
+            End If
+            If action = "TRANSFER" Then
+                If bought Or sales.Count > 0 Then GoTo MixedTransfer
+                moved = True
+                ordered.Add rec
+            ElseIf CStr(rec(3)) = account Then
+                If moved Then GoTo MixedTransfer
+                Select Case action
+                    Case "SELL", "既存売付"
+                        sales.Add rec
+                    Case Else
+                        bought = True
+                        ordered.Add rec
+                End Select
+            End If
+        End If
+    Next rec
+    For Each sale In sales
+        ordered.Add sale
+    Next sale
+    Set MMF商品別買付先行 = ordered
+    Exit Function
+MixedTransfer:
+    Err.Raise vbObjectError + 610, , "同日に移管と売買があるため、証券会社資料で処理順を確認してください。"
+UnclearOrder:
+    Err.Raise vbObjectError + 610, , "約定日と受渡日で同日になる取引が異なります。証券会社資料で処理順を確認してください。"
 End Function
 
 ' 最終取引年は年末とせず、元の台帳日時点の残高を表示する。
 Public Function MMF商品別年次確認(ByVal detail As Collection, Optional ByVal noTradeDate As Double = 0#, _
-                                         Optional ByVal opening As Variant) As Collection
-    Dim periods As New Collection, rec As Variant, day As Double, lastDay As Double
+                                         Optional ByVal opening As Variant, Optional ByVal receiptMode As Boolean = False) As Collection
+    Dim periods As New Collection, rec As Variant, day As Double, lastDay As Variant
     Dim currentYear As Long, eventYear As Long, held As Double, yen As Double, yearGain As Variant
     yearGain = CDec(0)
     For Each rec In detail
-        day = CDbl(rec(0))
+        If receiptMode Then
+            If IsEmpty(rec(10)) Then Err.Raise vbObjectError + 610, , "年次確認に必要な受渡日を確認できません。"
+            day = CDbl(rec(10))
+        Else
+            day = CDbl(rec(0))
+        End If
         eventYear = Year(CDate(day))
-        If currentYear = 0 Then currentYear = eventYear
+        If currentYear = 0 Then
+            currentYear = Year(CDate(rec(0)))
+            If currentYear < eventYear Then
+                If IsMissing(opening) Then Err.Raise vbObjectError + 610, , "最初の受渡前の期首残高が確認できません。"
+                held = CDbl(opening(0)): yen = CDbl(opening(2))
+            End If
+        End If
         Do While currentYear < eventYear
-            periods.Add Array(CDbl(DateSerial(currentYear, 12, 31)), "台帳上の年末残高", held, yen, CDbl(yearGain), lastDay)
+            periods.Add Array(CDbl(DateSerial(currentYear, 12, 31)), "年末残高", held, yen, CDbl(yearGain), lastDay)
             currentYear = currentYear + 1
             yearGain = CDec(0)
         Loop
@@ -380,7 +481,7 @@ Public Function MMF商品別年次確認(ByVal detail As Collection, Optional By
         If Not IsEmpty(rec(6)) Then yearGain = yearGain + CDec(rec(6))
     Next rec
     If currentYear > 0 Then
-        periods.Add Array(lastDay, "最終取引日現在", held, yen, CDbl(yearGain), lastDay)
+        periods.Add Array(lastDay, IIf(receiptMode, "最終受渡日・移管日現在", "最終取引日現在"), held, yen, CDbl(yearGain), lastDay)
     ElseIf noTradeDate > 0# And Not IsMissing(opening) Then
         periods.Add Array(noTradeDate, "無取引・原本基準日", opening(0), opening(2), Empty, Empty)
     End If
@@ -492,4 +593,114 @@ Public Function MMFFundTaxProfileSelfTest() As String
     Exit Function
 Failed:
     MMFFundTaxProfileSelfTest = "FAIL"
+End Function
+
+Public Function MMFReceiptYearProfileSelfTest() As String
+    Dim history As New Collection, carryOnly As New Collection, appended As New Collection
+    Dim details As Collection, periods As Collection, dates As Object
+    Dim opening As Variant, rec As Variant, rejected As Long
+    On Error GoTo Failed
+    Set dates = CreateObject("Scripting.Dictionary")
+    opening = Array(0#, 0#, 0#)
+    history.Add Array(CDbl(DateSerial(2024, 12, 27)), 0#, "期首残高（初回取引前）", "", opening, opening)
+    history.Add Array(CDbl(DateSerial(2024, 12, 27)), 12#, "既存買付", "一般口座", Empty, Empty, Empty, Empty, Empty, 10#, 10000#, 10000#, "synthetic", "")
+    history.Add Array(CDbl(DateSerial(2024, 12, 30)), 13#, "既存売付", "一般口座", Empty, Empty, Empty, Empty, Empty, 5#, 6000#, 6000#, "synthetic", "")
+    dates.Add "12", CDbl(DateSerial(2024, 12, 30))
+    dates.Add "13", CDbl(DateSerial(2025, 1, 6))
+    Set details = MMF商品別取得費明細(history, opening, "株式", "一般口座", dates)
+    Set periods = MMF商品別年次確認(details, 0#, opening, True)
+    If periods.Count <> 2 Then Exit Function
+    rec = periods(1)
+    If rec(0) <> CDbl(DateSerial(2024, 12, 31)) Or rec(2) <> 10# Or rec(3) <> 10000# Or rec(4) <> 0# Then Exit Function
+    rec = periods(2)
+    If rec(0) <> CDbl(DateSerial(2025, 1, 6)) Or rec(2) <> 5# Or rec(3) <> 5000# Or rec(4) <> 1000# Then Exit Function
+    dates.Remove "13"
+    On Error Resume Next
+    Set details = MMF商品別取得費明細(history, opening, "株式", "一般口座", dates)
+    rejected = Err.Number
+    On Error GoTo Failed
+    If rejected <> vbObjectError + 610 Then Exit Function
+    dates.Add "13", CDbl(DateSerial(2024, 12, 31))
+    dates("12") = CDbl(DateSerial(2025, 1, 6))
+    On Error Resume Next
+    Set details = MMF商品別取得費明細(history, opening, "株式", "一般口座", dates)
+    rejected = Err.Number
+    On Error GoTo Failed
+    If rejected <> vbObjectError + 610 Then Exit Function
+
+    opening = Array(10#, 10000#, 10000#)
+    carryOnly.Add Array(CDbl(DateSerial(2024, 12, 30)), 0#, "期首残高（初回取引前）", "", opening, opening)
+    carryOnly.Add history(3)
+    dates("13") = CDbl(DateSerial(2025, 1, 6))
+    Set details = MMF商品別取得費明細(carryOnly, opening, "株式", "一般口座", dates)
+    Set periods = MMF商品別年次確認(details, 0#, opening, True)
+    If periods.Count <> 2 Then Exit Function
+    rec = periods(1)
+    If rec(0) <> CDbl(DateSerial(2024, 12, 31)) Or rec(2) <> 10# Or rec(3) <> 10000# Then Exit Function
+    If Not IsEmpty(rec(5)) Then Exit Function
+    appended.Add carryOnly(1)
+    rec = history(3): rec(2) = "SELL"
+    rec(12) = "synthetic / p.1"
+    appended.Add rec
+    dates.Add MMF移管_追加受渡日キー(rec), CDbl(DateSerial(2025, 1, 6))
+    Set details = MMF商品別取得費明細(appended, opening, "株式", "一般口座", dates)
+    Set periods = MMF商品別年次確認(details, 0#, opening, True)
+    If periods.Count <> 2 Then Exit Function
+    rec = periods(2)
+    If rec(0) <> CDbl(DateSerial(2025, 1, 6)) Or rec(4) <> 1000# Then Exit Function
+    dates.Remove MMF移管_追加受渡日キー(appended(2))
+    On Error Resume Next
+    Set details = MMF商品別取得費明細(appended, opening, "株式", "一般口座", dates)
+    rejected = Err.Number
+    On Error GoTo Failed
+    If rejected <> vbObjectError + 610 Then Exit Function
+    MMFReceiptYearProfileSelfTest = "PASS"
+    Exit Function
+Failed:
+    MMFReceiptYearProfileSelfTest = "FAIL"
+End Function
+
+
+Public Function MMFNomuraListedSharesSelfTest() As String
+    Dim history As New Collection, detail As Collection, opening As Variant, rec As Variant, rejected As Long
+    Dim dates As Object
+    On Error GoTo Failed
+    Set dates = CreateObject("Scripting.Dictionary")
+    opening = Array(100#, 1000#, 1000#)
+    history.Add Array(45000#, 0#, "期首残高（初回取引前）", "", opening, Array(0#, 0#, 0#))
+    history.Add Array(45000#, 1#, "SELL", "特定口座", Empty, Empty, Empty, Empty, Empty, 50#, 1200#, 1200#, "synthetic sale", "")
+    history.Add Array(45000#, 2#, "BUY", "特定口座", Empty, Empty, Empty, Empty, Empty, 100#, 3000#, 3000#, "synthetic buy", "")
+    Set detail = MMF商品別取得費明細(history, opening, "上場株式・野村特定口座", "特定口座")
+    If detail.Count <> 2 Then Exit Function
+    rec = detail(2)
+    If CStr(rec(1)) <> "譲渡" Or rec(4) <> 20# Or rec(5) <> 1000# Or rec(6) <> 200# Or rec(8) <> 3000# Then Exit Function
+    dates.Add MMF移管_追加受渡日キー(history(2)), 45003#
+    dates.Add MMF移管_追加受渡日キー(history(3)), 45003#
+    Set detail = MMF商品別取得費明細(history, opening, "上場株式・野村特定口座", "特定口座", dates)
+    rec = detail(2)
+    If rec(10) <> 45003# Or rec(6) <> 200# Then Exit Function
+    rec = history(3)
+    history.Remove 3
+    rec(0) = 45001#
+    history.Add rec
+    dates.Add MMF移管_追加受渡日キー(history(3)), 45003#
+    On Error Resume Next
+    Set detail = MMF商品別取得費明細(history, opening, "上場株式・野村特定口座", "特定口座", dates)
+    rejected = Err.Number
+    On Error GoTo Failed
+    If rejected <> vbObjectError + 610 Then Exit Function
+    rec = history(3)
+    history.Remove 3
+    rec(0) = 45000#
+    history.Add rec
+    history.Add Array(45000#, 3#, "TRANSFER", "特定口座", Empty, Empty, Empty, Empty, Empty, 20#, 200#, 200#, "synthetic transfer", "")
+    On Error Resume Next
+    Set detail = MMF商品別取得費明細(history, opening, "上場株式・野村特定口座", "特定口座")
+    rejected = Err.Number
+    On Error GoTo Failed
+    If rejected <> vbObjectError + 610 Then Exit Function
+    MMFNomuraListedSharesSelfTest = "PASS"
+    Exit Function
+Failed:
+    MMFNomuraListedSharesSelfTest = "FAIL"
 End Function

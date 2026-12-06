@@ -23,6 +23,9 @@ LEDGER_QUANTITY_PRECISION = Decimal("1e-12")
 OPENING_SCOPE = "既存残高投影・損益未収録"
 HISTORICAL_SCOPE = "既存台帳計算値・原本未照合"
 TRANSFER_SCOPE = "移管後試算・丸め前"
+APPEND_INPUT = "移管後追加入力"
+SOURCE_RECEIPT_HEADER = "原本受渡日（保護）"
+SAVED_RECEIPT_HEADER = "追加原本受渡日"
 
 
 class LedgerMismatch(ValueError):
@@ -35,7 +38,7 @@ def text_at(node):
     return "".join(direct + runs)
 
 
-def worksheet_cells(xlsx, workbook, relations, shared, name, *, journal=False):
+def worksheet_cells(xlsx, workbook, relations, shared, name, *, journal=False, receipt_input=False):
     sheets = [node for node in workbook.findall("{*}sheets/{*}sheet") if node.get("name") == name]
     if len(sheets) != 1:
         raise LedgerMismatch("verified sheet")
@@ -54,7 +57,9 @@ def worksheet_cells(xlsx, workbook, relations, shared, name, *, journal=False):
     cells = {}
     for cell in sheet.findall("{*}sheetData/{*}row/{*}c"):
         address = cell.attrib["r"]
-        if journal and not re.fullmatch(r"[A-S][1-9][0-9]*", address):
+        if journal and not re.fullmatch(r"[A-T][1-9][0-9]*", address):
+            continue
+        if receipt_input and not re.fullmatch(r"B[25]|K[1-9][0-9]+", address):
             continue
         if not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]*", address):
             raise LedgerMismatch("invalid cell address")
@@ -109,6 +114,11 @@ def read_ledger(path):
             raise LedgerMismatch("journal row count")
         rows = [tuple(cells.get(c + str(r)) for c in "ABCDEFGHIJKLMNOPQRS") for r in range(6, last + 1)]
         names = {node.get("name") for node in workbook.findall("{*}sheets/{*}sheet")}
+        receipt_input = (
+            worksheet_cells(xlsx, workbook, relations, shared, APPEND_INPUT, receipt_input=True)
+            if APPEND_INPUT in names else {}
+        )
+        verify_saved_receipts(cells, rows, receipt_input)
         projections = {"統合一般口座台帳", "統合特定口座台帳"}
         schema = cells.get("F2")
         if schema is not None or names & projections:
@@ -118,6 +128,40 @@ def read_ledger(path):
                 sheet = worksheet_cells(xlsx, workbook, relations, shared, f"統合{account}台帳")
                 verify_account_projection(sheet, rows, account, cells["B2"], currency)
     return currency, cells.get("D4"), rows
+
+
+def verify_saved_receipts(cells, rows, source):
+    header = cells.get("T5")
+    if header not in (None, SAVED_RECEIPT_HEADER) or any(f"T{r}" in cells for r in range(1, 5)):
+        raise LedgerMismatch("receipt column header")
+    start = None
+    if source:
+        if source.get("B2") != cells["B2"]:
+            raise LedgerMismatch("receipt source identity")
+        start = numeric(source.get("B5"), 5, "B")
+        if not 61 <= start <= 2958465 or start != start.to_integral_value():
+            raise LedgerMismatch("receipt source boundary")
+    added_row = 10
+    has_receipts = False
+    for row_num, values in enumerate(rows, 6):
+        day, _, kind = values[:3]
+        expected = None
+        if start is not None and numeric(day, row_num, "A") > start:
+            if kind not in ("BUY", "SELL"):
+                raise LedgerMismatch(f"receipt source boundary at T{row_num}")
+            added_row += 1
+            expected = source.get(f"K{added_row}")
+        if expected is not None:
+            if source.get("K10") != SOURCE_RECEIPT_HEADER:
+                raise LedgerMismatch("receipt source header")
+            if (not isinstance(expected, Decimal) or not expected.is_finite()
+                    or expected != expected.to_integral_value() or not day <= expected <= 2958465):
+                raise LedgerMismatch(f"receipt source date at T{row_num}")
+            has_receipts = True
+        if cells.get(f"T{row_num}") != expected:
+            raise LedgerMismatch(f"saved receipt mismatch at T{row_num}")
+    if has_receipts != (header is not None):
+        raise LedgerMismatch("receipt column coverage")
 
 
 def verify_account_projection(sheet, rows, account, code, currency):

@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 
 SRC = (Path(__file__).resolve().parents[1] / "source/standard/ModuleMMFSecurities.bas").read_text(encoding="utf-8")
-GATE = SRC.split("Private Function MMF銘柄_差分既存照合()", 1)[1].split("End Function", 1)[0]
+GATE = SRC.split("Private Function MMF銘柄_差分既存照合(", 1)[1].split("End Function", 1)[0]
 CELL = SRC.split("Private Sub MMF銘柄_差分セル照合(", 1)[1].split("End Sub", 1)[0]
 
 def matches(review, ledger, opening, actual_opening):

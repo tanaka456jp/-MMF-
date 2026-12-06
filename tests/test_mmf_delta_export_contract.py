@@ -49,8 +49,15 @@ class DeltaExportContracts(unittest.TestCase):
 
     def test_owned_excel_closed_before_publish_and_on_failure(self):
         normal, cleanup = E.split("Failed:", 1)
-        self.assertEqual(normal.count("copyBook.Close SaveChanges:=False"), 2)
+        self.assertIn("MMF銘柄_保存済み書込Excel終了(copyBook, copyExcel)", normal)
+        self.assertEqual(normal.count('CreateObject("Excel.Application")'), 2)
+        self.assertLess(normal.index("MMF銘柄_保存済み書込Excel終了"), normal.index("copy_open_read"))
         self.assertLess(normal.rindex("copyBook.Close SaveChanges:=False"), normal.index("copyExcel.Quit"))
+        close = S.split("Public Sub MMF銘柄_保存済み書込Excel終了(", 1)[1].split("End Sub", 1)[0]
+        self.assertIn("copyBook.Saved", close)
+        self.assertIn("WaitForSingleObject(processHandle", close)
+        self.assertIn("outcome = WAIT_PROCESS_EXIT", close)
+        self.assertIn("errNo = RPC_CALL_FAILED Or errNo = RPC_OBJECT_DISCONNECTED", close)
         self.assertLess(normal.index("copyExcel.Quit"), normal.index("fs.MoveFile partialPath, finalPath"))
         self.assertLess(cleanup.index("If ownedExcel Then"), cleanup.index("copyExcel.Quit"))
         self.assertIn("Not (copyBook Is ThisWorkbook) And (copyBook.Application Is copyExcel)", cleanup)

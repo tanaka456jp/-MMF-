@@ -124,6 +124,23 @@ class TransferReplayTest(unittest.TestCase):
                 with self.assertRaisesRegex(REFERENCE.LedgerMismatch, f"{column}9"):
                     REFERENCE.verify("USD", D(45001), rows)
 
+    def test_saved_receipt_column_matches_protected_original_receipt(self):
+        rows = scenario()
+        source = {"B2": "SYNTH", "B5": D(45002), "K10": REFERENCE.SOURCE_RECEIPT_HEADER, "K11": D(45005)}
+        cells = {"B2": "SYNTH", "T5": REFERENCE.SAVED_RECEIPT_HEADER, "T11": D(45005)}
+        REFERENCE.verify_saved_receipts(cells, rows, source)
+        for modified in ({"T11": D(45006)}, {"T11": None}, {"T5": None}, {"T10": D(45005)}):
+            with self.subTest(modified=modified), self.assertRaisesRegex(REFERENCE.LedgerMismatch, "receipt"):
+                REFERENCE.verify_saved_receipts({**cells, **modified}, rows, source)
+        for modified in ({"K11": D(45002)}, {"K11": None}, {"K11": "45005"}):
+            with self.subTest(modified=modified), self.assertRaisesRegex(REFERENCE.LedgerMismatch, "receipt"):
+                REFERENCE.verify_saved_receipts(cells, rows, {**source, **modified})
+        event = list(rows[4])
+        event[17] = "synthetic [受渡日 2023-03-20] 旧版の備考"
+        rows[4] = tuple(event)
+        REFERENCE.verify_saved_receipts({"B2": "SYNTH"}, rows, {})
+        self.assertEqual(REFERENCE.verify("USD", D(45001), rows), (6, 1, 0))
+
     def test_fractional_sale_and_roundoff_are_detected_and_counted(self):
         rows = scenario()[:4]
         # Before the sale 60 units hold 160 foreign and 12,000 yen.

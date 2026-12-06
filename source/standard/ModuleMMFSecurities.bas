@@ -1,6 +1,16 @@
 Attribute VB_Name = "ModuleMMFSecurities"
 Option Explicit
 
+Private Declare PtrSafe Function GetWindowThreadProcessId Lib "user32" (ByVal hwnd As LongPtr, ByRef processId As Long) As Long
+Private Declare PtrSafe Function OpenProcess Lib "kernel32" (ByVal desiredAccess As Long, ByVal inheritHandle As Long, ByVal processId As Long) As LongPtr
+Private Declare PtrSafe Function WaitForSingleObject Lib "kernel32" (ByVal handle As LongPtr, ByVal timeout As Long) As Long
+Private Declare PtrSafe Function CloseHandle Lib "kernel32" (ByVal handle As LongPtr) As Long
+
+Private Const PROCESS_SYNCHRONIZE As Long = &H100000
+Private Const WAIT_PROCESS_EXIT As Long = 0
+Private Const RPC_CALL_FAILED As Long = &H800706BE
+Private Const RPC_OBJECT_DISCONNECTED As Long = &H80010108
+
 ' 銘柄別原本台帳を直接読み取り、口座・期首簿価・為替の未確認を計算前に解消する。
 ' 既存MMFの台帳・数式・印刷を再利用し、銘柄ごとの独立シートを生成する。
 Private Const INDEX_NAME As String = "銘柄一覧"
@@ -164,6 +174,7 @@ Public Sub MMF銘柄_起動時設定()
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferExportCopy", ix.Range("AS2:AU2"), "統合複製（申告不可）", "MMF移管_統合複製試験")
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferRevalidate", ix.Range("AV2:AX2"), "統合複製の再検証", "MMF移管_統合再検証")
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferSourceRecheck", ix.Range("AY2:BA2"), "追加原本の再照合", "MMF移管_追加原本再照合")
+    Call MMF銘柄_確認ボタン(ix, "MMF_TransferDiscardAppend", ix.Range("G3:I3"), "未保存の追加を取消", "MMF移管_未保存追加取消")
     ix.Activate
     Exit Sub
 Failed:
@@ -176,6 +187,7 @@ Public Sub MMF銘柄_商品別取得費()
     Dim code As String, label As String, ccy As String, opening As Variant, rec As Variant, data() As Variant
     Dim row As Long, c As Long, last As Long, message As String, selectionCode As Variant
     Dim profile As String, account As String, question As String, requireConfirmedYen As Boolean
+    Dim receiptDates As Object, yearMode As VbMsgBoxResult, receiptMode As Boolean, reportWidth As Long
     On Error GoTo Failed
     Set ix = MMF銘柄_一覧取得()
     If ix Is Nothing Then GoTo ChooseSecurity
@@ -191,7 +203,8 @@ Public Sub MMF銘柄_商品別取得費()
     selectionCode = Application.InputBox("商品と口座を選んでください。" & vbCrLf & _
         "1  国内・外国株式（一般口座）" & vbCrLf & _
         "2  円建て投資信託・1万口基準（一般口座）" & vbCrLf & _
-        "3  外貨建MMF・SBI証券（特定口座）", "商品別の取得費", 1, Type:=1)
+        "3  外貨建MMF・SBI証券（特定口座）" & vbCrLf & _
+        "4  上場株式・野村證券（特定口座）", "商品別の取得費", 1, Type:=1)
     If VarType(selectionCode) = vbBoolean Then Exit Sub
     account = "一般口座"
     Select Case CDbl(selectionCode)
@@ -206,24 +219,35 @@ Public Sub MMF銘柄_商品別取得費()
             account = "特定口座"
             requireConfirmedYen = True
             question = "1口単位で入力され、取得・譲渡の円貨額をすべて確認したSBI証券の外貨建MMF"
+        Case 4#
+            profile = "上場株式・野村特定口座"
+            account = "特定口座"
+            requireConfirmedYen = True
+            question = "1株単位で円貨額を確認済みの野村證券の上場株式。同日は買付を先行して計算します。"
         Case Else
-            MsgBox "商品区分には1～3の番号を入力してください。", vbInformation
+            MsgBox "商品区分には1～4の番号を入力してください。", vbInformation
             Exit Sub
     End Select
     If MsgBox(label & vbCrLf & question & vbCrLf & _
         "費用・為替反映後の円貨額、税務計算の繰越取得費、同日取引の台帳順を資料で確認してから実行してください。", _
         vbYesNo + vbQuestion + vbDefaultButton2, "商品別の取得費") <> vbYes Then Exit Sub
     Set history = MMF移管_商品別取得費履歴(code, label, ccy, opening, account, requireConfirmedYen)
-    If (profile = "投資信託・1万口" And ccy <> "JPY") Or (requireConfirmedYen And ccy = "JPY") Then _
+    If (profile = "投資信託・1万口" And ccy <> "JPY") Or (profile = "外貨建MMF・SBI特定口座" And ccy = "JPY") Then _
         Err.Raise vbObjectError + 610, , "台帳の通貨が選択した商品区分と一致しません。"
-    Set detail = MMF商品別取得費明細(history, opening, profile, account)
+    yearMode = MsgBox("年次確認の基準を選んでください。野村の特定口座の年分は受渡日基準です。" & vbCrLf & _
+        "はい：原本で確認済みの受渡日　いいえ：台帳日付", vbYesNoCancel + vbQuestion + vbDefaultButton2, "年次確認の基準")
+    If yearMode = vbCancel Then Exit Sub
+    receiptMode = (yearMode = vbYes)
+    If receiptMode Then Set receiptDates = MMF銘柄_受渡日証跡(code, account)
+    Set detail = MMF商品別取得費明細(history, opening, profile, account, receiptDates)
     If detail.Count = 0 Then
         Set accountSheet = MMF銘柄_シート(CStr(ix.Cells(row, IIf(account = "一般口座", 4, 5)).Value2))
         noTradeDate = MMF銘柄_無取引基準日(accountSheet)
     End If
-    Set periods = MMF商品別年次確認(detail, noTradeDate, opening)
+    Set periods = MMF商品別年次確認(detail, noTradeDate, opening, receiptMode)
 
-    ReDim data(1 To detail.Count + 1, 1 To 10)
+    reportWidth = IIf(receiptMode, 11, 10)
+    ReDim data(1 To detail.Count + 1, 1 To reportWidth)
     data(1, 2) = "期首残高"
     data(1, 8) = opening(0): data(1, 9) = opening(2)
     row = 1
@@ -233,6 +257,7 @@ Public Sub MMF銘柄_商品別取得費()
             data(row, c) = rec(c - 1)
         Next c
         data(row, 10) = "'" & CStr(rec(9))
+        If receiptMode Then data(row, 11) = rec(10)
     Next rec
     last = UBound(data, 1) + 5
     Set report = Workbooks.Add(xlWBATWorksheet)
@@ -245,26 +270,36 @@ Public Sub MMF銘柄_商品別取得費()
         .Range("C2").Value2 = ccy
         .Range("D2").Value2 = account
         .Range("E2").Value2 = profile
-        .Range("A3:J3").Merge
-        .Range("A3").Value2 = "台帳の日付順・同日順で計算。申告年分は約定日・受渡日と適用する基準を原本で確認してください。"
+        .Range("A3").Resize(1, reportWidth).Merge
+        question = IIf(profile = "上場株式・野村特定口座", "同日は買付先行で計算。", "取引は台帳順で計算。")
+        If receiptMode Then
+            .Range("A3").Value2 = question & "年次確認は原本で確認した受渡日と移管日を使用します。"
+        Else
+            .Range("A3").Value2 = question & "年次確認は台帳日付を使用します。申告年分の適用基準は原本で確認してください。"
+        End If
         .Range("A3").WrapText = True
         .Rows(3).RowHeight = 31
         .Range("A5:J5").Value2 = Array("台帳日付", "種別", "取引数量", "取引円貨額", "取得単価", _
             "譲渡取得費", "譲渡損益", "残高数量", "円貨取得費残高", "証跡・台帳参照")
-        .Range("A6:J" & last).Value2 = data
+        .Range("A6").Resize(UBound(data, 1), reportWidth).Value2 = data
+        If receiptMode Then
+            .Range("K5").Value2 = "受渡日・移管日"
+            .Columns("K").ColumnWidth = 15
+            .Range("K6:K" & last).NumberFormat = "yyyy/mm/dd"
+        End If
         .Range("A6:A" & last).NumberFormat = "yyyy/mm/dd"
         .Range("C6:I" & last).NumberFormat = "#,##0.####"
-        .Range("A5:J5").Interior.Color = RGB(31, 70, 95)
-        .Range("A5:J5").Font.Color = vbWhite
-        .Range("A5:J5").Font.Bold = True
+        .Range("A5").Resize(1, reportWidth).Interior.Color = RGB(31, 70, 95)
+        .Range("A5").Resize(1, reportWidth).Font.Color = vbWhite
+        .Range("A5").Resize(1, reportWidth).Font.Bold = True
         .Columns("A:I").ColumnWidth = 15
         .Columns("J").ColumnWidth = 32
         .Protect Password:="1234"
     End With
-    Call MMF銘柄_商品別年次出力(report, periods)
+    Call MMF銘柄_商品別年次出力(report, periods, receiptMode)
     ws.Activate
     On Error GoTo PrintSetupFailed
-    Call MMF銘柄_取得費印刷設定(ws, "$A$1:$J$" & last)
+    Call MMF銘柄_取得費印刷設定(ws, ws.Range("A1").Resize(last, reportWidth).Address)
     If periods.Count > 0 Then Call MMF銘柄_取得費印刷設定(report.Worksheets(2), "$A$1:$F$" & 5 + periods.Count)
     Exit Sub
 PrintSetupFailed:
@@ -295,7 +330,7 @@ Private Sub MMF銘柄_取得費印刷設定(ByVal ws As Worksheet, ByVal area As
     End With
 End Sub
 
-Private Sub MMF銘柄_商品別年次出力(ByVal report As Workbook, ByVal periods As Collection)
+Private Sub MMF銘柄_商品別年次出力(ByVal report As Workbook, ByVal periods As Collection, ByVal receiptMode As Boolean)
     Dim ws As Worksheet, r As Long, c As Long, period As Variant, data() As Variant
     If periods.Count = 0 Then Exit Sub
     ReDim data(1 To periods.Count, 1 To 6)
@@ -307,11 +342,13 @@ Private Sub MMF銘柄_商品別年次出力(ByVal report As Workbook, ByVal peri
     Next period
     Set ws = report.Worksheets.Add(After:=report.Worksheets(1))
     With ws
-        .Name = "台帳日付別の年次確認"
+        .Name = IIf(receiptMode, "受渡日基準の年次確認", "台帳日付別の年次確認")
         .Range("A1").Value2 = "年次残高・取得費繰越の確認（検証用・申告資料不可）"
         report.Worksheets(1).Range("A2:E2").Copy Destination:=.Range("A2")
-        .Range("A3").Value2 = "台帳の日付に基づく表示です。年末までの収録範囲と適用日付を資料で確認してください。"
-        .Range("A5:F5").Value2 = Array("基準日", "収録範囲", "残高数量", "円貨取得費残高", "期間の譲渡損益", "直近取引日")
+        .Range("A3").Value2 = IIf(receiptMode, "原本の受渡日・移管日に基づく表示です。", "台帳の日付に基づく表示です。") & _
+            "年末までの収録範囲を資料で確認してください。"
+        .Range("A5:F5").Value2 = Array("基準日", "収録範囲", "残高数量", "円貨取得費残高", "期間の譲渡損益", _
+            IIf(receiptMode, "直近受渡日・移管日", "直近取引日"))
         .Range("A6").Resize(periods.Count, 6).Value2 = data
         .Range("A6:A" & 5 + periods.Count).NumberFormat = "yyyy/mm/dd"
         .Range("F6:F" & 5 + periods.Count).NumberFormat = "yyyy/mm/dd"
@@ -884,6 +921,7 @@ End Function
 Public Function MMF銘柄_移管追加原本候補(ByVal source As Workbook, ByVal code As String, ByVal baseline As Double, Optional ByVal rejectOverlap As Boolean = False) As Collection
     Dim raw As Worksheet, result As New Collection, headers As Variant, meta As Variant
     Dim r As Long, c As Long, last As Long, day As Double, prior As Double, kind As String, q As Double
+    Dim receipt As Variant
     If source Is ThisWorkbook Then Err.Raise vbObjectError + 967, , "外部原本を指定してください。"
     If source.Date1904 Or Not source.ReadOnly Then Err.Raise vbObjectError + 967, , "読取専用の1900年方式原本が必要です。"
     headers = Array("約定日", "取引区分", "買付数量", "買付単価", "売付数量", "外貨約定額", "円貨約定額", "受渡日", "原本の金額欄", "備考", "出典PDF", "PDF頁")
@@ -918,7 +956,13 @@ Public Function MMF銘柄_移管追加原本候補(ByVal source As Workbook, ByV
                                 Case Else: Err.Raise vbObjectError + 967, , raw.Name & "!" & CStr(r) & "：未対応取引区分「" & kind & "」"
                             End Select
                             If q <= 0 Or MMF銘柄_数値(raw.Cells(r, 6).Value2) <= 0 Then Err.Raise vbObjectError + 967, , "数量・外貨額不正"
-                            result.Add Array(day, r, kind, Empty, q, raw.Cells(r, 6).Value2, raw.Cells(r, 7).Value2, raw.Name & "!" & CStr(r) & " / " & MMF銘柄_文字(raw.Cells(r, 11).Value2) & " p." & MMF銘柄_文字(raw.Cells(r, 12).Value2), Empty)
+                            receipt = Empty
+                            If Not IsEmpty(raw.Cells(r, 8).Value2) Then
+                                receipt = MMF銘柄_差分日(raw.Cells(r, 8).Value2)
+                                If CDbl(receipt) < day Then Err.Raise vbObjectError + 967, , raw.Name & "!" & r & "：受渡日が約定日より前です。"
+                            End If
+                            result.Add Array(day, r, kind, Empty, q, raw.Cells(r, 6).Value2, raw.Cells(r, 7).Value2, _
+                                raw.Name & "!" & CStr(r) & " / " & MMF銘柄_文字(raw.Cells(r, 11).Value2) & " p." & MMF銘柄_文字(raw.Cells(r, 12).Value2), Empty, receipt)
                             If result.Count > 500 Then Err.Raise vbObjectError + 967, , "追加入力上限超過"
                         End If
                     Next r
@@ -2269,13 +2313,22 @@ MissingEvidence:
     Err.Raise vbObjectError + 974, , "原本取込で使用した確認表または期首確認が見つかりません。"
 End Sub
 
-Private Function MMF銘柄_差分既存照合() As Long
+Private Function MMF銘柄_受渡日証跡(ByVal code As String, ByVal account As String) As Object
+    Dim dates As Object, checked As Long, saved As Collection
+    Set dates = CreateObject("Scripting.Dictionary")
+    checked = MMF銘柄_差分既存照合(dates, code, account)
+    If MMF移管_履歴候補あり() Then Set saved = MMF移管_保存済統合候補(True, dates, code)
+    Set MMF銘柄_受渡日証跡 = dates
+End Function
+
+Private Function MMF銘柄_差分既存照合(Optional ByVal dates As Object = Nothing, _
+        Optional ByVal selectedCode As String = "", Optional ByVal selectedAccount As String = "") As Long
     Dim ix As Worksheet, review As Worksheet, openingWs As Worksheet, ws As Worksheet
     Dim names As Object, currencies As Object, ledgers As Object, nextRows As Object, openings As Object
     Dim code As String, label As String, ccy As String, acct As String, key As String, kind As String, fxType As String, note As String
     Dim r As Long, c As Long, last As Long, lastInput As Long, rowNo As Long, indexLast As Long, openingLast As Long
     Dim dayNo As Double, buy As Double, sell As Double, unitPrice As Double, fx As Double, yen As Double, rate As Double
-    Dim item As Variant, state As Variant, k As Variant, headers As Variant
+    Dim item As Variant, state As Variant, k As Variant, headers As Variant, receipt As Double
     Set ix = MMF銘柄_一覧取得()
     Set review = MMF銘柄_シート(REVIEW_SHEET)
     Set openingWs = MMF銘柄_シート(OPENING_SHEET)
@@ -2374,6 +2427,19 @@ Private Function MMF銘柄_差分既存照合() As Long
         Next c
         If Not ws.Cells(rowNo, "K").HasFormula Or Not ws.Cells(rowNo, "T").HasFormula Or Not ws.Cells(rowNo, "U").HasFormula Or Not ws.Cells(rowNo, "V").HasFormula Then Err.Raise vbObjectError + 974, , "現行台帳に必要な計算式がありません。"
         If MMF銘柄_文字(ws.Cells(rowNo, "K").Value2) <> "OK" Then Err.Raise vbObjectError + 974, , "現行台帳に未解決の入力エラーがあります。"
+        If Not dates Is Nothing Then
+            If code = selectedCode And acct = selectedAccount Then
+                If CStr(review.Range("V4").Value2) <> "受渡日" Or review.Range("V4").HasFormula Or Not review.Range("V4").Locked Then _
+                    Err.Raise vbObjectError + 974, , "受渡日欄の見出し・保護が不正です。"
+                If review.Cells(r, "V").HasFormula Or Not review.Cells(r, "V").Locked Then _
+                    Err.Raise vbObjectError + 974, , "受渡日の原本証跡を確認できません。"
+                If Not IsEmpty(review.Cells(r, "V").Value2) Then
+                    receipt = MMF銘柄_差分日(review.Cells(r, "V").Value2)
+                    If receipt < dayNo Then Err.Raise vbObjectError + 974, , "受渡日が約定日より前です。"
+                    dates.Add CStr(rowNo), receipt
+                End If
+            End If
+        End If
         nextRows(key) = rowNo + 1
         MMF銘柄_差分既存照合 = MMF銘柄_差分既存照合 + 1
     Next r
@@ -3712,13 +3778,25 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     If copyBook Is ThisWorkbook Then Err.Raise vbObjectError + 984, , "元ブックの終了は禁止です。"
     If Not (copyBook.Application Is copyExcel) Then Err.Raise vbObjectError + 984, , "別Excelの終了は禁止です。"
-    Set target = Nothing: Set copied = Nothing: Set marker = Nothing
-    copyBook.Close SaveChanges:=False
-    Set copyBook = Nothing
+    Set target = Nothing: Set copied = Nothing: Set marker = Nothing: Set sh = Nothing
+    Call MMF銘柄_保存済み書込Excel終了(copyBook, copyExcel)
+    ownedExcel = False
+    If mSmokeDiagnostic Then mSmokeStage = "copy_new_read_instance"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    Set copyExcel = CreateObject("Excel.Application")
+    If copyExcel Is Application Then Err.Raise vbObjectError + 984, , "元Excelの再利用は禁止です。"
+    If copyExcel.Hwnd = Application.Hwnd Or copyExcel.Workbooks.Count <> 0 Then Err.Raise vbObjectError + 984, , "検証専用Excelを確保できません。"
+    ownedExcel = True
+    copyExcel.Visible = False
+    copyExcel.DisplayAlerts = False
+    copyExcel.EnableEvents = False
+    copyExcel.AskToUpdateLinks = False
+    copyExcel.AutomationSecurity = 3
     If mSmokeDiagnostic Then mSmokeStage = "copy_open_read"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set copyBook = copyExcel.Workbooks.Open(Filename:=partialPath, UpdateLinks:=0, ReadOnly:=True)
-    If Not copyBook.ReadOnly Or Not (copyBook.Application Is copyExcel) Then Err.Raise vbObjectError + 984, , "試験複製の再読込が不正です。"
+    If Not copyBook.ReadOnly Or Not (copyBook.Application Is copyExcel) Or StrComp(copyBook.FullName, partialPath, vbTextCompare) <> 0 Then _
+        Err.Raise vbObjectError + 984, , "試験複製の再読込が不正です。"
     If mSmokeDiagnostic Then mSmokeStage = "copy_verify_read"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     For Each sh In copyBook.Worksheets
@@ -3735,7 +3813,7 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     If copyBook Is ThisWorkbook Then Err.Raise vbObjectError + 984, , "元ブックの終了は禁止です。"
     If Not (copyBook.Application Is copyExcel) Then Err.Raise vbObjectError + 984, , "別Excelの終了は禁止です。"
-    Set target = Nothing: Set copied = Nothing: Set marker = Nothing
+    Set target = Nothing: Set copied = Nothing: Set marker = Nothing: Set sh = Nothing
     copyBook.Close SaveChanges:=False
     Set copyBook = Nothing
     If mSmokeDiagnostic Then mSmokeStage = "copy_shutdown"
@@ -3767,6 +3845,45 @@ Failed:
     Err.Raise vbObjectError + 984, , "反映試験複製の出力失敗：" & msg
 End Sub
 
+' 保存完了後の終了時にExcelが異常終了した場合は、その子プロセスの終了を待つ。
+' 書き込んだファイルは呼出側の別Excelによる照合を通るまで公開しない。
+Public Sub MMF銘柄_保存済み書込Excel終了(ByRef copyBook As Workbook, ByRef copyExcel As Excel.Application)
+    Dim processId As Long, processHandle As LongPtr, errNo As Long, msg As String, outcome As Long
+    If (copyBook Is ThisWorkbook) Or (copyExcel Is Application) Or Not (copyBook.Application Is copyExcel) Then _
+        Err.Raise vbObjectError + 984, , "別Excelの終了は禁止です。"
+    If Not copyBook.Saved Or copyBook.ReadOnly Then Err.Raise vbObjectError + 984, , "書込み用複製の保存を確認できません。"
+    If GetWindowThreadProcessId(CLngPtr(copyExcel.Hwnd), processId) = 0 Or processId = 0 Then _
+        Err.Raise vbObjectError + 984, , "書込み用Excelのプロセスを確認できません。"
+    processHandle = OpenProcess(PROCESS_SYNCHRONIZE, 0, processId)
+    If processHandle = 0 Then Err.Raise vbObjectError + 984, , "書込み用Excelの終了を監視できません。"
+
+    On Error Resume Next
+    copyBook.Close SaveChanges:=False
+    errNo = Err.Number: msg = Err.Description
+    Set copyBook = Nothing
+    If errNo = 0 Then
+        Err.Clear
+        copyExcel.Quit
+        errNo = Err.Number: msg = Err.Description
+    End If
+    If errNo = 0 Then Set copyExcel = Nothing
+    If errNo = 0 Or errNo = RPC_CALL_FAILED Or errNo = RPC_OBJECT_DISCONNECTED Then
+        outcome = WaitForSingleObject(processHandle, 5000)
+        If outcome = WAIT_PROCESS_EXIT Then
+            Set copyExcel = Nothing
+            If errNo <> 0 And mSmokeDiagnostic Then
+                mSmokeStage = "copy_writer_process_exited_after_disconnect"
+                MMFDeltaWriteCheckpoint
+            End If
+            errNo = 0
+        ElseIf errNo = 0 Then
+            errNo = vbObjectError + 984: msg = "書込み用Excelが終了しませんでした。"
+        End If
+    End If
+    Call CloseHandle(processHandle)
+    On Error GoTo 0
+    If errNo <> 0 Then Err.Raise errNo, , msg
+End Sub
 
 ' 反映試験ファイルを信頼済みの隔離Excelで読取専用に開いて実行する。
 ' 通常ブック・作業中ファイル・他ブックとの同時実行は拒否する。
@@ -4140,6 +4257,7 @@ End Function
 Public Function MMFGeneralEquityLedgerSmoke() As String
     Dim ix As Worksheet, gen As Worksheet, history As Collection, detail As Collection, opening As Variant, rec As Variant
     Dim code As String, label As String, ccy As String, original As String, rejected As Long, confirmedYen As Variant
+    Dim receiptDates As Object
     On Error GoTo Failed
     If Not ThisWorkbook.ReadOnly Or Application.Workbooks.Count <> 1 Then Exit Function
     Set ix = MMF銘柄_一覧取得()
@@ -4172,6 +4290,13 @@ Public Function MMFGeneralEquityLedgerSmoke() As String
     gen.Range("G14").Value2 = confirmedYen
     gen.Calculate
     If rejected <> vbObjectError + 974 Then Exit Function
+    Set receiptDates = MMF銘柄_受渡日証跡(code, "一般口座")
+    If receiptDates.Count <> 3 Then Exit Function
+    If receiptDates("14") <> CDbl(DateSerial(2025, 4, 10)) Then Exit Function
+    Set history = MMF移管_商品別取得費履歴(code, label, ccy, opening)
+    Set detail = MMF商品別取得費明細(history, opening, "株式", "一般口座", receiptDates)
+    rec = detail(3)
+    If rec(10) <> CDbl(DateSerial(2025, 4, 10)) Then Exit Function
     MMFGeneralEquityLedgerSmoke = "PASS"
     Exit Function
 Failed:
@@ -5078,15 +5203,10 @@ Private Sub MMF銘柄_新規反映複製(ByVal ix As Worksheet, ByVal review As 
     Set target = Nothing: Set registry = Nothing: Set opening = Nothing: Set history = Nothing: Set marker = Nothing
     If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_close_write_call"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
-    copyBook.Close SaveChanges:=False
+    Call MMF銘柄_保存済み書込Excel終了(copyBook, copyExcel)
+    ownedExcel = False
     If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_close_write_return"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
-    Set copyBook = Nothing
-    If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_shutdown_write"
-    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
-    copyExcel.Quit
-    ownedExcel = False
-    Set copyExcel = Nothing
     If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_new_read_instance"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set copyExcel = CreateObject("Excel.Application")
