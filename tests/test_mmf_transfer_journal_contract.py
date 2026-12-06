@@ -148,9 +148,24 @@ class TransferJournal(unittest.TestCase):
         h=S.split("Private Function MMF移管_統合複製経路(",1)[1].split("End Function",1)[0]
         self.assertLess(h.index("MMF移管_統合まとめ出力(copied, joined, identity)"),h.index("copied.Save"))
         self.assertLess(h.index("MMF移管_統合まとめ照合(checkWs, joined, identity)"),h.index("fs.MoveFile"))
-        self.assertIn("MMF移管_統合複製構成照合(original, copied, 2)",h)
+        self.assertIn("MMF移管_統合複製構成照合(original, copied, addedSheets)",h)
+        self.assertLess(h.index("MMF移管_統合口座保存(copied, checkWs, joined, identity)"), h.index("copied.Save"))
+        self.assertLess(h.index("MMF移管_統合口座再照合(checkWs, restored, identity)"), h.index("fs.MoveFile"))
         for marker in ("統合まとめ全売却 FAIL", "統合まとめ年末 FAIL", "統合まとめ無取引月 FAIL", "統合まとめ混合単価拒否 FAIL"):
             self.assertIn(marker,S)
+
+    def test_integrated_account_detail_is_protected_and_reconciled_on_open(self):
+        saved = S.split("Public Function MMF移管_保存済統合候補()", 1)[1].split("\nEnd Function", 1)[0]
+        self.assertLess(saved.index("MMF移管_統合口座再照合(ws, expected, identity)"),
+                        saved.index("Set MMF移管_保存済統合候補 = restored"))
+        pair = S.split("Private Function MMF移管_統合口座組取得(", 1)[1].split("\nEnd Function", 1)[0]
+        self.assertIn("If IsEmpty(schema) Then", pair)
+        self.assertIn("If Not generalView Is Nothing Or Not specificView Is Nothing Then GoTo Invalid", pair)
+        self.assertIn("If generalView Is Nothing Or specificView Is Nothing Then GoTo Invalid", pair)
+        for marker in ("統合一般口座の移管・売却 FAIL", "統合特定口座の移管・分離 FAIL",
+                       "統合口座台帳の損益改変拒否 FAIL", "統合口座台帳の追加反映 FAIL",
+                       "統合口座台帳の領域外改変拒否 FAIL", "統合口座台帳の注意書き改変拒否 FAIL"):
+            self.assertIn(marker, S)
 
     def test_existing_integrated_copy_accepts_only_validated_later_rows(self):
         boundary = S.split("Private Function MMF移管_統合追記開始(", 1)[1].split("\nEnd Function", 1)[0]
@@ -204,7 +219,9 @@ class TransferJournal(unittest.TestCase):
         link = SEC.split("Public Sub MMF銘柄_リンク処理(", 1)[1].split("\nEnd Sub", 1)[0]
         self.assertLess(link.index("MMF移管_統合まとめ表示先"), link.index("ws.Visible = xlSheetHidden"))
         self.assertLess(link.index("Set chosen = integrated"), link.index("chosen.Activate"))
-        self.assertIn("If c < 6 Or integrated Is Nothing Then ws.Visible = xlSheetVisible", link)
+        self.assertIn("If integrated Is Nothing Or (c < 6 And generalView Is Nothing) Then ws.Visible = xlSheetVisible", link)
+        self.assertIn("generalView.Visible = xlSheetVisible", link)
+        self.assertIn("specificView.Visible = xlSheetVisible", link)
         self.assertIn("Call MMF移管_統合まとめ表示時照合(activeWs)", W)
         on_activate = S.split("Public Sub MMF移管_統合まとめ表示時照合(", 1)[1].split("\nEnd Sub", 1)[0]
         self.assertLess(on_activate.index("MMF移管_保存済統合候補()"), on_activate.index("ws.Visible = xlSheetHidden"))

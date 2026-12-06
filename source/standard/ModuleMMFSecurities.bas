@@ -206,6 +206,7 @@ End Sub
 
 Public Sub MMF銘柄_リンク処理(ByVal Sh As Object, ByVal Target As Hyperlink)
     Dim ix As Worksheet, r As Long, c As Long, ws As Worksheet, chosen As Worksheet, printView As Worksheet, integrated As Worksheet
+    Dim generalView As Worksheet, specificView As Worksheet
     On Error GoTo Failed
     If mBusy Then Exit Sub
     Set ix = MMF銘柄_一覧取得()
@@ -214,7 +215,7 @@ Public Sub MMF銘柄_リンク処理(ByVal Sh As Object, ByVal Target As Hyperli
     If Target.Range.Column <> 2 Then Exit Sub
     r = Target.Range.Row
     If r < FIRST_INDEX Or r > ix.Cells(ix.Rows.Count, "A").End(xlUp).Row Then Exit Sub
-    Set integrated = MMF移管_統合まとめ表示先(MMF銘柄_文字(ix.Cells(r, 1).Value2))
+    Set integrated = MMF移管_統合まとめ表示先(MMF銘柄_文字(ix.Cells(r, 1).Value2), generalView, specificView)
     ' 3枚が存在することを先に確認し、別銘柄を混在させない。
     For c = 4 To 6
         Set ws = MMF銘柄_シート(CStr(ix.Cells(r, c).Value2))
@@ -222,15 +223,19 @@ Public Sub MMF銘柄_リンク処理(ByVal Sh As Object, ByVal Target As Hyperli
     Next c
     ix.Activate
     For Each ws In ThisWorkbook.Worksheets
-        If MMF銘柄_登録行(ws) > 0 Then ws.Visible = xlSheetHidden
+        If MMF銘柄_登録行(ws) > 0 Or MMF移管_統合表示タブ(ws) Then ws.Visible = xlSheetHidden
     Next ws
     For c = 4 To 6
         Set ws = MMF銘柄_シート(CStr(ix.Cells(r, c).Value2))
-        If c < 6 Or integrated Is Nothing Then ws.Visible = xlSheetVisible
+        If integrated Is Nothing Or (c < 6 And generalView Is Nothing) Then ws.Visible = xlSheetVisible
         If c = 5 Then Set chosen = ws
     Next c
     Set printView = MMF銘柄_シート("A4縦印刷")
     If Not printView Is Nothing Then printView.Visible = xlSheetHidden
+    If Not generalView Is Nothing Then
+        generalView.Visible = xlSheetVisible
+        specificView.Visible = xlSheetVisible
+    End If
     If Not integrated Is Nothing Then
         integrated.Visible = xlSheetVisible
         Set chosen = integrated
