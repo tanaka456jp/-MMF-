@@ -41,7 +41,15 @@ class ExcelSmokeContracts(unittest.TestCase):
     def test_public_fx_is_independent_and_preserves_safety(self):
         self.assertIn("if ($FxOnly) {", SCRIPT)
         self.assertIn("Test-MmfExcel.ps1 -FxOnly", WORKFLOW)
-        self.assertIn("always() && !cancelled() && steps.readiness.outcome == 'success'", WORKFLOW)
+        fx_job = WORKFLOW.split("  excel-fx:", 1)[1].split("  excel-smoke:", 1)[0]
+        smoke_job = WORKFLOW.split("  excel-smoke:", 1)[1]
+        self.assertIn("needs: runner-gate", fx_job)
+        self.assertIn("timeout-minutes: 8", fx_job)
+        self.assertLess(fx_job.index("Test-MmfExcelReadiness.ps1"), fx_job.index("Test-MmfExcel.ps1 -FxOnly"))
+        self.assertIn("needs: [runner-gate, excel-fx]", smoke_job)
+        self.assertIn("always() && !cancelled() && needs.runner-gate.result == 'success'", smoke_job)
+        self.assertNotIn(" -FxOnly", smoke_job)
+        self.assertIn("runs-on: [self-hosted, Windows, mmf-excel]", fx_job)
         compiled = SCRIPT.index("VBA_COMPILE=PASS")
         self.assertLess(compiled, SCRIPT.index("if ($FxOnly) {", compiled))
         self.assertLess(SCRIPT.index("FX initial working copy hash differs from template"),
