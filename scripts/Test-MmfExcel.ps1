@@ -507,6 +507,7 @@ try {
     $mixedBaseHash = $stageHash
     # Preserve each staging file; only a separate, named synthetic working copy is writable.
     foreach ($step in @(@{ Name = 'next'; Count = 5 }, @{ Name = 'current'; Count = 6 })) {
+        Write-Output ('DELTA_YEAR_' + $step.Name.ToUpperInvariant() + '=START')
         $stage = 'synthetic year export ' + $step.Name
         $previousStaged = $fullStaged
         $previousHash = (Get-FileHash -LiteralPath $previousStaged -Algorithm SHA256).Hash
@@ -542,6 +543,7 @@ try {
     # Separate mixed-currency branch from the verified 2025-only staged file.
     $fullStaged = $mixedBase
     foreach ($step in @(@{ Name = 'next'; Count = 7 }, @{ Name = 'current'; Count = 10 })) {
+        Write-Output ('DELTA_MIXED_' + $step.Name.ToUpperInvariant() + '=START')
         $stage = 'synthetic mixed export ' + $step.Name
         $previousStaged = $fullStaged
         $previousHash = (Get-FileHash -LiteralPath $previousStaged -Algorithm SHA256).Hash

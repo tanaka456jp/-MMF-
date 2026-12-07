@@ -32,7 +32,8 @@ jobs:
     needs: runner-gate
     if: github.ref == 'refs/heads/fix/mmf-summary-validation-20261130' && vars.MMF_EXCEL_RUNNER_ENABLED == 'true'
     runs-on: [self-hosted, Windows, mmf-excel]
-    timeout-minutes: 15
+    # Keep room for all four serial save/reopen cases on the dedicated Excel runner.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:

@@ -9,6 +9,8 @@
 3. リポジトリのルートから PowerShell で `& .\scripts\Test-MmfExcelReadiness.ps1` を実行する。MMF_EXCEL_PREFLIGHT=PASS の場合のみ `& .\scripts\Test-MmfExcel.ps1` を実行する。顧客ファイルは指定しない。
 4. 結果に VBA_COMPILE=PASS、TRANSFER_CHRONOLOGY=PASS、GENERAL_SUMMARY=PASS、SAVE_REOPEN=PASS、MMF_EXCEL_SMOKE=PASS が揃い、終了コードが0のときだけ対象SHAのスモーク合格とする。検証SHA、Excelバージョン、日時、結果を記録する（顧客情報不要）。
 
+専用CI 47746193285 は、保存と再読込を伴う翌年の混在銘柄追加まで合格した後、最後の同年追加中に15分の実行上限に達した。専用Excelジョブの上限を20分とし、同年・翌年の各シナリオは開始と合格を個別にログへ出す。合格条件は上記のとおり。
+
 ## Actions
 
 隔離環境を準備済みの場合のみ、リポジトリの Settings > Actions > Runners で対象Runnerの状態と Windows / mmf-excel ラベルを確認する。Settings > Secrets and variables > Actions > Variables で MMF_EXCEL_RUNNER_ENABLED を true に設定する前に管理者が安全性を確認する。設定を変更しただけでは実機検証済みにならない。

@@ -29,6 +29,14 @@ class ExcelSmokeContracts(unittest.TestCase):
         self.assertIn("github.ref == 'refs/heads/fix/mmf-summary-validation-20261130'", WORKFLOW)
         self.assertIn("persist-credentials: false", WORKFLOW)
 
+    def test_dedicated_job_allows_the_full_serial_persistence_suite(self):
+        self.assertIn("timeout-minutes: 20", WORKFLOW)
+        self.assertIn("cancel-in-progress: false", WORKFLOW)
+        for suite in ("DELTA_YEAR_", "DELTA_MIXED_"):
+            start = f"('{suite}' + $step.Name.ToUpperInvariant() + '=START')"
+            passed = f"('{suite}' + $step.Name.ToUpperInvariant() + '=PASS')"
+            self.assertLess(SCRIPT.index(start), SCRIPT.index(passed))
+
     def test_readiness_checks_before_smoke(self):
         self.assertLess(WORKFLOW.index("Test-MmfExcelReadiness.ps1"), WORKFLOW.index("Test-MmfExcel.ps1"))
         for marker in ("WINDOWS_INTERACTIVE=PASS", "EXCEL_BLANK_WORKBOOK=PASS",
