@@ -205,8 +205,20 @@ try {
     $excel.AutomationSecurity = 3
     $excel.EnableEvents = $false
     $activeMenu = $book.ActiveSheet
-    if ($activeMenu.Shapes.Count -ne 8) { throw 'Startup menu did not open with its eight actions' }
-    foreach ($action in @('Import','Index','Review','Opening','Check','Carry','Current','Next')) {
+    if ($activeMenu.Shapes.Count -lt 9) { throw 'Startup menu actions are missing' }
+    foreach ($action in @('Import','Index','Opening','Check','Advanced')) {
+        if ([int]$activeMenu.Shapes.Item('MMF_Start' + $action).Visible -ne -1) { throw 'Normal startup action is hidden' }
+    }
+    foreach ($action in @('Review','Carry','Current','Next')) {
+        if ([int]$activeMenu.Shapes.Item('MMF_Start' + $action).Visible -ne 0) { throw 'Advanced startup action is visible by default' }
+    }
+    $excel.Run(([string]$activeMenu.Shapes.Item('MMF_StartAdvanced').OnAction)) | Out-Null
+    foreach ($action in @('Review','Carry','Current','Next')) {
+        if ([int]$activeMenu.Shapes.Item('MMF_Start' + $action).Visible -ne -1) { throw 'Advanced startup action did not expand' }
+    }
+    $excel.Run(([string]$activeMenu.Shapes.Item('MMF_StartAdvanced').OnAction)) | Out-Null
+    if ([int]$activeMenu.Shapes.Item('MMF_StartCurrent').Visible -ne 0) { throw 'Advanced startup action did not collapse' }
+    foreach ($action in @('Import','Index','Review','Opening','Check','Carry','Current','Next','Advanced')) {
         $menuButton = $activeMenu.Shapes.Item('MMF_Start' + $action)
         $link = [string]$menuButton.OnAction
         if (-not $link.StartsWith(("'" + $book.Name + "'!"), [StringComparison]::Ordinal)) {
