@@ -42,7 +42,12 @@ class ExcelSmokeContracts(unittest.TestCase):
         self.assertIn("if ($FxOnly) {", SCRIPT)
         self.assertIn("Test-MmfExcel.ps1 -FxOnly", WORKFLOW)
         self.assertIn("always() && !cancelled() && steps.readiness.outcome == 'success'", WORKFLOW)
-        self.assertLess(SCRIPT.index("VBA_COMPILE=PASS"), SCRIPT.index("if ($FxOnly) {"))
+        compiled = SCRIPT.index("VBA_COMPILE=PASS")
+        self.assertLess(compiled, SCRIPT.index("if ($FxOnly) {", compiled))
+        self.assertLess(SCRIPT.index("FX initial working copy hash differs from template"),
+                        SCRIPT.index("Workbooks.Open($copy, 0, $false)"))
+        self.assertIn("if ((Get-FileHash -LiteralPath $template -Algorithm SHA256).Hash -ne $hash)", SCRIPT)
+        self.assertNotIn("if ((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash -ne $compiledHash)", SCRIPT)
         self.assertLess(SCRIPT.index("AUTO_FX_PUBLIC_REFERENCE=PASS"), SCRIPT.index("synthetic transfer chronology"))
         self.assertIn("FX invoke annual acquisition VBA", SCRIPT)
         self.assertIn("Compiled synthetic base hash changed", SCRIPT)
