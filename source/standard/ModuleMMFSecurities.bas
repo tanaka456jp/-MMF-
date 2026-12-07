@@ -503,6 +503,8 @@ Public Sub MMF銘柄_操作メニュー表示()
         Call MMF銘柄_確認ボタン(menu, "MMF_StartTransferRecheck", menu.Range("G9:J9"), "追加原本の再照合", "MMF移管_追加原本再照合")
         Call MMF銘柄_確認ボタン(menu, "MMF_StartTransferInput", menu.Range("B10:E10"), "移管後の追加入力", "MMF移管_追加入力作成")
     End If
+    menu.Rows(12).RowHeight = 34
+    Call MMF銘柄_確認ボタン(menu, "MMF_StartAnnualAdd", menu.Range("B12:E12"), "取引の追加取込", "MMF銘柄_追加取込案内")
     Call MMF銘柄_確認ボタン(menu, "MMF_StartAdvanced", menu.Range("G6:J6"), "詳細機能", "MMF銘柄_詳細メニュー")
     Call MMF銘柄_開始詳細表示(menu, False)
     menu.Visible = xlSheetVisible
@@ -2235,6 +2237,25 @@ Private Function MMF銘柄_差分分類(ByVal oldCounts As Object, ByVal seen As
 End Function
 
 ' 原本比較のプレビューのみ。既存計算、確認表、出典、元ファイルを変更しない。
+Public Sub MMF銘柄_追加取込案内()
+    Dim choice As VbMsgBoxResult
+    Dim ix As Worksheet
+    Set ix = MMF銘柄_一覧取得()
+    If ix Is Nothing Then Exit Sub
+    If Application.CountA(ix.Range("A5:F" & FIRST_INDEX + MAX_SECURITIES - 1)) = 0 Then
+        MsgBox "先に取引台帳を取り込み、開始残高から計算してください。", vbInformation
+        Exit Sub
+    End If
+    choice = MsgBox("追加する台帳の期間を選択してください。" & vbCrLf & _
+                    "はい：翌年1月からの台帳" & vbCrLf & _
+                    "いいえ：既存最終年1月からの更新台帳", vbYesNoCancel + vbQuestion + vbDefaultButton3)
+    If choice = vbYes Then
+        Call MMF銘柄_翌年差分候補
+    ElseIf choice = vbNo Then
+        Call MMF銘柄_年内差分候補
+    End If
+End Sub
+
 Public Sub MMF銘柄_翌年差分候補()
     Dim msg As String
     If mBusy Or mNextYearPreview Then Exit Sub
@@ -3103,6 +3124,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optiona
         End If
     Next r
     If additions.Count = 0 Then Err.Raise vbObjectError + 975, , "追加対象がありません。"
+    If Not mSmokeMode And injectStage = 0 Then Call MMF為替_必要年取得(candidate, True)
     For n = 1 To additions.Count
         If Not MMF銘柄_シート("MMF_TMP_D" & Format$(n, "0000")) Is Nothing Then Err.Raise vbObjectError + 975, , "一時台帳名が衝突しています。"
         If Not MMF銘柄_シート("MMF_TMP_A" & Format$(n, "0000")) Is Nothing Then Err.Raise vbObjectError + 975, , "追記検証台帳名が衝突しています。"
