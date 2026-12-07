@@ -4209,6 +4209,8 @@ Private Sub MMF銘柄_正式反映計画試験(ByVal ix As Worksheet, ByVal revi
     Dim addr As String, restoreAddr As String, n As Long, initialCount As Long, r As Long
     Dim gen As Worksheet, spec As Worksheet, summary As Worksheet
     Dim errNo As Long, errText As String, restoreError As Boolean, started As Boolean
+    Dim used As Range, changeRange As Range, restoreRange As Range
+    Dim firstR As Long, firstC As Long, lastR As Long, lastC As Long, failureStage As String
     On Error GoTo Failed
     Set fs = CreateObject("Scripting.FileSystemObject")
     If Not mSmokeMode Or ThisWorkbook.ReadOnly Or ThisWorkbook.Name <> "smoke.xlsm" Or _
@@ -4216,9 +4218,11 @@ Private Sub MMF銘柄_正式反映計画試験(ByVal ix As Worksheet, ByVal revi
         Err.Raise vbObjectError + 984, , "正式反映の試験は隔離合成ブックに限定します。"
     If Application.EnableEvents Or Application.DisplayAlerts Or Application.Calculation <> xlCalculationManual Or _
         Not fs.FileExists(backupPath) Then Err.Raise vbObjectError + 984, , "正式反映試験の前提が不正です。"
+    If mSmokeDiagnostic Then mSmokeOriginalError = 0: mSmokeStage = "inbook_preflight": MMFDeltaWriteCheckpoint
     initialCount = MMF銘柄_差分既存照合()
     Set plan = MMF銘柄_差分反映計画(ix, review, ledgers, appendedLedgers)
     Set saved = CreateObject("Scripting.Dictionary")
+    If mSmokeDiagnostic Then mSmokeStage = "inbook_snapshot": MMFDeltaWriteCheckpoint
     ' Capture all affected ranges and protections before the first write.
     For Each k In plan.Keys
         rec = plan(k)
@@ -4227,7 +4231,16 @@ Private Sub MMF銘柄_正式反映計画試験(ByVal ix As Worksheet, ByVal revi
         If Not src.Name Like "MMF_TMP_*" Or target.Name Like "MMF_TMP_*" Then Err.Raise vbObjectError + 984, , "正式反映計画の対象が不正です。"
         addr = CStr(rec(1))
         restoreAddr = addr
-        If CStr(rec(2)) = "summary" Then restoreAddr = Application.Union(target.UsedRange, target.Range(addr)).Address
+        If CStr(rec(2)) = "summary" Then
+            Set used = target.UsedRange
+            Set changeRange = target.Range(addr)
+            firstR = Application.Min(used.Row, changeRange.Row)
+            firstC = Application.Min(used.Column, changeRange.Column)
+            lastR = Application.Max(used.Row + used.Rows.Count - 1, changeRange.Row + changeRange.Rows.Count - 1)
+            lastC = Application.Max(used.Column + used.Columns.Count - 1, changeRange.Column + changeRange.Columns.Count - 1)
+            Set restoreRange = target.Range(target.Cells(firstR, firstC), target.Cells(lastR, lastC))
+            restoreAddr = restoreRange.Address
+        End If
         If InStr(restoreAddr, ",") > 0 Then Err.Raise vbObjectError + 984, , "復元範囲が連続していません。"
         n = n + 1
         If Not MMF銘柄_シート("MMF_TMP_R" & Format$(n, "0000")) Is Nothing Then Err.Raise vbObjectError + 984, , "復元用シートが衝突しています。"
@@ -4235,9 +4248,10 @@ Private Sub MMF銘柄_正式反映計画試験(ByVal ix As Worksheet, ByVal revi
         Set snap = ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
         copies.Add snap
         snap.Name = "MMF_TMP_R" & Format$(n, "0000")
-        saved.Add CStr(k), Array(snap.Name, restoreAddr, target.ProtectContents, target.PageSetup.PrintArea, target.PageSetup.PrintTitleRows, target.Range(restoreAddr).FormulaR1C1, target.AutoFilterMode)
+        saved.Add CStr(k), Array(snap.Name, restoreAddr, target.ProtectContents, target.PageSetup.PrintArea, target.PageSetup.PrintTitleRows, target.Range(restoreAddr).FormulaR1C1, target.AutoFilterMode, target.Range(restoreAddr).Value2)
     Next k
     started = True
+    If mSmokeDiagnostic Then mSmokeStage = "inbook_apply": MMFDeltaWriteCheckpoint
     For Each k In plan.Keys
         rec = plan(k)
         Set target = ThisWorkbook.Worksheets(CStr(k))
@@ -4261,7 +4275,9 @@ Private Sub MMF銘柄_正式反映計画試験(ByVal ix As Worksheet, ByVal revi
         target.Calculate
         Call MMF銘柄_差分保全配列(src.Range(addr).FormulaR1C1, target.Range(addr).FormulaR1C1)
     Next k
+    If mSmokeDiagnostic Then mSmokeStage = "inbook_history": MMFDeltaWriteCheckpoint
     If MMF銘柄_差分既存照合() <> expectedCount Then Err.Raise vbObjectError + 984, , "正式反映試験の全履歴件数が不一致です。"
+    If mSmokeDiagnostic Then mSmokeStage = "inbook_summary": MMFDeltaWriteCheckpoint
     For r = FIRST_INDEX To ix.Cells(ix.Rows.Count, "A").End(xlUp).Row
         Set gen = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(r, 4).Value2))
         Set spec = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(r, 5).Value2))
@@ -4271,7 +4287,9 @@ Private Sub MMF銘柄_正式反映計画試験(ByVal ix As Worksheet, ByVal revi
     GoTo Restore
 Failed:
     errNo = Err.Number: errText = Err.Description
+    If mSmokeDiagnostic Then mSmokeOriginalError = errNo: failureStage = mSmokeStage
 Restore:
+    If mSmokeDiagnostic Then mSmokeStage = "inbook_restore": MMFDeltaWriteCheckpoint
     On Error Resume Next
     If started Then
         For Each k In saved.Keys
@@ -4299,6 +4317,9 @@ Restore:
             Err.Clear
             Call MMF銘柄_差分保全配列(old(5), target.Range(addr).FormulaR1C1)
             If Err.Number <> 0 Or target.ProtectContents <> CBool(old(2)) Then restoreError = True
+            Err.Clear
+            Call MMF銘柄_差分保全配列(old(7), target.Range(addr).Value2)
+            If Err.Number <> 0 Then restoreError = True
         Next k
         Err.Clear
         If MMF銘柄_差分既存照合() <> initialCount Or Err.Number <> 0 Then restoreError = True
@@ -4311,7 +4332,11 @@ Restore:
     Application.CutCopyMode = False
     On Error GoTo 0
     If restoreError Then Err.Raise vbObjectError + 984, , "正式反映試験の復元が不合格です。バックアップを保持してください。"
-    If errNo <> 0 Then Err.Raise errNo, , errText
+    If errNo <> 0 Then
+        If mSmokeDiagnostic Then mSmokeStage = failureStage
+        Err.Raise errNo, , errText
+    End If
+    If mSmokeDiagnostic Then mSmokeStage = "inbook_pass": MMFDeltaWriteCheckpoint
 End Sub
 
 Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As Worksheet, ByVal ledgers As Object, _
