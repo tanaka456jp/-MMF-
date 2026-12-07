@@ -78,7 +78,11 @@ class NativeImportContracts(unittest.TestCase):
 
     def test_account_and_fx_prefill_preserves_review_and_override(self):
         account = MOD.split("Private Function MMF銘柄_原本口座候補(", 1)[1].split("End Function", 1)[0]
-        self.assertLess(account.index('note Like "一般口座*"'), account.index('note = "特定対象"'))
+        self.assertLess(account.index('note Like "一般口座*"'), account.index('ElseIf InStr(1, note, "特定", vbTextCompare) > 0'))
+        self.assertIn('InStr(1, note, "特定対象記載なし", vbTextCompare) > 0', account)
+        self.assertIn('Else\n        MMF銘柄_原本口座候補 = "一般口座"', account)
+        self.assertIn('MMF銘柄_原本口座候補("") <> "一般口座"', MOD)
+        self.assertIn('MMF銘柄_原本口座候補("備考：特定口座") <> "特定口座"', MOD)
         self.assertIn('item(3) = MMF銘柄_原本口座候補(note)', MOD)
         self.assertIn('item(11) = "TTB" Else item(11) = "TTS"', MOD)
         self.assertIn('rate = MMF銘柄_数値(a(r, 13))', MOD)
