@@ -252,6 +252,7 @@ End Sub
 
 Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     Dim fx As Worksheet, src As Worksheet, downloaded As Workbook, priorSheet As Object
+    Dim sourceView As ProtectedViewWindow, loadStage As String, sourceError As Long
     Dim http As Object, stream As Object, fso As Object, existing As Object
     Dim tempPath As String, errorText As String, dayNo As Long
     Dim last As Long, lastCol As Long, destLastCol As Long, destStart As Long, startRow As Long
@@ -273,18 +274,26 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     Application.ScreenUpdating = False
     Set fso = CreateObject("Scripting.FileSystemObject")
     tempPath = fso.BuildPath(fso.GetSpecialFolder(2).Path, fso.GetTempName & ".xls")
+    loadStage = "http"
     Set http = CreateObject("MSXML2.ServerXMLHTTP.6.0")
     http.setTimeouts 10000, 10000, 15000, 30000
     http.Open "GET", "https://www.murc-kawasesouba.jp/fx/xls/murc_" & yearNo & ".xls", False
     http.send
     If http.Status <> 200 Then Err.Raise vbObjectError + 708, , "配信元のHTTP応答：" & http.Status
+    loadStage = "file"
     Set stream = CreateObject("ADODB.Stream")
     stream.Type = 1
     stream.Open
     stream.Write http.responseBody
     stream.SaveToFile tempPath, 2
     stream.Close
-    Set downloaded = Application.Workbooks.Open(Filename:=tempPath, UpdateLinks:=0, ReadOnly:=True, AddToMru:=False)
+    ' Use the same read-only, no-edit protected-view path as ledger imports.
+    ' AutomationSecurity alone does not reliably suppress Excel 4.0 macro prompts.
+    loadStage = "protected_view"
+    Set sourceView = MMF原本_保護ビューで開く(tempPath, True)
+    Set downloaded = sourceView.Workbook
+    If Not downloaded.ReadOnly Then Err.Raise vbObjectError + 708, , "配信元を読み取り専用で開けません。"
+    loadStage = "layout"
     If downloaded.Date1904 Then Err.Raise vbObjectError + 708, , "配信元の日付方式が異なります。"
     Set src = downloaded.Worksheets(1)
     last = src.Cells(src.Rows.Count, 1).End(xlUp).Row
@@ -339,8 +348,10 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
         End If
     Next r
     If sourceCount = 0 Then Err.Raise vbObjectError + 708, , "配信元の日付データがありません。"
-    downloaded.Close False
+    loadStage = "close_source"
     Set downloaded = Nothing
+    Call MMF原本_保護ビューを閉じる(sourceView)
+    loadStage = "append"
     If emptyHeader Then
         wroteHeader = True
         For c = 1 To lastCol
@@ -362,13 +373,15 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     Call MMF為替_通貨マスタ追記(fx)
     GoTo CleanUp
 Failed:
+    sourceError = Err.Number
     errorText = Err.Description
     On Error Resume Next
     If wroteRows Then fx.Cells(destStart, 1).Resize(n, lastCol).ClearContents
     If wroteHeader Then fx.Range(fx.Cells(3, 1), fx.Cells(4, lastCol)).ClearContents
 CleanUp:
     On Error Resume Next
-    If Not downloaded Is Nothing Then downloaded.Close False
+    Set downloaded = Nothing
+    If Not sourceView Is Nothing Then sourceView.Close
     If Not stream Is Nothing Then stream.Close
     If tempPath <> "" Then Kill tempPath
     If Not priorSheet Is Nothing Then priorSheet.Activate
@@ -376,7 +389,7 @@ CleanUp:
     Application.EnableEvents = oldEvents
     Application.ScreenUpdating = oldScreen
     On Error GoTo 0
-    If errorText <> "" Then Err.Raise vbObjectError + 708, , yearNo & "年の為替データ取得を中止しました：" & errorText & "。既存データは保持しています。"
+    If sourceError <> 0 Then Err.Raise vbObjectError + 708, , yearNo & "年の為替データ取得を中止しました：" & errorText & "。既存データは保持しています。（" & loadStage & "／" & sourceError & "）"
 End Sub
 
 ' Preserve the legacy currency master used by the currency selection lists.
