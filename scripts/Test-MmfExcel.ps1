@@ -71,37 +71,31 @@ try {
     if ($compile.Enabled) { throw 'Compile did not complete' }
     Write-Output 'VBA_COMPILE=PASS'
     if ($FxOnly) {
-        # Do not run or depend on delta/transfer rehearsals. Persist only the
-        # freshly compiled isolated template, then test a disposable copy.
-        $stage = 'save compiled FX test base'
-        $book.Save()
-        $book.Close($false)
-        $book = $null
-        # Public-provider acceptance: a disposable copy of the compiled synthetic workbook only.
-        # Independent reference: https://www.murc-kawasesouba.jp/fx/past/index.php?id=251230
-        $stage = 'live public MURC FX acquisition'
-        $fxCopy = Join-Path $work 'smoke-fx.xlsm'
-        if (Test-Path -LiteralPath $fxCopy) { throw 'FX test copy already exists' }
+        # The initial versioned-template copy is already isolated. Do not save
+        # or reopen it merely to run the FX test; discard all changes on close.
+        $stage = 'FX verify isolated working copy'
+        Write-Output 'FX_STAGE=ISOLATION'
+        if ($book.ReadOnly -or $book.FullName -ne $copy -or $excel.Workbooks.Count -ne 1) { throw 'FX test copy not isolated' }
         $compiledHash = (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash
-        Copy-Item -LiteralPath $copy -Destination $fxCopy
-        $stage = 'FX reopen isolated compiled workbook'
-        $excel.AutomationSecurity = 1
-        $book = $excel.Workbooks.Open($fxCopy, 0, $false)
-        $excel.AutomationSecurity = 3
-        if ($book.ReadOnly -or $book.FullName -ne $fxCopy -or $excel.Workbooks.Count -ne 1) { throw 'FX test copy not isolated' }
+        $excel.Calculation = -4135 # xlCalculationManual
+        # Independent reference: https://www.murc-kawasesouba.jp/fx/past/index.php?id=251230
         $stage = 'FX resolve public macro names'
+        Write-Output 'FX_STAGE=RESOLVE_MACROS'
         $fxSource = [IO.File]::ReadAllText((Join-Path $root 'source/standard/ModuleMMFFX.bas'), [Text.Encoding]::UTF8)
         $fxSheetMatch = [regex]::Match($fxSource, '(?m)^Private Const MMF_FX_DATA As String = "([^"]+)"')
         $fxAcquireMatch = [regex]::Match($fxSource, '(?m)^Public Sub (MMF[^\r\n(]+)\(ByVal review As Worksheet')
         $fxLookupMatch = [regex]::Match($fxSource, '(?m)^Public Function (MMF[^\r\n(]+)\(ByVal tradeDate As Variant')
         if (-not ($fxSheetMatch.Success -and $fxAcquireMatch.Success -and $fxLookupMatch.Success)) { throw 'FX public entry points missing' }
         $stage = 'FX resolve destination worksheet'
+        Write-Output 'FX_STAGE=DESTINATION'
         $fxSheet = $book.Worksheets.Item($fxSheetMatch.Groups[1].Value)
         if ($fxSheet.ProtectContents) { throw 'FX sheet unexpectedly protected' }
         # Only the disposable compiled copy is cleared, never the versioned template.
         $stage = 'FX clear disposable cache'
+        Write-Output 'FX_STAGE=CLEAR_CACHE'
         $fxSheet.UsedRange.ClearContents() | Out-Null
         $stage = 'FX create review worksheet'
+        Write-Output 'FX_STAGE=CREATE_REVIEW'
         $fxReview = $book.Worksheets.Add()
         $fxReview.Name = 'SyntheticFXReview'
         $day = [double]([datetime]'2025-12-30').ToOADate()
@@ -114,6 +108,7 @@ try {
             @{ Currency = 'AUD'; RateType = 'TTM'; Expected = 104.82 }
         )
         $stage = 'FX populate review using COM reflection'
+        Write-Output 'FX_STAGE=POPULATE_REVIEW'
         for ($i = 0; $i -lt $checks.Count; $i++) {
             $row = $i + 5
             $values = @{ 1 = 'synthetic'; 3 = [string]$checks[$i].Currency; 5 = $day; 12 = [string]$checks[$i].RateType }
@@ -126,18 +121,24 @@ try {
         $acquire = "'" + $book.Name + "'!ModuleMMFFX." + $fxAcquireMatch.Groups[1].Value
         $lookup = "'" + $book.Name + "'!ModuleMMFFX." + $fxLookupMatch.Groups[1].Value
         $stage = 'FX manual rate precedence policy'
+        Write-Output 'FX_STAGE=POLICY'
         if ([string]$excel.Run(("'" + $book.Name + "'!ModuleMMFFX.MMFAutoFXPolicySelfTest")) -cne 'PASS') { throw 'FX override policy failed' }
         $stage = 'FX invoke annual acquisition VBA'
+        Write-Output 'FX_STAGE=ACQUIRE'
         $excel.Run($acquire, $fxReview) | Out-Null
         $stage = 'live public MURC FX reference comparison'
+        Write-Output 'FX_STAGE=COMPARE'
         foreach ($check in $checks) {
             $actual = $excel.Run($lookup, $day, $check.RateType, $check.Currency)
             if ([math]::Abs([double]$actual - [double]$check.Expected) -gt 0.00000001) { throw 'Public FX reference mismatch' }
         }
         $stage = 'FX verify cache idempotence'
+        Write-Output 'FX_STAGE=CACHE_REUSE'
         $lastFxRow = $fxSheet.Cells.Item($fxSheet.Rows.Count, 1).End(-4162).Row
         $excel.Run($acquire, $fxReview) | Out-Null
         if ($fxSheet.Cells.Item($fxSheet.Rows.Count, 1).End(-4162).Row -ne $lastFxRow) { throw 'FX cache changed during identical second request' }
+        $stage = 'FX discard unsaved working copy'
+        Write-Output 'FX_STAGE=DISCARD'
         $book.Close($false)
         $book = $null
         if ((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash -ne $compiledHash) { throw 'Compiled synthetic base hash changed' }
