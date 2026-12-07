@@ -681,6 +681,8 @@ Public Sub MMF銘柄_開始残高から計算()
         Exit Sub
     End If
     last = opening.Cells(opening.Rows.Count, "A").End(xlUp).Row
+    Call MMF銘柄_値入力を確認(opening.Range("A4:K" & last))
+    Call MMF銘柄_値入力を確認(review.Range("A4:W" & review.Cells(review.Rows.Count, "A").End(xlUp).Row))
     For r = 5 To last
         For c = 5 To 7
             v = opening.Cells(r, c).Value2
@@ -1097,6 +1099,52 @@ Private Function MMF銘柄_原本残高名(ByVal balance As Worksheet, ByVal she
     End If
 End Function
 
+' For the new account-scoped layout verify every quarter against actual detail rows.
+Private Function MMF銘柄_口座別期首(ByVal balance As Worksheet, ByVal sheetName As String, _
+                                 ByVal ccy As String, ByVal a As Variant, ByVal acct As String) As Double
+    Dim r As Long, i As Long, last As Long, priorDay As Double, dayNo As Double
+    Dim expected As Double, firstQty As Double, grossBuy As Double, grossSell As Double, hits As Long
+    last = balance.Cells(balance.Rows.Count, "A").End(xlUp).Row
+    For r = 6 To last
+        If MMF銘柄_文字(balance.Cells(r, 2).Value2) = sheetName & "／" & acct And _
+           MMF銘柄_文字(balance.Cells(r, 3).Value2) = ccy Then
+            dayNo = MMF銘柄_数値(balance.Cells(r, 1).Value2)
+            If dayNo <= priorDay Or dayNo < 61# Or dayNo > 2958465# Or dayNo <> Fix(dayNo) Then GoTo Invalid
+            If hits = 0 Then
+                firstQty = MMF銘柄_数値(balance.Cells(r, 5).Value2)
+                expected = firstQty
+            End If
+            If Abs(expected - MMF銘柄_数値(balance.Cells(r, 5).Value2)) > 0.000001 Then GoTo Invalid
+            grossBuy = 0#: grossSell = 0#
+            If IsArray(a) Then
+                For i = 1 To UBound(a, 1)
+                    If MMF銘柄_原本口座候補(MMF銘柄_文字(a(i, 10))) = "" Then GoTo Invalid
+                    If CDbl(a(i, 1)) > priorDay And CDbl(a(i, 1)) <= dayNo Then
+                        If MMF銘柄_原本口座候補(MMF銘柄_文字(a(i, 10))) = acct Then
+                            grossBuy = grossBuy + MMF銘柄_数値(a(i, 3))
+                            grossSell = grossSell + MMF銘柄_数値(a(i, 5))
+                        End If
+                    End If
+                Next i
+            End If
+            If Abs(grossBuy - MMF銘柄_数値(balance.Cells(r, 6).Value2)) > 0.000001 Then GoTo Invalid
+            If Abs(grossSell - MMF銘柄_数値(balance.Cells(r, 7).Value2)) > 0.000001 Then GoTo Invalid
+            expected = expected + grossBuy - grossSell
+            If Abs(expected - MMF銘柄_数値(balance.Cells(r, 4).Value2)) > 0.000001 Then GoTo Invalid
+            hits = hits + 1
+            priorDay = dayNo
+        End If
+    Next r
+    If hits = 0 Then GoTo Invalid
+    If IsArray(a) Then
+        If CDbl(a(UBound(a, 1), 1)) > priorDay Then GoTo Invalid
+    End If
+    MMF銘柄_口座別期首 = firstQty
+    Exit Function
+Invalid:
+    Err.Raise vbObjectError + 967, , "口座別残高と明細が不一致：" & sheetName & "／" & acct
+End Function
+
 Private Function MMF銘柄_原本口座候補(ByVal note As String) As String
     ' The explicit general-account notation contains the text 特定対象, so test it first.
     If note Like "一般口座*" Then
@@ -1233,6 +1281,7 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
     Dim label As String, ccy As String, code As String, kind As String, note As String, page As String
     Dim qty As Double, dt As Double, prior As Double, expected As Double, detail As String
     Dim noTradeDay As Double
+    Dim genOpening As Variant, specOpening As Variant
     Dim oldAlerts As Boolean
     oldAlerts = Application.DisplayAlerts
     On Error GoTo Failed
@@ -1276,6 +1325,8 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
                         If last - 5 > 2 * MAX_TRADES Then Err.Raise vbObjectError + 967, , "原本明細が上限超過です。"
                         Call MMF銘柄_値入力を確認(raw.Range("A1:L" & last))
                         noTradeDay = 0#
+                        a = Empty
+                        genOpening = Empty: specOpening = Empty
                         If last > 5 Then
                         a = raw.Range("A6:L" & last).Value2
                         prior = 0#
@@ -1313,12 +1364,25 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
                         Next r
                         expected = MMF銘柄_原本期首(balance, raw.Name, ccy, a)
                         Else
-                            expected = MMF銘柄_無取引原本残高(balance, raw.Name, ccy, noTradeDay)
+                            If MMF銘柄_口座別残高形式(balance) Then
+                                expected = MMF銘柄_口座別期首(balance, raw.Name, ccy, a, "全体")
+                                For r = 6 To balance.Cells(balance.Rows.Count, "A").End(xlUp).Row
+                                    If MMF銘柄_文字(balance.Cells(r, 2).Value2) = raw.Name & "／全体" And _
+                                       MMF銘柄_文字(balance.Cells(r, 3).Value2) = ccy Then noTradeDay = MMF銘柄_数値(balance.Cells(r, 1).Value2)
+                                Next r
+                            Else
+                                expected = MMF銘柄_無取引原本残高(balance, raw.Name, ccy, noTradeDay)
+                            End If
+                        End If
+                        If MMF銘柄_口座別残高形式(balance) Then
+                            genOpening = MMF銘柄_口座別期首(balance, raw.Name, ccy, a, "一般口座")
+                            specOpening = MMF銘柄_口座別期首(balance, raw.Name, ccy, a, "特定口座")
+                            If Abs(CDbl(genOpening) + CDbl(specOpening) - expected) > 0.000001 Then Err.Raise vbObjectError + 967, , "口座別開始数量と全体の不一致：" & raw.Name
                         End If
                         n = n + 1
                         If n > MAX_SECURITIES Then Err.Raise vbObjectError + 967, , "銘柄数上限を超えました。"
-                        allOpening.Add Array("'" & code, "'" & label, ccy, "一般口座", Empty, Empty, Empty, Empty, expected, IIf(noTradeDay = 0#, Empty, noTradeDay))
-                        allOpening.Add Array("'" & code, "'" & label, ccy, "特定口座", Empty, Empty, Empty, Empty, expected, IIf(noTradeDay = 0#, Empty, noTradeDay))
+                        allOpening.Add Array("'" & code, "'" & label, ccy, "一般口座", Empty, Empty, Empty, Empty, expected, IIf(noTradeDay = 0#, Empty, noTradeDay), genOpening)
+                        allOpening.Add Array("'" & code, "'" & label, ccy, "特定口座", Empty, Empty, Empty, Empty, expected, IIf(noTradeDay = 0#, Empty, noTradeDay), specOpening)
                     ElseIf MMF銘柄_文字(raw.Cells(5, 1).Value2) = "約定日" Then
                         Err.Raise vbObjectError + 967, , "未知の明細列構成：" & raw.Name
                     End If
@@ -1387,14 +1451,18 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
     opening.Range("A1").Value2 = OPENING_TITLE
     opening.Range("A3").Value2 = "E:Gを口座別に実額入力（ゼロも明記）。Hは移管・分割等の未記録なし、期首簿価・配分確認後のみ確認済。Iは参考の両口座合計数量。"
     opening.Range("A4:J4").Value = Array("銘柄コード", "銘柄名", "通貨", "口座区分", "期首数量", "期首外貨簿価", "期首円貨簿価", "履歴・簿価確認", "原本から逆算した期首合計数量", "無取引原本基準日")
-    ReDim data(1 To allOpening.Count, 1 To 10)
+    opening.Range("K4").Value2 = "原本の口座別開始数量（参考）"
+    ReDim data(1 To allOpening.Count, 1 To 11)
     For r = 1 To allOpening.Count
         item = allOpening(r)
-        For c = 1 To 10
+        For c = 1 To 11
             data(r, c) = item(c - 1)
         Next c
     Next r
-    opening.Range("A5").Resize(allOpening.Count, 10).Value2 = data
+    opening.Range("A5").Resize(allOpening.Count, 11).Value2 = data
+    opening.Columns("K").ColumnWidth = 28
+    opening.Range("K4").Interior.Color = RGB(31, 70, 95)
+    opening.Range("K4").Font.Color = vbWhite
     opening.Columns("J").ColumnWidth = 20
     opening.Range("J5:J" & 4 + allOpening.Count).NumberFormat = "yyyy/mm/dd"
     opening.Columns("A").ColumnWidth = 20: opening.Columns("B").ColumnWidth = 48
@@ -1471,6 +1539,12 @@ Private Function MMF銘柄_期首読込(ByVal names As Object, ByVal currencies 
             If MMF銘柄_文字(ws.Cells(r, c).Value2) = "" Then Err.Raise vbObjectError + 968, , "期首数量・外貨簿価・円貨簿価はゼロも明記してください。"
         Next c
         qty = MMF銘柄_数値(ws.Cells(r, 5).Value2)
+        If CStr(ws.Range("K4").Value2) = "原本の口座別開始数量（参考）" Then
+            Call MMF銘柄_値入力を確認(ws.Cells(r, 11))
+            If MMF銘柄_文字(ws.Cells(r, 11).Value2) <> "" Then
+                If Abs(qty - MMF銘柄_数値(ws.Cells(r, 11).Value2)) > 0.000001 Then Err.Raise vbObjectError + 968, , "口座別の開始数量が原本と不一致：" & code & " " & acct
+            End If
+        End If
         fx = MMF銘柄_数値(ws.Cells(r, 6).Value2)
         yen = MMF銘柄_数値(ws.Cells(r, 7).Value2)
         If qty = 0 And (fx <> 0 Or yen <> 0) Then Err.Raise vbObjectError + 968, , "数量ゼロなのに期首簿価があります。"
