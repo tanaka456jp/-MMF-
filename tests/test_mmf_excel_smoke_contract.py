@@ -9,7 +9,8 @@ READINESS = (ROOT / "scripts/Test-MmfExcelReadiness.ps1").read_text(encoding="ut
 
 class ExcelSmokeContracts(unittest.TestCase):
     def test_only_versioned_template_copy_is_opened(self):
-        self.assertIn("param()", SCRIPT)
+        self.assertIn("param([switch]$FxOnly)", SCRIPT)
+        self.assertNotIn("[string]$WorkbookPath", SCRIPT)
         self.assertIn("Copy-Item -LiteralPath $template -Destination $copy", SCRIPT)
         self.assertEqual(2, SCRIPT.count("Workbooks.Open($copy, 0, $false)"))
         self.assertNotIn("Workbooks.Open($template", SCRIPT)
@@ -30,12 +31,22 @@ class ExcelSmokeContracts(unittest.TestCase):
         self.assertIn("persist-credentials: false", WORKFLOW)
 
     def test_dedicated_job_allows_the_full_serial_persistence_suite(self):
-        self.assertIn("timeout-minutes: 20", WORKFLOW)
+        self.assertIn("timeout-minutes: 30", WORKFLOW)
         self.assertIn("cancel-in-progress: false", WORKFLOW)
         for suite in ("DELTA_YEAR_", "DELTA_MIXED_"):
             start = f"('{suite}' + $step.Name.ToUpperInvariant() + '=START')"
             passed = f"('{suite}' + $step.Name.ToUpperInvariant() + '=PASS')"
             self.assertLess(SCRIPT.index(start), SCRIPT.index(passed))
+
+    def test_public_fx_is_independent_and_preserves_safety(self):
+        self.assertIn("if ($FxOnly) {", SCRIPT)
+        self.assertIn("Test-MmfExcel.ps1 -FxOnly", WORKFLOW)
+        self.assertIn("always() && !cancelled() && steps.readiness.outcome == 'success'", WORKFLOW)
+        self.assertLess(SCRIPT.index("VBA_COMPILE=PASS"), SCRIPT.index("if ($FxOnly) {"))
+        self.assertLess(SCRIPT.index("AUTO_FX_PUBLIC_REFERENCE=PASS"), SCRIPT.index("synthetic transfer chronology"))
+        self.assertIn("FX invoke annual acquisition VBA", SCRIPT)
+        self.assertIn("Compiled synthetic base hash changed", SCRIPT)
+        self.assertIn("FX cache changed during identical second request", SCRIPT)
 
     def test_readiness_checks_before_smoke(self):
         self.assertLess(WORKFLOW.index("Test-MmfExcelReadiness.ps1"), WORKFLOW.index("Test-MmfExcel.ps1"))
