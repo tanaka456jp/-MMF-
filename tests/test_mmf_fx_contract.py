@@ -157,6 +157,33 @@ class FXContractTests(unittest.TestCase):
         self.assertIn('Application.AutomationSecurity = oldSecurity', loader)
         self.assertIn('murc-kawasesouba.jp/fx/xls/murc_', loader)
 
+    def test_legacy_manual_and_auto_use_same_annual_downloader(self):
+        legacy = WB.split("Sub DownloadMurcFX_MultiYear_Final()", 1)[1].split("End Sub", 1)[0]
+        manual = CODE.split("Public Sub MMF為替_指定年取得(", 1)[1].split("End Sub", 1)[0]
+        auto = CODE.split("Public Sub MMF為替_必要年取得(", 1)[1].split("End Sub", 1)[0]
+        self.assertIn('InputBox(', legacy)
+        self.assertIn('Call MMF為替_指定年取得(yearInput)', legacy)
+        self.assertNotIn('Cells.Clear', legacy)
+        self.assertNotIn('MSXML2', legacy)
+        self.assertIn('years(CStr(yearNo - 1)) = True', manual)
+        self.assertIn('years(CStr(yearNo)) = True', manual)
+        self.assertIn('Call MMF為替_年データ追記(CLng(yy))', manual)
+        self.assertIn('Call MMF為替_年データ追記(CLng(yearKey))', auto)
+        self.assertEqual(CODE.count('murc-kawasesouba.jp/fx/xls/murc_'), 1)
+        self.assertIn('For r = 3 To Application.Min(10, last)', CODE)
+        self.assertIn('Call MMF為替_通貨マスタ追記(fx)', CODE)
+        master = CODE.split("Private Sub MMF為替_通貨マスタ追記(", 1)[1].split("End Sub", 1)[0]
+        self.assertIn('If additions.Count = 0 Then Exit Sub', master)
+        self.assertIn('firstWrite = last + 1', master)
+        self.assertNotIn('B2:B1000', master)
+
+    def test_legacy_prior_date_lookup_survives_nonchronological_append(self):
+        old = (ROOT / "source/standard/Module1.bas").read_text(encoding="utf-8")
+        self.assertIn('If selectedRow = 0 Or candidateDay > selectedDay Then', old)
+        self.assertIn('FX取得 = ws.Cells(selectedRow, col).Value', old)
+        rows = [(20251230, 156.56), (20241230, 157.89)]
+        self.assertEqual(max((x for x in rows if x[0] <= 20251231), key=lambda x: x[0])[1], 156.56)
+
     def test_diagnostic_macro_exposes_reason(self):
         self.assertIn('Public Sub MMF為替_初回取引診断()', CODE)
         for term in ('"通貨コード："', '"取引日のデータ行数："',
