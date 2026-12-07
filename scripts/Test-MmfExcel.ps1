@@ -104,71 +104,23 @@ public static class MmfFxPathIdentity {
         $expectedPath = [MmfFxPathIdentity]::Canonical([string]$copy)
         $actualPath = [MmfFxPathIdentity]::Canonical([string]$book.FullName)
         if (-not [string]::Equals($expectedPath, $actualPath, [StringComparison]::OrdinalIgnoreCase)) { throw 'FX test workbook path differs from working copy' }
-        $stage = 'FX isolation workbook count'
-        Write-Output 'FX_STAGE=ISOLATION_COUNT'
-        if ($excel.Workbooks.Count -ne 1) { throw 'FX test requires exactly one open workbook' }
+        $stage = 'FX initial template hash'
         $compiledHash = (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash
         if ($compiledHash -ne $hash) { throw 'FX initial working copy hash differs from template' }
-        $excel.Calculation = -4135 # xlCalculationManual
-        # Independent reference: https://www.murc-kawasesouba.jp/fx/past/index.php?id=251230
-        $stage = 'FX resolve public macro names'
-        Write-Output 'FX_STAGE=RESOLVE_MACROS'
-        $fxSource = [IO.File]::ReadAllText((Join-Path $root 'source/standard/ModuleMMFFX.bas'), [Text.Encoding]::UTF8)
-        $fxSheetMatch = [regex]::Match($fxSource, '(?m)^Private Const MMF_FX_DATA As String = "([^"]+)"')
-        $fxAcquireMatch = [regex]::Match($fxSource, '(?m)^Public Sub (MMF[^\r\n(]+)\(ByVal review As Worksheet')
-        $fxLookupMatch = [regex]::Match($fxSource, '(?m)^Public Function (MMF[^\r\n(]+)\(ByVal tradeDate As Variant')
-        if (-not ($fxSheetMatch.Success -and $fxAcquireMatch.Success -and $fxLookupMatch.Success)) { throw 'FX public entry points missing' }
-        $stage = 'FX resolve destination worksheet'
-        Write-Output 'FX_STAGE=DESTINATION'
-        $fxSheet = $book.Worksheets.Item($fxSheetMatch.Groups[1].Value)
-        if ($fxSheet.ProtectContents) { throw 'FX sheet unexpectedly protected' }
-        # Only the disposable compiled copy is cleared, never the versioned template.
-        $stage = 'FX clear disposable cache'
-        Write-Output 'FX_STAGE=CLEAR_CACHE'
-        $fxSheet.UsedRange.ClearContents() | Out-Null
-        $stage = 'FX create review worksheet'
-        Write-Output 'FX_STAGE=CREATE_REVIEW'
-        $fxReview = $book.Worksheets.Add()
-        $fxReview.Name = 'SyntheticFXReview'
-        $day = [double]([datetime]'2025-12-30').ToOADate()
-        $checks = @(
-            @{ Currency = 'USD'; RateType = 'TTS'; Expected = 157.56 },
-            @{ Currency = 'USD'; RateType = 'TTB'; Expected = 155.56 },
-            @{ Currency = 'USD'; RateType = 'TTM'; Expected = 156.56 },
-            @{ Currency = 'AUD'; RateType = 'TTS'; Expected = 106.82 },
-            @{ Currency = 'AUD'; RateType = 'TTB'; Expected = 102.82 },
-            @{ Currency = 'AUD'; RateType = 'TTM'; Expected = 104.82 }
-        )
-        $stage = 'FX populate review using COM reflection'
-        Write-Output 'FX_STAGE=POPULATE_REVIEW'
-        for ($i = 0; $i -lt $checks.Count; $i++) {
-            $row = $i + 5
-            $values = @{ 1 = 'synthetic'; 3 = [string]$checks[$i].Currency; 5 = $day; 12 = [string]$checks[$i].RateType }
-            foreach ($col in @(1, 3, 5, 12)) {
-                $fxCell = $fxReview.Cells.Item($row, $col)
-                [void]$fxCell.GetType().InvokeMember('Value2', [Reflection.BindingFlags]::SetProperty, $null, $fxCell, @($values[$col]))
-                [void][Runtime.InteropServices.Marshal]::ReleaseComObject($fxCell)
-            }
-        }
-        $acquire = "'" + $book.Name + "'!ModuleMMFFX." + $fxAcquireMatch.Groups[1].Value
-        $lookup = "'" + $book.Name + "'!ModuleMMFFX." + $fxLookupMatch.Groups[1].Value
-        $stage = 'FX manual rate precedence policy'
-        Write-Output 'FX_STAGE=POLICY'
-        if ([string]$excel.Run(("'" + $book.Name + "'!ModuleMMFFX.MMFAutoFXPolicySelfTest")) -cne 'PASS') { throw 'FX override policy failed' }
+        # Count workbooks inside native VBA, not PowerShell collection adaptation.
+        # The guarded self-test performs fixture writes, policy checks, public
+        # acquisition, six rate comparisons and cache reuse checks.
         $stage = 'FX invoke annual acquisition VBA'
-        Write-Output 'FX_STAGE=ACQUIRE'
-        $excel.Run($acquire, $fxReview) | Out-Null
-        $stage = 'live public MURC FX reference comparison'
-        Write-Output 'FX_STAGE=COMPARE'
-        foreach ($check in $checks) {
-            $actual = $excel.Run($lookup, $day, $check.RateType, $check.Currency)
-            if ([math]::Abs([double]$actual - [double]$check.Expected) -gt 0.00000001) { throw 'Public FX reference mismatch' }
+        Write-Output 'FX_STAGE=INVOKE_NATIVE_ACCEPTANCE'
+        $fxMacro = "'" + $book.Name + "'!ModuleMMFFX.MMFAutoFXPublicSelfTest"
+        $fxResult = [string]$excel.Run($fxMacro)
+        if ($fxResult -cne 'PASS') {
+            if ($fxResult -cmatch '^FX_FAILURE=[a-z_]+; (VBA_ERROR=-?[0-9]+|COUNT=[0-9]+)$') {
+                $stage = $fxResult
+                Write-Output $fxResult
+            }
+            throw 'Native public FX acceptance failed'
         }
-        $stage = 'FX verify cache idempotence'
-        Write-Output 'FX_STAGE=CACHE_REUSE'
-        $lastFxRow = $fxSheet.Cells.Item($fxSheet.Rows.Count, 1).End(-4162).Row
-        $excel.Run($acquire, $fxReview) | Out-Null
-        if ($fxSheet.Cells.Item($fxSheet.Rows.Count, 1).End(-4162).Row -ne $lastFxRow) { throw 'FX cache changed during identical second request' }
         $stage = 'FX discard unsaved working copy'
         Write-Output 'FX_STAGE=DISCARD'
         $book.Close($false)
