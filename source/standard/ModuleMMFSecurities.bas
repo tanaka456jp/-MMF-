@@ -1127,7 +1127,8 @@ End Function
 
 ' For the new account-scoped layout verify every quarter against actual detail rows.
 Private Function MMF銘柄_口座別期首(ByVal balance As Worksheet, ByVal sheetName As String, _
-                                 ByVal ccy As String, ByVal a As Variant, ByVal acct As String) As Double
+                                 ByVal ccy As String, ByVal a As Variant, ByVal acct As String, _
+                                 Optional ByRef endQty As Double = 0#, Optional ByRef endDay As Double = 0#) As Double
     Dim r As Long, i As Long, last As Long, priorDay As Double, dayNo As Double
     Dim expected As Double, firstQty As Double, grossBuy As Double, grossSell As Double, hits As Long
     last = balance.Cells(balance.Rows.Count, "A").End(xlUp).Row
@@ -1146,7 +1147,7 @@ Private Function MMF銘柄_口座別期首(ByVal balance As Worksheet, ByVal she
                 For i = 1 To UBound(a, 1)
                     If MMF銘柄_原本口座候補(MMF銘柄_文字(a(i, 10))) = "" Then GoTo Invalid
                     If CDbl(a(i, 1)) > priorDay And CDbl(a(i, 1)) <= dayNo Then
-                        If MMF銘柄_原本口座候補(MMF銘柄_文字(a(i, 10))) = acct Then
+                        If acct = "全体" Or MMF銘柄_原本口座候補(MMF銘柄_文字(a(i, 10))) = acct Then
                             grossBuy = grossBuy + MMF銘柄_数値(a(i, 3))
                             grossSell = grossSell + MMF銘柄_数値(a(i, 5))
                         End If
@@ -1165,6 +1166,7 @@ Private Function MMF銘柄_口座別期首(ByVal balance As Worksheet, ByVal she
     If IsArray(a) Then
         If CDbl(a(UBound(a, 1), 1)) > priorDay Then GoTo Invalid
     End If
+    endQty = expected: endDay = priorDay
     MMF銘柄_口座別期首 = firstQty
     Exit Function
 Invalid:
@@ -2320,6 +2322,8 @@ Public Sub MMF銘柄_差分候補()
     Dim closingDay As Double, snapshot As Variant, scopeYear As Long, excluded As Long
     Dim newEvidence As Object, identityState As String, newCount As Long
     Dim accountLayout As Boolean, genStart As Double, specStart As Double, regRow As Long
+    Dim genEnd As Double, specEnd As Double, genDay As Double, specDay As Double
+    Dim accountEvidence As Object, accountRecord As Variant
     Dim gen As Worksheet, spec As Worksheet
     Dim r As Long, c As Long, n As Long, last As Long, lastOld As Long, lastRaw As Long, countMissing As Long
     Dim code As String, ccy As String, label As String, kind As String, key As String, k As Variant
@@ -2346,6 +2350,7 @@ Public Sub MMF銘柄_差分候補()
     Set seen = CreateObject("Scripting.Dictionary")
     Set snapshots = CreateObject("Scripting.Dictionary")
     Set newEvidence = CreateObject("Scripting.Dictionary")
+    Set accountEvidence = CreateObject("Scripting.Dictionary")
     For r = 5 To lastOld
         dayNo = MMF銘柄_差分日(review.Cells(r, 5).Value2)
         cutoff = Application.Max(cutoff, dayNo)
@@ -2453,8 +2458,8 @@ Public Sub MMF銘柄_差分候補()
                             End If
                         End If
                         If accountLayout Then
-                            genStart = MMF銘柄_口座別期首(balance, raw.Name, ccy, a, "一般口座")
-                            specStart = MMF銘柄_口座別期首(balance, raw.Name, ccy, a, "特定口座")
+                            genStart = MMF銘柄_口座別期首(balance, raw.Name, ccy, a, "一般口座", genEnd, genDay)
+                            specStart = MMF銘柄_口座別期首(balance, raw.Name, ccy, a, "特定口座", specEnd, specDay)
                             If Abs(genStart + specStart - expected) > 0.000001 Then Err.Raise vbObjectError + 972, , "原本の口座別年初数量と全体が不一致です。"
                             If regRow > 0 Then
                                 Set gen = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(regRow, 4).Value2))
@@ -2467,6 +2472,12 @@ Public Sub MMF銘柄_差分候補()
                         End If
                         If scopeYear > 0 Then Call MMF銘柄_翌年原本期間確認(balance, raw.Name, ccy, scopeYear, expected)
                         snapshot = MMF銘柄_差分原本末(balance, raw.Name, ccy)
+                        If accountLayout Then
+                            If genDay <> CDbl(snapshot(0)) Or specDay <> CDbl(snapshot(0)) Or _
+                               Abs(genEnd + specEnd - CDbl(snapshot(1))) > 0.000001 Then _
+                                Err.Raise vbObjectError + 972, , "口座別原本の最終基準日・数量合計が不一致：" & code
+                            accountEvidence.Add code, Array(genStart, specStart, genEnd, specEnd)
+                        End If
                         If snapshots.Exists(code) Or snapshots.Count >= MAX_SECURITIES Then Err.Raise vbObjectError + 972, , "原本銘柄の重複または上限超過です。"
                         snapshots.Add code, Array("'" & code, "'" & label, ccy, snapshot(0), snapshot(1), "'" & snapshot(2), "'" & snapshot(3), expected)
                         identityState = MMF銘柄_新規識別(ix, code, label, ccy)
@@ -2549,6 +2560,18 @@ Public Sub MMF銘柄_差分候補()
         Next c
     Next k
     out.Range("Y5").Resize(snapshots.Count, 8).Value2 = evidence
+    If accountLayout Then
+        out.Range("BA1").Value2 = "口座別原本証跡 v1"
+        out.Range("BA4:BD4").Value = Array("一般年初数量", "特定年初数量", "一般期末数量", "特定期末数量")
+        n = 0
+        For Each k In snapshots.Keys
+            n = n + 1
+            accountRecord = accountEvidence(k)
+            For c = 0 To 3
+                out.Cells(4 + n, 53 + c).Value2 = accountRecord(c)
+            Next c
+        Next k
+    End If
     out.Range("AI1").Value2 = "新規銘柄証跡 v1"
     out.Range("AI2").Value2 = newCount
     out.Range("AI4").Value2 = "銘柄登録判定"
@@ -3112,6 +3135,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optiona
     If mSmokeDiagnostic Then mSmokeStage = "delta_evidence"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set snapshots = MMF銘柄_差分証跡読込(candidate, names, currencies, openingTotals)
+    Call MMF銘柄_差分口座別照合(candidate, ledgers, finalStates, scopeYear, False)
     last = candidate.Cells(candidate.Rows.Count, "A").End(xlUp).Row
     If last < 5 Or last > 100004 Then Err.Raise vbObjectError + 975, , "差分候補行数が不正です。"
     For r = 5 To last
@@ -3263,6 +3287,7 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optiona
         If Abs(combinedQty - CDbl(evidence(1))) > 0.000001 Then Err.Raise vbObjectError + 975, , "原本期末数量と両口座合計が不一致：" & code
         reconciled.Add Array("'" & code, "'" & CStr(names(code)), CStr(currencies(code)), evidence(0), evidence(1), genState(0), specState(0), combinedQty, combinedQty - CDbl(evidence(1)), "'" & evidence(2), "'" & evidence(3), "数量一致")
     Next k
+    Call MMF銘柄_差分口座別照合(candidate, ledgers, finalStates, scopeYear, True)
     If mSmokeDiagnostic Then mSmokeStage = "delta_history"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     historyCount = MMF銘柄_差分履歴検証(review, candidate, additions, created)
@@ -3415,6 +3440,39 @@ Private Function MMF銘柄_差分原本末(ByVal balance As Worksheet, ByVal she
 End Function
 
 ' 全履歴を含む更新原本だけを対象にする。期間限定・欠落・新規銘柄は別工程。
+Private Sub MMF銘柄_差分口座別照合(ByVal candidate As Worksheet, ByVal ledgers As Object, _
+                                    ByVal states As Object, ByVal scopeYear As Long, ByVal closing As Boolean)
+    Dim r As Long, c As Long, code As String, key As String, acct As String
+    Dim actual As Double, state As Variant, ws As Worksheet, marker As String
+    marker = MMF銘柄_文字(candidate.Range("BA1").Value2)
+    If marker = "" Then Exit Sub
+    If marker <> "口座別原本証跡 v1" Or scopeYear <= 0 Or Not candidate.ProtectContents Then _
+        Err.Raise vbObjectError + 975, , "口座別原本証跡の形式・期間が不正です。"
+    Call MMF銘柄_値入力を確認(candidate.Range("BA1:BD" & candidate.Cells(candidate.Rows.Count, "Y").End(xlUp).Row))
+    If Not candidate.Range("BA1").Locked Then Err.Raise vbObjectError + 975, , "口座別原本証跡の保護が不正です。"
+    For r = 5 To candidate.Cells(candidate.Rows.Count, "Y").End(xlUp).Row
+        code = MMF銘柄_文字(candidate.Cells(r, "Y").Value2)
+        For c = 0 To 1
+            acct = IIf(c = 0, "一般口座", "特定口座")
+            key = code & Chr$(30) & acct
+            If Not ledgers.Exists(key) Or Not states.Exists(key) Then Err.Raise vbObjectError + 975, , "口座別原本証跡の対象がありません。"
+            If closing Then
+                state = states(key)
+                actual = CDbl(state(0))
+            Else
+                Set ws = ledgers(key)
+                actual = MMF銘柄_年初数量(ws, scopeYear)
+            End If
+            With candidate.Cells(r, 53 + c + IIf(closing, 2, 0))
+                If Not .Locked Or MMF銘柄_文字(.Value2) = "" Or Not IsNumeric(.Value2) Then _
+                    Err.Raise vbObjectError + 975, , "口座別原本数量の証跡が不正です。"
+                If Abs(actual - MMF銘柄_数値(.Value2)) > 0.000001 Then _
+                    Err.Raise vbObjectError + 975, , "原本と口座別数量が不一致：" & code & " " & acct
+            End With
+        Next c
+    Next r
+End Sub
+
 Private Function MMF銘柄_差分証跡読込(ByVal candidate As Worksheet, ByVal names As Object, ByVal currencies As Object, ByVal openingTotals As Object) As Object
     Dim result As Object, headers As Variant, last As Long, r As Long, c As Long
     Dim code As String, pdf As String, page As String, dayNo As Double, qty As Double, baseQty As Double
