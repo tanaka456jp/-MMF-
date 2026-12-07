@@ -29,6 +29,27 @@ class NextYearContracts(unittest.TestCase):
         self.assertIn("Year(CDate(dayNo)) <> scopeYear",B)
         self.assertIn('balance.Cells(r, 5).Value2) = ""',B)
         self.assertIn(" - expected) > 0.000001",B)
+    def test_account_scoped_annual_import_reconciles_each_opening(self):
+        self.assertIn('accountLayout = MMF銘柄_口座別残高形式(balance)', P)
+        self.assertIn('Call MMF銘柄_口座別残高検証(balance)', P)
+        self.assertIn('MMF銘柄_口座別期首(balance, raw.Name, ccy, a, "一般口座")', P)
+        self.assertIn('MMF銘柄_口座別期首(balance, raw.Name, ccy, a, "特定口座")', P)
+        self.assertIn('Abs(genStart - MMF銘柄_年初数量(gen, scopeYear))', P)
+        self.assertIn('Abs(specStart - MMF銘柄_年初数量(spec, scopeYear))', P)
+        self.assertIn('out.Cells(n + 4, 19).Locked = True', P)
+        self.assertIn('data(n, 21) = "TTB" Else data(n, 21) = "TTS"', P)
+        self.assertIn('MMF銘柄_原本残高名(balance, sheetName)', B)
+
+    def test_name_separator_compatibility_preserves_existing_identity(self):
+        identity = S.split("Private Function MMF銘柄_既存銘柄照合行(", 1)[1].split("End Function", 1)[0]
+        self.assertIn('= code Then', identity)
+        self.assertIn('MMF銘柄_名称整形(label)', identity)
+        self.assertIn('<> ccy', identity)
+        self.assertIn('label = MMF銘柄_文字(ix.Cells(regRow, 2).Value2)', P)
+        normalize = lambda name: name.strip().replace("｜", "").replace("　", "").replace(" ", "")
+        self.assertEqual(normalize("Synthetic｜USD Fund"), normalize("Synthetic　USD　Fund"))
+        self.assertNotEqual(normalize("Synthetic USD Fund"), normalize("Synthetic AUD Fund"))
+
     def test_independent_carry_quantity_and_cost(self):
         gen_qty, gen_cost, spec_qty, spec_cost = map(D,(160,48000,50,18000))
         self.assertEqual(gen_qty + spec_qty,D(210))
