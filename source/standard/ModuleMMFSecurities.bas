@@ -4208,6 +4208,7 @@ End Function
 Private Sub MMF銘柄_正式反映計画試験(ByVal ix As Worksheet, ByVal review As Worksheet, _
         ByVal ledgers As Object, ByVal appendedLedgers As Object, ByVal expectedCount As Long, ByVal backupPath As String)
     Dim fs As Object, plan As Object, saved As Object, copies As New Collection
+    Dim targets As Object, snapshots As Object
     Dim k As Variant, rec As Variant, old As Variant, target As Worksheet, src As Worksheet, snap As Worksheet
     Dim addr As String, restoreAddr As String, n As Long, initialCount As Long, r As Long
     Dim gen As Worksheet, spec As Worksheet, summary As Worksheet
@@ -4228,6 +4229,8 @@ Private Sub MMF銘柄_正式反映計画試験(ByVal ix As Worksheet, ByVal revi
     initialCount = MMF銘柄_差分既存照合()
     Set plan = MMF銘柄_差分反映計画(ix, review, ledgers, appendedLedgers)
     Set saved = CreateObject("Scripting.Dictionary")
+    Set targets = CreateObject("Scripting.Dictionary")
+    Set snapshots = CreateObject("Scripting.Dictionary")
     Application.Calculate
     If Application.CalculationState <> xlDone Then Err.Raise vbObjectError + 984, , "復元試験前の再計算が未完了です。"
     If mSmokeDiagnostic Then mSmokeStage = "inbook_snapshot"
@@ -4257,6 +4260,8 @@ Private Sub MMF銘柄_正式反映計画試験(ByVal ix As Worksheet, ByVal revi
         Set snap = ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
         copies.Add snap
         snap.Name = "MMF_TMP_R" & Format$(n, "0000")
+        targets.Add CStr(k), target
+        snapshots.Add CStr(k), snap
         saved.Add CStr(k), Array(snap.Name, restoreAddr, target.ProtectContents, target.PageSetup.PrintArea, target.PageSetup.PrintTitleRows, target.Range(restoreAddr).FormulaR1C1, target.AutoFilterMode, target.Range(restoreAddr).Value2)
     Next k
     started = True
@@ -4308,11 +4313,17 @@ Restore:
         ' Restore all affected sheets before checking any calculated values.
         For Each k In saved.Keys
             Err.Clear
-            rec = plan(k): old = saved(k)
-            Set target = ThisWorkbook.Worksheets(CStr(k))
-            Set snap = ThisWorkbook.Worksheets(CStr(old(0)))
-            phase = "inbook_restore_" & CStr(rec(2))
-            Call MMF銘柄_正式反映範囲復元(target, snap, rec, old)
+            rec = plan(CStr(k)): old = saved(CStr(k))
+            phase = "inbook_restore_ref_" & CStr(rec(2))
+            Set target = Nothing: Set snap = Nothing
+            Set target = targets(CStr(k))
+            Set snap = snapshots(CStr(k))
+            If Err.Number = 0 And Not target Is Nothing And Not snap Is Nothing Then
+                phase = "inbook_restore_" & CStr(rec(2))
+                Call MMF銘柄_正式反映範囲復元(target, snap, rec, old)
+            ElseIf Err.Number = 0 Then
+                Err.Raise vbObjectError + 984, , "復元シート参照がありません。"
+            End If
             If Err.Number <> 0 Then
                 If restoreStage = "" Then restoreStage = phase: restoreCode = Err.Number
                 restoreError = True
@@ -4326,8 +4337,8 @@ Restore:
         End If
         For Each k In saved.Keys
             Err.Clear
-            rec = plan(k): old = saved(k)
-            Set target = ThisWorkbook.Worksheets(CStr(k))
+            rec = plan(CStr(k)): old = saved(CStr(k))
+            Set target = targets(CStr(k))
             addr = CStr(old(1))
             Call MMF銘柄_差分保全配列(old(5), target.Range(addr).FormulaR1C1)
             If Err.Number <> 0 Or target.ProtectContents <> CBool(old(2)) Then
