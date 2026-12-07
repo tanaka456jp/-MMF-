@@ -34,12 +34,13 @@ jobs:
     if: (github.ref == 'refs/heads/fix/mmf-summary-validation-20261130' || github.ref == 'refs/heads/fix/native-ledger-usability-20261207') && vars.MMF_EXCEL_RUNNER_ENABLED == 'true'
     runs-on: [self-hosted, Windows, mmf-excel]
     # Keep room for all four serial save/reopen cases on the dedicated Excel runner.
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Verify interactive Excel and VBProject access
+        id: readiness
         shell: powershell
         run: |
           & .\scripts\Test-MmfExcelReadiness.ps1
@@ -47,3 +48,8 @@ jobs:
         shell: powershell
         run: |
           & .\scripts\Test-MmfExcel.ps1
+      - name: Independent public FX acquisition and comparison
+        if: ${{ always() && !cancelled() && steps.readiness.outcome == 'success' }}
+        shell: powershell
+        run: |
+          & .\scripts\Test-MmfExcel.ps1 -FxOnly
