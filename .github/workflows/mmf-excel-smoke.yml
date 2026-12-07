@@ -29,9 +29,29 @@ jobs:
             exit 1
           fi
           echo "Runner opt-in present; Excel runtime still pending."
-  excel-smoke:
+  excel-fx:
     needs: runner-gate
     if: (github.ref == 'refs/heads/fix/mmf-summary-validation-20261130' || github.ref == 'refs/heads/fix/native-ledger-usability-20261207') && vars.MMF_EXCEL_RUNNER_ENABLED == 'true'
+    runs-on: [self-hosted, Windows, mmf-excel]
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify interactive Excel and VBProject access
+        id: fx_readiness
+        shell: powershell
+        run: |
+          & .\scripts\Test-MmfExcelReadiness.ps1
+      - name: Independent public FX acquisition and comparison
+        shell: powershell
+        run: |
+          & .\scripts\Test-MmfExcel.ps1 -FxOnly
+  excel-smoke:
+    # Serial on the dedicated runner. A failed FX job must not suppress
+    # the regression suite, and rerunning only excel-fx is supported.
+    needs: [runner-gate, excel-fx]
+    if: always() && !cancelled() && needs.runner-gate.result == 'success' && (github.ref == 'refs/heads/fix/mmf-summary-validation-20261130' || github.ref == 'refs/heads/fix/native-ledger-usability-20261207') && vars.MMF_EXCEL_RUNNER_ENABLED == 'true'
     runs-on: [self-hosted, Windows, mmf-excel]
     # Keep room for all four serial save/reopen cases on the dedicated Excel runner.
     timeout-minutes: 30
@@ -48,8 +68,3 @@ jobs:
         shell: powershell
         run: |
           & .\scripts\Test-MmfExcel.ps1
-      - name: Independent public FX acquisition and comparison
-        if: ${{ always() && !cancelled() && steps.readiness.outcome == 'success' }}
-        shell: powershell
-        run: |
-          & .\scripts\Test-MmfExcel.ps1 -FxOnly
