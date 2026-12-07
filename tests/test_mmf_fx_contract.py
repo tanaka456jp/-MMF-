@@ -121,6 +121,32 @@ class FXContractTests(unittest.TestCase):
         self.assertIn(("standard", "ModuleMMFFX"), components)
         self.assertIn(("standard", "ModuleMMFFX"), managed)
 
+    def test_auto_fx_only_for_missing_yen_and_override(self):
+        policy = CODE.split("Private Function MMF為替_自動換算対象(", 1)[1].split("End Function", 1)[0]
+        self.assertIn('If ccy = "JPY" Then Exit Function', policy)
+        self.assertIn('If CDbl(yen) > 0# Then Exit Function', policy)
+        self.assertIn('If CDbl(specifiedRate) > 0# Then Exit Function', policy)
+        self.assertIn('MMF為替_自動換算対象 = True', policy)
+        self.assertIn('MMFAutoFXPolicySelfTest', CODE)
+        securities = (ROOT / "source/standard/ModuleMMFSecurities.bas").read_text(encoding="utf-8")
+        flow = securities.split("Public Sub MMF銘柄_開始残高から計算()", 1)[1].split("End Sub", 1)[0]
+        self.assertLess(flow.index('Call MMF為替_必要年取得(review)'), flow.index('Call MMF銘柄_確認済計算'))
+
+    def test_auto_fx_years_deduplicated_and_cache_preserved(self):
+        auto = CODE.split("Public Sub MMF為替_必要年取得(", 1)[1].split("End Sub", 1)[0]
+        loader = CODE.split("Private Sub MMF為替_年データ追記(", 1)[1].split("End Sub", 1)[0]
+        self.assertIn('years(CStr(Year(CDate(tradeDay)))) = True', auto)
+        self.assertIn('For Each yearKey In years.Keys', auto)
+        self.assertIn('If IsError(rate) Then GoTo MissingRate', auto)
+        self.assertIn('Application.Goto review.Cells(r, 12)', auto)
+        self.assertIn('If Not existing.Exists(CStr(dayNo)) Then', loader)
+        self.assertIn('ReadOnly:=True', loader)
+        self.assertIn('Application.AutomationSecurity = 3', loader)
+        self.assertIn('If wroteRows Then fx.Cells(destStart, 1).Resize(n, lastCol).ClearContents', loader)
+        self.assertNotIn('fx.Cells.Clear', loader)
+        self.assertIn('Application.AutomationSecurity = oldSecurity', loader)
+        self.assertIn('murc-kawasesouba.jp/fx/xls/murc_', loader)
+
     def test_diagnostic_macro_exposes_reason(self):
         self.assertIn('Public Sub MMF為替_初回取引診断()', CODE)
         for term in ('"通貨コード："', '"取引日のデータ行数："',
