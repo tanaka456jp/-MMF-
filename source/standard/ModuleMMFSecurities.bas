@@ -702,6 +702,7 @@ Public Sub MMF銘柄_開始残高から計算()
         End If
     Next r
     If MsgBox("開始残高・口座区分・費用反映後の原本金額を確認し、未記録の移管等がないことを確認しましたか？" & vbCrLf & "はい：全銘柄の取得費を計算します。", vbYesNo + vbQuestion + vbDefaultButton2) <> vbYes Then Exit Sub
+    Call MMF為替_必要年取得(review)
     If last >= 5 Then review.Range("P5:P" & last).Value2 = "確認済"
     opening.Range("H5:H" & opening.Cells(opening.Rows.Count, "A").End(xlUp).Row).Value2 = "確認済"
     Call MMF銘柄_確認済計算
