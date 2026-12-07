@@ -4254,6 +4254,11 @@ Private Sub MMF銘柄_正式反映計画試験(ByVal ix As Worksheet, ByVal revi
             restoreAddr = restoreRange.Address
         End If
         If InStr(restoreAddr, ",") > 0 Then Err.Raise vbObjectError + 984, , "復元範囲が連続していません。"
+        ' The history plan is strictly append-only. Check the real destination too,
+        ' not just the temporary history copy, before any in-book writes.
+        If CStr(rec(2)) = "history" Then
+            If Application.CountA(target.Range(restoreAddr)) <> 0 Then Err.Raise vbObjectError + 984, , "履歴の追記先に既存入力があります。"
+        End If
         n = n + 1
         If Not MMF銘柄_シート("MMF_TMP_R" & Format$(n, "0000")) Is Nothing Then Err.Raise vbObjectError + 984, , "復元用シートが衝突しています。"
         target.Copy After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
@@ -4398,6 +4403,12 @@ Private Sub MMF銘柄_正式反映範囲復元(ByVal target As Worksheet, ByVal 
     End If
     snap.Range(addr).Copy Destination:=target.Range(addr)
     If CStr(rec(2)) = "history" Then
+        ' The original history append range was verified empty before writing.
+        ' Explicitly clear appended cells, including any empty-text/prefix artifacts.
+        ' Keep the snapshot formatting and the existing history above this range.
+        If Application.CountA(snap.Range(addr)) <> 0 Then Err.Raise vbObjectError + 984, , "履歴復元元が空欄ではありません。"
+        target.Range(addr).ClearContents
+        If Application.CountA(target.Range(addr)) <> 0 Then Err.Raise vbObjectError + 984, , "履歴追記範囲を空欄に復元できません。"
         If target.AutoFilterMode Then target.AutoFilterMode = False
         If CBool(old(6)) Then target.Range("A4:W" & target.Cells(target.Rows.Count, "A").End(xlUp).Row).AutoFilter
     ElseIf CStr(rec(2)) = "summary" Then
