@@ -4211,6 +4211,7 @@ Private Sub MMF銘柄_正式反映計画試験(ByVal ix As Worksheet, ByVal revi
     Dim errNo As Long, errText As String, restoreError As Boolean, started As Boolean
     Dim used As Range, changeRange As Range, restoreRange As Range
     Dim firstR As Long, firstC As Long, lastR As Long, lastC As Long, failureStage As String
+    Dim restoreStage As String, restoreCode As Long, phase As String
     On Error GoTo Failed
     Set fs = CreateObject("Scripting.FileSystemObject")
     If Not mSmokeMode Or ThisWorkbook.ReadOnly Or ThisWorkbook.Name <> "smoke.xlsm" Or _
@@ -4224,6 +4225,8 @@ Private Sub MMF銘柄_正式反映計画試験(ByVal ix As Worksheet, ByVal revi
     initialCount = MMF銘柄_差分既存照合()
     Set plan = MMF銘柄_差分反映計画(ix, review, ledgers, appendedLedgers)
     Set saved = CreateObject("Scripting.Dictionary")
+    Application.Calculate
+    If Application.CalculationState <> xlDone Then Err.Raise vbObjectError + 984, , "復元試験前の再計算が未完了です。"
     If mSmokeDiagnostic Then mSmokeStage = "inbook_snapshot"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     ' Capture all affected ranges and protections before the first write.
@@ -4299,46 +4302,66 @@ Restore:
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     On Error Resume Next
     If started Then
+        ' Restore all affected sheets before checking any calculated values.
         For Each k In saved.Keys
             Err.Clear
             rec = plan(k): old = saved(k)
             Set target = ThisWorkbook.Worksheets(CStr(k))
             Set snap = ThisWorkbook.Worksheets(CStr(old(0)))
-            addr = CStr(old(1))
-            If target.ProtectContents Then target.Unprotect Password:="1234"
-            If CStr(rec(2)) = "summary" Then
-                target.UsedRange.UnMerge
-                target.UsedRange.Clear
+            phase = "inbook_restore_" & CStr(rec(2))
+            Call MMF銘柄_正式反映範囲復元(target, snap, rec, old)
+            If Err.Number <> 0 Then
+                If restoreStage = "" Then restoreStage = phase: restoreCode = Err.Number
+                restoreError = True
             End If
-            snap.Range(addr).Copy Destination:=target.Range(addr)
-            If CStr(rec(2)) = "history" Then
-                If target.AutoFilterMode Then target.AutoFilterMode = False
-                If CBool(old(6)) Then target.Range("A4:W" & target.Cells(target.Rows.Count, "A").End(xlUp).Row).AutoFilter
-            ElseIf CStr(rec(2)) = "summary" Then
-                target.PageSetup.PrintArea = CStr(old(3))
-                target.PageSetup.PrintTitleRows = CStr(old(4))
-            End If
-            If CBool(old(2)) Then target.Protect Password:="1234", AllowFiltering:=(CStr(rec(2)) = "history")
-            target.Calculate
-            If Err.Number <> 0 Then restoreError = True
-            Err.Clear
-            Call MMF銘柄_差分保全配列(old(5), target.Range(addr).FormulaR1C1)
-            If Err.Number <> 0 Or target.ProtectContents <> CBool(old(2)) Then restoreError = True
-            Err.Clear
-            Call MMF銘柄_差分保全配列(old(7), target.Range(addr).Value2)
-            If Err.Number <> 0 Then restoreError = True
         Next k
         Err.Clear
-        If MMF銘柄_差分既存照合() <> initialCount Or Err.Number <> 0 Then restoreError = True
+        Application.Calculate
+        If Err.Number <> 0 Or Application.CalculationState <> xlDone Then
+            If restoreStage = "" Then restoreStage = "inbook_restore_calc": restoreCode = Err.Number
+            restoreError = True
+        End If
+        For Each k In saved.Keys
+            Err.Clear
+            rec = plan(k): old = saved(k)
+            Set target = ThisWorkbook.Worksheets(CStr(k))
+            addr = CStr(old(1))
+            Call MMF銘柄_差分保全配列(old(5), target.Range(addr).FormulaR1C1)
+            If Err.Number <> 0 Or target.ProtectContents <> CBool(old(2)) Then
+                If restoreStage = "" Then restoreStage = "inbook_restore_formula_" & CStr(rec(2)): restoreCode = Err.Number
+                restoreError = True
+            End If
+            Err.Clear
+            Call MMF銘柄_差分保全配列(old(7), target.Range(addr).Value2)
+            If Err.Number <> 0 Then
+                If restoreStage = "" Then restoreStage = "inbook_restore_value_" & CStr(rec(2)): restoreCode = Err.Number
+                restoreError = True
+            End If
+        Next k
+        Err.Clear
+        If MMF銘柄_差分既存照合() <> initialCount Or Err.Number <> 0 Then
+            If restoreStage = "" Then restoreStage = "inbook_restore_history": restoreCode = Err.Number
+            restoreError = True
+        End If
     End If
     ix.Activate
     For Each snap In copies
         Err.Clear
-        If Not MMF銘柄_差分一時削除(snap) Then restoreError = True
+        If Not MMF銘柄_差分一時削除(snap) Then
+            If restoreStage = "" Then restoreStage = "inbook_restore_cleanup": restoreCode = Err.Number
+            restoreError = True
+        End If
     Next snap
     Application.CutCopyMode = False
     On Error GoTo 0
-    If restoreError Then Err.Raise vbObjectError + 984, , "正式反映試験の復元が不合格です。バックアップを保持してください。"
+    If restoreError Then
+        If mSmokeDiagnostic Then
+            mSmokeStage = restoreStage
+            mSmokeOriginalError = restoreCode
+            MMFDeltaWriteCheckpoint
+        End If
+        Err.Raise vbObjectError + 984, , "正式反映試験の復元が不合格です。バックアップを保持してください。"
+    End If
     If errNo <> 0 Then
         If mSmokeDiagnostic Then mSmokeStage = failureStage
         Err.Raise errNo, , errText
@@ -4346,6 +4369,30 @@ Restore:
     If mSmokeDiagnostic Then mSmokeStage = "inbook_pass"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
 End Sub
+
+' Strict per-sheet restore; the caller continues other restores even if one fails.
+Private Sub MMF銘柄_正式反映範囲復元(ByVal target As Worksheet, ByVal snap As Worksheet, ByVal rec As Variant, ByVal old As Variant)
+    Dim addr As String
+    If Not mSmokeMode Or ThisWorkbook.Name <> "smoke.xlsm" Then Err.Raise vbObjectError + 984, , "隔離試験以外の復元は禁止です。"
+    If Not (target.Parent Is ThisWorkbook) Or Not (snap.Parent Is ThisWorkbook) Then Err.Raise vbObjectError + 984, , "復元対象が不正です。"
+    If Not snap.Name Like "MMF_TMP_R####" Or target.Name Like "MMF_TMP_*" Then Err.Raise vbObjectError + 984, , "復元シート名が不正です。"
+    addr = CStr(old(1))
+    If target.ProtectContents Then target.Unprotect Password:="1234"
+    If CStr(rec(2)) = "summary" Then
+        target.Range(addr).UnMerge
+        target.Range(addr).Clear
+    End If
+    snap.Range(addr).Copy Destination:=target.Range(addr)
+    If CStr(rec(2)) = "history" Then
+        If target.AutoFilterMode Then target.AutoFilterMode = False
+        If CBool(old(6)) Then target.Range("A4:W" & target.Cells(target.Rows.Count, "A").End(xlUp).Row).AutoFilter
+    ElseIf CStr(rec(2)) = "summary" Then
+        target.PageSetup.PrintArea = CStr(old(3))
+        target.PageSetup.PrintTitleRows = CStr(old(4))
+    End If
+    If CBool(old(2)) Then target.Protect Password:="1234", AllowFiltering:=(CStr(rec(2)) = "history")
+End Sub
+
 
 Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As Worksheet, ByVal ledgers As Object, _
     ByVal appendedLedgers As Object, ByVal created As Collection, ByVal backupPath As String, _
