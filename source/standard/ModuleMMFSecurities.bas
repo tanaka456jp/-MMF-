@@ -2267,6 +2267,24 @@ Failed:
     Resume Finish
 End Sub
 
+' Only normalize separators/spacing, never substantive security name text.
+Private Function MMF銘柄_名称整形(ByVal label As String) As String
+    MMF銘柄_名称整形 = Replace(Replace(Replace(Trim$(label), "｜", ""), "　", ""), " ", "")
+End Function
+
+Private Function MMF銘柄_既存銘柄照合行(ByVal ix As Worksheet, ByVal code As String, ByVal label As String, ByVal ccy As String) As Long
+    Dim r As Long
+    For r = FIRST_INDEX To ix.Cells(ix.Rows.Count, "A").End(xlUp).Row
+        If MMF銘柄_文字(ix.Cells(r, 1).Value2) = code Then
+            If MMF銘柄_文字(ix.Cells(r, 3).Value2) <> ccy Or _
+               MMF銘柄_名称整形(MMF銘柄_文字(ix.Cells(r, 2).Value2)) <> MMF銘柄_名称整形(label) Then _
+                Err.Raise vbObjectError + 972, , "同一銘柄コードの名称・通貨が不一致：" & code
+            MMF銘柄_既存銘柄照合行 = r
+            Exit Function
+        End If
+    Next r
+End Function
+
 Public Sub MMF銘柄_差分候補()
     Dim ix As Worksheet, review As Worksheet, raw As Worksheet, balance As Worksheet, out As Worksheet
     Dim source As Workbook, file As Variant, a As Variant, meta As Variant
@@ -2275,6 +2293,8 @@ Public Sub MMF銘柄_差分候補()
     Dim headers As Variant, balanceHeaders As Variant, oldHeaders As Variant, item As Variant, data() As Variant, evidence() As Variant
     Dim closingDay As Double, snapshot As Variant, scopeYear As Long, excluded As Long
     Dim newEvidence As Object, identityState As String, newCount As Long
+    Dim accountLayout As Boolean, genStart As Double, specStart As Double, regRow As Long
+    Dim gen As Worksheet, spec As Worksheet
     Dim r As Long, c As Long, n As Long, last As Long, lastOld As Long, lastRaw As Long, countMissing As Long
     Dim code As String, ccy As String, label As String, kind As String, key As String, k As Variant
     Dim dayNo As Double, cutoff As Double, buy As Double, sell As Double, expected As Double, prior As Double, fx As Double
@@ -2334,8 +2354,14 @@ Public Sub MMF銘柄_差分候補()
     headers = Array("約定日", "取引区分", "買付数量", "買付単価", "売付数量", "外貨約定額", "円貨約定額", "受渡日", "原本の金額欄", "備考", "出典PDF", "PDF頁")
     balanceHeaders = Array("基準日", "銘柄", "通貨", "期末数量（原本）", "前期末数量", "当期買付数量", "当期売付数量", "当期増減（口）", "差額（口）", "判定", "出典PDF", "PDF頁")
     Set balance = source.Worksheets("残高照合")
-    If Not MMF銘柄_原本見出し(balance, balanceHeaders) Then Err.Raise vbObjectError + 972, , "残高照合の列構成が異なります。"
-    Call MMF銘柄_値入力を確認(balance.Range("A5:L" & balance.Cells(balance.Rows.Count, "A").End(xlUp).Row))
+    accountLayout = MMF銘柄_口座別残高形式(balance)
+    If accountLayout Then
+        If scopeYear = 0 Then Err.Raise vbObjectError + 972, , "口座別の原本は翌年分または同一年の更新原本として取り込んでください。"
+        Call MMF銘柄_口座別残高検証(balance)
+    Else
+        If Not MMF銘柄_原本見出し(balance, balanceHeaders) Then Err.Raise vbObjectError + 972, , "残高照合の列構成が異なります。"
+        Call MMF銘柄_値入力を確認(balance.Range("A5:L" & balance.Cells(balance.Rows.Count, "A").End(xlUp).Row))
+    End If
     For Each raw In source.Worksheets
         Select Case raw.Name
             Case "取引一覧（統合）", "分配金（参考）", "残高照合", "資料収録状況", "原本検証", "集計・注記"
@@ -2349,6 +2375,12 @@ Public Sub MMF銘柄_差分候補()
                         label = MMF銘柄_文字(raw.Range("A1").Value2)
                         If label = "" Or Not ccy Like "[A-Z][A-Z][A-Z]" Then Err.Raise vbObjectError + 972, , "銘柄名・通貨が不正です。"
                         code = raw.Name & "|" & ccy
+                        regRow = 0
+                        If accountLayout Then
+                            regRow = MMF銘柄_既存銘柄照合行(ix, code, label, ccy)
+                            If regRow > 0 Then label = MMF銘柄_文字(ix.Cells(regRow, 2).Value2)
+                        End If
+                        a = Empty
                         lastRaw = 5
                         For c = 1 To 12
                             lastRaw = Application.Max(lastRaw, raw.Cells(raw.Rows.Count, c).End(xlUp).Row)
@@ -2388,7 +2420,24 @@ Public Sub MMF銘柄_差分候補()
                             Next r
                             expected = MMF銘柄_原本期首(balance, raw.Name, ccy, a)
                         Else
-                            expected = MMF銘柄_無取引原本残高(balance, raw.Name, ccy, closingDay)
+                            If accountLayout Then
+                                expected = MMF銘柄_口座別期首(balance, raw.Name, ccy, a, "全体")
+                            Else
+                                expected = MMF銘柄_無取引原本残高(balance, raw.Name, ccy, closingDay)
+                            End If
+                        End If
+                        If accountLayout Then
+                            genStart = MMF銘柄_口座別期首(balance, raw.Name, ccy, a, "一般口座")
+                            specStart = MMF銘柄_口座別期首(balance, raw.Name, ccy, a, "特定口座")
+                            If Abs(genStart + specStart - expected) > 0.000001 Then Err.Raise vbObjectError + 972, , "原本の口座別年初数量と全体が不一致です。"
+                            If regRow > 0 Then
+                                Set gen = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(regRow, 4).Value2))
+                                Set spec = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(regRow, 5).Value2))
+                                If gen Is Nothing Or spec Is Nothing Then Err.Raise vbObjectError + 972, , "既存口座がありません。"
+                                If Abs(genStart - MMF銘柄_年初数量(gen, scopeYear)) > 0.000001 Or _
+                                   Abs(specStart - MMF銘柄_年初数量(spec, scopeYear)) > 0.000001 Then _
+                                    Err.Raise vbObjectError + 972, , "既存台帳と原本の口座別年初数量が不一致：" & raw.Name
+                            End If
                         End If
                         If scopeYear > 0 Then Call MMF銘柄_翌年原本期間確認(balance, raw.Name, ccy, scopeYear, expected)
                         snapshot = MMF銘柄_差分原本末(balance, raw.Name, ccy)
@@ -2415,7 +2464,13 @@ Public Sub MMF銘柄_差分候補()
         For c = 1 To 17
             data(n, c + 1) = item(c)
         Next c
-        If data(n, 1) = "追加候補・未確認" Then data(n, 20) = item(12)
+        If data(n, 1) = "追加候補・未確認" Then
+            data(n, 20) = item(12)
+            If accountLayout Then data(n, 19) = MMF銘柄_原本口座候補(Mid$(CStr(item(15)), 2))
+            If CStr(item(3)) <> "JPY" And MMF銘柄_数値(item(12)) = 0# Then
+                If CDbl(item(7)) > 0# Then data(n, 21) = "TTB" Else data(n, 21) = "TTS"
+            End If
+        End If
     Next n
     For Each k In oldCounts.Keys
         If Not seen.Exists(k) Then
@@ -2499,6 +2554,7 @@ Public Sub MMF銘柄_差分候補()
                 .Locked = False
                 .Interior.Color = RGB(255, 244, 202)
             End With
+            If accountLayout Then out.Cells(n + 4, 19).Locked = True
         End If
     Next n
     With out.Range("S5:S" & 4 + rows.Count).Validation
@@ -3274,7 +3330,7 @@ Private Function MMF銘柄_差分原本末(ByVal balance As Worksheet, ByVal she
     Dim r As Long, last As Long, hit As Long, dayNo As Double, qty As Double, pdf As String, page As String
     last = balance.Cells(balance.Rows.Count, "A").End(xlUp).Row
     For r = 6 To last
-        If MMF銘柄_文字(balance.Cells(r, 2).Value2) = sheetName And MMF銘柄_文字(balance.Cells(r, 3).Value2) = ccy Then hit = r
+        If MMF銘柄_文字(balance.Cells(r, 2).Value2) = MMF銘柄_原本残高名(balance, sheetName) And MMF銘柄_文字(balance.Cells(r, 3).Value2) = ccy Then hit = r
     Next r
     If hit = 0 Then Err.Raise vbObjectError + 975, , "原本期末残高がありません。"
     dayNo = MMF銘柄_差分日(balance.Cells(hit, 1).Value2)
@@ -4849,7 +4905,7 @@ End Sub
 Private Sub MMF銘柄_翌年原本期間確認(ByVal balance As Worksheet, ByVal sheetName As String, ByVal ccy As String, ByVal scopeYear As Long, ByVal expected As Double)
     Dim r As Long, hits As Long, dayNo As Double
     For r = 6 To balance.Cells(balance.Rows.Count, "A").End(xlUp).Row
-        If MMF銘柄_文字(balance.Cells(r, 2).Value2) = sheetName And MMF銘柄_文字(balance.Cells(r, 3).Value2) = ccy Then
+        If MMF銘柄_文字(balance.Cells(r, 2).Value2) = MMF銘柄_原本残高名(balance, sheetName) And MMF銘柄_文字(balance.Cells(r, 3).Value2) = ccy Then
             dayNo = MMF銘柄_差分日(balance.Cells(r, 1).Value2)
             If Year(CDate(dayNo)) <> scopeYear Then Err.Raise vbObjectError + 987, , "翌年以外の残高基準日が混在しています。"
             If hits = 0 Then
@@ -5162,7 +5218,7 @@ End Function
 Private Function MMF銘柄_新規原本ゼロ(ByVal balance As Worksheet, ByVal sheetName As String, ByVal ccy As String) As Boolean
     Dim r As Long, v As Variant
     For r = 6 To balance.Cells(balance.Rows.Count, "A").End(xlUp).Row
-        If MMF銘柄_文字(balance.Cells(r, 2).Value2) = sheetName And MMF銘柄_文字(balance.Cells(r, 3).Value2) = ccy Then
+        If MMF銘柄_文字(balance.Cells(r, 2).Value2) = MMF銘柄_原本残高名(balance, sheetName) And MMF銘柄_文字(balance.Cells(r, 3).Value2) = ccy Then
             v = balance.Cells(r, 5).Value2
             If MMF銘柄_文字(v) <> "" Then MMF銘柄_新規原本ゼロ = (MMF銘柄_数値(v) = 0#)
             Exit Function
