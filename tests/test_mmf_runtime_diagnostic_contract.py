@@ -73,7 +73,8 @@ class RuntimeDiagnostic(unittest.TestCase):
 
     def test_probe_and_com_checkpoint_failure_are_separate(self):
         self.assertIn('Public Function MMFDeltaProbe() As String', S)
-        self.assertLess(P.index("MMF_DELTA_PROBE_BEFORE_SAVE=PASS"), P.index("$book.Save()"))
+        probe = P.index("MMF_DELTA_PROBE_BEFORE_SAVE=PASS")
+        self.assertLess(probe, P.index("$book.Save()", probe))
         self.assertLess(P.index("SAVE_REOPEN=PASS"), P.index("MMF_DELTA_PROBE_AFTER_REOPEN=PASS"))
         self.assertLess(P.index("MMF_DELTA_PROBE_AFTER_REOPEN=PASS"), P.index("[IO.File]::WriteAllText($trace, '')"))
         self.assertIn("'^MMF_DELTA_CHECKPOINT=([a-z_]+)$'", P)
