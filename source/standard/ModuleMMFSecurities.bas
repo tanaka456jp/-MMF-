@@ -931,26 +931,99 @@ End Function
 
 ' 期首数量は残高照合の最初の原本数量－当期増減。
 ' 口座別配分・取得費は原本から推測せず、全四半期の合計数量だけ照合する。
+' Account-scoped balance reports contain derived H:J formulas. Never trust cached values.
+Private Function MMF銘柄_口座別残高形式(ByVal balance As Worksheet) As Boolean
+    MMF銘柄_口座別残高形式 = (MMF銘柄_文字(balance.Cells(5, 2).Value2) = "銘柄／口座")
+End Function
+
+Private Sub MMF銘柄_口座別残高検証(ByVal balance As Worksheet)
+    Dim r As Long, c As Long, last As Long, labels As Variant, expectedFormula As String
+    Dim delta As Double, difference As Double, label As String
+    labels = Array("基準日", "銘柄／口座", "通貨", "期末数量（原本）", "前期末数量", _
+                   "当期買付数量", "当期売付数量", "当期増減（口）", "差額（口）", "判定", "出典PDF", "PDF頁")
+    If Not MMF銘柄_原本見出し(balance, labels) Then Err.Raise vbObjectError + 967, , "口座別残高照合の列構成が異なります。"
+    last = balance.Cells(balance.Rows.Count, "A").End(xlUp).Row
+    Call MMF銘柄_値入力を確認(balance.Range("A5:G" & last))
+    Call MMF銘柄_値入力を確認(balance.Range("K5:L" & last))
+    Call MMF銘柄_値入力を確認(balance.Range("H5:J5"))
+    For r = 6 To last
+        label = MMF銘柄_文字(balance.Cells(r, 2).Value2)
+        If Not (label Like "*／全体" Or label Like "*／一般口座" Or label Like "*／特定口座") Then Err.Raise vbObjectError + 967, , "残高照合の口座区分が不明です。"
+        For c = 4 To 7
+            If MMF銘柄_文字(balance.Cells(r, c).Value2) = "" Or Not IsNumeric(balance.Cells(r, c).Value2) Then Err.Raise vbObjectError + 967, , "残高照合の数量欄が不正です。"
+            If MMF銘柄_数値(balance.Cells(r, c).Value2) < 0# Then Err.Raise vbObjectError + 967, , "残高照合の数量が負です。"
+        Next c
+        delta = CDbl(balance.Cells(r, 6).Value2) - CDbl(balance.Cells(r, 7).Value2)
+        difference = CDbl(balance.Cells(r, 4).Value2) - CDbl(balance.Cells(r, 5).Value2) - delta
+        If Abs(difference) > 0.000001 Then Err.Raise vbObjectError + 967, , "口座別残高の数量増減が一致しません。"
+        For c = 8 To 10
+            Select Case c
+                Case 8: expectedFormula = "=F" & r & "-G" & r
+                Case 9: expectedFormula = "=D" & r & "-E" & r & "-H" & r
+                Case 10: expectedFormula = "=IF(I" & r & "=0,""一致"",""要確認"")"
+            End Select
+            If balance.Cells(r, c).HasFormula Then
+                If StrComp(CStr(balance.Cells(r, c).Formula), expectedFormula, vbTextCompare) <> 0 Then Err.Raise vbObjectError + 967, , "残高照合に未対応の数式があります。"
+            Else
+                If c = 10 Then
+                    If MMF銘柄_文字(balance.Cells(r, c).Value2) <> "一致" Then Err.Raise vbObjectError + 967, , "残高照合の判定が不一致です。"
+                Else
+                    If Not IsNumeric(balance.Cells(r, c).Value2) Then Err.Raise vbObjectError + 967, , "残高照合の集計欄が不正です。"
+                    If Abs(CDbl(balance.Cells(r, c).Value2) - IIf(c = 8, delta, difference)) > 0.000001 Then Err.Raise vbObjectError + 967, , "残高照合の集計欄が不一致です。"
+                End If
+            End If
+        Next c
+    Next r
+End Sub
+
+Private Function MMF銘柄_原本残高名(ByVal balance As Worksheet, ByVal sheetName As String) As String
+    If MMF銘柄_口座別残高形式(balance) Then
+        MMF銘柄_原本残高名 = sheetName & "／全体"
+    Else
+        MMF銘柄_原本残高名 = sheetName
+    End If
+End Function
+
+Private Function MMF銘柄_原本口座候補(ByVal note As String) As String
+    ' The explicit general-account notation contains the text 特定対象, so test it first.
+    If note Like "一般口座*" Then
+        MMF銘柄_原本口座候補 = "一般口座"
+    ElseIf note = "特定対象" Or note Like "特定対象／*" Or note Like "特定口座*" Then
+        MMF銘柄_原本口座候補 = "特定口座"
+    End If
+End Function
+
 Private Function MMF銘柄_原本期首(ByVal balance As Worksheet, ByVal sheetName As String, _
                                 ByVal ccy As String, ByVal a As Variant) As Double
     Dim r As Long, i As Long, last As Long, baseQty As Double, expected As Double
     Dim day As Double, prevDay As Double, hits As Long, delta As Double
-    Dim grossBuy As Double, grossSell As Double, reportedQty As Double
+    Dim grossBuy As Double, grossSell As Double, reportedQty As Double, sourceDelta As Double
+    Dim accountLayout As Boolean, balanceName As String
+    accountLayout = MMF銘柄_口座別残高形式(balance)
+    balanceName = MMF銘柄_原本残高名(balance, sheetName)
     last = balance.Cells(balance.Rows.Count, "A").End(xlUp).Row
     i = 1
     For r = 6 To last
-        If MMF銘柄_文字(balance.Cells(r, 2).Value2) = sheetName And _
+        If MMF銘柄_文字(balance.Cells(r, 2).Value2) = balanceName And _
            MMF銘柄_文字(balance.Cells(r, 3).Value2) = ccy Then
             day = MMF銘柄_数値(balance.Cells(r, 1).Value2)
             If day <= prevDay Or day < 61# Or day > 2958465# Or day <> Fix(day) Then Err.Raise vbObjectError + 967, , "残高照合の日付が不正：" & sheetName
             If MMF銘柄_文字(balance.Cells(r, 4).Value2) = "" Or MMF銘柄_文字(balance.Cells(r, 6).Value2) = "" Or _
-               MMF銘柄_文字(balance.Cells(r, 7).Value2) = "" Or MMF銘柄_文字(balance.Cells(r, 8).Value2) = "" Then _
-                Err.Raise vbObjectError + 967, , "原本の期末数量・買付・売付・増減欄が不足：" & sheetName
-            If Not IsNumeric(balance.Cells(r, 8).Value2) Then Err.Raise vbObjectError + 967, , "原本増減が数値ではありません。"
+               MMF銘柄_文字(balance.Cells(r, 7).Value2) = "" Then _
+                Err.Raise vbObjectError + 967, , "原本の期末数量・買付・売付欄が不足：" & sheetName
+            If accountLayout Then
+                sourceDelta = MMF銘柄_数値(balance.Cells(r, 6).Value2) - MMF銘柄_数値(balance.Cells(r, 7).Value2)
+            Else
+                If Not IsNumeric(balance.Cells(r, 8).Value2) Then Err.Raise vbObjectError + 967, , "原本増減が数値ではありません。"
+                sourceDelta = CDbl(balance.Cells(r, 8).Value2)
+            End If
             reportedQty = MMF銘柄_数値(balance.Cells(r, 4).Value2)
             If hits = 0 Then
-                If Not IsNumeric(balance.Cells(r, 8).Value2) Then Err.Raise vbObjectError + 967, , "期首計算に必要な当期増減がありません。"
-                baseQty = MMF銘柄_数値(balance.Cells(r, 4).Value2) - CDbl(balance.Cells(r, 8).Value2)
+                If accountLayout Then
+                    baseQty = MMF銘柄_数値(balance.Cells(r, 4).Value2) - sourceDelta
+                Else
+                    baseQty = MMF銘柄_数値(balance.Cells(r, 4).Value2) - CDbl(balance.Cells(r, 8).Value2)
+                End If
                 If baseQty < 0 Then Err.Raise vbObjectError + 967, , "期首数量が負です。"
                 expected = baseQty
             Else
@@ -967,7 +1040,7 @@ Private Function MMF銘柄_原本期首(ByVal balance As Worksheet, ByVal sheetN
             delta = grossBuy - grossSell
             If Abs(grossBuy - MMF銘柄_数値(balance.Cells(r, 6).Value2)) > 0.000001 Or _
                Abs(grossSell - MMF銘柄_数値(balance.Cells(r, 7).Value2)) > 0.000001 Or _
-               Abs(delta - CDbl(balance.Cells(r, 8).Value2)) > 0.000001 Then _
+               Abs(delta - sourceDelta) > 0.000001 Then _
                 Err.Raise vbObjectError + 967, , "原本の買付・売付・増減数量が不一致：" & sheetName & "／残高照合" & r & "行"
             expected = expected + delta
             If Abs(expected - MMF銘柄_数値(balance.Cells(r, 4).Value2)) > 0.000001 Then
@@ -1063,8 +1136,12 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
     Set balance = source.Worksheets("残高照合")
     On Error GoTo Failed
     If balance Is Nothing Then Err.Raise vbObjectError + 967, , "原本の残高照合シートがありません。"
+    If MMF銘柄_口座別残高形式(balance) Then
+        Call MMF銘柄_口座別残高検証(balance)
+    Else
     If Not MMF銘柄_原本見出し(balance, balanceHeaders) Then Err.Raise vbObjectError + 967, , "残高照合の列構成が異なります。"
     Call MMF銘柄_値入力を確認(balance.Range("A5:L" & balance.Cells(balance.Rows.Count, "A").End(xlUp).Row))
+    End If
     For Each raw In source.Worksheets
         Select Case raw.Name
             Case "取引一覧（統合）", "分配金（参考）", "残高照合", "資料収録状況", "原本検証", "集計・注記"
@@ -1106,13 +1183,18 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
                             If MMF銘柄_数値(a(r, 6)) <= 0 Then Err.Raise vbObjectError + 967, , "外貨約定額がありません。"
                             note = MMF銘柄_文字(a(r, 10))
                             page = MMF銘柄_文字(a(r, 12))
-                            ' D・L・M・Pは確認入力。特定対象の記載があっても実際の口座を確定しない。
+                            ' D・L・M・Pは確認入力。明記された口座・標準為替区分は候補を初期表示する。
                             item = Array("'" & code, "'" & label, ccy, Empty, dt, kind, _
                                          a(r, 3), a(r, 4), a(r, 5), a(r, 6), a(r, 7), Empty, Empty, _
                                          "'" & note & "／出典：" & MMF銘柄_文字(a(r, 11)) & " p." & page & "／原本行：" & detail, _
                                          Empty, Empty, "'" & raw.Name, r + 5, "'" & MMF銘柄_文字(a(r, 11)), _
-                                         "'" & page, IIf(InStr(note, "特定対象") > 0, "特定対象（参考）", "口座未確認"), _
+                                         "'" & page, IIf(MMF銘柄_原本口座候補(note) <> "", MMF銘柄_原本口座候補(note) & "（参考）", "口座未確認"), _
                                          a(r, 8), "'" & MMF銘柄_文字(a(r, 9)))
+                            ' Prefill explicit account and standard FX category, keeping the rate override editable.
+                            If MMF銘柄_原本口座候補(note) <> "" Then item(3) = MMF銘柄_原本口座候補(note)
+                            If ccy <> "JPY" And MMF銘柄_数値(a(r, 7)) = 0# Then
+                                If MMF銘柄_数値(a(r, 5)) > 0# Then item(11) = "TTB" Else item(11) = "TTS"
+                            End If
                             allTrades.Add item
                             If allTrades.Count > 100000 Then Err.Raise vbObjectError + 967, , "全明細上限を超えました。"
                         Next r
@@ -1139,7 +1221,7 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
     Set review = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
     review.Name = REVIEW_SHEET
     review.Range("A1").Value2 = REVIEW_TITLE
-    review.Range("A3").Value2 = "黄色欄：D口座、K円貨またはL為替区分/M指定レート、P金額確認。Uは参考。フィルター・選択行から一括設定できます。"
+    review.Range("A3").Value2 = "口座明記・TTS/TTBは初期表示済。黄色欄は修正可能。口座不明・金額確認のみ確認し、期首残高を入力してください。"
     review.Range("A4:W4").Value = Array("銘柄コード", "銘柄名", "通貨", "口座区分", "約定日", "取引区分", "買付数量", "買付単価", _
                                         "売付数量", "外貨約定額", "円貨約定額", "為替区分", "指定レート", "備考", "期首ゼロ確認", "金額確認", _
                                         "元シート", "原本行", "出典PDF", "PDF頁", "口座参考", "受渡日", "原本金額欄")
