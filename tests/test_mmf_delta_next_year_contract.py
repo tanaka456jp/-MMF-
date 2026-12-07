@@ -40,6 +40,14 @@ class NextYearContracts(unittest.TestCase):
         self.assertIn('data(n, 21) = "TTB" Else data(n, 21) = "TTS"', P)
         self.assertIn('MMF銘柄_原本残高名(balance, sheetName)', B)
 
+    def test_native_account_default_applies_to_both_layouts_without_locking_legacy(self):
+        self.assertIn('data(n, 19) = MMF銘柄_原本口座候補(Mid$(CStr(item(15)), 2))', P)
+        self.assertNotIn('If accountLayout Then data(n, 19)', P)
+        self.assertIn('If accountLayout Then out.Cells(n + 4, 19).Locked = True', P)
+        history = S.split("Private Function MMF銘柄_差分履歴検証(", 1)[1].split("End Function", 1)[0]
+        self.assertIn('MMF銘柄_原本口座候補(MMF銘柄_文字(candidate.Cells(r, 16).Value2)) & "（参考）"', history)
+        self.assertNotIn('"特定対象（参考）", "口座未確認"', history)
+
     def test_name_separator_compatibility_preserves_existing_identity(self):
         identity = S.split("Private Function MMF銘柄_既存銘柄照合行(", 1)[1].split("End Function", 1)[0]
         self.assertIn('= code Then', identity)
