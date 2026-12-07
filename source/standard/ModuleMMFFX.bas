@@ -157,36 +157,45 @@ End Function
 
 ' Automatic acquisition shares the existing MURC provider and the MMF lookup table.
 ' Only missing dates are appended; existing/manual data is never cleared or replaced.
-Public Sub MMF為替_必要年取得(ByVal review As Worksheet)
+Public Sub MMF為替_必要年取得(ByVal review As Worksheet, Optional ByVal delta As Boolean = False)
     Dim years As Object, yearKey As Variant, r As Long, last As Long, rate As Variant
     Dim ccy As String, fxType As String, tradeDay As Long
+    Dim currencyCol As Long, yenCol As Long, typeCol As Long, specifiedCol As Long
+    currencyCol = 3: yenCol = 11: typeCol = 12: specifiedCol = 13
+    If delta Then
+        currencyCol = 4: yenCol = 20: typeCol = 21: specifiedCol = 22
+    End If
     Set years = CreateObject("Scripting.Dictionary")
     last = review.Cells(review.Rows.Count, "A").End(xlUp).Row
     For r = 5 To last
-        ccy = UCase$(Trim$(CStr(review.Cells(r, 3).Value2)))
-        If MMF為替_自動換算対象(ccy, review.Cells(r, 11).Value2, review.Cells(r, 13).Value2) Then
-            fxType = UCase$(Trim$(CStr(review.Cells(r, 12).Value2)))
-            If fxType <> "TTS" And fxType <> "TTB" And fxType <> "TTM" Then GoTo MissingRate
-            If Not MMF為替_日付シリアル(review.Cells(r, 5).Value2, tradeDay) Then GoTo MissingRate
-            rate = MMF為替_取得(review.Cells(r, 5).Value2, fxType, ccy)
-            If IsError(rate) Then years(CStr(Year(CDate(tradeDay)))) = True
+        If Not delta Or CStr(review.Cells(r, 1).Value2) = "追加候補・未確認" Then
+            ccy = UCase$(Trim$(CStr(review.Cells(r, currencyCol).Value2)))
+            If MMF為替_自動換算対象(ccy, review.Cells(r, yenCol).Value2, review.Cells(r, specifiedCol).Value2) Then
+                fxType = UCase$(Trim$(CStr(review.Cells(r, typeCol).Value2)))
+                If fxType <> "TTS" And fxType <> "TTB" And fxType <> "TTM" Then GoTo MissingRate
+                If Not MMF為替_日付シリアル(review.Cells(r, 5).Value2, tradeDay) Then GoTo MissingRate
+                rate = MMF為替_取得(review.Cells(r, 5).Value2, fxType, ccy)
+                If IsError(rate) Then years(CStr(Year(CDate(tradeDay)))) = True
+            End If
         End If
     Next r
     For Each yearKey In years.Keys
         Call MMF為替_年データ追記(CLng(yearKey))
     Next yearKey
     For r = 5 To last
-        ccy = UCase$(Trim$(CStr(review.Cells(r, 3).Value2)))
-        If MMF為替_自動換算対象(ccy, review.Cells(r, 11).Value2, review.Cells(r, 13).Value2) Then
-            rate = MMF為替_取得(review.Cells(r, 5).Value2, review.Cells(r, 12).Value2, ccy)
-            If IsError(rate) Then GoTo MissingRate
+        If Not delta Or CStr(review.Cells(r, 1).Value2) = "追加候補・未確認" Then
+            ccy = UCase$(Trim$(CStr(review.Cells(r, currencyCol).Value2)))
+            If MMF為替_自動換算対象(ccy, review.Cells(r, yenCol).Value2, review.Cells(r, specifiedCol).Value2) Then
+                rate = MMF為替_取得(review.Cells(r, 5).Value2, review.Cells(r, typeCol).Value2, ccy)
+                If IsError(rate) Then GoTo MissingRate
+            End If
         End If
     Next r
     Exit Sub
 MissingRate:
     review.Activate
-    Application.Goto review.Cells(r, 12), True
-    Err.Raise vbObjectError + 707, , "為替レートを確認できません。取込確認の " & r & " 行の通貨・日付・為替区分を確認し、必要なら指定レートを入力してください。"
+    Application.Goto review.Cells(r, typeCol), True
+    Err.Raise vbObjectError + 707, , "為替レートを確認できません。" & review.Name & " の " & r & " 行の通貨・日付・為替区分を確認し、必要なら指定レートを入力してください。"
 End Sub
 
 Private Function MMF為替_自動換算対象(ByVal ccy As String, ByVal yen As Variant, ByVal specifiedRate As Variant) As Boolean
