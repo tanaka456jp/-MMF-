@@ -4261,10 +4261,17 @@ Private Sub MMF銘柄_正式反映計画試験(ByVal ix As Worksheet, ByVal revi
         End If
         n = n + 1
         If Not MMF銘柄_シート("MMF_TMP_R" & Format$(n, "0000")) Is Nothing Then Err.Raise vbObjectError + 984, , "復元用シートが衝突しています。"
-        target.Copy After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
-        Set snap = ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
+        ' Worksheets.Copy can insert before hidden trailing sheets. Use the
+        ' object returned by Add and copy only the exact rollback range.
+        Set snap = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
         copies.Add snap
         snap.Name = "MMF_TMP_R" & Format$(n, "0000")
+        If snap Is target Or snap Is src Then Err.Raise vbObjectError + 984, , "退避先が既存シートです。"
+        target.Range(restoreAddr).Copy Destination:=snap.Range(restoreAddr)
+        If CStr(rec(2)) = "history" Then
+            If Application.CountA(snap.Range(restoreAddr)) <> 0 Then Err.Raise vbObjectError + 984, , "履歴の退避先が空欄ではありません。"
+        End If
+        Call MMF銘柄_差分保全配列(target.Range(restoreAddr).FormulaR1C1, snap.Range(restoreAddr).FormulaR1C1)
         targets.Add CStr(k), target
         snapshots.Add CStr(k), snap
         saved.Add CStr(k), Array(snap.Name, restoreAddr, target.ProtectContents, target.PageSetup.PrintArea, target.PageSetup.PrintTitleRows, target.Range(restoreAddr).FormulaR1C1, target.AutoFilterMode, target.Range(restoreAddr).Value2)
