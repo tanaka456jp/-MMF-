@@ -46,7 +46,20 @@ class ExcelSmokeContracts(unittest.TestCase):
         self.assertLess(SCRIPT.index("AUTO_FX_PUBLIC_REFERENCE=PASS"), SCRIPT.index("synthetic transfer chronology"))
         self.assertIn("FX invoke annual acquisition VBA", SCRIPT)
         self.assertIn("Compiled synthetic base hash changed", SCRIPT)
-        self.assertIn("FX cache changed during identical second request", SCRIPT)
+        self.assertIn("ModuleMMFFX.MMFAutoFXPublicSelfTest", SCRIPT)
+        self.assertIn("FX initial working copy hash differs from template", SCRIPT)
+        self.assertIn("FX test workbook path differs from working copy", SCRIPT)
+        code = (ROOT / "source/standard/ModuleMMFFX.bas").read_text(encoding="utf-8")
+        native = code.split("Public Function MMFAutoFXPublicSelfTest()", 1)[1].split("End Function", 1)[0]
+        for guard in ('ThisWorkbook.ReadOnly', 'ThisWorkbook.Name <> "smoke.xlsm"',
+                      'Like "mmf-excel-*"', 'Application.Workbooks.Count <> 1',
+                      'Application.AutomationSecurity <> 3', 'Application.EnableEvents'):
+            self.assertLess(native.index(guard), native.index("fx.UsedRange.ClearContents"))
+        self.assertEqual(native.count("Call MMF為替_必要年取得(review)"), 2)
+        self.assertEqual(native.count("Abs(CDbl(actual) - CDbl(expected(i)))"), 2)
+        self.assertIn("Array(157.56, 155.56, 156.56, 106.82, 102.82, 104.82)", native)
+        self.assertIn("If fx.Cells(fx.Rows.Count, 1).End(xlUp).Row <> lastRow Then GoTo Failed", native)
+        self.assertNotIn("ThisWorkbook.Save", native)
 
     def test_readiness_checks_before_smoke(self):
         self.assertLess(WORKFLOW.index("Test-MmfExcelReadiness.ps1"), WORKFLOW.index("Test-MmfExcel.ps1"))
