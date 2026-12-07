@@ -227,6 +227,75 @@ Public Function MMFAutoFXPolicySelfTest() As String
     MMFAutoFXPolicySelfTest = "PASS"
 End Function
 
+' Public-provider acceptance only in the disposable, dedicated runner workbook.
+' This entry point never saves the workbook. All guards run before any write.
+Public Function MMFAutoFXPublicSelfTest() As String
+    Dim fs As Object, fx As Worksheet, review As Worksheet, ws As Worksheet
+    Dim i As Long, dayValue As Double, rates As Variant, codes As Variant, expected As Variant
+    Dim actual As Variant, lastRow As Long, stage As String, errorNo As Long
+    On Error GoTo Failed
+    stage = "isolation"
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    If ThisWorkbook.ReadOnly Or ThisWorkbook.Name <> "smoke.xlsm" Or _
+        Not fs.GetFileName(ThisWorkbook.Path) Like "mmf-excel-*" Then GoTo Failed
+    stage = "workbook_count"
+    If Application.Workbooks.Count <> 1 Then
+        MMFAutoFXPublicSelfTest = "FX_FAILURE=workbook_count; COUNT=" & CStr(Application.Workbooks.Count)
+        Exit Function
+    End If
+    stage = "isolation_settings"
+    If Application.EnableEvents Or Application.DisplayAlerts Or ThisWorkbook.Date1904 Then GoTo Failed
+    If Application.AutomationSecurity <> 3 Then GoTo Failed
+    Application.Calculation = xlCalculationManual
+    stage = "destination"
+    Set fx = ThisWorkbook.Worksheets(MMF_FX_DATA)
+    If fx.ProtectContents Or fx.UsedRange.CountLarge > 2000000# Then GoTo Failed
+    For Each ws In ThisWorkbook.Worksheets
+        If ws.Name = "SyntheticFXReview" Then GoTo Failed
+    Next ws
+    stage = "fixture"
+    fx.UsedRange.ClearContents
+    Set review = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    review.Name = "SyntheticFXReview"
+    dayValue = CDbl(DateSerial(2025, 12, 30))
+    codes = Array("USD", "USD", "USD", "AUD", "AUD", "AUD")
+    rates = Array("TTS", "TTB", "TTM", "TTS", "TTB", "TTM")
+    ' Independent reference: https://www.murc-kawasesouba.jp/fx/past/index.php?id=251230
+    expected = Array(157.56, 155.56, 156.56, 106.82, 102.82, 104.82)
+    For i = 0 To 5
+        review.Cells(i + 5, 1).Value2 = "synthetic"
+        review.Cells(i + 5, 3).Value2 = codes(i)
+        review.Cells(i + 5, 5).Value2 = dayValue
+        review.Cells(i + 5, 12).Value2 = rates(i)
+    Next i
+    stage = "policy"
+    If MMFAutoFXPolicySelfTest() <> "PASS" Then GoTo Failed
+    stage = "acquire"
+    Call MMF為替_必要年取得(review)
+    stage = "compare"
+    For i = 0 To 5
+        actual = MMF為替_取得(dayValue, rates(i), codes(i))
+        If IsError(actual) Then GoTo Failed
+        If Not IsNumeric(actual) Then GoTo Failed
+        If Abs(CDbl(actual) - CDbl(expected(i))) > 0.00000001 Then GoTo Failed
+    Next i
+    stage = "cache_reuse"
+    lastRow = fx.Cells(fx.Rows.Count, 1).End(xlUp).Row
+    Call MMF為替_必要年取得(review)
+    If fx.Cells(fx.Rows.Count, 1).End(xlUp).Row <> lastRow Then GoTo Failed
+    For i = 0 To 5
+        actual = MMF為替_取得(dayValue, rates(i), codes(i))
+        If IsError(actual) Then GoTo Failed
+        If Not IsNumeric(actual) Then GoTo Failed
+        If Abs(CDbl(actual) - CDbl(expected(i))) > 0.00000001 Then GoTo Failed
+    Next i
+    MMFAutoFXPublicSelfTest = "PASS"
+    Exit Function
+Failed:
+    errorNo = Err.Number
+    MMFAutoFXPublicSelfTest = "FX_FAILURE=" & stage & "; VBA_ERROR=" & CStr(errorNo)
+End Function
+
 ' Retain the legacy manual year selection (previous year + selected year).
 ' Both the legacy entry point and automatic calculation now use one downloader.
 Public Sub MMF為替_指定年取得(ByVal yearInput As String)
