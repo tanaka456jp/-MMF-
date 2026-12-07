@@ -50,6 +50,19 @@ class NextYearContracts(unittest.TestCase):
         self.assertEqual(normalize("Synthetic｜USD Fund"), normalize("Synthetic　USD　Fund"))
         self.assertNotEqual(normalize("Synthetic USD Fund"), normalize("Synthetic AUD Fund"))
 
+    def test_pending_import_resume_and_single_confirmation_trial(self):
+        entry = S.split("Public Sub MMF銘柄_追加取込案内()", 1)[1].split("End Sub", 1)[0]
+        self.assertLess(entry.index("pending.Activate"), entry.index("choice = MsgBox"))
+        flow = S.split("Public Sub MMF銘柄_追加一括確認試算()", 1)[1].split("End Sub", 1)[0]
+        self.assertIn('Call MMF銘柄_値入力を確認(ws.Range("A4:W" & last))', flow)
+        self.assertIn('If inputState <> "入力確認済候補" Then', flow)
+        self.assertIn('If target.Locked Then', flow)
+        self.assertIn('ElseIf status = "取込確認表一致候補" Then', flow)
+        self.assertLess(flow.index("vbDefaultButton2"), flow.index('ws.Cells(CLng(rowKey), 23).Value2 = "確認済"'))
+        self.assertIn('Call MMF銘柄_差分試算', flow)
+        self.assertNotIn("SaveAs", flow)
+        self.assertNotIn("差分複製出力", flow)
+
     def test_independent_carry_quantity_and_cost(self):
         gen_qty, gen_cost, spec_qty, spec_cost = map(D,(160,48000,50,18000))
         self.assertEqual(gen_qty + spec_qty,D(210))
