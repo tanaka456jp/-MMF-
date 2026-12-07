@@ -2506,7 +2506,7 @@ Public Sub MMF銘柄_差分候補()
         Next c
         If data(n, 1) = "追加候補・未確認" Then
             data(n, 20) = item(12)
-            If accountLayout Then data(n, 19) = MMF銘柄_原本口座候補(Mid$(CStr(item(15)), 2))
+            data(n, 19) = MMF銘柄_原本口座候補(Mid$(CStr(item(15)), 2))
             If CStr(item(3)) <> "JPY" And MMF銘柄_数値(item(12)) = 0# Then
                 If CDbl(item(7)) > 0# Then data(n, 21) = "TTB" Else data(n, 21) = "TTS"
             End If
@@ -3711,7 +3711,7 @@ Private Function MMF銘柄_差分履歴検証(ByVal review As Worksheet, ByVal c
                 candidate.Cells(r, 19).Value2, item(0), item(1), item(2), item(3), item(4), item(5), item(6), item(7), item(8), note, _
                 Empty, candidate.Cells(r, 23).Value2, candidate.Cells(r, 17).Value2, candidate.Cells(r, 18).Value2, _
                 candidate.Cells(r, 10).Value2, candidate.Cells(r, 11).Value2, _
-                IIf(InStr(MMF銘柄_文字(candidate.Cells(r, 16).Value2), "特定対象") > 0, "特定対象（参考）", "口座未確認"), _
+                MMF銘柄_原本口座候補(MMF銘柄_文字(candidate.Cells(r, 16).Value2)) & "（参考）", _
                 candidate.Cells(r, 14).Value2, candidate.Cells(r, 15).Value2)
             n = n + 1
             If n > total Then Err.Raise vbObjectError + 979, , "履歴追加件数が不一致です。"
