@@ -84,19 +84,24 @@ try {
         if (Test-Path -LiteralPath $fxCopy) { throw 'FX test copy already exists' }
         $compiledHash = (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash
         Copy-Item -LiteralPath $copy -Destination $fxCopy
+        $stage = 'FX reopen isolated compiled workbook'
         $excel.AutomationSecurity = 1
         $book = $excel.Workbooks.Open($fxCopy, 0, $false)
         $excel.AutomationSecurity = 3
         if ($book.ReadOnly -or $book.FullName -ne $fxCopy -or $excel.Workbooks.Count -ne 1) { throw 'FX test copy not isolated' }
+        $stage = 'FX resolve public macro names'
         $fxSource = [IO.File]::ReadAllText((Join-Path $root 'source/standard/ModuleMMFFX.bas'), [Text.Encoding]::UTF8)
         $fxSheetMatch = [regex]::Match($fxSource, '(?m)^Private Const MMF_FX_DATA As String = "([^"]+)"')
         $fxAcquireMatch = [regex]::Match($fxSource, '(?m)^Public Sub (MMF[^\r\n(]+)\(ByVal review As Worksheet')
         $fxLookupMatch = [regex]::Match($fxSource, '(?m)^Public Function (MMF[^\r\n(]+)\(ByVal tradeDate As Variant')
         if (-not ($fxSheetMatch.Success -and $fxAcquireMatch.Success -and $fxLookupMatch.Success)) { throw 'FX public entry points missing' }
+        $stage = 'FX resolve destination worksheet'
         $fxSheet = $book.Worksheets.Item($fxSheetMatch.Groups[1].Value)
         if ($fxSheet.ProtectContents) { throw 'FX sheet unexpectedly protected' }
         # Only the disposable compiled copy is cleared, never the versioned template.
-        $fxSheet.UsedRange.ClearContents()
+        $stage = 'FX clear disposable cache'
+        $fxSheet.UsedRange.ClearContents() | Out-Null
+        $stage = 'FX create review worksheet'
         $fxReview = $book.Worksheets.Add()
         $fxReview.Name = 'SyntheticFXReview'
         $day = [double]([datetime]'2025-12-30').ToOADate()
@@ -108,24 +113,28 @@ try {
             @{ Currency = 'AUD'; RateType = 'TTB'; Expected = 102.82 },
             @{ Currency = 'AUD'; RateType = 'TTM'; Expected = 104.82 }
         )
+        $stage = 'FX populate review using COM reflection'
         for ($i = 0; $i -lt $checks.Count; $i++) {
             $row = $i + 5
-            $fxReview.Cells.Item($row, 1).Value2 = 'synthetic'
-            $fxReview.Cells.Item($row, 3).Value2 = $checks[$i].Currency
-            $dateCell = $fxReview.Cells.Item($row, 5)
-            [void]$dateCell.GetType().InvokeMember('Value2', [Reflection.BindingFlags]::SetProperty, $null, $dateCell, @($day))
-            [void][Runtime.InteropServices.Marshal]::ReleaseComObject($dateCell)
-            $fxReview.Cells.Item($row, 12).Value2 = $checks[$i].RateType
+            $values = @{ 1 = 'synthetic'; 3 = [string]$checks[$i].Currency; 5 = $day; 12 = [string]$checks[$i].RateType }
+            foreach ($col in @(1, 3, 5, 12)) {
+                $fxCell = $fxReview.Cells.Item($row, $col)
+                [void]$fxCell.GetType().InvokeMember('Value2', [Reflection.BindingFlags]::SetProperty, $null, $fxCell, @($values[$col]))
+                [void][Runtime.InteropServices.Marshal]::ReleaseComObject($fxCell)
+            }
         }
         $acquire = "'" + $book.Name + "'!ModuleMMFFX." + $fxAcquireMatch.Groups[1].Value
         $lookup = "'" + $book.Name + "'!ModuleMMFFX." + $fxLookupMatch.Groups[1].Value
+        $stage = 'FX manual rate precedence policy'
         if ([string]$excel.Run(("'" + $book.Name + "'!ModuleMMFFX.MMFAutoFXPolicySelfTest")) -cne 'PASS') { throw 'FX override policy failed' }
+        $stage = 'FX invoke annual acquisition VBA'
         $excel.Run($acquire, $fxReview) | Out-Null
         $stage = 'live public MURC FX reference comparison'
         foreach ($check in $checks) {
             $actual = $excel.Run($lookup, $day, $check.RateType, $check.Currency)
             if ([math]::Abs([double]$actual - [double]$check.Expected) -gt 0.00000001) { throw 'Public FX reference mismatch' }
         }
+        $stage = 'FX verify cache idempotence'
         $lastFxRow = $fxSheet.Cells.Item($fxSheet.Rows.Count, 1).End(-4162).Row
         $excel.Run($acquire, $fxReview) | Out-Null
         if ($fxSheet.Cells.Item($fxSheet.Rows.Count, 1).End(-4162).Row -ne $lastFxRow) { throw 'FX cache changed during identical second request' }
