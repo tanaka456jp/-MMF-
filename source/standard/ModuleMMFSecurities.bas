@@ -4406,7 +4406,8 @@ End Sub
 ' CI専用。顧客ファイルを受け取らず、専用の空のコピー内で架空データだけを作成する。
 Private Sub MMF銘柄_合成口座別原本試験()
     Dim wb As Workbook, raw As Worksheet, bal As Worksheet, review As Worksheet, opening As Worksheet, ix As Worksheet
-    Dim fs As Object, filePath As String, i As Long, r As Long, c As Long, firstRow As Long
+    Dim fs As Object, filePath As String, i As Long, r As Long, c As Long, beginQty As Double
+    Dim gen As Worksheet, spec As Worksheet, summary As Worksheet, ws As Worksheet, prefix As String
     Dim ccy As String, code As String, qty As Double, priorEvents As Boolean, priorAlerts As Boolean
     Dim errorNo As Long, errorText As String, fixtureCreated As Boolean, stageStarted As Boolean
     On Error GoTo Failed
@@ -4429,7 +4430,8 @@ Private Sub MMF銘柄_合成口座別原本試験()
         For c = 1 To 3
             r = 6 + (i - 1) * 3 + c - 1
             qty = Choose(c, 150#, 100#, 50#)
-            bal.Range("A" & r & ":L" & r).Value = Array(CDbl(DateSerial(2025, 3, 31)), code & "／" & Choose(c, "全体", "一般口座", "特定口座"), ccy, qty, 0#, qty, 0#, Empty, Empty, Empty, "fixture.pdf", "3")
+            beginQty = Choose(c, 30#, 10#, 20#)
+            bal.Range("A" & r & ":L" & r).Value = Array(CDbl(DateSerial(2025, 3, 31)), code & "／" & Choose(c, "全体", "一般口座", "特定口座"), ccy, qty + beginQty, beginQty, qty, 0#, Empty, Empty, Empty, "fixture.pdf", "3")
             bal.Cells(r, 8).Formula = "=F" & r & "-G" & r
             bal.Cells(r, 9).Formula = "=D" & r & "-E" & r & "-H" & r
             bal.Cells(r, 10).Formula = "=IF(I" & r & "=0,""一致"",""要確認"")"
@@ -4449,12 +4451,31 @@ Private Sub MMF銘柄_合成口座別原本試験()
     If opening.Cells(opening.Rows.Count, "A").End(xlUp).Row <> 10 Then Err.Raise vbObjectError + 986, , "3銘柄6口座が一致しません。"
     For r = 5 To 10 Step 2
         If review.Cells(r, 4).Value2 <> "一般口座" Or review.Cells(r + 1, 4).Value2 <> "特定口座" Then Err.Raise vbObjectError + 986, , "新形式の口座判定が不一致です。"
-        If opening.Cells(r, 11).Value2 <> 0# Or opening.Cells(r + 1, 11).Value2 <> 0# Then Err.Raise vbObjectError + 986, , "新形式の開始数量が不一致です。"
+        If opening.Cells(r, 11).Value2 <> 10# Or opening.Cells(r + 1, 11).Value2 <> 20# Then Err.Raise vbObjectError + 986, , "新形式の開始数量が不一致です。"
+        opening.Cells(r, 5).Resize(1, 4).Value = Array(10#, 10#, 1000#, "確認済")
+        opening.Cells(r + 1, 5).Resize(1, 4).Value = Array(20#, 20#, 2000#, "確認済")
     Next r
     review.Cells(5, 4).Value2 = "特定口座"
     Call MMF銘柄_合成口座変更拒否(review)
     review.Cells(5, 4).Value2 = "一般口座"
     Call MMF銘柄_原本口座変更検査(review, 10)
+    review.Range("P5:P10").Value2 = "確認済"
+    Call MMF銘柄_取込実行(True)
+    If ix.Cells(ix.Rows.Count, "A").End(xlUp).Row <> 7 Then Err.Raise vbObjectError + 986, , "3銘柄の一覧が一致しません。"
+    For i = 1 To 3
+        prefix = "S" & Format$(i, "0000") & "_"
+        Set gen = MMF銘柄_シート(prefix & "一般口座")
+        Set spec = MMF銘柄_シート(prefix & "特定口座")
+        Set summary = MMF銘柄_シート(prefix & "口座別まとめ")
+        If gen Is Nothing Or spec Is Nothing Or summary Is Nothing Then Err.Raise vbObjectError + 986, , "3銘柄9シートが不足しています。"
+        Call MMF銘柄_差分まとめ数値(gen.Range("T12").Value2, 110#)
+        Call MMF銘柄_差分まとめ数値(gen.Range("U12").Value2, 110#)
+        Call MMF銘柄_差分まとめ数値(gen.Range("V12").Value2, 16000#)
+        Call MMF銘柄_差分まとめ数値(spec.Range("T12").Value2, 70#)
+        Call MMF銘柄_差分まとめ数値(spec.Range("U12").Value2, 70#)
+        Call MMF銘柄_差分まとめ数値(spec.Range("V12").Value2, 9500#)
+        Call MMF銘柄_差分まとめ行照合(gen, spec, summary)
+    Next i
     GoTo CleanUp
 Failed:
     errorNo = Err.Number: errorText = Err.Description
@@ -4466,7 +4487,19 @@ CleanUp:
         Set opening = MMF銘柄_シート(OPENING_SHEET)
         Set ix = MMF銘柄_一覧取得()
         Application.DisplayAlerts = False
-        If Not ix Is Nothing Then ix.Activate
+        If Not ix Is Nothing Then
+            ix.Activate
+            For i = 1 To 3
+                prefix = "S" & Format$(i, "0000") & "_"
+                For c = 1 To 3
+                    Set ws = MMF銘柄_シート(prefix & Choose(c, "一般口座", "特定口座", "口座別まとめ"))
+                    If Not ws Is Nothing Then ws.Delete
+                Next c
+            Next i
+            ix.Range("A5:F7").Hyperlinks.Delete
+            ix.Range("A5:F7").ClearContents
+            ix.Range("D3").ClearContents
+        End If
         If Not review Is Nothing Then review.Delete
         If Not opening Is Nothing Then opening.Delete
         Call MMF銘柄_確認待ち表示解除
