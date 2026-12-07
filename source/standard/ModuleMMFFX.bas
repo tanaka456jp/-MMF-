@@ -154,6 +154,151 @@ Private Function MMF為替_通貨コード(ByVal rawLabel As String) As String
     MMF為替_通貨コード = code
 End Function
 
+
+' Automatic acquisition shares the existing MURC provider and the MMF lookup table.
+' Only missing dates are appended; existing/manual data is never cleared or replaced.
+Public Sub MMF為替_必要年取得(ByVal review As Worksheet)
+    Dim years As Object, yearKey As Variant, r As Long, last As Long, rate As Variant
+    Dim ccy As String, fxType As String, tradeDay As Long
+    Set years = CreateObject("Scripting.Dictionary")
+    last = review.Cells(review.Rows.Count, "A").End(xlUp).Row
+    For r = 5 To last
+        ccy = UCase$(Trim$(CStr(review.Cells(r, 3).Value2)))
+        If ccy <> "JPY" And Val(CStr(review.Cells(r, 11).Value2)) = 0# And Val(CStr(review.Cells(r, 13).Value2)) = 0# Then
+            fxType = UCase$(Trim$(CStr(review.Cells(r, 12).Value2)))
+            If fxType <> "TTS" And fxType <> "TTB" And fxType <> "TTM" Then GoTo MissingRate
+            If Not MMF為替_日付シリアル(review.Cells(r, 5).Value2, tradeDay) Then GoTo MissingRate
+            rate = MMF為替_取得(review.Cells(r, 5).Value2, fxType, ccy)
+            If IsError(rate) Then years(CStr(Year(CDate(tradeDay)))) = True
+        End If
+    Next r
+    For Each yearKey In years.Keys
+        Call MMF為替_年データ追記(CLng(yearKey))
+    Next yearKey
+    For r = 5 To last
+        ccy = UCase$(Trim$(CStr(review.Cells(r, 3).Value2)))
+        If ccy <> "JPY" And Val(CStr(review.Cells(r, 11).Value2)) = 0# And Val(CStr(review.Cells(r, 13).Value2)) = 0# Then
+            rate = MMF為替_取得(review.Cells(r, 5).Value2, review.Cells(r, 12).Value2, ccy)
+            If IsError(rate) Then GoTo MissingRate
+        End If
+    Next r
+    Exit Sub
+MissingRate:
+    review.Activate
+    Application.Goto review.Cells(r, 12), True
+    Err.Raise vbObjectError + 707, , "為替レートを確認できません。取込確認の " & r & " 行の通貨・日付・為替区分を確認し、必要なら指定レートを入力してください。"
+End Sub
+
+Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
+    Dim fx As Worksheet, src As Worksheet, downloaded As Workbook, priorSheet As Object
+    Dim http As Object, stream As Object, fso As Object, existing As Object
+    Dim tempPath As String, errorText As String, dayNo As Long
+    Dim last As Long, lastCol As Long, destLastCol As Long, destStart As Long
+    Dim r As Long, c As Long, n As Long, data As Variant, output() As Variant
+    Dim oldSecurity As Long, oldEvents As Boolean, oldScreen As Boolean
+    Dim wroteHeader As Boolean, wroteRows As Boolean, emptyHeader As Boolean, headerData As Variant
+    Dim code As String, priorDay As Long, sourceCount As Long
+
+    oldSecurity = Application.AutomationSecurity
+    oldEvents = Application.EnableEvents
+    oldScreen = Application.ScreenUpdating
+    On Error GoTo Failed
+    Set priorSheet = ActiveSheet
+    Set fx = ThisWorkbook.Worksheets(MMF_FX_DATA)
+    If yearNo < 1900 Or yearNo > Year(Date) Then Err.Raise vbObjectError + 708, , "取得年が対象範囲外です。"
+    If fx.ProtectContents Then Err.Raise vbObjectError + 708, , "為替データが保護されています。"
+    Application.AutomationSecurity = 3
+    Application.EnableEvents = False
+    Application.ScreenUpdating = False
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    tempPath = fso.BuildPath(fso.GetSpecialFolder(2).Path, fso.GetTempName & ".xls")
+    Set http = CreateObject("MSXML2.ServerXMLHTTP.6.0")
+    http.setTimeouts 10000, 10000, 15000, 30000
+    http.Open "GET", "https://www.murc-kawasesouba.jp/fx/xls/murc_" & yearNo & ".xls", False
+    http.send
+    If http.Status <> 200 Then Err.Raise vbObjectError + 708, , "配信元のHTTP応答：" & http.Status
+    Set stream = CreateObject("ADODB.Stream")
+    stream.Type = 1
+    stream.Open
+    stream.Write http.responseBody
+    stream.SaveToFile tempPath, 2
+    stream.Close
+    Set downloaded = Application.Workbooks.Open(Filename:=tempPath, UpdateLinks:=0, ReadOnly:=True, AddToMru:=False)
+    If downloaded.Date1904 Then Err.Raise vbObjectError + 708, , "配信元の日付方式が異なります。"
+    Set src = downloaded.Worksheets(1)
+    last = src.Cells(src.Rows.Count, 1).End(xlUp).Row
+    lastCol = src.Cells(2, src.Columns.Count).End(xlToLeft).Column
+    If last < 3 Or lastCol < 5 Or lastCol > 200 Or (lastCol - 2) Mod 3 <> 0 Then Err.Raise vbObjectError + 708, , "配信元の列構成が異なります。"
+    If last > 400 Then Err.Raise vbObjectError + 708, , "配信元の日付件数が想定外です。"
+    headerData = src.Range(src.Cells(1, 1), src.Cells(2, lastCol)).Value2
+    destLastCol = fx.Cells(3, fx.Columns.Count).End(xlToLeft).Column
+    emptyHeader = (destLastCol < 3)
+    If emptyHeader And Application.CountA(fx.UsedRange) > 0 Then Err.Raise vbObjectError + 708, , "既存為替データの見出しを確認してください。"
+    If Not emptyHeader And destLastCol + 2 <> lastCol Then Err.Raise vbObjectError + 708, , "既存為替データと通貨列数が異なります。"
+    For c = 3 To lastCol Step 3
+        code = MMF為替_通貨コード(CStr(headerData(1, c)))
+        If code = "" Then Err.Raise vbObjectError + 708, , "配信元の通貨見出しが不明です。"
+        If Not emptyHeader Then
+            If code <> MMF為替_通貨コード(CStr(fx.Cells(3, c).Value2)) Then Err.Raise vbObjectError + 708, , "既存為替データの通貨順が異なります。"
+        End If
+    Next c
+    Set existing = CreateObject("Scripting.Dictionary")
+    destStart = Application.Max(5, fx.Cells(fx.Rows.Count, 1).End(xlUp).Row + 1)
+    For r = 5 To destStart - 1
+        If MMF為替_日付シリアル(fx.Cells(r, 1).Value2, dayNo) Then existing(CStr(dayNo)) = True
+    Next r
+    data = src.Range(src.Cells(3, 1), src.Cells(last, lastCol)).Value2
+    ReDim output(1 To UBound(data, 1), 1 To lastCol)
+    For r = 1 To UBound(data, 1)
+        If MMF為替_日付シリアル(data(r, 1), dayNo) Then
+            If Year(CDate(dayNo)) <> yearNo Or dayNo <= priorDay Then Err.Raise vbObjectError + 708, , "配信元の日付が不正です。"
+            priorDay = dayNo
+            sourceCount = sourceCount + 1
+            If Not existing.Exists(CStr(dayNo)) Then
+                n = n + 1
+                output(n, 1) = dayNo
+                For c = 3 To lastCol
+                    If IsError(data(r, c)) Then Err.Raise vbObjectError + 708, , "配信元にエラー値があります。"
+                    If IsNumeric(data(r, c)) Then
+                        If CDbl(data(r, c)) > 0# Then output(n, c) = CDbl(data(r, c))
+                    End If
+                Next c
+                existing(CStr(dayNo)) = True
+            End If
+        End If
+    Next r
+    If sourceCount = 0 Then Err.Raise vbObjectError + 708, , "配信元の日付データがありません。"
+    downloaded.Close False
+    Set downloaded = Nothing
+    If emptyHeader Then
+        wroteHeader = True
+        fx.Range(fx.Cells(3, 1), fx.Cells(4, lastCol)).Value2 = headerData
+    End If
+    If n > 0 Then
+        wroteRows = True
+        ' Resize uses only the populated prefix; Range.Value2 ignores trailing array rows.
+        fx.Cells(destStart, 1).Resize(n, lastCol).Value2 = output
+        fx.Cells(destStart, 1).Resize(n, 1).NumberFormat = "yyyy/m/d"
+    End If
+    GoTo CleanUp
+Failed:
+    errorText = Err.Description
+    On Error Resume Next
+    If wroteRows Then fx.Cells(destStart, 1).Resize(n, lastCol).ClearContents
+    If wroteHeader Then fx.Range(fx.Cells(3, 1), fx.Cells(4, lastCol)).ClearContents
+CleanUp:
+    On Error Resume Next
+    If Not downloaded Is Nothing Then downloaded.Close False
+    If Not stream Is Nothing Then stream.Close
+    If tempPath <> "" Then Kill tempPath
+    If Not priorSheet Is Nothing Then priorSheet.Activate
+    Application.AutomationSecurity = oldSecurity
+    Application.EnableEvents = oldEvents
+    Application.ScreenUpdating = oldScreen
+    On Error GoTo 0
+    If errorText <> "" Then Err.Raise vbObjectError + 708, , yearNo & "年の為替データ取得を中止しました：" & errorText & "。既存データは保持しています。"
+End Sub
+
 ' 更新プログラムからの起動と Alt+F8 からの手動適用に共通。
 Public Sub MMF為替_参照式更新()
     Call MMF為替_参照式更新本体
