@@ -176,10 +176,37 @@ Public Sub MMF銘柄_起動時設定()
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferSourceRecheck", ix.Range("AY2:BA2"), "追加原本の再照合", "MMF移管_追加原本再照合")
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferDiscardAppend", ix.Range("G3:I3"), "未保存の追加を取消", "MMF移管_未保存追加取消")
     Call MMF銘柄_確認ボタン(ix, "MMF_TransferSelectScope", ix.Range("J3:L3"), "移管対象を切替", "MMF移管_対象切替")
+    Call MMF銘柄_確認ボタン(ix, "MMF_IndexAdvanced", ix.Range("C3"), "詳細", "MMF銘柄_詳細切替")
+    Call MMF銘柄_詳細表示(False)
     ix.Activate
     Exit Sub
 Failed:
     MsgBox "銘柄一覧の準備ができませんでした：" & Err.Description, vbExclamation
+End Sub
+
+Public Sub MMF銘柄_詳細切替()
+    Dim ix As Worksheet
+    Set ix = MMF銘柄_一覧取得()
+    If ix Is Nothing Then Exit Sub
+    Call MMF銘柄_詳細表示(ix.Shapes("MMF_TransferPreview").Visible = msoFalse)
+End Sub
+
+Private Sub MMF銘柄_詳細表示(ByVal showAdvanced As Boolean)
+    Dim ix As Worksheet, sh As Shape, n As String
+    Set ix = MMF銘柄_一覧取得()
+    If ix Is Nothing Then Exit Sub
+    For Each sh In ix.Shapes
+        n = sh.Name
+        If n Like "MMF_Transfer*" Or n = "MMF_CarryPreview" Or n = "MMF_DeltaPreview" Or _
+           n = "MMF_NextYearPreview" Or n = "MMF_CurrentYearPreview" Then
+            If showAdvanced Then sh.Visible = msoTrue Else sh.Visible = msoFalse
+        End If
+    Next sh
+    If showAdvanced Then
+        ix.Shapes("MMF_IndexAdvanced").TextFrame.Characters.Text = "詳細を閉じる"
+    Else
+        ix.Shapes("MMF_IndexAdvanced").TextFrame.Characters.Text = "詳細"
+    End If
 End Sub
 
 Public Sub MMF銘柄_商品別取得費()
@@ -462,7 +489,7 @@ Public Sub MMF銘柄_操作メニュー表示()
     Call MMF銘柄_確認ボタン(menu, "MMF_StartIndex", menu.Range("G4:J4"), "銘柄一覧", "MMF銘柄_一覧表示")
     Call MMF銘柄_確認ボタン(menu, "MMF_StartReview", menu.Range("B5:E5"), "取込確認", "MMF銘柄_確認表示")
     Call MMF銘柄_確認ボタン(menu, "MMF_StartOpening", menu.Range("G5:J5"), "期首残高確認", "MMF銘柄_期首表示")
-    Call MMF銘柄_確認ボタン(menu, "MMF_StartCheck", menu.Range("B6:E6"), "確認済計算", "MMF銘柄_確認済計算")
+    Call MMF銘柄_確認ボタン(menu, "MMF_StartCheck", menu.Range("B6:E6"), "全銘柄を計算", "MMF銘柄_開始残高から計算")
     Call MMF銘柄_確認ボタン(menu, "MMF_StartCarry", menu.Range("G6:J6"), "翌年繰越候補", "MMF銘柄_繰越候補")
     Call MMF銘柄_確認ボタン(menu, "MMF_StartCurrent", menu.Range("B7:E7"), "同一年の更新原本", "MMF銘柄_年内差分候補")
     If MMF銘柄_シート("移管統合保存試験") Is Nothing Then
@@ -476,12 +503,44 @@ Public Sub MMF銘柄_操作メニュー表示()
         Call MMF銘柄_確認ボタン(menu, "MMF_StartTransferRecheck", menu.Range("G9:J9"), "追加原本の再照合", "MMF移管_追加原本再照合")
         Call MMF銘柄_確認ボタン(menu, "MMF_StartTransferInput", menu.Range("B10:E10"), "移管後の追加入力", "MMF移管_追加入力作成")
     End If
+    Call MMF銘柄_確認ボタン(menu, "MMF_StartAdvanced", menu.Range("G6:J6"), "詳細機能", "MMF銘柄_詳細メニュー")
+    Call MMF銘柄_開始詳細表示(menu, False)
     menu.Visible = xlSheetVisible
     menu.Activate
     Exit Sub
 Failed:
     Call MMF銘柄_一覧表示
     MsgBox "操作メニューを開けませんでした。「銘柄一覧」のボタンを使用してください。", vbExclamation
+End Sub
+
+Public Sub MMF銘柄_詳細メニュー()
+    Dim ws As Worksheet
+    Set ws = MMF銘柄_シート(START_NAME)
+    If ws Is Nothing Then Exit Sub
+    Call MMF銘柄_開始詳細表示(ws, ws.Shapes("MMF_StartCurrent").Visible = msoFalse)
+End Sub
+
+Private Sub MMF銘柄_開始詳細表示(ByVal ws As Worksheet, ByVal expanded As Boolean)
+    Dim sh As Shape
+    For Each sh In ws.Shapes
+        Select Case sh.Name
+            Case "MMF_StartReview", "MMF_StartCurrent", "MMF_StartNext", "MMF_StartTransferValidate", _
+                 "MMF_StartTransferCarry", "MMF_StartTransferSource", "MMF_StartTransferRecheck", "MMF_StartTransferInput"
+                If expanded Then sh.Visible = msoTrue Else sh.Visible = msoFalse
+        End Select
+    Next sh
+    ' Keep the carry button in the advanced row, away from the toggle.
+    With ws.Shapes("MMF_StartCarry")
+        .Left = ws.Range("B11:E11").Left
+        .Top = ws.Range("B11:E11").Top
+        If expanded Then .Visible = msoTrue Else .Visible = msoFalse
+    End With
+    ws.Rows(11).RowHeight = 34
+    If expanded Then
+        ws.Shapes("MMF_StartAdvanced").TextFrame.Characters.Text = "詳細を閉じる"
+    Else
+        ws.Shapes("MMF_StartAdvanced").TextFrame.Characters.Text = "詳細機能"
+    End If
 End Sub
 
 Public Sub MMF銘柄_リンク処理(ByVal Sh As Object, ByVal Target As Hyperlink)
@@ -602,6 +661,56 @@ End Sub
 
 Public Sub MMF銘柄_確認済計算()
     Call MMF銘柄_取込実行(True)
+End Sub
+
+' The normal workflow asks for one explicit confirmation, not one per row.
+Public Sub MMF銘柄_開始残高から計算()
+    Dim review As Worksheet, opening As Worksheet, ix As Worksheet
+    Dim r As Long, c As Long, last As Long, acct As String, v As Variant
+    On Error GoTo Failed
+    Set ix = MMF銘柄_一覧取得()
+    If ix Is Nothing Then Exit Sub
+    If Application.CountA(ix.Range("A5:F" & FIRST_INDEX + MAX_SECURITIES - 1)) > 0 Then
+        MsgBox "計算済みです。銘柄一覧から明細を開いてください。", vbInformation
+        Exit Sub
+    End If
+    Set review = MMF銘柄_シート(REVIEW_SHEET)
+    Set opening = MMF銘柄_シート(OPENING_SHEET)
+    If review Is Nothing Or opening Is Nothing Then
+        MsgBox "先に取引台帳を取り込んでください。", vbInformation
+        Exit Sub
+    End If
+    last = opening.Cells(opening.Rows.Count, "A").End(xlUp).Row
+    For r = 5 To last
+        For c = 5 To 7
+            v = opening.Cells(r, c).Value2
+            If opening.Cells(r, c).HasFormula Or IsError(v) Then GoTo InvalidOpening
+            If MMF銘柄_文字(v) = "" Or Not IsNumeric(v) Then GoTo InvalidOpening
+            If CDbl(v) < 0# Then GoTo InvalidOpening
+        Next c
+    Next r
+    last = review.Cells(review.Rows.Count, "A").End(xlUp).Row
+    For r = 5 To last
+        acct = MMF銘柄_文字(review.Cells(r, 4).Value2)
+        If acct <> "一般口座" And acct <> "特定口座" Then
+            review.Activate
+            Application.Goto review.Cells(r, 4), True
+            MsgBox "口座が不明な明細だけ確認してください。必要なら口座一括設定を使用できます。", vbExclamation
+            Exit Sub
+        End If
+    Next r
+    If MsgBox("開始残高・口座区分・費用反映後の原本金額を確認し、未記録の移管等がないことを確認しましたか？" & vbCrLf & "はい：全銘柄の取得費を計算します。", vbYesNo + vbQuestion + vbDefaultButton2) <> vbYes Then Exit Sub
+    If last >= 5 Then review.Range("P5:P" & last).Value2 = "確認済"
+    opening.Range("H5:H" & opening.Cells(opening.Rows.Count, "A").End(xlUp).Row).Value2 = "確認済"
+    Call MMF銘柄_確認済計算
+    Exit Sub
+InvalidOpening:
+    opening.Activate
+    Application.Goto opening.Cells(r, c), True
+    MsgBox "開始残高の数量・外貨取得費・円貨取得費を入力してください。残高がない場合は0を入力します。", vbExclamation
+    Exit Sub
+Failed:
+    MsgBox "計算前の確認を中止しました：" & Err.Description, vbExclamation
 End Sub
 
 Private Sub MMF銘柄_取込実行(ByVal reviewed As Boolean)
@@ -876,8 +985,8 @@ CleanExit:
         Exit Sub
     End If
     If staged Then
-        Call MMF銘柄_確認表示
-        MsgBox "取引明細を原本のまま読み取りました。口座・金額・為替と期首残高・履歴を確認してから「確認済計算」を押してください。", vbInformation
+        Call MMF銘柄_期首表示
+        MsgBox "取引台帳を読み取りました。銘柄・口座ごとの開始残高を入力し、「全銘柄を計算」を押してください。口座が不明な取引は計算前に確認できます。", vbInformation
     ElseIf success Then
         If reviewed Then Call MMF銘柄_確認待ち表示解除
         MsgBox CStr(names.Count) & "銘柄・" & tradeCount & "件を取り込みました。銘柄名をクリックしてください。", vbInformation
@@ -901,6 +1010,10 @@ Private Sub MMF銘柄_確認ボタン(ByVal ws As Worksheet, ByVal shapeName As 
     On Error GoTo 0
     If btn Is Nothing Then Set btn = ws.Shapes.AddShape(msoShapeRoundedRectangle, place.Left, place.Top, place.Width, 27)
     btn.Name = shapeName
+    btn.Left = place.Left
+    btn.Top = place.Top
+    btn.Width = place.Width
+    btn.Height = 27
     btn.TextFrame.Characters.Text = caption
     btn.OnAction = "'" & Replace(ThisWorkbook.Name, "'", "''") & "'!" & macroName
 End Sub
@@ -1294,7 +1407,7 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
     End With
     opening.Rows(2).RowHeight = 30
     Call MMF銘柄_確認ボタン(opening, "MMF_BackReview", opening.Range("A2:B2"), "取込確認へ戻る", "MMF銘柄_確認表示")
-    Call MMF銘柄_確認ボタン(opening, "MMF_ConfirmCalc", opening.Range("C2:D2"), "確認済計算", "MMF銘柄_確認済計算")
+    Call MMF銘柄_確認ボタン(opening, "MMF_ConfirmCalc", opening.Range("C2:D2"), "全銘柄を計算", "MMF銘柄_開始残高から計算")
     Call MMF銘柄_確認ボタン(opening, "MMF_CarryLoad", opening.Range("E2:G2"), "前年簿価を読込", "MMF銘柄_繰越読込")
     opening.Cells.Locked = True
     opening.Range("E5:H" & 4 + allOpening.Count).Locked = False
