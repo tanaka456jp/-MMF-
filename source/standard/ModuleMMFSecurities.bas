@@ -1014,7 +1014,7 @@ Private Function MMF銘柄_原本期首(ByVal balance As Worksheet, ByVal sheetN
             If accountLayout Then
                 sourceDelta = MMF銘柄_数値(balance.Cells(r, 6).Value2) - MMF銘柄_数値(balance.Cells(r, 7).Value2)
             Else
-                If Not IsNumeric(balance.Cells(r, 8).Value2) Then Err.Raise vbObjectError + 967, , "原本増減が数値ではありません。"
+                If MMF銘柄_文字(balance.Cells(r, 8).Value2) = "" Or Not IsNumeric(balance.Cells(r, 8).Value2) Then Err.Raise vbObjectError + 967, , "原本増減が数値ではありません。"
                 sourceDelta = CDbl(balance.Cells(r, 8).Value2)
             End If
             reportedQty = MMF銘柄_数値(balance.Cells(r, 4).Value2)
@@ -1139,8 +1139,8 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
     If MMF銘柄_口座別残高形式(balance) Then
         Call MMF銘柄_口座別残高検証(balance)
     Else
-    If Not MMF銘柄_原本見出し(balance, balanceHeaders) Then Err.Raise vbObjectError + 967, , "残高照合の列構成が異なります。"
-    Call MMF銘柄_値入力を確認(balance.Range("A5:L" & balance.Cells(balance.Rows.Count, "A").End(xlUp).Row))
+        If Not MMF銘柄_原本見出し(balance, balanceHeaders) Then Err.Raise vbObjectError + 967, , "残高照合の列構成が異なります。"
+        Call MMF銘柄_値入力を確認(balance.Range("A5:L" & balance.Cells(balance.Rows.Count, "A").End(xlUp).Row))
     End If
     For Each raw In source.Worksheets
         Select Case raw.Name
