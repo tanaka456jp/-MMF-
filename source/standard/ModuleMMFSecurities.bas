@@ -716,6 +716,28 @@ Failed:
     MsgBox "計算前の確認を中止しました：" & Err.Description, vbExclamation
 End Sub
 
+Private Sub MMF銘柄_原本口座変更検査(ByVal review As Worksheet, ByVal lastRow As Long)
+    Dim opening As Worksheet, confirmed As Object, r As Long, code As String, evidence As String
+    Set opening = MMF銘柄_シート(OPENING_SHEET)
+    If opening Is Nothing Then Exit Sub
+    If MMF銘柄_文字(opening.Range("K4").Value2) <> "原本の口座別開始数量（参考）" Then Exit Sub
+    Set confirmed = CreateObject("Scripting.Dictionary")
+    Call MMF銘柄_値入力を確認(opening.Range("K4:K" & opening.Cells(opening.Rows.Count, "A").End(xlUp).Row))
+    For r = 5 To opening.Cells(opening.Rows.Count, "A").End(xlUp).Row
+        If MMF銘柄_文字(opening.Cells(r, 11).Value2) <> "" Then confirmed(MMF銘柄_文字(opening.Cells(r, 1).Value2)) = True
+    Next r
+    Call MMF銘柄_値入力を確認(review.Range("U4:U" & lastRow))
+    For r = 5 To lastRow
+        code = MMF銘柄_文字(review.Cells(r, 1).Value2)
+        If confirmed.Exists(code) Then
+            evidence = MMF銘柄_文字(review.Cells(r, 21).Value2)
+            If evidence <> MMF銘柄_文字(review.Cells(r, 4).Value2) & "（参考）" Then
+                Err.Raise vbObjectError + 968, , "原本と口座区分が不一致：取込確認 " & r & " 行"
+            End If
+        End If
+    Next r
+End Sub
+
 Private Sub MMF銘柄_取込実行(ByVal reviewed As Boolean)
     Dim ix As Worksheet, source As Workbook, src As Worksheet, template As Worksheet
     Dim sourceView As ProtectedViewWindow
@@ -794,6 +816,7 @@ Private Sub MMF銘柄_取込実行(ByVal reviewed As Boolean)
     Next c
     If lastRow - headerRow > 100000 Or (lastRow = headerRow And Not reviewed) Then Err.Raise vbObjectError + 966, , "明細が空または上限超過です。"
     Call MMF銘柄_値入力を確認(src.Range("A" & headerRow & ":P" & lastRow))
+    If reviewed Then Call MMF銘柄_原本口座変更検査(src, lastRow)
     If lastRow > headerRow Then a = src.Range("A" & headerRow + 1 & ":P" & lastRow).Value2
     Set groups = CreateObject("Scripting.Dictionary")
     Set names = CreateObject("Scripting.Dictionary")
@@ -4381,6 +4404,90 @@ End Sub
 
 
 ' CI専用。顧客ファイルを受け取らず、専用の空のコピー内で架空データだけを作成する。
+Private Sub MMF銘柄_合成口座別原本試験()
+    Dim wb As Workbook, raw As Worksheet, bal As Worksheet, review As Worksheet, opening As Worksheet, ix As Worksheet
+    Dim fs As Object, filePath As String, i As Long, r As Long, c As Long, firstRow As Long
+    Dim ccy As String, code As String, qty As Double, priorEvents As Boolean, priorAlerts As Boolean
+    Dim errorNo As Long, errorText As String, fixtureCreated As Boolean, stageStarted As Boolean
+    On Error GoTo Failed
+    priorEvents = Application.EnableEvents: priorAlerts = Application.DisplayAlerts
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    filePath = fs.BuildPath(ThisWorkbook.Path, "synthetic-three-account.xlsx")
+    If fs.FileExists(filePath) Then Err.Raise vbObjectError + 986, , "合成試験の既存ファイルを上書きしません。"
+    Set wb = Application.Workbooks.Add(xlWBATWorksheet)
+    Set bal = wb.Worksheets(1): bal.Name = "残高照合"
+    bal.Range("A5:L5").Value = Array("基準日", "銘柄／口座", "通貨", "期末数量（原本）", "前期末数量", "当期買付数量", "当期売付数量", "当期増減（口）", "差額（口）", "判定", "出典PDF", "PDF頁")
+    For i = 1 To 3
+        ccy = Choose(i, "USD", "AUD", "EUR")
+        code = "Synthetic" & i
+        Set raw = wb.Worksheets.Add(Before:=bal): raw.Name = code
+        raw.Range("A1").Value2 = code
+        raw.Range("A2").Value2 = "synthetic｜" & ccy & "｜fixture"
+        raw.Range("A5:L5").Value = Array("約定日", "取引区分", "買付数量", "買付単価", "売付数量", "外貨約定額", "円貨約定額", "受渡日", "原本の金額欄", "備考", "出典PDF", "PDF頁")
+        raw.Range("A6:L6").Value = Array(CDbl(DateSerial(2025, 1, 10)), "買付", 100#, 1#, Empty, 100#, 15000#, CDbl(DateSerial(2025, 1, 10)), "fixture", "一般口座（特定対象記載なし）", "fixture.pdf", "1")
+        raw.Range("A7:L7").Value = Array(CDbl(DateSerial(2025, 2, 10)), "再投資", 50#, 1#, Empty, 50#, 7500#, CDbl(DateSerial(2025, 2, 10)), "fixture", "特定対象／利金・分配金等からの振替", "fixture.pdf", "2")
+        For c = 1 To 3
+            r = 6 + (i - 1) * 3 + c - 1
+            qty = Choose(c, 150#, 100#, 50#)
+            bal.Range("A" & r & ":L" & r).Value = Array(CDbl(DateSerial(2025, 3, 31)), code & "／" & Choose(c, "全体", "一般口座", "特定口座"), ccy, qty, 0#, qty, 0#, Empty, Empty, Empty, "fixture.pdf", "3")
+            bal.Cells(r, 8).Formula = "=F" & r & "-G" & r
+            bal.Cells(r, 9).Formula = "=D" & r & "-E" & r & "-H" & r
+            bal.Cells(r, 10).Formula = "=IF(I" & r & "=0,""一致"",""要確認"")"
+        Next c
+    Next i
+    wb.SaveAs Filename:=filePath, FileFormat:=xlOpenXMLWorkbook
+    fixtureCreated = True
+    wb.Close False: Set wb = Nothing
+    mSmokeMode = True: mSmokeSource = filePath
+    stageStarted = True
+    Call MMF銘柄_取込実行(False)
+    Set review = MMF銘柄_シート(REVIEW_SHEET)
+    Set opening = MMF銘柄_シート(OPENING_SHEET)
+    Set ix = MMF銘柄_一覧取得()
+    If review Is Nothing Or opening Is Nothing Or ix Is Nothing Then Err.Raise vbObjectError + 986, , "新形式の取込確認がありません。"
+    If review.Cells(review.Rows.Count, "A").End(xlUp).Row <> 10 Then Err.Raise vbObjectError + 986, , "新形式の6取引が一致しません。"
+    If opening.Cells(opening.Rows.Count, "A").End(xlUp).Row <> 10 Then Err.Raise vbObjectError + 986, , "3銘柄6口座が一致しません。"
+    For r = 5 To 10 Step 2
+        If review.Cells(r, 4).Value2 <> "一般口座" Or review.Cells(r + 1, 4).Value2 <> "特定口座" Then Err.Raise vbObjectError + 986, , "新形式の口座判定が不一致です。"
+        If opening.Cells(r, 11).Value2 <> 0# Or opening.Cells(r + 1, 11).Value2 <> 0# Then Err.Raise vbObjectError + 986, , "新形式の開始数量が不一致です。"
+    Next r
+    review.Cells(5, 4).Value2 = "特定口座"
+    Call MMF銘柄_合成口座変更拒否(review)
+    review.Cells(5, 4).Value2 = "一般口座"
+    Call MMF銘柄_原本口座変更検査(review, 10)
+    GoTo CleanUp
+Failed:
+    errorNo = Err.Number: errorText = Err.Description
+CleanUp:
+    On Error Resume Next
+    If Not wb Is Nothing Then wb.Close False
+    If stageStarted Then
+        Set review = MMF銘柄_シート(REVIEW_SHEET)
+        Set opening = MMF銘柄_シート(OPENING_SHEET)
+        Set ix = MMF銘柄_一覧取得()
+        Application.DisplayAlerts = False
+        If Not ix Is Nothing Then ix.Activate
+        If Not review Is Nothing Then review.Delete
+        If Not opening Is Nothing Then opening.Delete
+        Call MMF銘柄_確認待ち表示解除
+    End If
+    If fixtureCreated Then Kill filePath
+    mSmokeMode = False: mSmokeSource = ""
+    Application.EnableEvents = priorEvents: Application.DisplayAlerts = priorAlerts
+    On Error GoTo 0
+    If errorNo <> 0 Then Err.Raise errorNo, , errorText
+End Sub
+
+Private Sub MMF銘柄_合成口座変更拒否(ByVal review As Worksheet)
+    Dim rejected As Boolean
+    On Error Resume Next
+    Call MMF銘柄_原本口座変更検査(review, 10)
+    rejected = (Err.Number <> 0)
+    Err.Clear
+    On Error GoTo 0
+    If Not rejected Then Err.Raise vbObjectError + 986, , "原本と異なる口座変更を拒否できません。"
+End Sub
+
 Public Function MMFDeltaSyntheticExportSelfTest() As String
     Dim ix As Worksheet, review As Worksheet, opening As Worksheet, candidate As Worksheet
     Dim fs As Object, initialPath As String, updatedPath As String, formulaPath As String, outputPath As String
@@ -4406,6 +4513,9 @@ Public Function MMFDeltaSyntheticExportSelfTest() As String
     Call MMF数量判定_起動時設定
     Call MMF為替_起動時設定
     Call MMF銘柄_起動時設定
+    If mSmokeDiagnostic Then mSmokeStage = "native_three_accounts"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    Call MMF銘柄_合成口座別原本試験
     initialPath = fs.BuildPath(ThisWorkbook.Path, "synthetic-initial.xlsx")
     updatedPath = fs.BuildPath(ThisWorkbook.Path, "synthetic-updated.xlsx")
     If mSmokeDiagnostic Then mSmokeStage = "fixture_initial"
