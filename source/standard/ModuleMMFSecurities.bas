@@ -5144,9 +5144,10 @@ Private Sub MMF銘柄_合成連続隔離確認()
     If Not marker.ProtectContents Or CStr(marker.Range("A1").Value2) <> "検証専用：申告資料・正式台帳として使用禁止" Then Err.Raise vbObjectError + 988, , "試験警告が不正です。"
 End Sub
 
-Private Sub MMF銘柄_合成年内原本(ByVal filePath As String, ByVal updated As Boolean)
+Private Sub MMF銘柄_合成年内原本(ByVal filePath As String, ByVal updated As Boolean, Optional ByVal accountLayout As Boolean = False)
     Dim wb As Workbook, raw As Worksheet, bal As Worksheet, fs As Object
-    Dim errorNo As Long, errorText As String
+    Dim errorNo As Long, errorText As String, r As Long, i As Long, baseQty As Double, buy As Double, sell As Double
+    Dim dayNo As Double, acct As String
     On Error GoTo Failed
     Set fs = CreateObject("Scripting.FileSystemObject")
     If fs.FileExists(filePath) Then Err.Raise vbObjectError + 988, , "合成原本を上書きしません。"
@@ -5162,6 +5163,32 @@ Private Sub MMF銘柄_合成年内原本(ByVal filePath As String, ByVal updated
     If updated Then
         raw.Range("A7:L7").Value = Array(CDbl(DateSerial(2026, 4, 10)), "買付", 60#, 4#, Empty, 240#, 24000#, CDbl(DateSerial(2026, 4, 10)), "fixture", "synthetic", "fixture2026.pdf", "3")
         bal.Range("A7:L7").Value = Array(CDbl(DateSerial(2026, 6, 30)), raw.Name, "USD", 250#, 190#, 60#, 0#, 60#, 0#, "一致", "fixture2026.pdf", "4")
+    End If
+    If accountLayout Then
+        raw.Range("A1").Value2 = "Synthetic｜USD　only"
+        raw.Range("J6").Value2 = "一般口座（特定対象記載なし）"
+        If updated Then raw.Range("J7").Value2 = "一般口座（特定対象記載なし）"
+        bal.Range("B5").Value2 = "銘柄／口座"
+        bal.Range("A6:L11").ClearContents
+        For i = 1 To IIf(updated, 2, 1)
+            dayNo = CDbl(DateSerial(2026, i * 3 + 1, 0))
+            For r = 1 To 3
+                acct = Choose(r, "全体", "一般口座", "特定口座")
+                If i = 1 Then
+                    baseQty = Choose(r, 210#, 160#, 50#)
+                    buy = 0#: sell = Choose(r, 20#, 20#, 0#)
+                Else
+                    baseQty = Choose(r, 190#, 140#, 50#)
+                    buy = Choose(r, 60#, 60#, 0#): sell = 0#
+                End If
+                With bal.Cells(5 + (i - 1) * 3 + r, 1)
+                    .Resize(1, 12).Value = Array(dayNo, raw.Name & "／" & acct, "USD", baseQty + buy - sell, baseQty, buy, sell, Empty, Empty, Empty, "fixture2026.pdf", "2")
+                    .Offset(0, 7).Formula = "=F" & .Row & "-G" & .Row
+                    .Offset(0, 8).Formula = "=D" & .Row & "-E" & .Row & "-H" & .Row
+                    .Offset(0, 9).Formula = "=IF(I" & .Row & "=0,""一致"",""要確認"")"
+                End With
+            Next r
+        Next i
     End If
     wb.SaveAs Filename:=filePath, FileFormat:=xlOpenXMLWorkbook
     wb.Close SaveChanges:=False
@@ -5250,13 +5277,13 @@ Public Function MMFDeltaSyntheticYearExportSelfTest() As String
     If ThisWorkbook.Name = "smoke-next.xlsm" Then
         If oldCount <> 4 Then Err.Raise vbObjectError + 988, , "前年の履歴件数が不正です。"
         mSmokeSource = fs.BuildPath(ThisWorkbook.Path, "synthetic-2026-q1.xlsx")
-        Call MMF銘柄_合成年内原本(mSmokeSource, False)
+        Call MMF銘柄_合成年内原本(mSmokeSource, False, Not gapProbe)
         mNextYearPreview = True
         targetRow = 5
     Else
         If oldCount <> 5 Then Err.Raise vbObjectError + 988, , "年初の履歴件数が不正です。"
         mSmokeSource = fs.BuildPath(ThisWorkbook.Path, "synthetic-2026-q2.xlsx")
-        Call MMF銘柄_合成年内原本(mSmokeSource, True)
+        Call MMF銘柄_合成年内原本(mSmokeSource, True, Not gapProbe)
         mCurrentYearPreview = True
         targetRow = 6
     End If
@@ -5274,7 +5301,17 @@ Public Function MMFDeltaSyntheticYearExportSelfTest() As String
     If oldCount = 5 Then
         If CStr(candidate.Cells(5, 1).Value2) <> "取込確認表一致候補" Then Err.Raise vbObjectError + 988, , "年内の既存明細を重複判定できません。"
     End If
-    candidate.Cells(targetRow, 19).Value2 = "一般口座"
+    If gapProbe Then
+        candidate.Cells(targetRow, 19).Value2 = "一般口座"
+    Else
+        If candidate.Cells(targetRow, 19).Value2 <> "一般口座" Or Not candidate.Cells(targetRow, 19).Locked Then _
+            Err.Raise vbObjectError + 988, , "新形式の自動口座判定が不一致です。"
+        If candidate.Range("BA1").Value2 <> "口座別原本証跡 v1" Then Err.Raise vbObjectError + 988, , "新形式の口座証跡がありません。"
+        Call MMF銘柄_差分まとめ数値(candidate.Range("BA5").Value2, 160#)
+        Call MMF銘柄_差分まとめ数値(candidate.Range("BB5").Value2, 50#)
+        Call MMF銘柄_差分まとめ数値(candidate.Range("BC5").Value2, IIf(oldCount = 4, 140#, 200#))
+        Call MMF銘柄_差分まとめ数値(candidate.Range("BD5").Value2, 50#)
+    End If
     candidate.Cells(targetRow, 23).Value2 = "確認済"
     If MMFDeltaRollbackSelfTest() <> "PASS" Then Err.Raise vbObjectError + 988, , "年限定中断復元が不合格です。"
     Call MMF銘柄_差分試算本体(True, 0, outputPath, True)
