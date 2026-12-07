@@ -2239,11 +2239,16 @@ End Function
 ' 原本比較のプレビューのみ。既存計算、確認表、出典、元ファイルを変更しない。
 Public Sub MMF銘柄_追加取込案内()
     Dim choice As VbMsgBoxResult
-    Dim ix As Worksheet
+    Dim ix As Worksheet, pending As Worksheet
     Set ix = MMF銘柄_一覧取得()
     If ix Is Nothing Then Exit Sub
     If Application.CountA(ix.Range("A5:F" & FIRST_INDEX + MAX_SECURITIES - 1)) = 0 Then
         MsgBox "先に取引台帳を取り込み、開始残高から計算してください。", vbInformation
+        Exit Sub
+    End If
+    Set pending = MMF銘柄_シート("差分取込候補")
+    If Not pending Is Nothing Then
+        pending.Activate
         Exit Sub
     End If
     choice = MsgBox("追加する台帳の期間を選択してください。" & vbCrLf & _
@@ -2591,7 +2596,7 @@ Public Sub MMF銘柄_差分候補()
     out.Rows(2).RowHeight = 30
     Call MMF銘柄_確認ボタン(out, "MMF_DeltaCheck", out.Range("S2:W2"), "追加候補の入力チェック", "MMF銘柄_差分入力確認")
     Call MMF銘柄_確認ボタン(out, "MMF_DeltaLedgerCheck", out.Range("L2:R2"), "既存台帳の照合", "MMF銘柄_差分台帳確認")
-    Call MMF銘柄_確認ボタン(out, "MMF_DeltaTrial", out.Range("G2:K2"), "差分追加試算", "MMF銘柄_差分試算")
+    Call MMF銘柄_確認ボタン(out, "MMF_DeltaTrial", out.Range("G2:K2"), "追加取引を一括確認・試算", "MMF銘柄_追加一括確認試算")
     Call MMF銘柄_確認ボタン(out, "MMF_DeltaPrepare", out.Range("B2:F2"), "反映準備・バックアップ", "MMF銘柄_差分反映準備")
     If newCount > 0 Then
         Call MMF銘柄_確認ボタン(out, "MMF_NewSecurityTrial", out.Range("AJ2:AL2"), "新規銘柄のみ試算", "MMF銘柄_新規差分試算")
@@ -2645,6 +2650,52 @@ Private Function MMF銘柄_差分入力状態(ByVal ccy As String, ByVal acct As
         MMF銘柄_差分入力状態 = "入力確認済候補"
     End If
 End Function
+
+Public Sub MMF銘柄_追加一括確認試算()
+    Dim ws As Worksheet, r As Long, last As Long, status As String, inputState As String
+    Dim pending As New Collection, rowKey As Variant, target As Range
+    On Error GoTo Failed
+    If mBusy Then Exit Sub
+    Set ws = MMF銘柄_シート("差分取込候補")
+    If ws Is Nothing Then Err.Raise vbObjectError + 973, , "先に追加台帳を取り込んでください。"
+    If Not ws.ProtectContents Or CStr(ws.Range("A1").Value2) <> "差分取込候補（未反映・申告資料不可）" Then Err.Raise vbObjectError + 973, , "差分候補の形式・保護が異なります。"
+    If Not MMF銘柄_シート("差分追加試算") Is Nothing Then Err.Raise vbObjectError + 973, , "既存の試算があります。上書きしません。"
+    last = ws.Cells(ws.Rows.Count, "A").End(xlUp).Row
+    If last < 5 Or last > 100004 Then Err.Raise vbObjectError + 973, , "差分候補行数が不正です。"
+    Call MMF銘柄_値入力を確認(ws.Range("A4:W" & last))
+    For r = 5 To last
+        status = MMF銘柄_文字(ws.Cells(r, 1).Value2)
+        If status = "追加候補・未確認" Then
+            inputState = MMF銘柄_差分入力状態(MMF銘柄_文字(ws.Cells(r, 4).Value2), MMF銘柄_文字(ws.Cells(r, 19).Value2), _
+                MMF銘柄_数値(ws.Cells(r, 9).Value2), MMF銘柄_数値(ws.Cells(r, 20).Value2), MMF銘柄_文字(ws.Cells(r, 21).Value2), _
+                MMF銘柄_数値(ws.Cells(r, 22).Value2), "確認済")
+            If inputState <> "入力確認済候補" Then
+                ws.Activate
+                Application.Goto ws.Cells(r, 19), True
+                Err.Raise vbObjectError + 973, , r & " 行：" & inputState
+            End If
+            Set target = ws.Cells(r, 23)
+            If target.Locked Then Err.Raise vbObjectError + 973, , "確認欄が保護されています。"
+            If MMF銘柄_文字(target.Value2) <> "確認済" Then pending.Add r
+        ElseIf status = "取込確認表一致候補" Then
+            If Application.CountA(ws.Range("S" & r & ":W" & r)) <> 0 Then Err.Raise vbObjectError + 973, , "対象外の確認入力があります。"
+        Else
+            ws.Activate
+            Application.Goto ws.Cells(r, 1), True
+            Err.Raise vbObjectError + 973, , "要確認明細があります：" & r & " 行"
+        End If
+    Next r
+    If MsgBox("追加取引の口座区分・費用反映後の金額・指定レートを確認しましたか？" & vbCrLf & _
+              "はい：未確認 " & pending.Count & " 件を一括確認し、既存台帳を変更せず試算します。", _
+              vbYesNo + vbDefaultButton2 + vbQuestion) <> vbYes Then Exit Sub
+    For Each rowKey In pending
+        ws.Cells(CLng(rowKey), 23).Value2 = "確認済"
+    Next rowKey
+    Call MMF銘柄_差分試算
+    Exit Sub
+Failed:
+    MsgBox "追加取引の一括確認を中止しました：" & Err.Description, vbExclamation
+End Sub
 
 Public Sub MMF銘柄_差分入力確認()
     Dim ws As Worksheet, r As Long, col As Long, last As Long, status As String
