@@ -1174,11 +1174,14 @@ Invalid:
 End Function
 
 Private Function MMF銘柄_原本口座候補(ByVal note As String) As String
-    ' The explicit general-account notation contains the text 特定対象, so test it first.
-    If note Like "一般口座*" Then
+    ' Native ledger convention confirmed by the user: no 特定 means general.
+    ' The explicit general-account notation contains 特定対象記載なし, so test it first.
+    If note Like "一般口座*" Or InStr(1, note, "特定対象記載なし", vbTextCompare) > 0 Then
         MMF銘柄_原本口座候補 = "一般口座"
-    ElseIf note = "特定対象" Or note Like "特定対象／*" Or note Like "特定口座*" Then
+    ElseIf InStr(1, note, "特定", vbTextCompare) > 0 Then
         MMF銘柄_原本口座候補 = "特定口座"
+    Else
+        MMF銘柄_原本口座候補 = "一般口座"
     End If
 End Function
 
@@ -1426,7 +1429,7 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
     Set review = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
     review.Name = REVIEW_SHEET
     review.Range("A1").Value2 = REVIEW_TITLE
-    review.Range("A3").Value2 = "口座明記・TTS/TTBは初期表示済。黄色欄は修正可能。口座不明・金額確認のみ確認し、期首残高を入力してください。"
+    review.Range("A3").Value2 = "特定記載あり＝特定口座、記載なし＝一般口座（一般口座明記を優先）。TTS/TTBは初期表示済。期首残高を入力し、移管履歴・金額を確認してください。"
     review.Range("A4:W4").Value = Array("銘柄コード", "銘柄名", "通貨", "口座区分", "約定日", "取引区分", "買付数量", "買付単価", _
                                         "売付数量", "外貨約定額", "円貨約定額", "為替区分", "指定レート", "備考", "期首ゼロ確認", "金額確認", _
                                         "元シート", "原本行", "出典PDF", "PDF頁", "口座参考", "受渡日", "原本金額欄")
@@ -1714,7 +1717,7 @@ Private Sub MMF銘柄_一括設定(ByVal mode As String)
         Case "口座"
             answer = MsgBox("実際の口座を選択してください。" & vbCrLf & _
                             "はい：一般口座／いいえ：特定口座" & vbCrLf & _
-                            "「特定対象」は参考であり、実際の口座を自動判定しません。", _
+                            "原本取込時は特定記載で初期判定します。実際の口座・移管履歴を確認してください。", _
                             vbYesNoCancel + vbQuestion + vbDefaultButton3)
             If answer = vbCancel Then Exit Sub
             If answer = vbYes Then chosen = "一般口座" Else chosen = "特定口座"
@@ -4804,6 +4807,11 @@ Private Sub MMF銘柄_合成口座別原本試験()
     Dim errorNo As Long, errorText As String, fixtureCreated As Boolean, stageStarted As Boolean
     On Error GoTo Failed
     priorEvents = Application.EnableEvents: priorAlerts = Application.DisplayAlerts
+    If MMF銘柄_原本口座候補("") <> "一般口座" Or _
+        MMF銘柄_原本口座候補("利金・分配金等からの振替") <> "一般口座" Or _
+        MMF銘柄_原本口座候補("一般口座（特定対象記載なし）") <> "一般口座" Or _
+        MMF銘柄_原本口座候補("特定対象／利金・分配金等からの振替") <> "特定口座" Or _
+        MMF銘柄_原本口座候補("備考：特定口座") <> "特定口座" Then Err.Raise vbObjectError + 986, , "原本口座判定規則が不一致です。"
     Set fs = CreateObject("Scripting.FileSystemObject")
     filePath = fs.BuildPath(ThisWorkbook.Path, "synthetic-three-account.xlsx")
     If fs.FileExists(filePath) Then Err.Raise vbObjectError + 986, , "合成試験の既存ファイルを上書きしません。"
@@ -4817,7 +4825,7 @@ Private Sub MMF銘柄_合成口座別原本試験()
         raw.Range("A1").Value2 = code
         raw.Range("A2").Value2 = "synthetic｜" & ccy & "｜fixture"
         raw.Range("A5:L5").Value = Array("約定日", "取引区分", "買付数量", "買付単価", "売付数量", "外貨約定額", "円貨約定額", "受渡日", "原本の金額欄", "備考", "出典PDF", "PDF頁")
-        raw.Range("A6:L6").Value = Array(CDbl(DateSerial(2025, 1, 10)), "買付", 100#, 1#, Empty, 100#, 15000#, CDbl(DateSerial(2025, 1, 10)), "fixture", "一般口座（特定対象記載なし）", "fixture.pdf", "1")
+        raw.Range("A6:L6").Value = Array(CDbl(DateSerial(2025, 1, 10)), "買付", 100#, 1#, Empty, 100#, 15000#, CDbl(DateSerial(2025, 1, 10)), "fixture", Choose(i, "一般口座（特定対象記載なし）", "", "利金・分配金等からの振替"), "fixture.pdf", "1")
         raw.Range("A7:L7").Value = Array(CDbl(DateSerial(2025, 2, 10)), "再投資", 50#, 1#, Empty, 50#, 7500#, CDbl(DateSerial(2025, 2, 10)), "fixture", "特定対象／利金・分配金等からの振替", "fixture.pdf", "2")
         For c = 1 To 3
             r = 6 + (i - 1) * 3 + c - 1
