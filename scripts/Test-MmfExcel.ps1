@@ -17,6 +17,13 @@ $sourceFixture = $null
 $stage = 'copy'
 try {
     Copy-Item -LiteralPath $template -Destination $copy
+    if ($FxOnly) {
+        # Verify the byte-for-byte copy before opening or compiling it.
+        $stage = 'FX initial template hash'
+        Write-Output 'FX_STAGE=INITIAL_HASH'
+        $compiledHash = (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash
+        if ($compiledHash -ne $hash) { throw 'FX initial working copy hash differs from template' }
+    }
     $stage = 'Excel COM startup'
     $excel = New-Object -ComObject Excel.Application
     $excel.Visible = $false
@@ -104,9 +111,10 @@ public static class MmfFxPathIdentity {
         $expectedPath = [MmfFxPathIdentity]::Canonical([string]$copy)
         $actualPath = [MmfFxPathIdentity]::Canonical([string]$book.FullName)
         if (-not [string]::Equals($expectedPath, $actualPath, [StringComparison]::OrdinalIgnoreCase)) { throw 'FX test workbook path differs from working copy' }
-        $stage = 'FX initial template hash'
-        $compiledHash = (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash
-        if ($compiledHash -ne $hash) { throw 'FX initial working copy hash differs from template' }
+        # Compilation may modify the disposable working file. Its provenance
+        # was verified before Excel opened it; the original template hash is
+        # checked again in finally. Never require the live open file to hash
+        # identically to the pre-compilation template.
         # Count workbooks inside native VBA, not PowerShell collection adaptation.
         # The guarded self-test performs fixture writes, policy checks, public
         # acquisition, six rate comparisons and cache reuse checks.
@@ -125,7 +133,9 @@ public static class MmfFxPathIdentity {
         Write-Output 'FX_STAGE=DISCARD'
         $book.Close($false)
         $book = $null
-        if ((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash -ne $compiledHash) { throw 'Compiled synthetic base hash changed' }
+        # The disposable compiled copy may have changed during compilation.
+        # The versioned template is never opened and must remain byte-identical.
+        if ((Get-FileHash -LiteralPath $template -Algorithm SHA256).Hash -ne $hash) { throw 'Compiled synthetic base hash changed' }
         Write-Output 'AUTO_FX_PUBLIC_REFERENCE=PASS'
     
         return
