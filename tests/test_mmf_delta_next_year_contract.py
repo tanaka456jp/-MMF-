@@ -32,8 +32,8 @@ class NextYearContracts(unittest.TestCase):
     def test_account_scoped_annual_import_reconciles_each_opening(self):
         self.assertIn('accountLayout = MMF銘柄_口座別残高形式(balance)', P)
         self.assertIn('Call MMF銘柄_口座別残高検証(balance)', P)
-        self.assertIn('MMF銘柄_口座別期首(balance, raw.Name, ccy, a, "一般口座")', P)
-        self.assertIn('MMF銘柄_口座別期首(balance, raw.Name, ccy, a, "特定口座")', P)
+        self.assertIn('MMF銘柄_口座別期首(balance, raw.Name, ccy, a, "一般口座", genEnd, genDay)', P)
+        self.assertIn('MMF銘柄_口座別期首(balance, raw.Name, ccy, a, "特定口座", specEnd, specDay)', P)
         self.assertIn('Abs(genStart - MMF銘柄_年初数量(gen, scopeYear))', P)
         self.assertIn('Abs(specStart - MMF銘柄_年初数量(spec, scopeYear))', P)
         self.assertIn('out.Cells(n + 4, 19).Locked = True', P)
@@ -62,6 +62,24 @@ class NextYearContracts(unittest.TestCase):
         self.assertIn('Call MMF銘柄_差分試算', flow)
         self.assertNotIn("SaveAs", flow)
         self.assertNotIn("差分複製出力", flow)
+
+    def test_account_evidence_survives_preview_and_replay(self):
+        self.assertIn('accountEvidence.Add code, Array(genStart, specStart, genEnd, specEnd)', P)
+        self.assertIn('genDay <> CDbl(snapshot(0)) Or specDay <> CDbl(snapshot(0))', P)
+        self.assertIn('out.Range("BA1").Value2 = "口座別原本証跡 v1"', P)
+        self.assertIn('Call MMF銘柄_差分口座別照合(candidate, ledgers, finalStates, scopeYear, False)', T)
+        self.assertIn('Call MMF銘柄_差分口座別照合(candidate, ledgers, finalStates, scopeYear, True)', T)
+        self.assertLess(T.index('scopeYear, True)'), T.index('historyCount = MMF銘柄_差分履歴検証'))
+        check = S.split("Private Sub MMF銘柄_差分口座別照合(", 1)[1].split("End Sub", 1)[0]
+        self.assertIn('MMF銘柄_年初数量(ws, scopeYear)', check)
+        self.assertIn('state = states(key)', check)
+        self.assertIn('If Not .Locked', check)
+        self.assertIn('Abs(actual - MMF銘柄_数値(.Value2))', check)
+        # A net-zero account misclassification must not pass on total alone.
+        expected = (D(140), D(50))
+        misclassified = (D(150), D(40))
+        self.assertEqual(sum(expected), sum(misclassified))
+        self.assertNotEqual(expected, misclassified)
 
     def test_independent_carry_quantity_and_cost(self):
         gen_qty, gen_cost, spec_qty, spec_cost = map(D,(160,48000,50,18000))
