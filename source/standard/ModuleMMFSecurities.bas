@@ -3303,6 +3303,9 @@ Private Sub MMF銘柄_差分試算本体(ByVal prepareBackup As Boolean, Optiona
     If injectStage <> 0 Then Err.Raise vbObjectError + 983, , "指定中断地点に到達しませんでした。"
     If mSmokeDiagnostic Then mSmokeStage = "delta_copy"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    If exportCopy And mSmokeMode And ThisWorkbook.Name = "smoke.xlsm" Then
+        Call MMF銘柄_正式反映計画試験(ix, review, ledgers, appendedLedgers, checked + historyCount, backupPath)
+    End If
     If exportCopy Then Call MMF銘柄_差分複製出力(ix, review, ledgers, appendedLedgers, created, backupPath, oldVisibility, exportPath)
     If mSmokeDiagnostic Then mSmokeStage = "copy_returned"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
@@ -4161,32 +4164,10 @@ End Sub
 
 ' 元ブックは一時シートを含む状態で SaveCopyAs するだけ。登録シートの書込み先は別ブックに限定。
 ' マクロ無効・手動計算で保存構造を検証する。再読込後のUDF計算は別途実機検証が必要。
-Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As Worksheet, ByVal ledgers As Object, _
-    ByVal appendedLedgers As Object, ByVal created As Collection, ByVal backupPath As String, _
-    ByVal oldVisibility As XlSheetVisibility, ByRef exportPath As String)
-    Dim fs As Object, copyBook As Workbook, target As Worksheet, src As Worksheet, original As Worksheet, marker As Worksheet
-    Dim plan As Object, k As Variant, record As Variant, sh As Worksheet, copied As Worksheet
-    Dim folder As String, partialPath As String, finalPath As String, srcAddr As String, destName As String
-    Dim copyExcel As Excel.Application, ownedExcel As Boolean, r As Long, c As Long, n As Long, lastOld As Long, lastNew As Long
-    Dim code As String, genKey As String, specKey As String, msg As String, lastSummary As Long
-    On Error GoTo Failed
-    If backupPath = "" Or Application.EnableEvents Or Application.Calculation <> xlCalculationManual Or Application.DisplayAlerts Then Err.Raise vbObjectError + 984, , "複製出力の安全条件が未達です。"
-    If mSmokeDiagnostic Then mSmokeStage = "copy_preflight"
-    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
-    Set fs = CreateObject("Scripting.FileSystemObject")
-    If Not fs.FileExists(backupPath) Then Err.Raise vbObjectError + 984, , "反映前バックアップがありません。"
-    folder = fs.GetParentFolderName(backupPath)
-    partialPath = fs.BuildPath(folder, "MMF_反映試験_作業中_申告不可.xlsm")
-    finalPath = fs.BuildPath(folder, "MMF_反映試験_申告不可.xlsm")
-    If fs.FileExists(partialPath) Or fs.FileExists(finalPath) Then Err.Raise vbObjectError + 984, , "既存試験ファイルを上書きしません。"
-    Set marker = MMF銘柄_シート("反映試験・申告不可")
-    If Not marker Is Nothing Then
-        ' 通常の試験ブックは再反映不可。CI内の合成専用コピーだけ例外。
-        If Not mSmokeMode Or Not mSmokeChain Then Err.Raise vbObjectError + 984, , "既存試験ブックを再反映できません。"
-        Call MMF銘柄_合成連続隔離確認
-    End If
-    If mSmokeDiagnostic Then mSmokeStage = "copy_plan"
-    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+Private Function MMF銘柄_差分反映計画(ByVal ix As Worksheet, ByVal review As Worksheet, ByVal ledgers As Object, ByVal appendedLedgers As Object) As Object
+    Dim plan As Object, k As Variant, src As Worksheet, original As Worksheet
+    Dim lastOld As Long, lastNew As Long, c As Long, r As Long, n As Long, lastSummary As Long
+    Dim code As String, genKey As String, specKey As String
     Set plan = CreateObject("Scripting.Dictionary")
     For Each k In appendedLedgers.Keys
         Set src = appendedLedgers(k)
@@ -4216,6 +4197,150 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
             plan.Add MMF銘柄_文字(ix.Cells(r, 6).Value2), Array(src.Name, "A1:K" & lastSummary, "summary")
         End If
     Next r
+    Set MMF銘柄_差分反映計画 = plan
+End Function
+
+' Run an actual write-and-restore rehearsal only on the existing isolated synthetic CI workbook.
+' No ordinary workbook can enter this routine. Formal user-facing commit remains disabled.
+Private Sub MMF銘柄_正式反映計画試験(ByVal ix As Worksheet, ByVal review As Worksheet, _
+        ByVal ledgers As Object, ByVal appendedLedgers As Object, ByVal expectedCount As Long, ByVal backupPath As String)
+    Dim fs As Object, plan As Object, saved As Object, copies As New Collection
+    Dim k As Variant, rec As Variant, old As Variant, target As Worksheet, src As Worksheet, snap As Worksheet
+    Dim addr As String, restoreAddr As String, n As Long, initialCount As Long, r As Long
+    Dim gen As Worksheet, spec As Worksheet, summary As Worksheet
+    Dim errNo As Long, errText As String, restoreError As Boolean, started As Boolean
+    On Error GoTo Failed
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    If Not mSmokeMode Or ThisWorkbook.ReadOnly Or ThisWorkbook.Name <> "smoke.xlsm" Or _
+        Not fs.GetFileName(ThisWorkbook.Path) Like "mmf-excel-*" Or Application.Workbooks.Count <> 1 Then _
+        Err.Raise vbObjectError + 984, , "正式反映の試験は隔離合成ブックに限定します。"
+    If Application.EnableEvents Or Application.DisplayAlerts Or Application.Calculation <> xlCalculationManual Or _
+        Not fs.FileExists(backupPath) Then Err.Raise vbObjectError + 984, , "正式反映試験の前提が不正です。"
+    initialCount = MMF銘柄_差分既存照合()
+    Set plan = MMF銘柄_差分反映計画(ix, review, ledgers, appendedLedgers)
+    Set saved = CreateObject("Scripting.Dictionary")
+    ' Capture all affected ranges and protections before the first write.
+    For Each k In plan.Keys
+        rec = plan(k)
+        Set target = ThisWorkbook.Worksheets(CStr(k))
+        Set src = ThisWorkbook.Worksheets(CStr(rec(0)))
+        If Not src.Name Like "MMF_TMP_*" Or target.Name Like "MMF_TMP_*" Then Err.Raise vbObjectError + 984, , "正式反映計画の対象が不正です。"
+        addr = CStr(rec(1))
+        restoreAddr = addr
+        If CStr(rec(2)) = "summary" Then restoreAddr = Application.Union(target.UsedRange, target.Range(addr)).Address
+        If InStr(restoreAddr, ",") > 0 Then Err.Raise vbObjectError + 984, , "復元範囲が連続していません。"
+        n = n + 1
+        If Not MMF銘柄_シート("MMF_TMP_R" & Format$(n, "0000")) Is Nothing Then Err.Raise vbObjectError + 984, , "復元用シートが衝突しています。"
+        target.Copy After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
+        Set snap = ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
+        copies.Add snap
+        snap.Name = "MMF_TMP_R" & Format$(n, "0000")
+        saved.Add CStr(k), Array(snap.Name, restoreAddr, target.ProtectContents, target.PageSetup.PrintArea, target.PageSetup.PrintTitleRows, target.Range(restoreAddr).FormulaR1C1, target.AutoFilterMode)
+    Next k
+    started = True
+    For Each k In plan.Keys
+        rec = plan(k)
+        Set target = ThisWorkbook.Worksheets(CStr(k))
+        Set src = ThisWorkbook.Worksheets(CStr(rec(0)))
+        addr = CStr(rec(1))
+        If target.ProtectContents Then target.Unprotect Password:="1234"
+        If CStr(rec(2)) = "summary" Then
+            target.UsedRange.UnMerge
+            target.UsedRange.Clear
+        End If
+        src.Range(addr).Copy Destination:=target.Range(addr)
+        If CStr(rec(2)) = "history" Then
+            If target.AutoFilterMode Then target.AutoFilterMode = False
+            target.Range("A4:W" & target.Cells(target.Rows.Count, "A").End(xlUp).Row).AutoFilter
+        ElseIf CStr(rec(2)) = "summary" Then
+            target.PageSetup.PrintArea = src.PageSetup.PrintArea
+            target.PageSetup.PrintTitleRows = src.PageSetup.PrintTitleRows
+        End If
+        old = saved(k)
+        If CBool(old(2)) Then target.Protect Password:="1234", AllowFiltering:=(CStr(rec(2)) = "history")
+        target.Calculate
+        Call MMF銘柄_差分保全配列(src.Range(addr).FormulaR1C1, target.Range(addr).FormulaR1C1)
+    Next k
+    If MMF銘柄_差分既存照合() <> expectedCount Then Err.Raise vbObjectError + 984, , "正式反映試験の全履歴件数が不一致です。"
+    For r = FIRST_INDEX To ix.Cells(ix.Rows.Count, "A").End(xlUp).Row
+        Set gen = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(r, 4).Value2))
+        Set spec = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(r, 5).Value2))
+        Set summary = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(r, 6).Value2))
+        Call MMF銘柄_差分まとめ行照合(gen, spec, summary)
+    Next r
+    GoTo Restore
+Failed:
+    errNo = Err.Number: errText = Err.Description
+Restore:
+    On Error Resume Next
+    If started Then
+        For Each k In saved.Keys
+            Err.Clear
+            rec = plan(k): old = saved(k)
+            Set target = ThisWorkbook.Worksheets(CStr(k))
+            Set snap = ThisWorkbook.Worksheets(CStr(old(0)))
+            addr = CStr(old(1))
+            If target.ProtectContents Then target.Unprotect Password:="1234"
+            If CStr(rec(2)) = "summary" Then
+                target.UsedRange.UnMerge
+                target.UsedRange.Clear
+            End If
+            snap.Range(addr).Copy Destination:=target.Range(addr)
+            If CStr(rec(2)) = "history" Then
+                If target.AutoFilterMode Then target.AutoFilterMode = False
+                If CBool(old(6)) Then target.Range("A4:W" & target.Cells(target.Rows.Count, "A").End(xlUp).Row).AutoFilter
+            ElseIf CStr(rec(2)) = "summary" Then
+                target.PageSetup.PrintArea = CStr(old(3))
+                target.PageSetup.PrintTitleRows = CStr(old(4))
+            End If
+            If CBool(old(2)) Then target.Protect Password:="1234", AllowFiltering:=(CStr(rec(2)) = "history")
+            target.Calculate
+            If Err.Number <> 0 Then restoreError = True
+            Err.Clear
+            Call MMF銘柄_差分保全配列(old(5), target.Range(addr).FormulaR1C1)
+            If Err.Number <> 0 Or target.ProtectContents <> CBool(old(2)) Then restoreError = True
+        Next k
+        Err.Clear
+        If MMF銘柄_差分既存照合() <> initialCount Or Err.Number <> 0 Then restoreError = True
+    End If
+    ix.Activate
+    For Each snap In copies
+        Err.Clear
+        If Not MMF銘柄_差分一時削除(snap) Then restoreError = True
+    Next snap
+    Application.CutCopyMode = False
+    On Error GoTo 0
+    If restoreError Then Err.Raise vbObjectError + 984, , "正式反映試験の復元が不合格です。バックアップを保持してください。"
+    If errNo <> 0 Then Err.Raise errNo, , errText
+End Sub
+
+Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As Worksheet, ByVal ledgers As Object, _
+    ByVal appendedLedgers As Object, ByVal created As Collection, ByVal backupPath As String, _
+    ByVal oldVisibility As XlSheetVisibility, ByRef exportPath As String)
+    Dim fs As Object, copyBook As Workbook, target As Worksheet, src As Worksheet, original As Worksheet, marker As Worksheet
+    Dim plan As Object, k As Variant, record As Variant, sh As Worksheet, copied As Worksheet
+    Dim folder As String, partialPath As String, finalPath As String, srcAddr As String, destName As String
+    Dim copyExcel As Excel.Application, ownedExcel As Boolean, r As Long, c As Long, n As Long, lastOld As Long, lastNew As Long
+    Dim code As String, genKey As String, specKey As String, msg As String, lastSummary As Long
+    On Error GoTo Failed
+    If backupPath = "" Or Application.EnableEvents Or Application.Calculation <> xlCalculationManual Or Application.DisplayAlerts Then Err.Raise vbObjectError + 984, , "複製出力の安全条件が未達です。"
+    If mSmokeDiagnostic Then mSmokeStage = "copy_preflight"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    If Not fs.FileExists(backupPath) Then Err.Raise vbObjectError + 984, , "反映前バックアップがありません。"
+    folder = fs.GetParentFolderName(backupPath)
+    partialPath = fs.BuildPath(folder, "MMF_反映試験_作業中_申告不可.xlsm")
+    finalPath = fs.BuildPath(folder, "MMF_反映試験_申告不可.xlsm")
+    If fs.FileExists(partialPath) Or fs.FileExists(finalPath) Then Err.Raise vbObjectError + 984, , "既存試験ファイルを上書きしません。"
+    Set marker = MMF銘柄_シート("反映試験・申告不可")
+    If Not marker Is Nothing Then
+        ' 通常の試験ブックは再反映不可。CI内の合成専用コピーだけ例外。
+        If Not mSmokeMode Or Not mSmokeChain Then Err.Raise vbObjectError + 984, , "既存試験ブックを再反映できません。"
+        Call MMF銘柄_合成連続隔離確認
+    End If
+    If mSmokeDiagnostic Then mSmokeStage = "copy_plan"
+    If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
+    Set plan = MMF銘柄_差分反映計画(ix, review, ledgers, appendedLedgers)
     If mSmokeDiagnostic Then mSmokeStage = "copy_save_as"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     ThisWorkbook.SaveCopyAs partialPath
