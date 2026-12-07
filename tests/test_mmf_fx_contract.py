@@ -132,13 +132,23 @@ class FXContractTests(unittest.TestCase):
         flow = securities.split("Public Sub MMF銘柄_開始残高から計算()", 1)[1].split("End Sub", 1)[0]
         self.assertLess(flow.index('Call MMF為替_必要年取得(review)'), flow.index('Call MMF銘柄_確認済計算'))
 
+    def test_delta_fx_reuses_acquisition_only_for_added_rows(self):
+        auto = CODE.split("Public Sub MMF為替_必要年取得(", 1)[1].split("End Sub", 1)[0]
+        self.assertIn('currencyCol = 4: yenCol = 20: typeCol = 21: specifiedCol = 22', auto)
+        self.assertEqual(auto.count('If Not delta Or CStr(review.Cells(r, 1).Value2) = "追加候補・未確認" Then'), 2)
+        securities = (ROOT / "source/standard/ModuleMMFSecurities.bas").read_text(encoding="utf-8")
+        trial = securities.split("Private Sub MMF銘柄_差分試算本体(", 1)[1].split("End Sub", 1)[0]
+        self.assertLess(trial.index('If additions.Count = 0 Then'), trial.index('Call MMF為替_必要年取得(candidate, True)'))
+        self.assertIn('If Not mSmokeMode And injectStage = 0 Then', trial)
+        self.assertIn('"MMF_StartAnnualAdd"', securities)
+
     def test_auto_fx_years_deduplicated_and_cache_preserved(self):
         auto = CODE.split("Public Sub MMF為替_必要年取得(", 1)[1].split("End Sub", 1)[0]
         loader = CODE.split("Private Sub MMF為替_年データ追記(", 1)[1].split("End Sub", 1)[0]
         self.assertIn('years(CStr(Year(CDate(tradeDay)))) = True', auto)
         self.assertIn('For Each yearKey In years.Keys', auto)
         self.assertIn('If IsError(rate) Then GoTo MissingRate', auto)
-        self.assertIn('Application.Goto review.Cells(r, 12)', auto)
+        self.assertIn('Application.Goto review.Cells(r, typeCol)', auto)
         self.assertIn('If Not existing.Exists(CStr(dayNo)) Then', loader)
         self.assertIn('ReadOnly:=True', loader)
         self.assertIn('Application.AutomationSecurity = 3', loader)
