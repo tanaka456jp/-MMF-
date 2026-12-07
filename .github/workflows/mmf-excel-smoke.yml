@@ -1,0 +1,48 @@
+name: MMF Windows Excel Smoke (trusted runner)
+on:
+  push:
+    branches:
+      - fix/mmf-summary-validation-20261130
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mmf-excel-smoke
+  cancel-in-progress: false
+jobs:
+  runner-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report explicit runner opt-in
+        env:
+          ENABLED: ${{ vars.MMF_EXCEL_RUNNER_ENABLED }}
+        run: |
+          if [ "$ENABLED" != "true" ]; then
+            echo "::error::Excel runtime NOT RUN: isolated mmf-excel runner not opted in."
+            {
+              echo '### Excel runtime: BLOCKED (not executed)'
+              echo 'The dedicated Windows runner has not been opted in.'
+              echo 'Do not enable a shared office runner. Prepare an isolated interactive Excel test environment first.'
+              echo 'See docs/MMF_Excel_runtime_validation.md for the readiness test and enablement steps.'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Runner opt-in present; Excel runtime still pending."
+  excel-smoke:
+    needs: runner-gate
+    if: github.ref == 'refs/heads/fix/mmf-summary-validation-20261130' && vars.MMF_EXCEL_RUNNER_ENABLED == 'true'
+    runs-on: [self-hosted, Windows, mmf-excel]
+    # Keep room for all four serial save/reopen cases on the dedicated Excel runner.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify interactive Excel and VBProject access
+        shell: powershell
+        run: |
+          & .\scripts\Test-MmfExcelReadiness.ps1
+      - name: Compile, run synthetic test and reopen copy
+        shell: powershell
+        run: |
+          & .\scripts\Test-MmfExcel.ps1

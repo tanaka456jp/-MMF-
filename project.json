@@ -86,6 +86,16 @@
             "type": "standard",
             "name": "ModuleMMFRowOps",
             "file": "standard/ModuleMMFRowOps.bas"
+        },
+        {
+            "type": "standard",
+            "name": "ModuleMMFSecurities",
+            "file": "standard/ModuleMMFSecurities.bas"
+        },
+        {
+            "type": "standard",
+            "name": "ModuleMMFTransfer",
+            "file": "standard/ModuleMMFTransfer.bas"
         }
     ],
     "compileGate": {
@@ -133,6 +143,14 @@
             {
                 "type": "standard",
                 "name": "ModuleMMFRowOps"
+            },
+            {
+                "type": "standard",
+                "name": "ModuleMMFSecurities"
+            },
+            {
+                "type": "standard",
+                "name": "ModuleMMFTransfer"
             }
         ]
     }

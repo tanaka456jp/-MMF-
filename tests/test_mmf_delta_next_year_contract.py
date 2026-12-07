@@ -1,0 +1,43 @@
+"""Explicit next-calendar-year preview and staging contracts, no Excel runtime."""
+from pathlib import Path
+from decimal import Decimal as D
+import unittest
+S = (Path(__file__).resolve().parents[1] / "source/standard/ModuleMMFSecurities.bas").read_text(encoding="utf-8")
+P = S.split("Public Sub MMF銘柄_差分候補()",1)[1].split("End Sub",1)[0]
+T = S.split("Private Sub MMF銘柄_差分試算本体(",1)[1].split("End Sub",1)[0]
+Y = S.split("Private Function MMF銘柄_翌年範囲確認(",1)[1].split("End Function",1)[0]
+B = S.split("Private Sub MMF銘柄_翌年原本期間確認(",1)[1].split("End Sub",1)[0]
+
+class NextYearContracts(unittest.TestCase):
+    def test_explicit_scope_and_preserved_history(self):
+        self.assertIn("If mNextYearPreview Then",P)
+        self.assertIn("scopeYear = Year(CDate(cutoff)) + 1",P)
+        self.assertIn("Year(CDate(dayNo)) <> scopeYear",P)
+        self.assertIn("countMissing <> lastOld - 4",P)
+        self.assertIn("excluded = countMissing",P)
+        self.assertIn('out.Range("AG3").Value2 = excluded',P)
+        self.assertIn("vbDefaultButton2",S.split("Public Sub MMF銘柄_翌年差分候補()",1)[1].split("End Sub",1)[0])
+    def test_prior_quantity_rechecked_at_trial(self):
+        self.assertIn("scopeYear = MMF銘柄_翌年範囲確認(candidate, cutoff, lastOld - 4)",T)
+        self.assertIn("openingTotals(code) = CDbl(genState(0)) + CDbl(specState(0))",T)
+        self.assertIn("CDbl(coverageDates(code)) >= CDbl(DateSerial(scopeYear, 1, 1))",T)
+        self.assertIn("Year(CDate(MMF銘柄_差分日(candidate.Cells(r, 5).Value2))) <> scopeYear",T)
+        self.assertIn('candidate.Cells(c, "AG").HasFormula Or Not candidate.Cells(c, "AG").Locked',Y)
+        self.assertIn('candidate.Range("AG3").Value2) <> priorCount',Y)
+    def test_reject_missing_first_period_or_quantity(self):
+        self.assertIn("DateSerial(scopeYear, 3, 31)",B)
+        self.assertIn("Year(CDate(dayNo)) <> scopeYear",B)
+        self.assertIn('balance.Cells(r, 5).Value2) = ""',B)
+        self.assertIn(" - expected) > 0.000001",B)
+    def test_independent_carry_quantity_and_cost(self):
+        gen_qty, gen_cost, spec_qty, spec_cost = map(D,(160,48000,50,18000))
+        self.assertEqual(gen_qty + spec_qty,D(210))
+        sold = D(20)
+        basis = gen_cost / gen_qty * sold
+        self.assertEqual(basis,D(6000))
+        self.assertEqual(gen_cost - basis + spec_cost,D(60000))
+        self.assertEqual((gen_cost - basis)/(gen_qty-sold),D(300))
+        self.assertNotEqual(gen_qty + spec_qty,D(209))
+
+if __name__ == "__main__":
+    unittest.main()

@@ -7,6 +7,7 @@ Private Const MMF_INPUT_SHEET As String = "MMF取引台帳"
 Private Const FIRST_TRADE_ROW As Long = 12
 Private Const BASE_LAST_TRADE_ROW As Long = 511
 Private Const EXTRA_INPUT_ROWS As Long = 500
+Public Const MMF原本_旧マクロエラー As Long = vbObjectError + 524
 
 ' VBAUpdater反映直後、ブックを開き直さずに実行する場合の手動マクロ。
 Public Sub MMF取引区分_自由入力設定()
@@ -86,3 +87,51 @@ Failed:
            vbExclamation, "外貨建MMF"
     Resume CleanExit
 End Function
+
+' 原本は保護ビューで値を読む。編集モードに切り替えない。
+Public Function MMF原本_保護ビューで開く(ByVal path As String) As ProtectedViewWindow
+    Dim view As ProtectedViewWindow, otherView As ProtectedViewWindow, book As Workbook
+    Dim expectedFormat As XlFileFormat, errorNo As Long, detail As String
+
+    On Error GoTo Failed
+    Select Case LCase$(Mid$(path, InStrRev(path, ".") + 1))
+        Case "xlsx": expectedFormat = xlOpenXMLWorkbook
+        Case "xlsm": expectedFormat = xlOpenXMLWorkbookMacroEnabled
+        Case Else: Err.Raise vbObjectError + 523, , "取込元に xlsx または xlsm を指定してください。"
+    End Select
+    For Each book In Application.Workbooks
+        If StrComp(book.FullName, path, vbTextCompare) = 0 Then GoTo AlreadyOpen
+    Next book
+    For Each otherView In Application.ProtectedViewWindows
+        If StrComp(otherView.SourcePath & Application.PathSeparator & otherView.SourceName, _
+                   path, vbTextCompare) = 0 Then GoTo AlreadyOpen
+    Next otherView
+
+    Set view = Application.ProtectedViewWindows.Open(FileName:=path, AddToMru:=False, RepairMode:=False)
+    Set book = view.Workbook
+    If Not book.ReadOnly Then Err.Raise vbObjectError + 523, , "原本を読み取り専用で開けません。"
+    If book.FileFormat <> expectedFormat Then
+        If expectedFormat <> xlOpenXMLWorkbook Or book.FileFormat <> xlOpenXMLStrictWorkbook Then _
+            Err.Raise vbObjectError + 523, , "取込元の拡張子とExcelファイル形式が一致しません。"
+    End If
+    If book.Excel4MacroSheets.Count > 0 Or book.Excel4IntlMacroSheets.Count > 0 Then
+        Err.Raise MMF原本_旧マクロエラー, , "Excel 4.0マクロシートを含む原本は取り込めません。"
+    End If
+    Set MMF原本_保護ビューで開く = view
+    Exit Function
+
+AlreadyOpen:
+    Err.Raise vbObjectError + 523, , "原本を閉じてから取込を実行してください。"
+Failed:
+    errorNo = Err.Number: detail = Err.Description
+    On Error Resume Next
+    If Not view Is Nothing Then view.Close
+    On Error GoTo 0
+    Err.Raise errorNo, , detail
+End Function
+
+Public Sub MMF原本_保護ビューを閉じる(ByRef view As ProtectedViewWindow)
+    If view Is Nothing Then Exit Sub
+    If Not view.Close Then Err.Raise vbObjectError + 525, , "原本の保護ビューを閉じられません。"
+    Set view = Nothing
+End Sub
