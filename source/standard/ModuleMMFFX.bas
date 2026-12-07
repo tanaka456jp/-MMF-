@@ -164,7 +164,7 @@ Public Sub MMF為替_必要年取得(ByVal review As Worksheet)
     last = review.Cells(review.Rows.Count, "A").End(xlUp).Row
     For r = 5 To last
         ccy = UCase$(Trim$(CStr(review.Cells(r, 3).Value2)))
-        If ccy <> "JPY" And Val(CStr(review.Cells(r, 11).Value2)) = 0# And Val(CStr(review.Cells(r, 13).Value2)) = 0# Then
+        If MMF為替_自動換算対象(ccy, review.Cells(r, 11).Value2, review.Cells(r, 13).Value2) Then
             fxType = UCase$(Trim$(CStr(review.Cells(r, 12).Value2)))
             If fxType <> "TTS" And fxType <> "TTB" And fxType <> "TTM" Then GoTo MissingRate
             If Not MMF為替_日付シリアル(review.Cells(r, 5).Value2, tradeDay) Then GoTo MissingRate
@@ -177,7 +177,7 @@ Public Sub MMF為替_必要年取得(ByVal review As Worksheet)
     Next yearKey
     For r = 5 To last
         ccy = UCase$(Trim$(CStr(review.Cells(r, 3).Value2)))
-        If ccy <> "JPY" And Val(CStr(review.Cells(r, 11).Value2)) = 0# And Val(CStr(review.Cells(r, 13).Value2)) = 0# Then
+        If MMF為替_自動換算対象(ccy, review.Cells(r, 11).Value2, review.Cells(r, 13).Value2) Then
             rate = MMF為替_取得(review.Cells(r, 5).Value2, review.Cells(r, 12).Value2, ccy)
             If IsError(rate) Then GoTo MissingRate
         End If
@@ -189,12 +189,41 @@ MissingRate:
     Err.Raise vbObjectError + 707, , "為替レートを確認できません。取込確認の " & r & " 行の通貨・日付・為替区分を確認し、必要なら指定レートを入力してください。"
 End Sub
 
+Private Function MMF為替_自動換算対象(ByVal ccy As String, ByVal yen As Variant, ByVal specifiedRate As Variant) As Boolean
+    If IsError(yen) Or IsError(specifiedRate) Then Err.Raise vbObjectError + 707, , "円貨額または指定レートにエラーがあります。"
+    If Len(Trim$(CStr(yen))) > 0 Then
+        If Not IsNumeric(yen) Then Err.Raise vbObjectError + 707, , "円貨額が数値ではありません。"
+        If CDbl(yen) < 0# Then Err.Raise vbObjectError + 707, , "円貨額が負です。"
+    End If
+    If Len(Trim$(CStr(specifiedRate))) > 0 Then
+        If Not IsNumeric(specifiedRate) Then Err.Raise vbObjectError + 707, , "指定レートが数値ではありません。"
+        If CDbl(specifiedRate) < 0# Then Err.Raise vbObjectError + 707, , "指定レートが負です。"
+    End If
+    If ccy = "JPY" Then Exit Function
+    If IsNumeric(yen) Then
+        If CDbl(yen) > 0# Then Exit Function
+    End If
+    If IsNumeric(specifiedRate) Then
+        If CDbl(specifiedRate) > 0# Then Exit Function
+    End If
+    MMF為替_自動換算対象 = True
+End Function
+
+Public Function MMFAutoFXPolicySelfTest() As String
+    If MMF為替_自動換算対象("JPY", 0#, 0#) Then Exit Function
+    If MMF為替_自動換算対象("USD", 12345#, Empty) Then Exit Function
+    If MMF為替_自動換算対象("AUD", Empty, 96.25) Then Exit Function
+    If Not MMF為替_自動換算対象("USD", Empty, Empty) Then Exit Function
+    If Not MMF為替_自動換算対象("AUD", 0#, 0#) Then Exit Function
+    MMFAutoFXPolicySelfTest = "PASS"
+End Function
+
 Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     Dim fx As Worksheet, src As Worksheet, downloaded As Workbook, priorSheet As Object
     Dim http As Object, stream As Object, fso As Object, existing As Object
     Dim tempPath As String, errorText As String, dayNo As Long
     Dim last As Long, lastCol As Long, destLastCol As Long, destStart As Long
-    Dim r As Long, c As Long, n As Long, data As Variant, output() As Variant
+    Dim r As Long, c As Long, n As Long, data As Variant, output() As Variant, finalRows() As Variant
     Dim oldSecurity As Long, oldEvents As Boolean, oldScreen As Boolean
     Dim wroteHeader As Boolean, wroteRows As Boolean, emptyHeader As Boolean, headerData As Variant
     Dim code As String, priorDay As Long, sourceCount As Long
@@ -276,8 +305,13 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     End If
     If n > 0 Then
         wroteRows = True
-        ' Resize uses only the populated prefix; Range.Value2 ignores trailing array rows.
-        fx.Cells(destStart, 1).Resize(n, lastCol).Value2 = output
+        ReDim finalRows(1 To n, 1 To lastCol)
+        For r = 1 To n
+            For c = 1 To lastCol
+                finalRows(r, c) = output(r, c)
+            Next c
+        Next r
+        fx.Cells(destStart, 1).Resize(n, lastCol).Value2 = finalRows
         fx.Cells(destStart, 1).Resize(n, 1).NumberFormat = "yyyy/m/d"
     End If
     GoTo CleanUp
