@@ -5099,7 +5099,10 @@ End Function
 Private Sub MMF銘柄_年内再取込残高(ByVal ix As Worksheet, ByVal candidate As Worksheet, ByVal scopeYear As Long)
     Dim names As Object, currencies As Object, openingTotals As Object, closing As Object, dates As Object, evidence As Object
     Dim gen As Worksheet, spec As Worksheet, ws As Worksheet, r As Long, c As Long, last As Long, dayNo As Double
-    Dim code As String, k As Variant, state As Variant, item As Variant
+    Dim code As String, k As Variant, state As Variant, item As Variant, key As String
+    Dim ledgers As Object, finalStates As Object
+    Set ledgers = CreateObject("Scripting.Dictionary")
+    Set finalStates = CreateObject("Scripting.Dictionary")
     Set names = CreateObject("Scripting.Dictionary")
     Set currencies = CreateObject("Scripting.Dictionary")
     Set openingTotals = CreateObject("Scripting.Dictionary")
@@ -5118,6 +5121,9 @@ Private Sub MMF銘柄_年内再取込残高(ByVal ix As Worksheet, ByVal candida
             Set ws = MMF銘柄_シート(MMF銘柄_文字(ix.Cells(r, c).Value2))
             last = Application.Max(11, ws.Cells(ws.Rows.Count, "A").End(xlUp).Row)
             state = MMF銘柄_差分試算残高(ws, last)
+            key = code & Chr$(30) & IIf(c = 4, "一般口座", "特定口座")
+            ledgers.Add key, ws
+            finalStates.Add key, state
             closing(code) = CDbl(closing(code)) + CDbl(state(0))
             dayNo = MMF銘柄_無取引基準日(ws)
             If last > 11 Then dayNo = Application.Max(dayNo, MMF銘柄_差分日(ws.Cells(last, 1).Value2))
@@ -5125,6 +5131,8 @@ Private Sub MMF銘柄_年内再取込残高(ByVal ix As Worksheet, ByVal candida
         Next c
     Next r
     Set evidence = MMF銘柄_差分証跡読込(candidate, names, currencies, openingTotals)
+    Call MMF銘柄_差分口座別照合(candidate, ledgers, finalStates, scopeYear, False)
+    Call MMF銘柄_差分口座別照合(candidate, ledgers, finalStates, scopeYear, True)
     For Each k In names.Keys
         item = evidence(k)
         If CDbl(item(0)) < CDbl(dates(k)) Or Abs(CDbl(item(1)) - CDbl(closing(k))) > 0.000001 Then Err.Raise vbObjectError + 987, , "年内再取込の期末残高証跡が不一致です。"
