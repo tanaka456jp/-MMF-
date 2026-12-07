@@ -227,11 +227,34 @@ Public Function MMFAutoFXPolicySelfTest() As String
     MMFAutoFXPolicySelfTest = "PASS"
 End Function
 
+' Retain the legacy manual year selection (previous year + selected year).
+' Both the legacy entry point and automatic calculation now use one downloader.
+Public Sub MMF為替_指定年取得(ByVal yearInput As String)
+    Dim years As Object, y As Variant, yy As Variant, yearNo As Long, item As String
+    Set years = CreateObject("Scripting.Dictionary")
+    yearInput = Replace(Replace(yearInput, "，", ","), "、", ",")
+    For Each y In Split(yearInput, ",")
+        item = Trim$(CStr(y))
+        If item <> "" Then
+            If Not item Like "####" Then Err.Raise vbObjectError + 708, , "西暦4桁で入力してください。"
+            yearNo = CLng(item)
+            If yearNo < 1901 Or yearNo > Year(Date) Then Err.Raise vbObjectError + 708, , "取得年が対象範囲外です。"
+            years(CStr(yearNo - 1)) = True
+            years(CStr(yearNo)) = True
+        End If
+    Next y
+    If years.Count = 0 Then Exit Sub
+    For Each yy In years.Keys
+        Call MMF為替_年データ追記(CLng(yy))
+    Next yy
+    Application.CalculateFull
+End Sub
+
 Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     Dim fx As Worksheet, src As Worksheet, downloaded As Workbook, priorSheet As Object
     Dim http As Object, stream As Object, fso As Object, existing As Object
     Dim tempPath As String, errorText As String, dayNo As Long
-    Dim last As Long, lastCol As Long, destLastCol As Long, destStart As Long
+    Dim last As Long, lastCol As Long, destLastCol As Long, destStart As Long, startRow As Long
     Dim r As Long, c As Long, n As Long, data As Variant, output() As Variant, finalRows() As Variant
     Dim oldSecurity As Long, oldEvents As Boolean, oldScreen As Boolean
     Dim wroteHeader As Boolean, wroteRows As Boolean, emptyHeader As Boolean, headerData As Variant
@@ -268,6 +291,16 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     lastCol = src.Cells(2, src.Columns.Count).End(xlToLeft).Column
     If last < 3 Or lastCol < 5 Or lastCol > 200 Or (lastCol - 2) Mod 3 <> 0 Then Err.Raise vbObjectError + 708, , "配信元の列構成が異なります。"
     If last > 400 Then Err.Raise vbObjectError + 708, , "配信元の日付件数が想定外です。"
+    ' Legacy downloader searched the first ten rows for the first trading date.
+    For r = 3 To Application.Min(10, last)
+        If MMF為替_日付シリアル(src.Cells(r, 1).Value2, dayNo) Then
+            If Year(CDate(dayNo)) = yearNo Then
+                startRow = r
+                Exit For
+            End If
+        End If
+    Next r
+    If startRow = 0 Then Err.Raise vbObjectError + 708, , "配信元の開始日を確認できません。"
     headerData = src.Range(src.Cells(1, 1), src.Cells(2, lastCol)).Value2
     destLastCol = fx.Cells(3, fx.Columns.Count).End(xlToLeft).Column
     emptyHeader = (destLastCol < 3)
@@ -285,7 +318,7 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     For r = 5 To destStart - 1
         If MMF為替_日付シリアル(fx.Cells(r, 1).Value2, dayNo) Then existing(CStr(dayNo)) = True
     Next r
-    data = src.Range(src.Cells(3, 1), src.Cells(last, lastCol)).Value2
+    data = src.Range(src.Cells(startRow, 1), src.Cells(last, lastCol)).Value2
     ReDim output(1 To UBound(data, 1), 1 To lastCol)
     For r = 1 To UBound(data, 1)
         If MMF為替_日付シリアル(data(r, 1), dayNo) Then
@@ -310,7 +343,10 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     Set downloaded = Nothing
     If emptyHeader Then
         wroteHeader = True
-        fx.Range(fx.Cells(3, 1), fx.Cells(4, lastCol)).Value2 = headerData
+        For c = 1 To lastCol
+            If Not IsEmpty(headerData(1, c)) Then fx.Cells(3, c).Value2 = headerData(1, c)
+            If Not IsEmpty(headerData(2, c)) Then fx.Cells(4, c).Value2 = headerData(2, c)
+        Next c
     End If
     If n > 0 Then
         wroteRows = True
@@ -323,6 +359,7 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
         fx.Cells(destStart, 1).Resize(n, lastCol).Value2 = finalRows
         fx.Cells(destStart, 1).Resize(n, 1).NumberFormat = "yyyy/m/d"
     End If
+    Call MMF為替_通貨マスタ追記(fx)
     GoTo CleanUp
 Failed:
     errorText = Err.Description
@@ -340,6 +377,47 @@ CleanUp:
     Application.ScreenUpdating = oldScreen
     On Error GoTo 0
     If errorText <> "" Then Err.Raise vbObjectError + 708, , yearNo & "年の為替データ取得を中止しました：" & errorText & "。既存データは保持しています。"
+End Sub
+
+' Preserve the legacy currency master used by the currency selection lists.
+' Add missing labels only; never delete user settings or existing labels.
+Private Sub MMF為替_通貨マスタ追記(ByVal fx As Worksheet)
+    Dim master As Worksheet, known As Object, additions As New Collection
+    Dim c As Long, r As Long, last As Long, label As String, v As Variant, data() As Variant
+    Dim firstWrite As Long, wrote As Boolean, savedError As Long, savedMessage As String
+    On Error GoTo Failed
+    Set master = ThisWorkbook.Worksheets("マスタ")
+    Set known = CreateObject("Scripting.Dictionary")
+    last = Application.Max(1, master.Cells(master.Rows.Count, 2).End(xlUp).Row)
+    For r = 2 To last
+        label = Trim$(CStr(master.Cells(r, 2).Value2))
+        If label <> "" Then known(label) = True
+    Next r
+    For c = 3 To fx.Cells(3, fx.Columns.Count).End(xlToLeft).Column Step 3
+        label = Trim$(CStr(fx.Cells(3, c).Value2))
+        If label <> "" And Not known.Exists(label) Then
+            known(label) = True
+            additions.Add label
+        End If
+    Next c
+    If additions.Count = 0 Then Exit Sub
+    If master.ProtectContents Or last + additions.Count > 1000 Then Err.Raise vbObjectError + 708, , "通貨マスタの保護・上限を確認してください。"
+    ReDim data(1 To additions.Count, 1 To 1)
+    r = 0
+    For Each v In additions
+        r = r + 1
+        data(r, 1) = v
+    Next v
+    firstWrite = last + 1
+    wrote = True
+    master.Cells(firstWrite, 2).Resize(additions.Count, 1).Value2 = data
+    Exit Sub
+Failed:
+    savedError = Err.Number: savedMessage = Err.Description
+    On Error Resume Next
+    If wrote Then master.Cells(firstWrite, 2).Resize(additions.Count, 1).ClearContents
+    On Error GoTo 0
+    Err.Raise savedError, , savedMessage
 End Sub
 
 ' 更新プログラムからの起動と Alt+F8 からの手動適用に共通。
