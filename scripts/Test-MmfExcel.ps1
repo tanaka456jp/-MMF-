@@ -75,8 +75,40 @@ try {
         # or reopen it merely to run the FX test; discard all changes on close.
         $stage = 'FX verify isolated working copy'
         Write-Output 'FX_STAGE=ISOLATION'
-        if ($book.ReadOnly -or $book.FullName -ne $copy -or $excel.Workbooks.Count -ne 1) { throw 'FX test copy not isolated' }
+        $stage = 'FX isolation writable'
+        Write-Output 'FX_STAGE=ISOLATION_WRITABLE'
+        if ($book.ReadOnly) { throw 'FX working copy is read-only' }
+        $stage = 'FX isolation exact file identity'
+        Write-Output 'FX_STAGE=ISOLATION_PATH'
+        # Windows may expose the same temporary file via an 8.3 path in
+        # GetTempPath and a long path in Excel.FullName. Canonicalize both
+        # existing paths with the Windows API; do not rely on names or hashes
+        # alone, or allow a workbook outside the exact working-copy path.
+        Add-Type -TypeDefinition @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class MmfFxPathIdentity {
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true, ExactSpelling=true)]
+    private static extern uint GetLongPathNameW(string path, StringBuilder output, uint size);
+    public static string Canonical(string path) {
+        string full = System.IO.Path.GetFullPath(path);
+        var buffer = new StringBuilder(32768);
+        uint length = GetLongPathNameW(full, buffer, (uint)buffer.Capacity);
+        if (length == 0 || length >= (uint)buffer.Capacity)
+            throw new InvalidOperationException("Cannot canonicalize existing test path");
+        return buffer.ToString();
+    }
+}
+'@
+        $expectedPath = [MmfFxPathIdentity]::Canonical([string]$copy)
+        $actualPath = [MmfFxPathIdentity]::Canonical([string]$book.FullName)
+        if (-not [string]::Equals($expectedPath, $actualPath, [StringComparison]::OrdinalIgnoreCase)) { throw 'FX test workbook path differs from working copy' }
+        $stage = 'FX isolation workbook count'
+        Write-Output 'FX_STAGE=ISOLATION_COUNT'
+        if ($excel.Workbooks.Count -ne 1) { throw 'FX test requires exactly one open workbook' }
         $compiledHash = (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash
+        if ($compiledHash -ne $hash) { throw 'FX initial working copy hash differs from template' }
         $excel.Calculation = -4135 # xlCalculationManual
         # Independent reference: https://www.murc-kawasesouba.jp/fx/past/index.php?id=251230
         $stage = 'FX resolve public macro names'
