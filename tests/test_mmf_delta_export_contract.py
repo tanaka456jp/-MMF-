@@ -27,9 +27,18 @@ class DeltaExportContracts(unittest.TestCase):
         self.assertLess(rehearsal.index('started = True'), rehearsal.index('src.Range(addr).Copy Destination:=target.Range(addr)'))
         self.assertIn('MMF銘柄_差分既存照合() <> expectedCount', rehearsal)
         self.assertIn('Call MMF銘柄_差分まとめ行照合(gen, spec, summary)', rehearsal)
-        self.assertIn('snap.Range(addr).Copy Destination:=target.Range(addr)', rehearsal)
+        restore = S.split("Private Sub MMF銘柄_正式反映範囲復元(", 1)[1].split("End Sub", 1)[0]
+        self.assertIn('snap.Range(addr).Copy Destination:=target.Range(addr)', restore)
+        self.assertIn('Not mSmokeMode Or ThisWorkbook.Name <> "smoke.xlsm"', restore)
         self.assertIn('MMF銘柄_差分既存照合() <> initialCount', rehearsal)
-        self.assertIn('If restoreError Then Err.Raise', rehearsal)
+        self.assertIn('If restoreError Then', rehearsal)
+        self.assertIn('mSmokeOriginalError = restoreCode', rehearsal)
+        rollback = rehearsal.split("Restore:", 1)[1]
+        self.assertLess(rollback.index('Call MMF銘柄_正式反映範囲復元'), rollback.index('Application.Calculate'))
+        self.assertLess(rollback.index('Application.Calculate'), rollback.index('Call MMF銘柄_差分保全配列(old(7)'))
+        self.assertIn('"inbook_restore_formula_" & CStr(rec(2))', rollback)
+        self.assertIn('"inbook_restore_value_" & CStr(rec(2))', rollback)
+        self.assertNotIn('On Error Resume Next', restore)
         self.assertNotIn('ThisWorkbook.Save', rehearsal)
 
     def test_only_copy_can_be_written(self):
