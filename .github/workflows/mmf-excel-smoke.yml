@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - fix/mmf-summary-validation-20261130
+      - fix/native-ledger-usability-20261207
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,7 +31,7 @@ jobs:
           echo "Runner opt-in present; Excel runtime still pending."
   excel-smoke:
     needs: runner-gate
-    if: github.ref == 'refs/heads/fix/mmf-summary-validation-20261130' && vars.MMF_EXCEL_RUNNER_ENABLED == 'true'
+    if: (github.ref == 'refs/heads/fix/mmf-summary-validation-20261130' || github.ref == 'refs/heads/fix/native-ledger-usability-20261207') && vars.MMF_EXCEL_RUNNER_ENABLED == 'true'
     runs-on: [self-hosted, Windows, mmf-excel]
     # Keep room for all four serial save/reopen cases on the dedicated Excel runner.
     timeout-minutes: 20
