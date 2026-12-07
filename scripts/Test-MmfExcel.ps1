@@ -618,6 +618,61 @@ try {
         Write-Output ('DELTA_MIXED_' + $step.Name.ToUpperInvariant() + '=PASS')
     }
     if ((Get-FileHash -LiteralPath $mixedBase -Algorithm SHA256).Hash -ne $mixedBaseHash) { throw 'Mixed base file hash changed' }
+    # Public-provider acceptance: a disposable copy of the compiled synthetic workbook only.
+    # Independent reference: https://www.murc-kawasesouba.jp/fx/past/index.php?id=251230
+    $stage = 'live public MURC FX acquisition'
+    $fxCopy = Join-Path $work 'smoke-fx.xlsm'
+    if (Test-Path -LiteralPath $fxCopy) { throw 'FX test copy already exists' }
+    $compiledHash = (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash
+    Copy-Item -LiteralPath $copy -Destination $fxCopy
+    $excel.AutomationSecurity = 1
+    $book = $excel.Workbooks.Open($fxCopy, 0, $false)
+    $excel.AutomationSecurity = 3
+    if ($book.ReadOnly -or $book.FullName -ne $fxCopy -or $excel.Workbooks.Count -ne 1) { throw 'FX test copy not isolated' }
+    $fxSource = [IO.File]::ReadAllText((Join-Path $root 'source/standard/ModuleMMFFX.bas'), [Text.Encoding]::UTF8)
+    $fxSheetMatch = [regex]::Match($fxSource, '(?m)^Private Const MMF_FX_DATA As String = "([^"]+)"')
+    $fxAcquireMatch = [regex]::Match($fxSource, '(?m)^Public Sub (MMF[^\r\n(]+)\(ByVal review As Worksheet')
+    $fxLookupMatch = [regex]::Match($fxSource, '(?m)^Public Function (MMF[^\r\n(]+)\(ByVal tradeDate As Variant')
+    if (-not ($fxSheetMatch.Success -and $fxAcquireMatch.Success -and $fxLookupMatch.Success)) { throw 'FX public entry points missing' }
+    $fxSheet = $book.Worksheets.Item($fxSheetMatch.Groups[1].Value)
+    if ($fxSheet.ProtectContents) { throw 'FX sheet unexpectedly protected' }
+    # Only the disposable compiled copy is cleared, never the versioned template.
+    $fxSheet.UsedRange.ClearContents()
+    $fxReview = $book.Worksheets.Add()
+    $fxReview.Name = 'SyntheticFXReview'
+    $day = [double]([datetime]'2025-12-30').ToOADate()
+    $checks = @(
+        @{ Currency = 'USD'; RateType = 'TTS'; Expected = 157.56 },
+        @{ Currency = 'USD'; RateType = 'TTB'; Expected = 155.56 },
+        @{ Currency = 'USD'; RateType = 'TTM'; Expected = 156.56 },
+        @{ Currency = 'AUD'; RateType = 'TTS'; Expected = 106.82 },
+        @{ Currency = 'AUD'; RateType = 'TTB'; Expected = 102.82 },
+        @{ Currency = 'AUD'; RateType = 'TTM'; Expected = 104.82 }
+    )
+    for ($i = 0; $i -lt $checks.Count; $i++) {
+        $row = $i + 5
+        $fxReview.Cells.Item($row, 1).Value2 = 'synthetic'
+        $fxReview.Cells.Item($row, 3).Value2 = $checks[$i].Currency
+        $fxReview.Cells.Item($row, 5).Value2 = $day
+        $fxReview.Cells.Item($row, 12).Value2 = $checks[$i].RateType
+    }
+    $acquire = "'" + $book.Name + "'!ModuleMMFFX." + $fxAcquireMatch.Groups[1].Value
+    $lookup = "'" + $book.Name + "'!ModuleMMFFX." + $fxLookupMatch.Groups[1].Value
+    if ([string]$excel.Run(("'" + $book.Name + "'!ModuleMMFFX.MMFAutoFXPolicySelfTest")) -cne 'PASS') { throw 'FX override policy failed' }
+    $excel.Run($acquire, $fxReview) | Out-Null
+    $stage = 'live public MURC FX reference comparison'
+    foreach ($check in $checks) {
+        $actual = $excel.Run($lookup, $day, $check.RateType, $check.Currency)
+        if ([math]::Abs([double]$actual - [double]$check.Expected) -gt 0.00000001) { throw 'Public FX reference mismatch' }
+    }
+    $lastFxRow = $fxSheet.Cells.Item($fxSheet.Rows.Count, 1).End(-4162).Row
+    $excel.Run($acquire, $fxReview) | Out-Null
+    if ($fxSheet.Cells.Item($fxSheet.Rows.Count, 1).End(-4162).Row -ne $lastFxRow) { throw 'FX cache changed during identical second request' }
+    $book.Close($false)
+    $book = $null
+    if ((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash -ne $compiledHash) { throw 'Compiled synthetic base hash changed' }
+    Write-Output 'AUTO_FX_PUBLIC_REFERENCE=PASS'
+
 } catch {
     # Never log worksheet contents, paths from client data, or raw COM messages.
     throw ('MMF Excel smoke failed at stage: ' + $stage + '; HRESULT: ' + $_.Exception.HResult)
