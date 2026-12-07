@@ -3369,7 +3369,8 @@ End Sub
 ' Excel preview can offer workbook-wide printing. Only the selected table exists in this temporary book.
 Private Function MMF移管_統合印刷用ブック(ByVal source As Worksheet, ByVal firstCol As Long) As Workbook
     Dim printedBook As Workbook, printed As Worksheet, target As Range, dest As Range
-    Dim col As Long, errNo As Long, message As String
+    Dim col As Long, errNo As Long, message As String, widths As Variant
+    Dim widthAtTen As Double, pointsPerCharacter As Double, columnPadding As Double
     On Error GoTo Failed
     Set target = MMF移管_印刷範囲(source, firstCol)
     Set printedBook = Application.Workbooks.Add(xlWBATWorksheet)
@@ -3385,16 +3386,53 @@ Private Function MMF移管_統合印刷用ブック(ByVal source As Worksheet, B
     ' The headers and body are reconciled. The source's section caption row is not copied.
     printed.Range("A2").Resize(target.Rows.Count - 1, target.Columns.Count).Value2 = _
         target.Offset(1, 0).Resize(target.Rows.Count - 1, target.Columns.Count).Value2
-    printed.Range("A1:H2").Font.Bold = True
-    printed.Range("A2:H2").Interior.Color = RGB(228, 235, 243)
-    printed.Range("A3:B" & target.Rows.Count).NumberFormat = "yyyy/mm/dd"
-    printed.Range("D3:H" & target.Rows.Count).NumberFormat = "#,##0.########"
+    ' Excel expresses ColumnWidth in the Normal style's characters. Measure it in
+    ' points so the print layout stays within A4 even when the Normal font differs.
+    widths = Array(69#, 69#, 94#, 49#, 49#, 74#, 49#, 78#)
+    printed.Columns(1).ColumnWidth = 10#
+    widthAtTen = printed.Columns(1).Width
+    printed.Columns(1).ColumnWidth = 20#
+    pointsPerCharacter = (printed.Columns(1).Width - widthAtTen) / 10#
+    columnPadding = widthAtTen - 10# * pointsPerCharacter
     For col = 1 To target.Columns.Count
-        printed.Columns(col).ColumnWidth = target.Columns(col).ColumnWidth
+        printed.Columns(col).ColumnWidth = (CDbl(widths(col - 1)) - columnPadding) / pointsPerCharacter
     Next col
+    With dest
+        .Font.Size = 11
+        .VerticalAlignment = xlCenter
+    End With
+    printed.Range("A1:H2").Font.Bold = True
+    printed.Rows(1).RowHeight = 20
+    With printed.Range("A2:H2")
+        .Interior.Color = RGB(228, 235, 243)
+        .WrapText = True
+        .HorizontalAlignment = xlCenter
+        .RowHeight = 32
+    End With
+    With printed.Range("A3:B" & target.Rows.Count)
+        .NumberFormat = "yyyy/mm/dd"
+        .HorizontalAlignment = xlCenter
+        .ShrinkToFit = True
+    End With
+    printed.Range("C3:C" & target.Rows.Count).WrapText = True
+    With printed.Range("D3:H" & target.Rows.Count)
+        .NumberFormat = "#,##0.########"
+        .ShrinkToFit = True
+    End With
+    With printed.Range("F2")
+        .Interior.Color = RGB(31, 70, 95)
+        .Font.Color = vbWhite
+    End With
+    With printed.Range("F3:F" & target.Rows.Count)
+        .Font.Bold = True
+        .Interior.Color = RGB(236, 243, 248)
+    End With
+    printed.Rows("3:" & target.Rows.Count).AutoFit
     With printed.PageSetup
         .Orientation = xlPortrait
         .PaperSize = xlPaperA4
+        .LeftMargin = Application.CentimetersToPoints(1.1)
+        .RightMargin = .LeftMargin
         .Zoom = False
         .FitToPagesWide = 1
         .FitToPagesTall = False
@@ -4156,7 +4194,13 @@ Private Sub MMF移管_統合印刷用ブック自己試験(ByVal source As Works
         If printed.Range("A1").Value2 <> titles(i) Or Not IsEmpty(printed.Range("B1").Value2) Then GoTo Finish
         If printed.Range("A2").Value2 <> source.Cells(5, modes(i)).Value2 Then GoTo Finish
         If printed.Range("A4").Value2 <> source.Cells(7, modes(i)).Value2 Then GoTo Finish
+        If InStr(printed.Range("A4").Text, "#") > 0 Then GoTo Finish
         If printed.Range("C4").Value2 <> source.Cells(7, modes(i) + 2).Value2 Then GoTo Finish
+        If printed.Range("F4").Value2 <> source.Cells(7, modes(i) + 5).Value2 Then GoTo Finish
+        If printed.Range("A:H").Width < 520# Or printed.Range("A:H").Width > 540# Then GoTo Finish
+        If printed.Range("A4").Font.Size <> 11 Or Not printed.Range("F4").Font.Bold Then GoTo Finish
+        If Not printed.Range("C4").WrapText Or Not printed.Range("H4").ShrinkToFit Then GoTo Finish
+        If printed.PageSetup.PrintTitleRows <> "$1:$2" Then GoTo Finish
         If printed.PageSetup.PaperSize <> xlPaperA4 Or printed.PageSetup.Orientation <> xlPortrait Then GoTo Finish
         If InStr(printed.PageSetup.CenterHeader, "申告資料不可") = 0 Then GoTo Finish
         If Application.CountA(printed.Range("J1:Z20")) <> 0 Or printed.Shapes.Count <> 0 Then GoTo Finish

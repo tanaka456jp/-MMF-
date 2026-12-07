@@ -207,6 +207,16 @@ class TransferJournal(unittest.TestCase):
         self.assertNotIn("target.Copy", preparation)
         for marker in ("統合印刷ボタン保護 FAIL", "統合月次印刷範囲 FAIL", "統合印刷専用ブック FAIL"):
             self.assertIn(marker, S)
+    def test_integrated_print_uses_its_own_readable_portrait_layout(self):
+        preparation = S.split("Private Function MMF移管_統合印刷用ブック(", 1)[1].split("\nEnd Function", 1)[0]
+        for marker in (
+            "printed.Columns(1).Width", ".Font.Size = 11", ".WrapText = True",
+            ".ShrinkToFit = True", 'With printed.Range("F3:F"', ".LeftMargin",
+            'printed.Rows("3:" & target.Rows.Count).AutoFit', '.PrintTitleRows = "$1:$2"',
+        ):
+            self.assertIn(marker, preparation)
+        self.assertNotIn("target.Columns(col).ColumnWidth", preparation)
+
     def test_integration_readback_requires_source_comparison(self):
         f=S.split("Private Function MMF移管_統合保存読込(",1)[1].split("End Function",1)[0]
         for marker in ("HasFormula", "Not ws.Cells(r, c).Locked", "MMF移管_統合保存照合(ws, joined)", "MMF移管_統合識別検証(identity, joined)", "MMF移管_統合連続照合(joined, CStr(identity(2)))"):
