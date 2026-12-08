@@ -111,3 +111,24 @@ jobs:
         run: |
           $output = Join-Path $env:RUNNER_TEMP ('mmf-candidate-' + $env:GITHUB_RUN_ID + '-' + $env:GITHUB_RUN_ATTEMPT)
           if (Test-Path -LiteralPath $output) { Remove-Item -LiteralPath $output -Recurse -Force }
+  updater-acceptance:
+    needs: [runner-gate, excel-fx, excel-smoke, candidate-build]
+    if: success() && vars.MMF_EXCEL_RUNNER_ENABLED == 'true'
+    runs-on: [self-hosted, Windows, mmf-excel]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify isolated Excel readiness
+        shell: powershell
+        run: |
+          & .\scripts\Test-MmfExcelReadiness.ps1
+      - name: Test pinned public VBAUpdater against blank template copy
+        shell: powershell
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'scripts/Test-MmfUpdater.ps1'), [ref]$tokens, [ref]$parseErrors)
+          if ($parseErrors.Count -ne 0) { throw 'Updater acceptance script syntax invalid' }
+          & .\scripts\Test-MmfUpdater.ps1
