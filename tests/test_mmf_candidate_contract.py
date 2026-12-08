@@ -40,9 +40,9 @@ class CandidateContracts(unittest.TestCase):
         self.assertIn("VBA_BODY_MISMATCH=", BUILD)
         self.assertIn("MMF_CANDIDATE_COMPARE_SELFTEST=PASS", BUILD)
         self.assertIn("MMF_CANDIDATE_SOURCE_MATCH=PASS", BUILD)
-        self.assertIn("$compiled[$entry.name], [StringComparison]::Ordinal", BUILD)
+        self.assertIn("Assert-VbaSourceMatch $actual $compiled[$entry.name]", BUILD)
         self.assertLess(BUILD.index("MMF_CANDIDATE_SOURCE_MATCH=PASS"), BUILD.index("$book.Save()"))
-        self.assertIn("Persisted VBA differs from compiled VBA", BUILD)
+        self.assertIn("MMF_CANDIDATE_COMPILED_SNAPSHOT_MATCH=PASS", BUILD)
 
     def test_fx_comment_uses_ascii_dash_and_diagnostic_identifies_first_character(self):
         fx = (ROOT / "source/standard/ModuleMMFFX.bas").read_text(encoding="utf-8")
@@ -50,3 +50,11 @@ class CandidateContracts(unittest.TestCase):
         self.assertNotIn("' 2019–2024 year-end public quotes", fx)
         self.assertIn("VBA_FIRST_CHAR_DIFF=", BUILD)
         self.assertIn("throw 'VBA source body mismatch'", BUILD)
+
+    def test_reopened_components_require_source_and_compiled_snapshot_match(self):
+        start = BUILD.index("$stage = 'verify persisted component ")
+        block = BUILD[start:BUILD.index("$verified = $true", start)]
+        self.assertIn("Assert-VbaSourceMatch $actual $wanted.Body", block)
+        self.assertIn("Assert-VbaSourceMatch $actual $compiled[$entry.name]", block)
+        self.assertIn("Unexpected component count", block)
+        self.assertNotIn("catch", block)

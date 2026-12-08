@@ -189,9 +189,15 @@ try {
         if ([int]$component.Type -ne $wanted.Type) { throw 'Persisted component type mismatch' }
         $actual = Get-ComponentBody $component
         Assert-VbaSourceMatch $actual $wanted.Body $entry.name
-        # Save/reopen must preserve even the compiled identifier case.
-        if (-not [string]::Equals((Get-VbaComparableBody $actual), $compiled[$entry.name], [StringComparison]::Ordinal)) { throw 'Persisted VBA differs from compiled VBA' }
+        # VBE may recase identifiers again when the project is loaded.
+        # Compare with both checked-out source and the compiled snapshot;
+        # the same literal-preserving comparison is mandatory for both.
+        $stage = 'compare reopened with compiled snapshot ' + $entry.name
+        Assert-VbaSourceMatch $actual $compiled[$entry.name] ($entry.name + ':save-reopen')
     }
+    Write-Output 'MMF_CANDIDATE_COMPILED_SNAPSHOT_MATCH=PASS'
+    # Reject any extra components not declared in project.json.
+    if ([int]$book.VBProject.VBComponents.Count -ne $project.components.Count) { throw 'Unexpected component count' }
     $book.Close($false)
     $book = $null
     $verified = $true
