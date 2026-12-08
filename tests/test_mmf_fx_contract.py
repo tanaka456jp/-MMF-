@@ -165,6 +165,20 @@ class FXContractTests(unittest.TestCase):
         self.assertIn('Application.AutomationSecurity = oldSecurity', loader)
         self.assertIn('murc-kawasesouba.jp/fx/xls/murc_', loader)
 
+    def test_ado_stream_closes_once_and_preserves_failure_stage(self):
+        loader = CODE.split("Private Sub MMF為替_年データ追記(", 1)[1].split("End Sub", 1)[0]
+        self.assertIn('If stream.State <> 1 Then Err.Raise', loader)
+        self.assertIn('stream.Close\n    Set stream = Nothing', loader)
+        self.assertIn('If stream.State <> 0 Then stream.Close', loader)
+        self.assertIn('mFXLoadStage = loadStage: mFXLoadError = sourceError', loader)
+        self.assertLess(loader.index('sourceError = Err.Number'), loader.index('CleanUp:'))
+        self.assertIn('Err.Clear\n    On Error GoTo 0', loader)
+        for stage in ("stream_open", "stream_write", "stream_save", "stream_close"):
+            self.assertIn('loadStage = "' + stage + '"', loader)
+        native = CODE.split("Public Function MMFAutoFXPublicSelfTest()", 1)[1].split("End Function", 1)[0]
+        self.assertIn('stage = "acquire_" & mFXLoadStage', native)
+        self.assertIn('errorNo = mFXLoadError', native)
+
     def test_legacy_manual_and_auto_use_same_annual_downloader(self):
         legacy = WB.split("Sub DownloadMurcFX_MultiYear_Final()", 1)[1].split("End Sub", 1)[0]
         manual = CODE.split("Public Sub MMF為替_指定年取得(", 1)[1].split("End Sub", 1)[0]
