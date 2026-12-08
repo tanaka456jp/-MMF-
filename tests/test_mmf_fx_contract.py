@@ -213,6 +213,19 @@ class FXContractTests(unittest.TestCase):
         self.assertIn("MMF為替_年次見出し末列(ws, 11) <> 0", fixture)
         self.assertIn("If Not MMF為替_合成見出し試験(review) Then GoTo Failed", CODE)
 
+    def test_provider_shape_diagnostic_is_bounded_and_value_free(self):
+        diagnostic = CODE.split("Private Function MMF為替_配信元構造診断(", 1)[1].split("End Function", 1)[0]
+        self.assertIn("Application.Min(80, Application.Max(1, rawLastCol))", diagnostic)
+        self.assertIn("For r = 1 To 4", diagnostic)
+        self.assertIn("shape = shape & token", diagnostic)
+        self.assertNotIn("shape = shape & s", diagnostic)
+        self.assertIn("FX_LAYOUT=2,9,9:..U..A.../..SBMSBMX/........./.........", CODE)
+        loader = CODE.split("Private Sub MMF為替_年データ追記(", 1)[1].split("End Sub", 1)[0]
+        self.assertLess(loader.index("sourceError = Err.Number"), loader.index("mFXLayoutDiagnostic = MMF為替_配信元構造診断"))
+        self.assertLess(loader.index("mFXLayoutDiagnostic = MMF為替_配信元構造診断"), loader.index("CleanUp:"))
+        smoke = (ROOT / "scripts/Test-MmfExcel.ps1").read_text(encoding="utf-8")
+        self.assertIn("[.ESBMUACNX/]{1,323}", smoke)
+
     def test_legacy_manual_and_auto_use_same_annual_downloader(self):
         legacy = WB.split("Sub DownloadMurcFX_MultiYear_Final()", 1)[1].split("End Sub", 1)[0]
         manual = CODE.split("Public Sub MMF為替_指定年取得(", 1)[1].split("End Sub", 1)[0]

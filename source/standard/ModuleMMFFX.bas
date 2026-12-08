@@ -11,6 +11,7 @@ Private Const BASE_LAST_ROW As Long = 511
 Private mFXInstalling As Boolean
 Private mFXLoadStage As String
 Private mFXLoadError As Long
+Private mFXLayoutDiagnostic As String
 
 Public Function MMF為替_取得(ByVal tradeDate As Variant, ByVal rateType As Variant, _
                               ByVal currencyLabel As Variant) As Variant
@@ -276,7 +277,7 @@ Public Function MMFAutoFXPublicSelfTest() As String
     stage = "policy"
     If MMFAutoFXPolicySelfTest() <> "PASS" Then GoTo Failed
     stage = "acquire"
-    mFXLoadStage = "": mFXLoadError = 0
+    mFXLoadStage = "": mFXLoadError = 0: mFXLayoutDiagnostic = ""
     Call MMF為替_必要年取得(review)
     stage = "compare"
     For i = 0 To 5
@@ -304,6 +305,9 @@ Failed:
         errorNo = mFXLoadError
     End If
     MMFAutoFXPublicSelfTest = "FX_FAILURE=" & stage & "; VBA_ERROR=" & CStr(errorNo)
+    If Left$(stage, 15) = "acquire_layout_" And mFXLayoutDiagnostic <> "" Then
+        MMFAutoFXPublicSelfTest = MMFAutoFXPublicSelfTest & "; " & mFXLayoutDiagnostic
+    End If
 End Function
 
 ' Retain the legacy manual year selection (previous year + selected year).
@@ -336,6 +340,7 @@ Private Function MMF為替_合成見出し試験(ByVal ws As Worksheet) As Boole
     ws.Range("C2:H2").Value = Array("TTS", "TTB", "TTM", "TTS", "TTB", "TTM")
     ws.Range("I2").Value2 = "annotation"
     If MMF為替_年次見出し末列(ws, 9) <> 8 Then Exit Function
+    If MMF為替_配信元構造診断(ws, 2, 9) <> "FX_LAYOUT=2,9,9:..U..A.../..SBMSBMX/........./........." Then Exit Function
     If MMF為替_年次見出し末列(ws, 7) <> 0 Then Exit Function
     ws.Range("D2").Value2 = "TTM"
     If MMF為替_年次見出し末列(ws, 9) <> 0 Then Exit Function
@@ -373,6 +378,51 @@ Private Function MMF為替_年次見出し末列(ByVal src As Worksheet, ByVal r
     MMF為替_年次見出し末列 = lastRateCol
 End Function
 
+' Bounded, value-free shape of the public provider sheet. Never emit raw cells,
+' file paths, rates, dates or any ledger content to CI logs.
+Private Function MMF為替_配信元構造診断(ByVal src As Worksheet, ByVal last As Long, ByVal rawLastCol As Long) As String
+    Dim cellsData As Variant, r As Long, c As Long, width As Long
+    Dim v As Variant, s As String, token As String, code As String, shape As String
+    On Error GoTo NoDiagnostic
+    If src Is Nothing Then Exit Function
+    width = Application.Min(80, Application.Max(1, rawLastCol))
+    cellsData = src.Range(src.Cells(1, 1), src.Cells(4, width)).Value2
+    For r = 1 To 4
+        If r > 1 Then shape = shape & "/"
+        For c = 1 To width
+            v = cellsData(r, c)
+            token = "X"
+            If IsError(v) Then
+                token = "E"
+            ElseIf IsNull(v) Or IsEmpty(v) Then
+                token = "."
+            Else
+                s = UCase$(Trim$(CStr(v)))
+                Select Case s
+                    Case "": token = "."
+                    Case "TTS": token = "S"
+                    Case "TTB": token = "B"
+                    Case "TTM": token = "M"
+                    Case Else
+                        code = MMF為替_通貨コード(s)
+                        If code = "USD" Then
+                            token = "U"
+                        ElseIf code = "AUD" Then
+                            token = "A"
+                        ElseIf code <> "" Then
+                            token = "C"
+                        ElseIf IsNumeric(v) Then
+                            token = "N"
+                        End If
+                End Select
+            End If
+            shape = shape & token
+        Next c
+    Next r
+    MMF為替_配信元構造診断 = "FX_LAYOUT=" & CStr(last) & "," & CStr(rawLastCol) & "," & CStr(width) & ":" & shape
+NoDiagnostic:
+End Function
+
 Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     Dim fx As Worksheet, src As Worksheet, downloaded As Workbook, priorSheet As Object
     Dim sourceView As ProtectedViewWindow, loadStage As String, sourceError As Long
@@ -388,6 +438,7 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     oldEvents = Application.EnableEvents
     oldScreen = Application.ScreenUpdating
     On Error GoTo Failed
+    mFXLayoutDiagnostic = ""
     Set priorSheet = ActiveSheet
     Set fx = ThisWorkbook.Worksheets(MMF_FX_DATA)
     If yearNo < 1900 Or yearNo > Year(Date) Then Err.Raise vbObjectError + 708, , "取得年が対象範囲外です。"
@@ -520,6 +571,9 @@ Failed:
     errorText = Err.Description
     mFXLoadStage = loadStage: mFXLoadError = sourceError
     On Error Resume Next
+    If loadStage = "layout_columns" Or loadStage = "layout_rate_headers" Or loadStage = "layout_start_date" Then
+        mFXLayoutDiagnostic = MMF為替_配信元構造診断(src, last, rawLastCol)
+    End If
     If wroteRows Then fx.Cells(destStart, 1).Resize(n, lastCol).ClearContents
     If wroteHeader Then fx.Range(fx.Cells(3, 1), fx.Cells(4, lastCol)).ClearContents
 CleanUp:

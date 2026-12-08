@@ -123,7 +123,7 @@ public static class MmfFxPathIdentity {
         $fxMacro = "'" + $book.Name + "'!ModuleMMFFX.MMFAutoFXPublicSelfTest"
         $fxResult = [string]$excel.Run($fxMacro)
         if ($fxResult -cne 'PASS') {
-            if ($fxResult -cmatch '^FX_FAILURE=[a-z_]+; (VBA_ERROR=-?[0-9]+|COUNT=[0-9]+)$') {
+            if ($fxResult -cmatch '^FX_FAILURE=[a-z_]+; (VBA_ERROR=-?[0-9]+|COUNT=[0-9]+)(; FX_LAYOUT=[0-9]+,[0-9]+,[0-9]+:[.ESBMUACNX/]{1,323})?$') {
                 $stage = $fxResult
                 Write-Output $fxResult
             }
