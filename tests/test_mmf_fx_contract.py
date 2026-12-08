@@ -239,6 +239,21 @@ class FXContractTests(unittest.TestCase):
         self.assertLess(native.index('stage = "annual_cache_reuse"'), native.rindex("Abs(CDbl(actual) - CDbl(expected(i)))"))
         self.assertLess(native.index('stage = "annual_compare"'), native.rindex('MMFAutoFXPublicSelfTest = "PASS"'))
 
+    def test_annual_failure_identifies_source_year_and_reason_without_accepting_invalid_dates(self):
+        native = CODE.split("Public Function MMFAutoFXPublicSelfTest()", 1)[1].split("End Function", 1)[0]
+        loader = CODE.split("Private Sub MMF為替_年データ追記(", 1)[1].split("End Sub", 1)[0]
+        self.assertIn("mFXLoadYear = yearNo", loader)
+        self.assertIn('mFXSourceDiagnostic = ""', loader)
+        self.assertIn("If Year(CDate(dayNo)) <> yearNo Or dayNo <= priorDay Then", loader)
+        for reason in ("wrong_year", "duplicate_date", "descending_date", "rate_error"):
+            self.assertIn("FX_SOURCE=" + reason, loader)
+        self.assertIn("CStr(startRow + r - 1)", loader)
+        self.assertIn('"; FX_YEAR=" & CStr(mFXLoadYear)', native)
+        self.assertIn('"; FX_REFERENCE=" & CStr(i + 1)', native)
+        self.assertLess(loader.index("FX_SOURCE=rate_error"), loader.index("wroteHeader = True"))
+        smoke = (ROOT / "scripts/Test-MmfExcel.ps1").read_text(encoding="utf-8")
+        self.assertIn("FX_SOURCE=(wrong_year|duplicate_date|descending_date|rate_error)", smoke)
+
     def test_provider_shape_diagnostic_is_bounded_and_value_free(self):
         diagnostic = CODE.split("Private Function MMF為替_配信元構造診断(", 1)[1].split("End Function", 1)[0]
         self.assertIn("Application.Min(80, Application.Max(1, rawLastCol))", diagnostic)

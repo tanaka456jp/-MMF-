@@ -12,6 +12,8 @@ Private mFXInstalling As Boolean
 Private mFXLoadStage As String
 Private mFXLoadError As Long
 Private mFXLayoutDiagnostic As String
+Private mFXLoadYear As Long
+Private mFXSourceDiagnostic As String
 
 Public Function MMF為替_取得(ByVal tradeDate As Variant, ByVal rateType As Variant, _
                               ByVal currencyLabel As Variant) As Variant
@@ -357,6 +359,12 @@ Failed:
         errorNo = mFXLoadError
     End If
     MMFAutoFXPublicSelfTest = "FX_FAILURE=" & stage & "; VBA_ERROR=" & CStr(errorNo)
+    If Left$(stage, 8) = "acquire_" Then
+        MMFAutoFXPublicSelfTest = MMFAutoFXPublicSelfTest & "; FX_YEAR=" & CStr(mFXLoadYear)
+        If mFXSourceDiagnostic <> "" Then MMFAutoFXPublicSelfTest = MMFAutoFXPublicSelfTest & "; " & mFXSourceDiagnostic
+    ElseIf stage = "annual_compare" Then
+        MMFAutoFXPublicSelfTest = MMFAutoFXPublicSelfTest & "; FX_YEAR=" & CStr(Year(CDate(yearEnds(y)))) & "; FX_REFERENCE=" & CStr(i + 1)
+    End If
     If Left$(stage, 15) = "acquire_layout_" And mFXLayoutDiagnostic <> "" Then
         MMFAutoFXPublicSelfTest = MMFAutoFXPublicSelfTest & "; " & mFXLayoutDiagnostic
     End If
@@ -537,6 +545,8 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     oldScreen = Application.ScreenUpdating
     On Error GoTo Failed
     mFXLayoutDiagnostic = ""
+    mFXSourceDiagnostic = ""
+    mFXLoadYear = yearNo
     Set priorSheet = ActiveSheet
     Set fx = ThisWorkbook.Worksheets(MMF_FX_DATA)
     If yearNo < 1900 Or yearNo > Year(Date) Then Err.Raise vbObjectError + 708, , "取得年が対象範囲外です。"
@@ -623,14 +633,27 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     ReDim output(1 To UBound(data, 1), 1 To lastCol)
     For r = 1 To UBound(data, 1)
         If MMF為替_日付シリアル(data(r, 1), dayNo) Then
-            If Year(CDate(dayNo)) <> yearNo Or dayNo <= priorDay Then Err.Raise vbObjectError + 708, , "配信元の日付が不正です。"
+            If Year(CDate(dayNo)) <> yearNo Or dayNo <= priorDay Then
+                If Year(CDate(dayNo)) <> yearNo Then
+                    mFXSourceDiagnostic = "FX_SOURCE=wrong_year"
+                ElseIf dayNo = priorDay Then
+                    mFXSourceDiagnostic = "FX_SOURCE=duplicate_date"
+                Else
+                    mFXSourceDiagnostic = "FX_SOURCE=descending_date"
+                End If
+                mFXSourceDiagnostic = mFXSourceDiagnostic & "," & CStr(startRow + r - 1) & ",1," & CStr(Year(CDate(dayNo)))
+                Err.Raise vbObjectError + 708, , "配信元の日付が不正です。"
+            End If
             priorDay = dayNo
             sourceCount = sourceCount + 1
             If Not existing.Exists(CStr(dayNo)) Then
                 n = n + 1
                 output(n, 1) = dayNo
                 For c = 3 To lastCol
-                    If IsError(data(r, c)) Then Err.Raise vbObjectError + 708, , "配信元にエラー値があります。"
+                    If IsError(data(r, c)) Then
+                        mFXSourceDiagnostic = "FX_SOURCE=rate_error," & CStr(startRow + r - 1) & "," & CStr(c) & "," & CStr(yearNo)
+                        Err.Raise vbObjectError + 708, , "配信元にエラー値があります。"
+                    End If
                     If IsNumeric(data(r, c)) Then
                         If CDbl(data(r, c)) > 0# Then output(n, c) = CDbl(data(r, c))
                     End If
