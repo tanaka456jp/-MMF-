@@ -9,6 +9,8 @@ Private Const MMF_FX_DATA As String = "為替データ"
 Private Const FIRST_ROW As Long = 12
 Private Const BASE_LAST_ROW As Long = 511
 Private mFXInstalling As Boolean
+Private mFXLoadStage As String
+Private mFXLoadError As Long
 
 Public Function MMF為替_取得(ByVal tradeDate As Variant, ByVal rateType As Variant, _
                               ByVal currencyLabel As Variant) As Variant
@@ -271,6 +273,7 @@ Public Function MMFAutoFXPublicSelfTest() As String
     stage = "policy"
     If MMFAutoFXPolicySelfTest() <> "PASS" Then GoTo Failed
     stage = "acquire"
+    mFXLoadStage = "": mFXLoadError = 0
     Call MMF為替_必要年取得(review)
     stage = "compare"
     For i = 0 To 5
@@ -293,6 +296,10 @@ Public Function MMFAutoFXPublicSelfTest() As String
     Exit Function
 Failed:
     errorNo = Err.Number
+    If stage = "acquire" And mFXLoadError <> 0 Then
+        stage = "acquire_" & mFXLoadStage
+        errorNo = mFXLoadError
+    End If
     MMFAutoFXPublicSelfTest = "FX_FAILURE=" & stage & "; VBA_ERROR=" & CStr(errorNo)
 End Function
 
@@ -349,13 +356,18 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     http.Open "GET", "https://www.murc-kawasesouba.jp/fx/xls/murc_" & yearNo & ".xls", False
     http.send
     If http.Status <> 200 Then Err.Raise vbObjectError + 708, , "配信元のHTTP応答：" & http.Status
-    loadStage = "file"
+    loadStage = "stream_open"
     Set stream = CreateObject("ADODB.Stream")
     stream.Type = 1
     stream.Open
+    If stream.State <> 1 Then Err.Raise vbObjectError + 708, , "為替取得用ストリームを開けません。"
+    loadStage = "stream_write"
     stream.Write http.responseBody
+    loadStage = "stream_save"
     stream.SaveToFile tempPath, 2
+    loadStage = "stream_close"
     stream.Close
+    Set stream = Nothing
     ' Use the same read-only, no-edit protected-view path as ledger imports.
     ' AutomationSecurity alone does not reliably suppress Excel 4.0 macro prompts.
     loadStage = "protected_view"
@@ -444,6 +456,7 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
 Failed:
     sourceError = Err.Number
     errorText = Err.Description
+    mFXLoadStage = loadStage: mFXLoadError = sourceError
     On Error Resume Next
     If wroteRows Then fx.Cells(destStart, 1).Resize(n, lastCol).ClearContents
     If wroteHeader Then fx.Range(fx.Cells(3, 1), fx.Cells(4, lastCol)).ClearContents
@@ -451,12 +464,16 @@ CleanUp:
     On Error Resume Next
     Set downloaded = Nothing
     If Not sourceView Is Nothing Then sourceView.Close
-    If Not stream Is Nothing Then stream.Close
+    If Not stream Is Nothing Then
+        If stream.State <> 0 Then stream.Close
+        Set stream = Nothing
+    End If
     If tempPath <> "" Then Kill tempPath
     If Not priorSheet Is Nothing Then priorSheet.Activate
     Application.AutomationSecurity = oldSecurity
     Application.EnableEvents = oldEvents
     Application.ScreenUpdating = oldScreen
+    Err.Clear
     On Error GoTo 0
     If sourceError <> 0 Then Err.Raise vbObjectError + 708, , yearNo & "年の為替データ取得を中止しました：" & errorText & "。既存データは保持しています。（" & loadStage & "／" & sourceError & "）"
 End Sub
