@@ -254,6 +254,33 @@ class FXContractTests(unittest.TestCase):
         smoke = (ROOT / "scripts/Test-MmfExcel.ps1").read_text(encoding="utf-8")
         self.assertIn("FX_SOURCE=(wrong_year|duplicate_date|descending_date|rate_error)", smoke)
 
+    def test_existing_rate_gaps_are_planned_and_rolled_back_without_overwrite(self):
+        loader = CODE.split("Private Sub MMF為替_年データ追記(", 1)[1].split("End Sub", 1)[0]
+        policy = CODE.split("Private Function MMF為替_既存セル補完候補(", 1)[1].split("End Function", 1)[0]
+        self.assertIn("If IsEmpty(oldValue) Then", policy)
+        self.assertIn("Abs(CDbl(oldValue) - newValue) > 0.00000001", policy)
+        self.assertIn("existing.Add CStr(dayNo), r", loader)
+        self.assertIn("fillPlan.Add Array(targetRow, c, rateValue)", loader)
+        self.assertLess(loader.index("fillPlan.Add Array"), loader.index("wroteHeader = True"))
+        self.assertLess(loader.index("If IsError(data(r, c))"), loader.index("fillPlan.Add Array"))
+        self.assertIn("For r = wroteFill To 1 Step -1", loader)
+        self.assertIn("fx.Cells(CLng(fill(0)), CLng(fill(1))).ClearContents", loader)
+        self.assertIn('If injectAfterFill Then Err.Raise', loader)
+        native = CODE.split("Private Function MMF為替_欠損補完実機試験(", 1)[1].split("End Function", 1)[0]
+        self.assertIn("usd + 1#", native)
+        self.assertIn('mFXLoadStage <> "fill_missing"', native)
+        self.assertIn("Call MMF為替_年データ追記(Year(CDate(dayValue)), True)", native)
+        self.assertIn("If Not MMF為替_欠損補完実機試験", CODE)
+
+    def test_provider_date_failure_keeps_strict_order_and_bounded_public_shape(self):
+        loader = CODE.split("Private Sub MMF為替_年データ追記(", 1)[1].split("End Sub", 1)[0]
+        self.assertIn("dayNo <= priorDay", loader)
+        self.assertIn("MMF為替_配信元日付周辺(src, startRow + r - 1, last, lastCol)", loader)
+        diag = CODE.split("Private Function MMF為替_配信元日付周辺(", 1)[1].split("End Function", 1)[0]
+        self.assertIn("badRow - 8", diag)
+        self.assertIn("badRow + 4", diag)
+        self.assertNotIn('shape = shape & label', diag)
+
     def test_provider_shape_diagnostic_is_bounded_and_value_free(self):
         diagnostic = CODE.split("Private Function MMF為替_配信元構造診断(", 1)[1].split("End Function", 1)[0]
         self.assertIn("Application.Min(80, Application.Max(1, rawLastCol))", diagnostic)

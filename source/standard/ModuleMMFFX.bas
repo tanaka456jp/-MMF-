@@ -161,7 +161,7 @@ End Function
 
 
 ' Automatic acquisition shares the existing MURC provider and the MMF lookup table.
-' Only missing dates are appended; existing/manual data is never cleared or replaced.
+' Only missing dates and truly empty rate cells are filled; existing/manual values are never replaced.
 Public Sub MMF為替_必要年取得(ByVal review As Worksheet, Optional ByVal delta As Boolean = False)
     Dim years As Object, yearKey As Variant, r As Long, last As Long, rate As Variant
     Dim ccy As String, fxType As String, tradeDay As Long
@@ -299,6 +299,8 @@ Public Function MMFAutoFXPublicSelfTest() As String
         If Not IsNumeric(actual) Then GoTo Failed
         If Abs(CDbl(actual) - CDbl(expected(i))) > 0.00000001 Then GoTo Failed
     Next i
+    stage = "cache_fill_rollback"
+    If Not MMF為替_欠損補完実機試験(fx, CLng(dayValue), lastRow) Then GoTo Failed
     ' 2019–2024 year-end public quotes, independently checked against daily
     ' or year-end HTML tables. TTM is the arithmetic mean of TTS and TTB.
     ' https://www.murc-kawasesouba.jp/fx/yearend/index.php?id=2019
@@ -368,6 +370,51 @@ Failed:
     If Left$(stage, 15) = "acquire_layout_" And mFXLayoutDiagnostic <> "" Then
         MMFAutoFXPublicSelfTest = MMFAutoFXPublicSelfTest & "; " & mFXLayoutDiagnostic
     End If
+End Function
+
+' Exercise a real provider, with a deliberately conflicting manual cell and
+' an injected write failure, in the already-guarded disposable test workbook.
+Private Function MMF為替_欠損補完実機試験(ByVal fx As Worksheet, ByVal dayValue As Long, ByVal lastRow As Long) As Boolean
+    Dim r As Long, c As Long, d As Long, rowNo As Long, usdCol As Long, audCol As Long
+    Dim usd As Double, aud As Double, errorNo As Long
+    On Error GoTo Failed
+    For r = 5 To lastRow
+        If MMF為替_日付シリアル(fx.Cells(r, 1).Value2, d) Then
+            If d = dayValue Then rowNo = r: Exit For
+        End If
+    Next r
+    If rowNo = 0 Then Exit Function
+    For c = 3 To fx.Cells(3, fx.Columns.Count).End(xlToLeft).Column Step 3
+        Select Case MMF為替_通貨コード(CStr(fx.Cells(3, c).Value2))
+            Case "USD": usdCol = c
+            Case "AUD": audCol = c + 2
+        End Select
+    Next c
+    If usdCol = 0 Or audCol = 0 Then Exit Function
+    usd = CDbl(fx.Cells(rowNo, usdCol).Value2): aud = CDbl(fx.Cells(rowNo, audCol).Value2)
+    fx.Cells(rowNo, audCol).ClearContents
+    fx.Cells(rowNo, usdCol).Value2 = usd + 1#
+    On Error Resume Next
+    Call MMF為替_年データ追記(Year(CDate(dayValue)))
+    errorNo = Err.Number: Err.Clear
+    On Error GoTo Failed
+    If errorNo = 0 Or Not IsEmpty(fx.Cells(rowNo, audCol).Value2) Then GoTo Failed
+    If CDbl(fx.Cells(rowNo, usdCol).Value2) <> usd + 1# Then GoTo Failed
+    fx.Cells(rowNo, usdCol).Value2 = usd
+    On Error Resume Next
+    Call MMF為替_年データ追記(Year(CDate(dayValue)), True)
+    errorNo = Err.Number: Err.Clear
+    On Error GoTo Failed
+    If errorNo = 0 Or mFXLoadStage <> "fill_missing" Then GoTo Failed
+    If Not IsEmpty(fx.Cells(rowNo, audCol).Value2) Then GoTo Failed
+    If CDbl(fx.Cells(rowNo, usdCol).Value2) <> usd Then GoTo Failed
+    Call MMF為替_年データ追記(Year(CDate(dayValue)))
+    If fx.Cells(fx.Rows.Count, 1).End(xlUp).Row <> lastRow Then GoTo Failed
+    If Abs(CDbl(fx.Cells(rowNo, audCol).Value2) - aud) > 0.00000001 Then GoTo Failed
+    If CDbl(fx.Cells(rowNo, usdCol).Value2) <> usd Then GoTo Failed
+    mFXLoadStage = "": mFXLoadError = 0: mFXSourceDiagnostic = ""
+    MMF為替_欠損補完実機試験 = True
+Failed:
 End Function
 
 ' Retain the legacy manual year selection (previous year + selected year).
@@ -529,7 +576,64 @@ Private Function MMF為替_配信元構造診断(ByVal src As Worksheet, ByVal l
 NoDiagnostic:
 End Function
 
-Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
+' Bounded diagnostic of the PUBLIC provider only; no arbitrary text or ledger values.
+Private Function MMF為替_配信元日付周辺(ByVal src As Worksheet, ByVal badRow As Long, ByVal last As Long, ByVal lastCol As Long) As String
+    Dim r As Long, c As Long, d As Long, countRates As Long, a As Variant, b As Variant, x As Variant
+    Dim label As String, kind As String, dayText As String, shape As String
+    On Error GoTo Done
+    For r = Application.Max(1, badRow - 8) To Application.Min(last, badRow + 4)
+        a = src.Cells(r, 1).Value2: b = src.Cells(r, 2).Value2
+        dayText = "0": kind = "X": label = ""
+        If MMF為替_日付シリアル(a, d) Then dayText = Format$(CDate(d), "yyyymmdd")
+        If Not IsError(a) And Not IsNull(a) Then label = CStr(a)
+        If Not IsError(b) And Not IsNull(b) Then label = label & " " & CStr(b)
+        If InStr(label, "平均") > 0 Then
+            kind = "A"
+        ElseIf InStr(label, "最高") > 0 Then
+            kind = "H"
+        ElseIf InStr(label, "最安") > 0 Or InStr(label, "最低") > 0 Then
+            kind = "L"
+        ElseIf InStr(label, "月末") > 0 Or InStr(label, "年末") > 0 Then
+            kind = "E"
+        ElseIf Not IsError(b) And Not IsNull(b) Then
+            Select Case Trim$(CStr(b))
+                Case "月", "火", "水", "木", "金", "土", "日", "月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日", "日曜日": kind = "W"
+                Case "": kind = "B"
+            End Select
+        End If
+        countRates = 0
+        For c = 3 To lastCol
+            x = src.Cells(r, c).Value2
+            If Not IsError(x) Then
+                If IsNumeric(x) Then
+                    If CDbl(x) > 0# Then countRates = countRates + 1
+                End If
+            End If
+        Next c
+        If shape <> "" Then shape = shape & "/"
+        shape = shape & CStr(r) & "," & dayText & "," & kind & "," & CStr(countRates)
+    Next r
+Done:
+    MMF為替_配信元日付周辺 = shape
+End Function
+
+' Plan only genuinely empty cells. A different manual value is preserved but
+' explicitly blocks the acquisition; it is never silently overwritten.
+Private Function MMF為替_既存セル補完候補(ByVal oldValue As Variant, ByVal newValue As Double) As Boolean
+    If IsEmpty(oldValue) Then
+        MMF為替_既存セル補完候補 = True
+        Exit Function
+    End If
+    If IsError(oldValue) Or IsNull(oldValue) Then GoTo Conflict
+    If Not IsNumeric(oldValue) Then GoTo Conflict
+    If CDbl(oldValue) <= 0# Then GoTo Conflict
+    If Abs(CDbl(oldValue) - newValue) > 0.00000001 Then GoTo Conflict
+    Exit Function
+Conflict:
+    Err.Raise vbObjectError + 708, , "既存為替レートと公表値が一致しません。手入力値は保持しました。"
+End Function
+
+Private Sub MMF為替_年データ追記(ByVal yearNo As Long, Optional ByVal injectAfterFill As Boolean = False)
     Dim fx As Worksheet, src As Worksheet, downloaded As Workbook, priorSheet As Object
     Dim sourceView As ProtectedViewWindow, loadStage As String, sourceError As Long
     Dim http As Object, stream As Object, fso As Object, existing As Object
@@ -539,6 +643,7 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     Dim oldSecurity As Long, oldEvents As Boolean, oldScreen As Boolean
     Dim wroteHeader As Boolean, wroteRows As Boolean, emptyHeader As Boolean, headerData As Variant
     Dim code As String, priorDay As Long, sourceCount As Long
+    Dim fillPlan As New Collection, fill As Variant, wroteFill As Long, targetRow As Long, rateValue As Double
 
     oldSecurity = Application.AutomationSecurity
     oldEvents = Application.EnableEvents
@@ -626,7 +731,10 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     Set existing = CreateObject("Scripting.Dictionary")
     destStart = Application.Max(5, fx.Cells(fx.Rows.Count, 1).End(xlUp).Row + 1)
     For r = 5 To destStart - 1
-        If MMF為替_日付シリアル(fx.Cells(r, 1).Value2, dayNo) Then existing(CStr(dayNo)) = True
+        If MMF為替_日付シリアル(fx.Cells(r, 1).Value2, dayNo) Then
+            If existing.Exists(CStr(dayNo)) Then Err.Raise vbObjectError + 708, , "既存為替データの日付が重複しています。"
+            existing.Add CStr(dayNo), r
+        End If
     Next r
     loadStage = "layout_source_dates"
     data = src.Range(src.Cells(startRow, 1), src.Cells(last, lastCol)).Value2
@@ -642,24 +750,38 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
                     mFXSourceDiagnostic = "FX_SOURCE=descending_date"
                 End If
                 mFXSourceDiagnostic = mFXSourceDiagnostic & "," & CStr(startRow + r - 1) & ",1," & CStr(Year(CDate(dayNo)))
+                mFXSourceDiagnostic = mFXSourceDiagnostic & "; FX_DETAIL=" & MMF為替_配信元日付周辺(src, startRow + r - 1, last, lastCol)
                 Err.Raise vbObjectError + 708, , "配信元の日付が不正です。"
             End If
             priorDay = dayNo
             sourceCount = sourceCount + 1
+            targetRow = 0
             If Not existing.Exists(CStr(dayNo)) Then
                 n = n + 1
                 output(n, 1) = dayNo
-                For c = 3 To lastCol
-                    If IsError(data(r, c)) Then
-                        mFXSourceDiagnostic = "FX_SOURCE=rate_error," & CStr(startRow + r - 1) & "," & CStr(c) & "," & CStr(yearNo)
-                        Err.Raise vbObjectError + 708, , "配信元にエラー値があります。"
-                    End If
-                    If IsNumeric(data(r, c)) Then
-                        If CDbl(data(r, c)) > 0# Then output(n, c) = CDbl(data(r, c))
-                    End If
-                Next c
-                existing(CStr(dayNo)) = True
+            Else
+                targetRow = CLng(existing(CStr(dayNo)))
             End If
+            ' Validate provider values even when the date is already in the cache.
+            For c = 3 To lastCol
+                If IsError(data(r, c)) Then
+                    mFXSourceDiagnostic = "FX_SOURCE=rate_error," & CStr(startRow + r - 1) & "," & CStr(c) & "," & CStr(yearNo)
+                    Err.Raise vbObjectError + 708, , "配信元にエラー値があります。"
+                End If
+                If IsNumeric(data(r, c)) Then
+                    rateValue = CDbl(data(r, c))
+                    If rateValue > 0# Then
+                        If targetRow = 0 Then
+                            output(n, c) = rateValue
+                        Else
+                            If MMF為替_既存セル補完候補(fx.Cells(targetRow, c).Value2, rateValue) Then
+                                If fx.Cells(targetRow, c).HasFormula Or fx.Cells(targetRow, c).MergeCells Then Err.Raise vbObjectError + 708, , "既存為替セルを安全に補完できません。"
+                                fillPlan.Add Array(targetRow, c, rateValue)
+                            End If
+                        End If
+                    End If
+                End If
+            Next c
         End If
     Next r
     loadStage = "layout_source_count"
@@ -686,6 +808,12 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
         fx.Cells(destStart, 1).Resize(n, lastCol).Value2 = finalRows
         fx.Cells(destStart, 1).Resize(n, 1).NumberFormat = "yyyy/m/d"
     End If
+    loadStage = "fill_missing"
+    For Each fill In fillPlan
+        wroteFill = wroteFill + 1
+        fx.Cells(CLng(fill(0)), CLng(fill(1))).Value2 = CDbl(fill(2))
+    Next fill
+    If injectAfterFill Then Err.Raise vbObjectError + 708, , "synthetic rollback injection"
     Call MMF為替_通貨マスタ追記(fx)
     GoTo CleanUp
 Failed:
@@ -696,6 +824,10 @@ Failed:
     If loadStage = "layout_columns" Or loadStage = "layout_rate_headers" Or loadStage = "layout_start_date" Then
         mFXLayoutDiagnostic = MMF為替_配信元構造診断(src, last, rawLastCol)
     End If
+    For r = wroteFill To 1 Step -1
+        fill = fillPlan(r)
+        fx.Cells(CLng(fill(0)), CLng(fill(1))).ClearContents
+    Next r
     If wroteRows Then fx.Cells(destStart, 1).Resize(n, lastCol).ClearContents
     If wroteHeader Then fx.Range(fx.Cells(3, 1), fx.Cells(4, lastCol)).ClearContents
 CleanUp:
