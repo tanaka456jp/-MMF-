@@ -25,3 +25,11 @@ class CandidateContracts(unittest.TestCase):
         self.assertIn("retention-days: 7", job)
         self.assertIn("if-no-files-found: error", job)
         self.assertNotIn("Test-MmfPrivateLedger.ps1 -LedgerPath", job)
+
+    def test_candidate_builder_has_single_initialization_and_exact_revision_guard(self):
+        self.assertEqual(BUILD.count("$project = Get-Content"), 1)
+        self.assertEqual(BUILD.count("try {\n    Copy-Item"), 1)
+        self.assertEqual(BUILD.count("$expected = @{}"), 1)
+        self.assertIn("$revision -cnotmatch '^[0-9a-f]{40}$')", BUILD)
+        self.assertNotIn("$FxOnly", BUILD)
+        self.assertIn("Parser]::ParseFile", WORKFLOW)

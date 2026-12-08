@@ -85,6 +85,14 @@ jobs:
         shell: powershell
         run: |
           & .\scripts\Test-MmfExcelReadiness.ps1
+      - name: Parse candidate PowerShell before build
+        shell: powershell
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'scripts/Build-MmfCandidate.ps1'), [ref]$tokens, [ref]$parseErrors)
+          if ($parseErrors.Count -ne 0) { $parseErrors | ForEach-Object { Write-Error $_.Message }; throw 'Candidate script syntax invalid' }
+          Write-Output 'MMF_CANDIDATE_SCRIPT_PARSE=PASS'
       - name: Build and verify clean candidate from checked-out template
         shell: powershell
         run: |

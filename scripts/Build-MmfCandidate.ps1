@@ -6,7 +6,10 @@ $root = Split-Path -Parent $PSScriptRoot
 $destination = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $destination) { throw 'Candidate destination already exists' }
 $revision = [string](& git -C $root rev-parse HEAD)
-if ($LASTEXITCODE -ne 0 -or $revision -cnotmatch '^[0-9a-f]{40}
+if ($LASTEXITCODE -ne 0 -or $revision -cnotmatch '^[0-9a-f]{40}$') { throw 'Cannot identify source revision' }
+if ($env:GITHUB_ACTIONS -eq 'true' -and $revision -cne $env:GITHUB_SHA) { throw 'Candidate revision differs from workflow SHA' }
+$changes = @(& git -C $root status --porcelain --untracked-files=no)
+if ($LASTEXITCODE -ne 0 -or $changes.Count -ne 0) { throw 'Candidate source must be a clean checkout' }
 $project = Get-Content -LiteralPath (Join-Path $root 'project.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $template = Join-Path (Join-Path $root $project.target.directory) $project.target.file
 if (-not (Test-Path -LiteralPath $template -PathType Leaf)) { throw 'Versioned template missing' }
@@ -64,76 +67,6 @@ try {
         }
         if ($component.Type -ne $expectedType) { throw 'Component type mismatch' }
         $expected[$entry.name] = @{ Type = $expectedType; Body = $body.TrimEnd() }
-        $code = $component.CodeModule
-        if ($code.CountOfLines -gt 0) { $code.DeleteLines(1, $code.CountOfLines) }
-        if ($body.Trim().Length -gt 0) { $code.AddFromString($body) }
-    }
-) { throw 'Cannot identify source revision' }
-if ($env:GITHUB_ACTIONS -eq 'true' -and $revision -cne $env:GITHUB_SHA) { throw 'Candidate revision differs from workflow SHA' }
-$changes = @(& git -C $root status --porcelain --untracked-files=no)
-if ($LASTEXITCODE -ne 0 -or $changes.Count -ne 0) { throw 'Candidate source must be a clean checkout' }
-$project = Get-Content -LiteralPath (Join-Path $root 'project.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-$template = Join-Path (Join-Path $root $project.target.directory) $project.target.file
-if (-not (Test-Path -LiteralPath $template -PathType Leaf)) { throw 'Versioned template missing' }
-$hash = (Get-FileHash -LiteralPath $template -Algorithm SHA256).Hash
-$work = Join-Path ([IO.Path]::GetTempPath()) ('mmf-excel-' + [guid]::NewGuid().ToString('N'))
-$null = New-Item -ItemType Directory -Path $work
-$copy = Join-Path $work 'smoke.xlsm'
-$excel = $null
-$book = $null
-$sourceFixture = $null
-$stage = 'copy'
-try {
-    Copy-Item -LiteralPath $template -Destination $copy
-    if ($FxOnly) {
-        # Verify the byte-for-byte copy before opening or compiling it.
-        $stage = 'FX initial template hash'
-        Write-Output 'FX_STAGE=INITIAL_HASH'
-        $compiledHash = (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash
-        if ($compiledHash -ne $hash) { throw 'FX initial working copy hash differs from template' }
-    }
-    $stage = 'Excel COM startup'
-    $excel = New-Object -ComObject Excel.Application
-    $excel.Visible = $false
-    $excel.DisplayAlerts = $false
-    $excel.EnableEvents = $false
-    $excel.AskToUpdateLinks = $false
-    # Only this dedicated Excel instance, and only the checked-out template copy.
-    # Do not change Trust Center, registry, or organization security policy.
-    $excel.AutomationSecurity = 1
-    $stage = 'open template copy'
-    $book = $excel.Workbooks.Open($copy, 0, $false)
-    $excel.AutomationSecurity = 3
-    if ($book.ReadOnly) { throw 'Working copy unexpectedly read-only' }
-    $stage = 'VBProject access'
-    $vb = $book.VBProject
-    if ($vb.Protection -ne 0) { throw 'VBA project locked' }
-    foreach ($entry in $project.components) {
-        $stage = 'synchronize ' + $entry.name
-        $source = Join-Path (Join-Path $root $project.source.root) $entry.file
-        $lines = [IO.File]::ReadAllLines($source, [Text.Encoding]::UTF8)
-        $nameLine = -1
-        for ($i=0; $i -lt $lines.Length; $i++) {
-            if ($lines[$i] -match '^Attribute VB_Name\s*=') { $nameLine = $i; break }
-        }
-        if ($nameLine -lt 0) { throw 'Missing exported VBA name attribute' }
-        $body = (($lines | Select-Object -Skip ($nameLine+1) | Where-Object { $_ -notmatch '^\s*Attribute\s+' }) -join [Environment]::NewLine)
-        $component = $null
-        foreach ($candidate in $vb.VBComponents) {
-            if ($candidate.Name -eq $entry.name) { $component = $candidate; break }
-        }
-        $expectedType = switch ($entry.type) {
-            'standard' { 1 }
-            'document' { 100 }
-            'userform' { 3 }
-            default { throw 'Unsupported component type' }
-        }
-        if ($null -eq $component) {
-            if ($entry.type -ne 'standard') { throw 'Template document/form missing; refusing to recreate designer' }
-            $component = $vb.VBComponents.Add(1)
-            $component.Name = $entry.name
-        }
-        if ($component.Type -ne $expectedType) { throw 'Component type mismatch' }
         $code = $component.CodeModule
         if ($code.CountOfLines -gt 0) { $code.DeleteLines(1, $code.CountOfLines) }
         if ($body.Trim().Length -gt 0) { $code.AddFromString($body) }
