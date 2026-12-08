@@ -44,7 +44,8 @@ class ExcelSmokeContracts(unittest.TestCase):
         fx_job = WORKFLOW.split("  excel-fx:", 1)[1].split("  excel-smoke:", 1)[0]
         smoke_job = WORKFLOW.split("  excel-smoke:", 1)[1]
         self.assertIn("needs: runner-gate", fx_job)
-        self.assertIn("timeout-minutes: 8", fx_job)
+        self.assertIn("timeout-minutes: 12", fx_job)
+        self.assertIn("Test-MmfPrivateLedger.ps1 -Synthetic", fx_job)
         self.assertLess(fx_job.index("Test-MmfExcelReadiness.ps1"), fx_job.index("Test-MmfExcel.ps1 -FxOnly"))
         self.assertIn("needs: [runner-gate, excel-fx]", smoke_job)
         self.assertIn("always() && !cancelled() && needs.runner-gate.result == 'success'", smoke_job)

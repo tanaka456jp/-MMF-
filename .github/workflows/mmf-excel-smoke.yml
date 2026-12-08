@@ -72,3 +72,34 @@ jobs:
         shell: powershell
         run: |
           & .\scripts\Test-MmfExcel.ps1
+  candidate-build:
+    needs: [runner-gate, excel-fx, excel-smoke]
+    if: success() && vars.MMF_EXCEL_RUNNER_ENABLED == 'true'
+    runs-on: [self-hosted, Windows, mmf-excel]
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify interactive Excel and VBProject access
+        shell: powershell
+        run: |
+          & .\scripts\Test-MmfExcelReadiness.ps1
+      - name: Build and verify clean candidate from checked-out template
+        shell: powershell
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP ('mmf-candidate-' + $env:GITHUB_RUN_ID + '-' + $env:GITHUB_RUN_ATTEMPT)
+          & .\scripts\Build-MmfCandidate.ps1 -OutputDirectory $output
+          "MMF_CANDIDATE_DIR=$output" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mmf-development-candidate
+          path: ${{ env.MMF_CANDIDATE_DIR }}
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove temporary candidate directory
+        if: always()
+        shell: powershell
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP ('mmf-candidate-' + $env:GITHUB_RUN_ID + '-' + $env:GITHUB_RUN_ATTEMPT)
+          if (Test-Path -LiteralPath $output) { Remove-Item -LiteralPath $output -Recurse -Force }
