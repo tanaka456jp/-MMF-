@@ -252,7 +252,7 @@ class FXContractTests(unittest.TestCase):
         self.assertIn('"; FX_REFERENCE=" & CStr(i + 1)', native)
         self.assertLess(loader.index("FX_SOURCE=rate_error"), loader.index("wroteHeader = True"))
         smoke = (ROOT / "scripts/Test-MmfExcel.ps1").read_text(encoding="utf-8")
-        self.assertIn("FX_SOURCE=(wrong_year|duplicate_date|descending_date|rate_error)", smoke)
+        self.assertIn("FX_SOURCE=(wrong_year|duplicate_date|descending_date|rate_error|appendix_mismatch)", smoke)
 
     def test_existing_rate_gaps_are_planned_and_rolled_back_without_overwrite(self):
         loader = CODE.split("Private Sub MMF為替_年データ追記(", 1)[1].split("End Sub", 1)[0]
@@ -280,6 +280,24 @@ class FXContractTests(unittest.TestCase):
         self.assertIn("badRow - 8", diag)
         self.assertIn("badRow + 4", diag)
         self.assertNotIn('shape = shape & label', diag)
+
+    def test_observed_2024_appendix_requires_completed_calendar_and_exact_repeat(self):
+        loader = CODE.split("Private Sub MMF為替_年データ追記(", 1)[1].split("End Sub", 1)[0]
+        comparator = CODE.split("Private Function MMF為替_再掲差異列(", 1)[1].split("End Function", 1)[0]
+        marker = CODE.split("Private Function MMF為替_年末集計行(", 1)[1].split("End Function", 1)[0]
+        self.assertIn("priorDay <> CLng(DateSerial(yearNo, 12, 31))", marker)
+        self.assertIn('InStr(label, "平均") > 0', marker)
+        self.assertIn("footerSeen And yearNo = 2024 And dayNo = CLng(DateSerial(2024, 8, 7)) And Not repeated", loader)
+        self.assertIn("If sourceRows.Exists(CStr(dayNo)) Then", loader)
+        self.assertIn("For c = 2 To lastCol", comparator)
+        self.assertIn("If CDbl(a) <> CDbl(b) Then GoTo Different", comparator)
+        self.assertIn("If IsEmpty(a) Xor IsEmpty(b) Then GoTo Different", comparator)
+        self.assertIn("FX_SOURCE=appendix_mismatch", loader)
+        self.assertLess(loader.index("If diffCol <> 0 Then"), loader.index("GoTo NextSourceRow"))
+        self.assertIn("If Year(CDate(dayNo)) <> yearNo Or dayNo <= priorDay Then", loader)
+        self.assertIn("If Not MMF為替_再掲合成試験() Then GoTo Failed", CODE)
+        self.assertIn('stage = "appendix_reference"', CODE)
+        self.assertIn("Array(148.04, 146.04, 147.04, 98.12, 94.12, 96.12)", CODE)
 
     def test_provider_shape_diagnostic_is_bounded_and_value_free(self):
         diagnostic = CODE.split("Private Function MMF為替_配信元構造診断(", 1)[1].split("End Function", 1)[0]

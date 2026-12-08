@@ -265,6 +265,7 @@ Public Function MMFAutoFXPublicSelfTest() As String
     review.Name = "SyntheticFXReview"
     stage = "header_policy"
     If Not MMF為替_合成見出し試験(review) Then GoTo Failed
+    If Not MMF為替_再掲合成試験() Then GoTo Failed
     stage = "fixture"
     dayValue = CDbl(DateSerial(2025, 12, 30))
     codes = Array("USD", "USD", "USD", "AUD", "AUD", "AUD")
@@ -342,6 +343,15 @@ Public Function MMFAutoFXPublicSelfTest() As String
             If Abs(CDbl(actual) - CDbl(annualRates(i))) > 0.00000001 Then GoTo Failed
         Next i
     Next y
+    ' Independently published final daily quotes: https://www.murc-kawasesouba.jp/fx/past/index.php?id=240807
+    stage = "appendix_reference"
+    annualRates = Array(148.04, 146.04, 147.04, 98.12, 94.12, 96.12)
+    For i = 0 To 5
+        actual = MMF為替_取得(CDbl(DateSerial(2024, 8, 7)), rates(i), codes(i))
+        If IsError(actual) Then GoTo Failed
+        If Not IsNumeric(actual) Then GoTo Failed
+        If Abs(CDbl(actual) - CDbl(annualRates(i))) > 0.00000001 Then GoTo Failed
+    Next i
     stage = "annual_cache_reuse"
     lastRow = fx.Cells(fx.Rows.Count, 1).End(xlUp).Row
     Call MMF為替_必要年取得(review)
@@ -633,6 +643,56 @@ Conflict:
     Err.Raise vbObjectError + 708, , "既存為替レートと公表値が一致しません。手入力値は保持しました。"
 End Function
 
+' The 2024 provider has a date-bearing appendix AFTER the annual average.
+' Only a full, value-identical repeated row may be treated as redundant.
+' Never select one of two conflicting quotations or accept an unknown date.
+Private Function MMF為替_再掲差異列(ByRef data As Variant, ByVal mainRow As Long, ByVal repeatRow As Long, ByVal lastCol As Long) As Long
+    Dim c As Long, a As Variant, b As Variant
+    For c = 2 To lastCol
+        a = data(mainRow, c): b = data(repeatRow, c)
+        If IsError(a) Or IsError(b) Or IsNull(a) Or IsNull(b) Then GoTo Different
+        If IsEmpty(a) Xor IsEmpty(b) Then GoTo Different
+        If Not IsEmpty(a) Then
+            If IsNumeric(a) And IsNumeric(b) Then
+                If CDbl(a) <> CDbl(b) Then GoTo Different
+            Else
+                If VarType(a) <> VarType(b) Then GoTo Different
+                If CStr(a) <> CStr(b) Then GoTo Different
+            End If
+        End If
+    Next c
+    Exit Function
+Different:
+    MMF為替_再掲差異列 = c
+End Function
+
+Private Function MMF為替_年末集計行(ByRef data As Variant, ByVal r As Long, ByVal priorDay As Long, ByVal yearNo As Long) As Boolean
+    Dim a As Variant, b As Variant, label As String
+    If priorDay <> CLng(DateSerial(yearNo, 12, 31)) Then Exit Function
+    a = data(r, 1): b = data(r, 2)
+    If IsError(a) Or IsError(b) Or IsNull(a) Or IsNull(b) Then Exit Function
+    label = CStr(a) & " " & CStr(b)
+    MMF為替_年末集計行 = (InStr(label, "平均") > 0)
+End Function
+
+Private Function MMF為替_再掲合成試験() As Boolean
+    Dim fixture As Variant
+    ReDim fixture(1 To 3, 1 To 5)
+    fixture(1, 2) = "水": fixture(1, 3) = 148.04: fixture(1, 4) = 146.04: fixture(1, 5) = 147.04
+    fixture(2, 2) = "水": fixture(2, 3) = 148.04: fixture(2, 4) = 146.04: fixture(2, 5) = 147.04
+    If MMF為替_再掲差異列(fixture, 1, 2, 5) <> 0 Then Exit Function
+    fixture(2, 4) = 146.05
+    If MMF為替_再掲差異列(fixture, 1, 2, 5) <> 4 Then Exit Function
+    fixture(2, 4) = Empty
+    If MMF為替_再掲差異列(fixture, 1, 2, 5) <> 4 Then Exit Function
+    fixture(2, 4) = CVErr(xlErrValue)
+    If MMF為替_再掲差異列(fixture, 1, 2, 5) <> 4 Then Exit Function
+    fixture(3, 1) = "年間平均"
+    If MMF為替_年末集計行(fixture, 3, CLng(DateSerial(2024, 12, 30)), 2024) Then Exit Function
+    If Not MMF為替_年末集計行(fixture, 3, CLng(DateSerial(2024, 12, 31)), 2024) Then Exit Function
+    MMF為替_再掲合成試験 = True
+End Function
+
 Private Sub MMF為替_年データ追記(ByVal yearNo As Long, Optional ByVal injectAfterFill As Boolean = False)
     Dim fx As Worksheet, src As Worksheet, downloaded As Workbook, priorSheet As Object
     Dim sourceView As ProtectedViewWindow, loadStage As String, sourceError As Long
@@ -644,6 +704,7 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long, Optional ByVal in
     Dim wroteHeader As Boolean, wroteRows As Boolean, emptyHeader As Boolean, headerData As Variant
     Dim code As String, priorDay As Long, sourceCount As Long
     Dim fillPlan As New Collection, fill As Variant, wroteFill As Long, targetRow As Long, rateValue As Double
+    Dim sourceRows As Object, footerSeen As Boolean, repeated As Boolean, diffCol As Long
 
     oldSecurity = Application.AutomationSecurity
     oldEvents = Application.EnableEvents
@@ -739,8 +800,23 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long, Optional ByVal in
     loadStage = "layout_source_dates"
     data = src.Range(src.Cells(startRow, 1), src.Cells(last, lastCol)).Value2
     ReDim output(1 To UBound(data, 1), 1 To lastCol)
+    Set sourceRows = CreateObject("Scripting.Dictionary")
     For r = 1 To UBound(data, 1)
         If MMF為替_日付シリアル(data(r, 1), dayNo) Then
+            ' The only observed appendix date is 2024-08-07. Even here require
+            ' the completed calendar, average marker and an identical original.
+            If footerSeen And yearNo = 2024 And dayNo = CLng(DateSerial(2024, 8, 7)) And Not repeated Then
+                If sourceRows.Exists(CStr(dayNo)) Then
+                    diffCol = MMF為替_再掲差異列(data, CLng(sourceRows(CStr(dayNo))), r, lastCol)
+                    If diffCol <> 0 Then
+                        mFXSourceDiagnostic = "FX_SOURCE=appendix_mismatch," & CStr(startRow + r - 1) & "," & CStr(diffCol) & "," & CStr(yearNo)
+                        mFXSourceDiagnostic = mFXSourceDiagnostic & "; FX_DETAIL=" & MMF為替_配信元日付周辺(src, startRow + r - 1, last, lastCol)
+                        Err.Raise vbObjectError + 708, , "配信元の再掲行と日次行のレートが一致しません。"
+                    End If
+                    repeated = True
+                    GoTo NextSourceRow
+                End If
+            End If
             If Year(CDate(dayNo)) <> yearNo Or dayNo <= priorDay Then
                 If Year(CDate(dayNo)) <> yearNo Then
                     mFXSourceDiagnostic = "FX_SOURCE=wrong_year"
@@ -754,6 +830,7 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long, Optional ByVal in
                 Err.Raise vbObjectError + 708, , "配信元の日付が不正です。"
             End If
             priorDay = dayNo
+            sourceRows.Add CStr(dayNo), r
             sourceCount = sourceCount + 1
             targetRow = 0
             If Not existing.Exists(CStr(dayNo)) Then
@@ -782,7 +859,10 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long, Optional ByVal in
                     End If
                 End If
             Next c
+        ElseIf MMF為替_年末集計行(data, r, priorDay, yearNo) Then
+            footerSeen = True
         End If
+NextSourceRow:
     Next r
     loadStage = "layout_source_count"
     If sourceCount = 0 Then Err.Raise vbObjectError + 708, , "配信元の日付データがありません。"
