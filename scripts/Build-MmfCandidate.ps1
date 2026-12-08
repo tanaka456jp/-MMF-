@@ -2,6 +2,76 @@
 param([Parameter(Mandatory=$true)][string]$OutputDirectory)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+# VBE can normalize identifier capitalization. Preserve string literals,
+# comments, bracket expressions and internal whitespace verbatim.
+function Get-VbaComparableBody([string]$Body, [switch]$FoldIdentifiers) {
+    $normalized = $Body.Replace("`r`n", "`n").Replace("`r", "`n")
+    $lines = @($normalized.Split([char]10) | ForEach-Object { $_.TrimEnd([char[]]@(' ', "`t")) })
+    $first = 0
+    $last = $lines.Count - 1
+    while ($first -le $last -and $lines[$first] -ceq '') { $first++ }
+    while ($last -ge $first -and $lines[$last] -ceq '') { $last-- }
+    if ($last -lt $first) { return '' }
+    $result = New-Object System.Collections.Generic.List[string]
+    for ($i = $first; $i -le $last; $i++) {
+        $line = $lines[$i]
+        if (-not $FoldIdentifiers) { $result.Add($line); continue }
+        $out = New-Object System.Text.StringBuilder
+        $quoted = $false
+        $bracketed = $false
+        for ($j = 0; $j -lt $line.Length; $j++) {
+            $ch = $line[$j]
+            if (-not $quoted -and -not $bracketed -and $ch -eq [char]39) {
+                $null = $out.Append($line.Substring($j))
+                break
+            }
+            if ($ch -eq [char]34 -and -not $bracketed) {
+                $quoted = -not $quoted
+            } elseif (-not $quoted -and $ch -eq '[') {
+                $bracketed = $true
+            } elseif (-not $quoted -and $ch -eq ']') {
+                $bracketed = $false
+            } elseif (-not $quoted -and -not $bracketed -and [int]$ch -ge 65 -and [int]$ch -le 90) {
+                $ch = [char]([int]$ch + 32)
+            }
+            $null = $out.Append($ch)
+        }
+        $result.Add($out.ToString())
+    }
+    return [string]::Join("`n", $result.ToArray())
+}
+function Assert-VbaSourceMatch([string]$Actual, [string]$Expected, [string]$Name) {
+    $a = Get-VbaComparableBody $Actual
+    $b = Get-VbaComparableBody $Expected
+    if ([string]::Equals($a, $b, [StringComparison]::Ordinal)) { return }
+    $af = Get-VbaComparableBody $Actual -FoldIdentifiers
+    $bf = Get-VbaComparableBody $Expected -FoldIdentifiers
+    if ([string]::Equals($af, $bf, [StringComparison]::Ordinal)) {
+        Write-Output ('VBA_IDENTIFIER_CASE_NORMALIZED=' + $Name)
+        return
+    }
+    $al = $af.Split([char]10)
+    $bl = $bf.Split([char]10)
+    $line = 0
+    while ($line -lt [Math]::Min($al.Length, $bl.Length) -and [string]::Equals($al[$line], $bl[$line], [StringComparison]::Ordinal)) { $line++ }
+    # Only component name and structural difference; never emit code lines.
+    Write-Output ('VBA_BODY_MISMATCH=' + $Name + '; LINE=' + ($line + 1) + '; ACTUAL_LINES=' + $al.Length + '; EXPECTED_LINES=' + $bl.Length)
+    throw 'VBA source body mismatch'
+}
+function Get-ComponentBody($Component) {
+    $module = $Component.CodeModule
+    if ($module.CountOfLines -eq 0) { return '' }
+    return [string]$module.Lines(1, $module.CountOfLines)
+}
+# Exercise the comparison itself before touching a workbook.
+Assert-VbaSourceMatch 'Dim FOO As Long' 'dim foo as long' 'synthetic-case'
+Assert-VbaSourceMatch "`r`nDim foo As Long  `r`n" 'Dim foo As Long' 'synthetic-edges'
+foreach ($pair in @(@('x = "ABC"', 'x = "abc"'), @('x = 1', 'x = 2'), @('x = [ABC]', 'x = [abc]'), @('x = 1 ''ABC', 'x = 1 ''abc'))) {
+    $a = Get-VbaComparableBody $pair[0] -FoldIdentifiers
+    $b = Get-VbaComparableBody $pair[1] -FoldIdentifiers
+    if ([string]::Equals($a, $b, [StringComparison]::Ordinal)) { throw 'VBA comparison self-test accepted a changed literal or expression' }
+}
+Write-Output 'MMF_CANDIDATE_COMPARE_SELFTEST=PASS'
 $root = Split-Path -Parent $PSScriptRoot
 $destination = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $destination) { throw 'Candidate destination already exists' }
@@ -20,6 +90,7 @@ $copy = Join-Path $work 'smoke.xlsm'
 $excel = $null
 $book = $null
 $expected = @{}
+$compiled = @{}
 $verified = $false
 $stage = 'copy'
 try {
@@ -78,6 +149,15 @@ try {
     $compile.Execute()
     if ($compile.Enabled) { throw 'Compile did not complete' }
     Write-Output 'VBA_COMPILE=PASS'
+    foreach ($entry in $project.components) {
+        $stage = 'compare compiled source ' + $entry.name
+        $component = $book.VBProject.VBComponents.Item($entry.name)
+        if ([int]$component.Type -ne $expected[$entry.name].Type) { throw 'Compiled component type mismatch' }
+        $actual = Get-ComponentBody $component
+        Assert-VbaSourceMatch $actual $expected[$entry.name].Body $entry.name
+        $compiled[$entry.name] = Get-VbaComparableBody $actual
+    }
+    Write-Output 'MMF_CANDIDATE_SOURCE_MATCH=PASS'
     $stage = 'verify unpopulated template'
     foreach ($sheet in $book.Worksheets) {
         $name = [string]$sheet.Name
@@ -93,15 +173,15 @@ try {
     $excel.EnableEvents = $false
     $book = $excel.Workbooks.Open($copy, 0, $true)
     if (-not $book.ReadOnly -or -not $book.HasVBProject -or [int]$book.FileFormat -ne 52) { throw 'Unexpected reopened candidate format' }
-    $stage = 'verify persisted component bodies'
     foreach ($entry in $project.components) {
+        $stage = 'verify persisted component ' + $entry.name
         $component = $book.VBProject.VBComponents.Item($entry.name)
         $wanted = $expected[$entry.name]
         if ([int]$component.Type -ne $wanted.Type) { throw 'Persisted component type mismatch' }
-        $module = $component.CodeModule
-        $actual = ''
-        if ($module.CountOfLines -gt 0) { $actual = ([string]$module.Lines(1, $module.CountOfLines)).TrimEnd() }
-        if ($actual -cne $wanted.Body) { throw 'Persisted VBA body mismatch' }
+        $actual = Get-ComponentBody $component
+        Assert-VbaSourceMatch $actual $wanted.Body $entry.name
+        # Save/reopen must preserve even the compiled identifier case.
+        if (-not [string]::Equals((Get-VbaComparableBody $actual), $compiled[$entry.name], [StringComparison]::Ordinal)) { throw 'Persisted VBA differs from compiled VBA' }
     }
     $book.Close($false)
     $book = $null

@@ -11,7 +11,7 @@ class CandidateContracts(unittest.TestCase):
                       "Copy-Item -LiteralPath $template -Destination $copy",
                       "if ($compile.Enabled) { throw",
                       "$excel.Workbooks.Open($copy, 0, $true)",
-                      "$actual -cne $wanted.Body", "Original template hash changed"):
+                      "Assert-VbaSourceMatch $actual $wanted.Body", "Original template hash changed"):
             self.assertIn(token, BUILD)
         self.assertNotIn("LedgerPath", BUILD)
         self.assertNotIn("MMFLocalPrivateAcceptance", BUILD)
@@ -33,3 +33,13 @@ class CandidateContracts(unittest.TestCase):
         self.assertIn("$revision -cnotmatch '^[0-9a-f]{40}$')", BUILD)
         self.assertNotIn("$FxOnly", BUILD)
         self.assertIn("Parser]::ParseFile", WORKFLOW)
+
+    def test_source_comparison_keeps_literals_and_separates_persistence(self):
+        self.assertIn("if ($ch -eq [char]34 -and -not $bracketed)", BUILD)
+        self.assertIn("-not $quoted -and -not $bracketed -and [int]$ch -ge 65", BUILD)
+        self.assertIn("VBA_BODY_MISMATCH=", BUILD)
+        self.assertIn("MMF_CANDIDATE_COMPARE_SELFTEST=PASS", BUILD)
+        self.assertIn("MMF_CANDIDATE_SOURCE_MATCH=PASS", BUILD)
+        self.assertIn("$compiled[$entry.name], [StringComparison]::Ordinal", BUILD)
+        self.assertLess(BUILD.index("MMF_CANDIDATE_SOURCE_MATCH=PASS"), BUILD.index("$book.Save()"))
+        self.assertIn("Persisted VBA differs from compiled VBA", BUILD)
