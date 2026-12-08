@@ -179,6 +179,24 @@ class FXContractTests(unittest.TestCase):
         self.assertIn('stage = "acquire_" & mFXLoadStage', native)
         self.assertIn('errorNo = mFXLoadError', native)
 
+    def test_provider_layout_failure_has_specific_stage_before_cache_writes(self):
+        loader = CODE.split("Private Sub MMF為替_年データ追記(", 1)[1].split("End Sub", 1)[0]
+        checks = (
+            ("layout_date_system", "If downloaded.Date1904"),
+            ("layout_columns", "If last < 3 Or lastCol < 5"),
+            ("layout_row_limit", "If last > 400 Then"),
+            ("layout_start_date", "If startRow = 0 Then"),
+            ("layout_destination_header", "If emptyHeader And Application.CountA"),
+            ("layout_currency_header", 'If code = "" Then Err.Raise'),
+            ("layout_source_dates", "If Year(CDate(dayNo)) <> yearNo Or dayNo <= priorDay"),
+            ("layout_source_count", "If sourceCount = 0 Then"),
+        )
+        for stage, guard in checks:
+            mark = loader.index('loadStage = "' + stage + '"')
+            self.assertLess(mark, loader.index(guard, mark))
+            self.assertLess(mark, loader.index("wroteHeader = True"))
+        self.assertIn("mFXLoadStage = loadStage: mFXLoadError = sourceError", loader)
+
     def test_legacy_manual_and_auto_use_same_annual_downloader(self):
         legacy = WB.split("Sub DownloadMurcFX_MultiYear_Final()", 1)[1].split("End Sub", 1)[0]
         manual = CODE.split("Public Sub MMF為替_指定年取得(", 1)[1].split("End Sub", 1)[0]
