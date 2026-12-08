@@ -227,6 +227,18 @@ class FXContractTests(unittest.TestCase):
         self.assertIn("headerRow <> 3 Then Exit Function", CODE)
         self.assertIn('headerData(2, 8) <> "TTM"', CODE)
 
+    def test_seven_year_public_acceptance_preserves_preloaded_year(self):
+        native = CODE.split("Public Function MMFAutoFXPublicSelfTest()", 1)[1].split("End Function", 1)[0]
+        for year in range(2019, 2026):
+            self.assertIn(f"DateSerial({year}, 12,", native)
+        self.assertIn('stage = "annual_compare"', native)
+        self.assertIn("annualRates = annualExpected(y)", native)
+        self.assertIn("Abs(CDbl(actual) - CDbl(annualRates(i)))", native)
+        self.assertIn("fixtureRow = 11 + y * 6 + i", native)
+        self.assertIn('stage = "annual_cache_reuse"', native)
+        self.assertLess(native.index('stage = "annual_cache_reuse"'), native.rindex("Abs(CDbl(actual) - CDbl(expected(i)))"))
+        self.assertLess(native.index('stage = "annual_compare"'), native.rindex('MMFAutoFXPublicSelfTest = "PASS"'))
+
     def test_provider_shape_diagnostic_is_bounded_and_value_free(self):
         diagnostic = CODE.split("Private Function MMF為替_配信元構造診断(", 1)[1].split("End Function", 1)[0]
         self.assertIn("Application.Min(80, Application.Max(1, rawLastCol))", diagnostic)

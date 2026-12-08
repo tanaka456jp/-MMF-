@@ -236,6 +236,7 @@ Public Function MMFAutoFXPublicSelfTest() As String
     Dim fs As Object, fx As Worksheet, review As Worksheet, ws As Worksheet
     Dim i As Long, dayValue As Double, rates As Variant, codes As Variant, expected As Variant
     Dim actual As Variant, lastRow As Long, stage As String, errorNo As Long
+    Dim yearEnds As Variant, annualExpected As Variant, annualRates As Variant, y As Long, fixtureRow As Long
     On Error GoTo Failed
     stage = "isolation"
     Set fs = CreateObject("Scripting.FileSystemObject")
@@ -287,6 +288,57 @@ Public Function MMFAutoFXPublicSelfTest() As String
         If Abs(CDbl(actual) - CDbl(expected(i))) > 0.00000001 Then GoTo Failed
     Next i
     stage = "cache_reuse"
+    lastRow = fx.Cells(fx.Rows.Count, 1).End(xlUp).Row
+    Call MMF為替_必要年取得(review)
+    If fx.Cells(fx.Rows.Count, 1).End(xlUp).Row <> lastRow Then GoTo Failed
+    For i = 0 To 5
+        actual = MMF為替_取得(dayValue, rates(i), codes(i))
+        If IsError(actual) Then GoTo Failed
+        If Not IsNumeric(actual) Then GoTo Failed
+        If Abs(CDbl(actual) - CDbl(expected(i))) > 0.00000001 Then GoTo Failed
+    Next i
+    ' 2019–2024 year-end public quotes, independently checked against daily
+    ' or year-end HTML tables. TTM is the arithmetic mean of TTS and TTB.
+    ' https://www.murc-kawasesouba.jp/fx/yearend/index.php?id=2019
+    ' https://www.murc-kawasesouba.jp/fx/yearend/index.php?id=2020
+    ' https://www.murc-kawasesouba.jp/fx/past/index.php?id=211230
+    ' https://www.murc-kawasesouba.jp/fx/past/index.php?id=221230
+    ' https://www.murc-kawasesouba.jp/fx/past/index.php?id=231229
+    ' https://www.murc-kawasesouba.jp/fx/past_3month_result.php?d=30&m=12&y=2024
+    yearEnds = Array(DateSerial(2019, 12, 30), DateSerial(2020, 12, 30), _
+                     DateSerial(2021, 12, 30), DateSerial(2022, 12, 30), _
+                     DateSerial(2023, 12, 29), DateSerial(2024, 12, 30))
+    annualExpected = Array( _
+        Array(110.56, 108.56, 109.56, 78.52, 74.52, 76.52), _
+        Array(104.5, 102.5, 103.5, 80.84, 76.84, 78.84), _
+        Array(116.02, 114.02, 115.02, 85.42, 81.42, 83.42), _
+        Array(133.7, 131.7, 132.7, 91.57, 87.57, 89.57), _
+        Array(142.83, 140.83, 141.83, 98.94, 94.94, 96.94), _
+        Array(159.18, 157.18, 158.18, 100.5, 96.5, 98.5))
+    stage = "annual_fixture"
+    For y = 0 To UBound(yearEnds)
+        For i = 0 To 5
+            fixtureRow = 11 + y * 6 + i
+            review.Cells(fixtureRow, 1).Value2 = "synthetic"
+            review.Cells(fixtureRow, 3).Value2 = codes(i)
+            review.Cells(fixtureRow, 5).Value2 = CDbl(yearEnds(y))
+            review.Cells(fixtureRow, 12).Value2 = rates(i)
+        Next i
+    Next y
+    stage = "acquire"
+    mFXLoadStage = "": mFXLoadError = 0: mFXLayoutDiagnostic = ""
+    Call MMF為替_必要年取得(review)
+    stage = "annual_compare"
+    For y = 0 To UBound(yearEnds)
+        annualRates = annualExpected(y)
+        For i = 0 To 5
+            actual = MMF為替_取得(CDbl(yearEnds(y)), rates(i), codes(i))
+            If IsError(actual) Then GoTo Failed
+            If Not IsNumeric(actual) Then GoTo Failed
+            If Abs(CDbl(actual) - CDbl(annualRates(i))) > 0.00000001 Then GoTo Failed
+        Next i
+    Next y
+    stage = "annual_cache_reuse"
     lastRow = fx.Cells(fx.Rows.Count, 1).End(xlUp).Row
     Call MMF為替_必要年取得(review)
     If fx.Cells(fx.Rows.Count, 1).End(xlUp).Row <> lastRow Then GoTo Failed
