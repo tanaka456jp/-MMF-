@@ -183,7 +183,8 @@ class FXContractTests(unittest.TestCase):
         loader = CODE.split("Private Sub MMF為替_年データ追記(", 1)[1].split("End Sub", 1)[0]
         checks = (
             ("layout_date_system", "If downloaded.Date1904"),
-            ("layout_columns", "If last < 3 Or lastCol < 5"),
+            ("layout_columns", "If last < 3 Or rawLastCol < 5"),
+            ("layout_rate_headers", "If lastCol < 5 Then"),
             ("layout_row_limit", "If last > 400 Then"),
             ("layout_start_date", "If startRow = 0 Then"),
             ("layout_destination_header", "If emptyHeader And Application.CountA"),
@@ -196,6 +197,21 @@ class FXContractTests(unittest.TestCase):
             self.assertLess(mark, loader.index(guard, mark))
             self.assertLess(mark, loader.index("wroteHeader = True"))
         self.assertIn("mFXLoadStage = loadStage: mFXLoadError = sourceError", loader)
+
+    def test_annual_header_groups_exclude_trailing_annotation_and_reject_ambiguity(self):
+        loader = CODE.split("Private Sub MMF為替_年データ追記(", 1)[1].split("End Sub", 1)[0]
+        header = CODE.split("Private Function MMF為替_年次見出し末列(", 1)[1].split("End Function", 1)[0]
+        self.assertIn("lastCol = MMF為替_年次見出し末列(src, rawLastCol)", loader)
+        self.assertNotIn("(lastCol - 2) Mod 3", loader)
+        self.assertIn("If ended Or codes.Exists(code) Or c + 2 > rawLastCol Then Exit Function", header)
+        self.assertIn('If rateHead1 <> "TTS" Or rateHead2 <> "TTB" Or rateHead3 <> "TTM" Then Exit Function', header)
+        self.assertIn("lastRateCol = c + 2", header)
+        fixture = CODE.split("Private Function MMF為替_合成見出し試験(", 1)[1].split("End Function", 1)[0]
+        self.assertIn('ws.Range("I2").Value2 = "annotation"', fixture)
+        self.assertIn("MMF為替_年次見出し末列(ws, 9) <> 8", fixture)
+        self.assertIn("MMF為替_年次見出し末列(ws, 7) <> 0", fixture)
+        self.assertIn("MMF為替_年次見出し末列(ws, 11) <> 0", fixture)
+        self.assertIn("If Not MMF為替_合成見出し試験(review) Then GoTo Failed", CODE)
 
     def test_legacy_manual_and_auto_use_same_annual_downloader(self):
         legacy = WB.split("Sub DownloadMurcFX_MultiYear_Final()", 1)[1].split("End Sub", 1)[0]
