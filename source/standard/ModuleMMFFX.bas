@@ -374,14 +374,18 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     Set sourceView = MMF原本_保護ビューで開く(tempPath, True)
     Set downloaded = sourceView.Workbook
     If Not downloaded.ReadOnly Then Err.Raise vbObjectError + 708, , "配信元を読み取り専用で開けません。"
-    loadStage = "layout"
+    loadStage = "layout_date_system"
     If downloaded.Date1904 Then Err.Raise vbObjectError + 708, , "配信元の日付方式が異なります。"
+    loadStage = "layout_sheet"
     Set src = downloaded.Worksheets(1)
     last = src.Cells(src.Rows.Count, 1).End(xlUp).Row
     lastCol = src.Cells(2, src.Columns.Count).End(xlToLeft).Column
+    loadStage = "layout_columns"
     If last < 3 Or lastCol < 5 Or lastCol > 200 Or (lastCol - 2) Mod 3 <> 0 Then Err.Raise vbObjectError + 708, , "配信元の列構成が異なります。"
+    loadStage = "layout_row_limit"
     If last > 400 Then Err.Raise vbObjectError + 708, , "配信元の日付件数が想定外です。"
     ' Legacy downloader searched the first ten rows for the first trading date.
+    loadStage = "layout_start_date"
     For r = 3 To Application.Min(10, last)
         If MMF為替_日付シリアル(src.Cells(r, 1).Value2, dayNo) Then
             If Year(CDate(dayNo)) = yearNo Then
@@ -391,11 +395,13 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
         End If
     Next r
     If startRow = 0 Then Err.Raise vbObjectError + 708, , "配信元の開始日を確認できません。"
+    loadStage = "layout_destination_header"
     headerData = src.Range(src.Cells(1, 1), src.Cells(2, lastCol)).Value2
     destLastCol = fx.Cells(3, fx.Columns.Count).End(xlToLeft).Column
     emptyHeader = (destLastCol < 3)
     If emptyHeader And Application.CountA(fx.UsedRange) > 0 Then Err.Raise vbObjectError + 708, , "既存為替データの見出しを確認してください。"
     If Not emptyHeader And destLastCol + 2 <> lastCol Then Err.Raise vbObjectError + 708, , "既存為替データと通貨列数が異なります。"
+    loadStage = "layout_currency_header"
     For c = 3 To lastCol Step 3
         code = MMF為替_通貨コード(CStr(headerData(1, c)))
         If code = "" Then Err.Raise vbObjectError + 708, , "配信元の通貨見出しが不明です。"
@@ -403,11 +409,13 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
             If code <> MMF為替_通貨コード(CStr(fx.Cells(3, c).Value2)) Then Err.Raise vbObjectError + 708, , "既存為替データの通貨順が異なります。"
         End If
     Next c
+    loadStage = "layout_existing_dates"
     Set existing = CreateObject("Scripting.Dictionary")
     destStart = Application.Max(5, fx.Cells(fx.Rows.Count, 1).End(xlUp).Row + 1)
     For r = 5 To destStart - 1
         If MMF為替_日付シリアル(fx.Cells(r, 1).Value2, dayNo) Then existing(CStr(dayNo)) = True
     Next r
+    loadStage = "layout_source_dates"
     data = src.Range(src.Cells(startRow, 1), src.Cells(last, lastCol)).Value2
     ReDim output(1 To UBound(data, 1), 1 To lastCol)
     For r = 1 To UBound(data, 1)
@@ -428,6 +436,7 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
             End If
         End If
     Next r
+    loadStage = "layout_source_count"
     If sourceCount = 0 Then Err.Raise vbObjectError + 708, , "配信元の日付データがありません。"
     loadStage = "close_source"
     Set downloaded = Nothing
