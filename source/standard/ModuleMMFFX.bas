@@ -259,6 +259,9 @@ Public Function MMFAutoFXPublicSelfTest() As String
     fx.UsedRange.ClearContents
     Set review = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
     review.Name = "SyntheticFXReview"
+    stage = "header_policy"
+    If Not MMF為替_合成見出し試験(review) Then GoTo Failed
+    stage = "fixture"
     dayValue = CDbl(DateSerial(2025, 12, 30))
     codes = Array("USD", "USD", "USD", "AUD", "AUD", "AUD")
     rates = Array("TTS", "TTB", "TTM", "TTS", "TTB", "TTM")
@@ -326,9 +329,30 @@ Public Sub MMF為替_指定年取得(ByVal yearInput As String)
     Application.CalculateFull
 End Sub
 
+' The caller has already verified the isolated synthetic workbook.
+Private Function MMF為替_合成見出し試験(ByVal ws As Worksheet) As Boolean
+    ws.Range("C1").Value2 = "USD"
+    ws.Range("F1").Value2 = "AUD"
+    ws.Range("C2:H2").Value = Array("TTS", "TTB", "TTM", "TTS", "TTB", "TTM")
+    ws.Range("I2").Value2 = "annotation"
+    If MMF為替_年次見出し末列(ws, 9) <> 8 Then Exit Function
+    If MMF為替_年次見出し末列(ws, 7) <> 0 Then Exit Function
+    ws.Range("D2").Value2 = "TTM"
+    If MMF為替_年次見出し末列(ws, 9) <> 0 Then Exit Function
+    ws.Range("D2").Value2 = "TTB"
+    ws.Range("F1").Value2 = "USD"
+    If MMF為替_年次見出し末列(ws, 9) <> 0 Then Exit Function
+    ws.Range("F1").ClearContents
+    ws.Range("I1").Value2 = "AUD"
+    ws.Range("I2:K2").Value = Array("TTS", "TTB", "TTM")
+    If MMF為替_年次見出し末列(ws, 11) <> 0 Then Exit Function
+    ws.Range("A1:K2").ClearContents
+    MMF為替_合成見出し試験 = True
+End Function
+
 Private Function MMF為替_年次見出し末列(ByVal src As Worksheet, ByVal rawLastCol As Long) As Long
     Dim c As Long, code As String, codes As Object, lastRateCol As Long
-    Dim ended As Boolean, head As String, second As String, third As String
+    Dim ended As Boolean, rateHead1 As String, rateHead2 As String, rateHead3 As String
     Set codes = CreateObject("Scripting.Dictionary")
     For c = 3 To rawLastCol Step 3
         code = MMF為替_通貨コード(CStr(src.Cells(1, c).Value2))
@@ -337,15 +361,15 @@ Private Function MMF為替_年次見出し末列(ByVal src As Worksheet, ByVal r
         Else
             ' Do not skip an unknown/missing group or silently reorder rates.
             If ended Or codes.Exists(code) Or c + 2 > rawLastCol Then Exit Function
-            head = UCase$(Trim$(CStr(src.Cells(2, c).Value2)))
-            second = UCase$(Trim$(CStr(src.Cells(2, c + 1).Value2)))
-            third = UCase$(Trim$(CStr(src.Cells(2, c + 2).Value2)))
-            If head <> "TTS" Or second <> "TTB" Or third <> "TTM" Then Exit Function
+            rateHead1 = UCase$(Trim$(CStr(src.Cells(2, c).Value2)))
+            rateHead2 = UCase$(Trim$(CStr(src.Cells(2, c + 1).Value2)))
+            rateHead3 = UCase$(Trim$(CStr(src.Cells(2, c + 2).Value2)))
+            If rateHead1 <> "TTS" Or rateHead2 <> "TTB" Or rateHead3 <> "TTM" Then Exit Function
             codes.Add code, True
             lastRateCol = c + 2
         End If
     Next c
-    If Not codes.Exists("USD") Or Not codes.Exists("AUD") Then Exit Function
+    If codes.Count = 0 Then Exit Function
     MMF為替_年次見出し末列 = lastRateCol
 End Function
 
@@ -408,6 +432,7 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     If last < 3 Or rawLastCol < 5 Or rawLastCol > 200 Then Err.Raise vbObjectError + 708, , "配信元の列構成が異なります。"
     ' Determine the rate region from complete currency/TTS/TTB/TTM groups.
     ' A provider annotation after the last group is not itself a rate column.
+    loadStage = "layout_rate_headers"
     lastCol = MMF為替_年次見出し末列(src, rawLastCol)
     If lastCol < 5 Then Err.Raise vbObjectError + 708, , "配信元の通貨・為替区分の見出しが不正です。"
     loadStage = "layout_row_limit"
