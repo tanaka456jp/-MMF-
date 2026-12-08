@@ -281,7 +281,7 @@ class FXContractTests(unittest.TestCase):
         self.assertIn("badRow + 4", diag)
         self.assertNotIn('shape = shape & label', diag)
 
-    def test_observed_2024_appendix_requires_completed_calendar_and_exact_repeat(self):
+    def test_observed_2024_appendix_requires_completed_calendar_and_full_final_reference(self):
         loader = CODE.split("Private Sub MMF為替_年データ追記(", 1)[1].split("End Sub", 1)[0]
         comparator = CODE.split("Private Function MMF為替_再掲差異列(", 1)[1].split("End Function", 1)[0]
         marker = CODE.split("Private Function MMF為替_年末集計行(", 1)[1].split("End Function", 1)[0]
@@ -293,7 +293,18 @@ class FXContractTests(unittest.TestCase):
         self.assertIn("If CDbl(a) <> CDbl(b) Then GoTo Different", comparator)
         self.assertIn("If IsEmpty(a) Xor IsEmpty(b) Then GoTo Different", comparator)
         self.assertIn("FX_SOURCE=appendix_mismatch", loader)
-        self.assertLess(loader.index("If diffCol <> 0 Then"), loader.index("GoTo NextSourceRow"))
+        self.assertLess(loader.index("If chosenRow = 0 Then"), loader.index("GoTo NextSourceRow"))
+        self.assertLess(loader.index("data(mainRow, c) = data(r, c)"), loader.index("fillPlan.Add Array"))
+        self.assertIn("If r <> appendixRow Then", loader)
+        policy = CODE.split("Private Function MMF為替_再掲公表一致(", 1)[1].split("End Function", 1)[0]
+        self.assertIn("If seen.Count <> reference.Count Then Exit Function", policy)
+        self.assertIn("If Not reference.Exists(code) Then Exit Function", policy)
+        self.assertIn("Abs(CDbl(x) - CDbl(expected(i)))", policy)
+        selector = CODE.split("Private Function MMF為替_再掲採用行(", 1)[1].split("End Function", 1)[0]
+        self.assertIn("mainMatches = MMF為替_再掲公表一致", selector)
+        self.assertIn("repeatMatches = MMF為替_再掲公表一致", selector)
+        self.assertIn("ElseIf repeatMatches Then", selector)
+        self.assertIn("reference.Count <> 30", CODE)
         self.assertIn("If Year(CDate(dayNo)) <> yearNo Or dayNo <= priorDay Then", loader)
         self.assertIn("If Not MMF為替_再掲合成試験() Then GoTo Failed", CODE)
         self.assertIn('stage = "appendix_reference"', CODE)

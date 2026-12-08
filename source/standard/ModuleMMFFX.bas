@@ -643,9 +643,76 @@ Conflict:
     Err.Raise vbObjectError + 708, , "既存為替レートと公表値が一致しません。手入力値は保持しました。"
 End Function
 
-' The 2024 provider has a date-bearing appendix AFTER the annual average.
-' Only a full, value-identical repeated row may be treated as redundant.
-' Never select one of two conflicting quotations or accept an unknown date.
+' The 2024 provider has a conflicting 2024-08-07 row after the annual average.
+' Resolve only this observed date against the independently published final
+' quotations for every quoted currency, not by position or a USD-only match.
+' Source: https://www.murc-kawasesouba.jp/fx/past/index.php?id=240807
+Private Function MMF為替_再掲公表基準() As Object
+    Dim result As Object, entry As Variant, fields As Variant, encoded As String
+    Set result = CreateObject("Scripting.Dictionary")
+    encoded = _
+        "USD:148.04:146.04|EUR:162.20:159.20|CAD:108.31:105.11|GBP:190.77:182.77|CHF:173.10:171.30|DKK:21.83:21.23|" & _
+        "NOK:13.77:13.17|SEK:14.36:13.56|AUD:98.12:94.12|NZD:90.19:86.19|HKD:19.29:18.43|SGD:111.78:110.12|" & _
+        "SAR:40.03:38.43|AED:40.78:39.42|CNY:20.83:20.23|THB:4.22:4.06|INR:1.91:1.61|PKR:0.68:0.38|" & _
+        "KWD:489.94:473.94|QAR:41.08:39.72|IDR:1.03:0.79|MXN:8.53:6.53|KRW:10.91:10.51|PHP:2.70:2.42|" & _
+        "ZAR:9.45:6.45|CZK:6.49:6.25|RUB:1.97:1.47|HUF:0.42:0.38|PLN:38.46:36.06|TRY:6.88:1.88"
+    For Each entry In Split(encoded, "|")
+        fields = Split(CStr(entry), ":")
+        result.Add fields(0), Array(Val(fields(1)), Val(fields(2)), (Val(fields(1)) + Val(fields(2))) / 2#)
+    Next entry
+    Set MMF為替_再掲公表基準 = result
+End Function
+
+Private Function MMF為替_再掲公表一致(ByRef data As Variant, ByVal r As Long, ByRef headers As Variant, ByVal lastCol As Long, ByVal reference As Object) As Boolean
+    Dim c As Long, i As Long, code As String, expected As Variant, x As Variant, seen As Object
+    Set seen = CreateObject("Scripting.Dictionary")
+    For c = 3 To lastCol Step 3
+        code = MMF為替_通貨コード(CStr(headers(1, c)))
+        If seen.Exists(code) Then Exit Function
+        seen.Add code, True
+        If code = "MYR" Then
+            ' The daily public reference explicitly says unquoted.
+            For i = 0 To 2
+                x = data(r, c + i)
+                If IsError(x) Or IsNull(x) Then Exit Function
+                If Not IsEmpty(x) Then
+                    Select Case LCase$(Trim$(CStr(x)))
+                        Case "", "-", "--", "---", "―", "－", "unquoted", "未公表", "0"
+                        Case Else: Exit Function
+                    End Select
+                End If
+            Next i
+        Else
+            If Not reference.Exists(code) Then Exit Function
+            expected = reference(code)
+            For i = 0 To 2
+                x = data(r, c + i)
+                If IsError(x) Or IsNull(x) Or IsEmpty(x) Then Exit Function
+                If Not IsNumeric(x) Then Exit Function
+                If Abs(CDbl(x) - CDbl(expected(i))) > 0.00000001 Then Exit Function
+            Next i
+        End If
+    Next c
+    If seen.Exists("MYR") Then seen.Remove "MYR"
+    If seen.Count <> reference.Count Then Exit Function
+    MMF為替_再掲公表一致 = True
+End Function
+
+Private Function MMF為替_再掲採用行(ByRef data As Variant, ByVal mainRow As Long, ByVal repeatRow As Long, ByRef headers As Variant, ByVal lastCol As Long) As Long
+    Dim reference As Object, mainMatches As Boolean, repeatMatches As Boolean
+    Set reference = MMF為替_再掲公表基準()
+    mainMatches = MMF為替_再掲公表一致(data, mainRow, headers, lastCol, reference)
+    repeatMatches = MMF為替_再掲公表一致(data, repeatRow, headers, lastCol, reference)
+    If mainMatches And repeatMatches Then
+        If MMF為替_再掲差異列(data, mainRow, repeatRow, lastCol) = 0 Then MMF為替_再掲採用行 = mainRow
+    ElseIf mainMatches Then
+        MMF為替_再掲採用行 = mainRow
+    ElseIf repeatMatches Then
+        MMF為替_再掲採用行 = repeatRow
+    End If
+End Function
+
+' Compare both candidates, including non-rate cells, when both match the reference.
 Private Function MMF為替_再掲差異列(ByRef data As Variant, ByVal mainRow As Long, ByVal repeatRow As Long, ByVal lastCol As Long) As Long
     Dim c As Long, a As Variant, b As Variant
     For c = 2 To lastCol
@@ -676,7 +743,8 @@ Private Function MMF為替_年末集計行(ByRef data As Variant, ByVal r As Lon
 End Function
 
 Private Function MMF為替_再掲合成試験() As Boolean
-    Dim fixture As Variant
+    Dim fixture As Variant, headers As Variant, reference As Object, key As Variant, values As Variant
+    Dim col As Long, i As Long, width As Long
     ReDim fixture(1 To 3, 1 To 5)
     fixture(1, 2) = "水": fixture(1, 3) = 148.04: fixture(1, 4) = 146.04: fixture(1, 5) = 147.04
     fixture(2, 2) = "水": fixture(2, 3) = 148.04: fixture(2, 4) = 146.04: fixture(2, 5) = 147.04
@@ -690,6 +758,28 @@ Private Function MMF為替_再掲合成試験() As Boolean
     fixture(3, 1) = "年間平均"
     If MMF為替_年末集計行(fixture, 3, CLng(DateSerial(2024, 12, 30)), 2024) Then Exit Function
     If Not MMF為替_年末集計行(fixture, 3, CLng(DateSerial(2024, 12, 31)), 2024) Then Exit Function
+    Set reference = MMF為替_再掲公表基準()
+    If reference.Count <> 30 Then Exit Function
+    width = 2 + reference.Count * 3
+    ReDim fixture(1 To 2, 1 To width)
+    ReDim headers(1 To 2, 1 To width)
+    col = 3
+    For Each key In reference.Keys
+        headers(1, col) = key
+        values = reference(key)
+        For i = 0 To 2
+            fixture(1, col + i) = values(i)
+            fixture(2, col + i) = values(i)
+        Next i
+        col = col + 3
+    Next key
+    If MMF為替_再掲採用行(fixture, 1, 2, headers, width) <> 1 Then Exit Function
+    fixture(1, 3) = CDbl(fixture(1, 3)) + 1#
+    If MMF為替_再掲採用行(fixture, 1, 2, headers, width) <> 2 Then Exit Function
+    fixture(2, 4) = CDbl(fixture(2, 4)) + 1#
+    If MMF為替_再掲採用行(fixture, 1, 2, headers, width) <> 0 Then Exit Function
+    fixture(1, 3) = fixture(2, 3)
+    If MMF為替_再掲採用行(fixture, 1, 2, headers, width) <> 1 Then Exit Function
     MMF為替_再掲合成試験 = True
 End Function
 
@@ -705,6 +795,7 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long, Optional ByVal in
     Dim code As String, priorDay As Long, sourceCount As Long
     Dim fillPlan As New Collection, fill As Variant, wroteFill As Long, targetRow As Long, rateValue As Double
     Dim sourceRows As Object, footerSeen As Boolean, repeated As Boolean, diffCol As Long
+    Dim mainRow As Long, chosenRow As Long, appendixRow As Long
 
     oldSecurity = Application.AutomationSecurity
     oldEvents = Application.EnableEvents
@@ -803,16 +894,25 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long, Optional ByVal in
     Set sourceRows = CreateObject("Scripting.Dictionary")
     For r = 1 To UBound(data, 1)
         If MMF為替_日付シリアル(data(r, 1), dayNo) Then
-            ' The only observed appendix date is 2024-08-07. Even here require
-            ' the completed calendar, average marker and an identical original.
+            ' Validate dates first; do not plan any cache changes until the
+            ' observed 2024 appendix has been reconciled to the final reference.
             If footerSeen And yearNo = 2024 And dayNo = CLng(DateSerial(2024, 8, 7)) And Not repeated Then
                 If sourceRows.Exists(CStr(dayNo)) Then
-                    diffCol = MMF為替_再掲差異列(data, CLng(sourceRows(CStr(dayNo))), r, lastCol)
-                    If diffCol <> 0 Then
+                    mainRow = CLng(sourceRows(CStr(dayNo)))
+                    chosenRow = MMF為替_再掲採用行(data, mainRow, r, headerData, lastCol)
+                    If chosenRow = 0 Then
+                        diffCol = MMF為替_再掲差異列(data, mainRow, r, lastCol)
+                        If diffCol = 0 Then diffCol = 3
                         mFXSourceDiagnostic = "FX_SOURCE=appendix_mismatch," & CStr(startRow + r - 1) & "," & CStr(diffCol) & "," & CStr(yearNo)
                         mFXSourceDiagnostic = mFXSourceDiagnostic & "; FX_DETAIL=" & MMF為替_配信元日付周辺(src, startRow + r - 1, last, lastCol)
-                        Err.Raise vbObjectError + 708, , "配信元の再掲行と日次行のレートが一致しません。"
+                        Err.Raise vbObjectError + 708, , "配信元の日次行と再掲行を最終公表相場で確定できません。"
                     End If
+                    If chosenRow = r Then
+                        For c = 3 To lastCol
+                            data(mainRow, c) = data(r, c)
+                        Next c
+                    End If
+                    appendixRow = r
                     repeated = True
                     GoTo NextSourceRow
                 End If
@@ -832,6 +932,16 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long, Optional ByVal in
             priorDay = dayNo
             sourceRows.Add CStr(dayNo), r
             sourceCount = sourceCount + 1
+        ElseIf MMF為替_年末集計行(data, r, priorDay, yearNo) Then
+            footerSeen = True
+        End If
+NextSourceRow:
+    Next r
+    ' Cache planning is a separate pass; selected final row is normalized in
+    ' memory before any conflict check, fill plan, or append.
+    For r = 1 To UBound(data, 1)
+        If r <> appendixRow Then
+        If MMF為替_日付シリアル(data(r, 1), dayNo) Then
             targetRow = 0
             If Not existing.Exists(CStr(dayNo)) Then
                 n = n + 1
@@ -859,10 +969,8 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long, Optional ByVal in
                     End If
                 End If
             Next c
-        ElseIf MMF為替_年末集計行(data, r, priorDay, yearNo) Then
-            footerSeen = True
         End If
-NextSourceRow:
+        End If
     Next r
     loadStage = "layout_source_count"
     If sourceCount = 0 Then Err.Raise vbObjectError + 708, , "配信元の日付データがありません。"
