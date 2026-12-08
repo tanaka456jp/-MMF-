@@ -1,13 +1,21 @@
-﻿# Local private acceptance only. Do not call from Actions or copy client files into the repository.
-param([Parameter(Mandatory=$true)][string]$LedgerPath)
+﻿# Private originals are local-only. CI can generate its own non-client fixture.
+[CmdletBinding(DefaultParameterSetName='Private')]
+param(
+    [Parameter(Mandatory=$true,ParameterSetName='Private')][string]$LedgerPath,
+    [Parameter(Mandatory=$true,ParameterSetName='Synthetic')][switch]$Synthetic
+)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-if ($env:GITHUB_ACTIONS -eq 'true' -or $env:CI -eq 'true') { throw 'Local-only acceptance; never run inside CI' }
+if (-not $Synthetic -and ($env:GITHUB_ACTIONS -eq 'true' -or $env:CI -eq 'true')) { throw 'Private originals are local-only; never run inside CI' }
 $root = Split-Path -Parent $PSScriptRoot
-$sourcePath = [IO.Path]::GetFullPath($LedgerPath)
-if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf) -or [IO.Path]::GetExtension($sourcePath) -ne '.xlsx') { throw 'Select a local xlsx ledger' }
-if ($sourcePath.StartsWith(([IO.Path]::GetFullPath($root).TrimEnd('\') + '\'), [StringComparison]::OrdinalIgnoreCase)) { throw 'Keep the original outside the repository' }
-$sourceHash = (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash
+$sourcePath = $null
+$sourceHash = $null
+if (-not $Synthetic) {
+    $sourcePath = [IO.Path]::GetFullPath($LedgerPath)
+    if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf) -or [IO.Path]::GetExtension($sourcePath) -ne '.xlsx') { throw 'Select a local xlsx ledger' }
+    if ($sourcePath.StartsWith(([IO.Path]::GetFullPath($root).TrimEnd('\') + '\'), [StringComparison]::OrdinalIgnoreCase)) { throw 'Keep the original outside the repository' }
+    $sourceHash = (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash
+}
 $project = Get-Content -LiteralPath (Join-Path $root 'project.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $template = Join-Path (Join-Path $root $project.target.directory) $project.target.file
 if (-not (Test-Path -LiteralPath $template -PathType Leaf)) { throw 'Versioned template missing' }
@@ -71,7 +79,51 @@ try {
     $component = $vb.VBComponents.Item('ModuleMMFSecurities')
     $component.CodeModule.AddFromString(@'
 
-Public Function MMFLocalPrivateAcceptance(ByVal path As String) As String
+Public Function MMFLocalSyntheticFixture(ByVal path As String) As String
+    Dim fs As Object, wb As Workbook, raw As Worksheet, bal As Worksheet
+    Dim i As Long, j As Long, c As Long, r As Long, ccy As String, code As String
+    Dim prior As Double, buys As Double, sells As Double
+    On Error GoTo Failed
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    If ThisWorkbook.Name <> "smoke.xlsm" Or Not fs.GetFileName(ThisWorkbook.Path) Like "mmf-excel-*" Then GoTo Failed
+    If path <> fs.BuildPath(ThisWorkbook.Path, "synthetic-private.xlsx") Or fs.FileExists(path) Then GoTo Failed
+    Set wb = Application.Workbooks.Add(xlWBATWorksheet)
+    Set bal = wb.Worksheets(1): bal.Name = "残高照合"
+    bal.Range("A5:L5").Value = Array("基準日", "銘柄／口座", "通貨", "期末数量（原本）", "前期末数量", "当期買付数量", "当期売付数量", "当期増減（口）", "差額（口）", "判定", "出典PDF", "PDF頁")
+    r = 5
+    For i = 1 To 2
+        ccy = Choose(i, "USD", "AUD"): code = "SyntheticPrivate" & i
+        Set raw = wb.Worksheets.Add(Before:=bal): raw.Name = code
+        raw.Range("A1").Value2 = code
+        raw.Range("A2").Value2 = "synthetic｜" & ccy & "｜fixture"
+        raw.Range("A5:L5").Value = Array("約定日", "取引区分", "買付数量", "買付単価", "売付数量", "外貨約定額", "円貨約定額", "受渡日", "原本の金額欄", "備考", "出典PDF", "PDF頁")
+        raw.Range("A6:L6").Value = Array(CDbl(DateSerial(2024, 12, 30)), "買付", 100#, 1#, Empty, 100#, Empty, CDbl(DateSerial(2024, 12, 30)), "fixture", "一般口座（特定対象記載なし）", "fixture.pdf", "1")
+        raw.Range("A7:L7").Value = Array(CDbl(DateSerial(2025, 12, 30)), "売付", Empty, Empty, 10#, 9.5, Empty, CDbl(DateSerial(2025, 12, 30)), "fixture", "特定口座", "fixture.pdf", "2")
+        For j = 1 To 2
+            For c = 1 To 3
+                r = r + 1
+                prior = Choose(c, 30#, 10#, 20#)
+                buys = 0#: sells = 0#
+                If j = 1 And c <> 3 Then buys = 100#
+                If j = 2 And c <> 3 Then prior = prior + 100#
+                If j = 2 And c <> 2 Then sells = 10#
+                bal.Range("A" & r & ":L" & r).Value = Array(CDbl(DateSerial(2023 + j, 12, 31)), code & "／" & Choose(c, "全体", "一般口座", "特定口座"), ccy, prior + buys - sells, prior, buys, sells, Empty, Empty, Empty, "fixture.pdf", "3")
+                bal.Cells(r, 8).Formula = "=F" & r & "-G" & r
+                bal.Cells(r, 9).Formula = "=D" & r & "-E" & r & "-H" & r
+                bal.Cells(r, 10).Formula = "=IF(I" & r & "=0,""一致"",""要確認"")"
+            Next c
+        Next j
+    Next i
+    wb.SaveAs Filename:=path, FileFormat:=xlOpenXMLWorkbook
+    wb.Close False
+    MMFLocalSyntheticFixture = "PASS"
+    Exit Function
+Failed:
+    On Error Resume Next
+    If Not wb Is Nothing Then wb.Close False
+End Function
+
+Public Function MMFLocalPrivateAcceptance(ByVal path As String, Optional ByVal synthetic As Boolean = False) As String
     Dim fs As Object, review As Worksheet, opening As Worksheet, ix As Worksheet
     Dim pv As ProtectedViewWindow, src As Workbook, raw As Worksheet, rawRow As Long, r As Long, last As Long
     Dim v As Variant, acct As String, note As String, ccy As String, fxType As String, k As String
@@ -120,7 +172,9 @@ Public Function MMFLocalPrivateAcceptance(ByVal path As String) As String
         If CStr(review.Cells(r, 22).Value2) <> CStr(raw.Cells(rawRow, 8).Value2) Then GoTo Failed
         note = CStr(raw.Cells(rawRow, 10).Value2)
         acct = "一般口座"
-        If InStr(note, "一般口座") = 0 And InStr(note, "特定") > 0 Then acct = "特定口座"
+        If Not (note Like "一般口座*" Or InStr(note, "特定対象記載なし") > 0) Then
+            If InStr(note, "特定") > 0 Then acct = "特定口座"
+        End If
         If CStr(review.Cells(r, 4).Value2) <> acct Then GoTo Failed
         ccy = Split(CStr(raw.Range("A2").Value2), "｜")(1)
         If Trim$(ccy) <> CStr(review.Cells(r, 3).Value2) Then GoTo Failed
@@ -157,6 +211,15 @@ Public Function MMFLocalPrivateAcceptance(ByVal path As String) As String
         If Not IsNumeric(rate) Then GoTo Failed
         If CDbl(rate) <= 0# Then GoTo Failed
     Next v
+    If synthetic Then
+        stage = "synthetic_expected"
+        If countRaw <> 4 Or refs.Count <> 4 Then GoTo Failed
+        If opening.Cells(opening.Rows.Count, 1).End(xlUp).Row <> 8 Then GoTo Failed
+        If Abs(CDbl(MMF為替_取得(CDbl(DateSerial(2024, 12, 30)), "TTS", "USD")) - 159.18) > 0.00000001 Then GoTo Failed
+        If Abs(CDbl(MMF為替_取得(CDbl(DateSerial(2024, 12, 30)), "TTS", "AUD")) - 100.5) > 0.00000001 Then GoTo Failed
+        If Abs(CDbl(MMF為替_取得(CDbl(DateSerial(2025, 12, 30)), "TTB", "USD")) - 155.56) > 0.00000001 Then GoTo Failed
+        If Abs(CDbl(MMF為替_取得(CDbl(DateSerial(2025, 12, 30)), "TTB", "AUD")) - 102.82) > 0.00000001 Then GoTo Failed
+    End If
     stage = "no_unconfirmed_cost"
     For r = 5 To opening.Cells(opening.Rows.Count, 1).End(xlUp).Row
         For c = 5 To 7
@@ -181,10 +244,16 @@ End Function
     $compile.Execute()
     if ($compile.Enabled) { throw 'Compile did not complete' }
     Write-Output 'VBA_COMPILE=PASS'
+    if ($Synthetic) {
+        $stage = 'synthetic fixture'
+        $sourcePath = Join-Path $work 'synthetic-private.xlsx'
+        if ([string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMFLocalSyntheticFixture", $sourcePath) -cne 'PASS') { throw 'Fixture creation failed' }
+        $sourceHash = (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash
+    }
     $stage = 'local import and FX acceptance'
-    $result = [string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMFLocalPrivateAcceptance", $sourcePath)
+    $result = [string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMFLocalPrivateAcceptance", $sourcePath, [bool]$Synthetic)
     if ($result -cne 'PASS') {
-        if ($result -cmatch '^FAIL_(guard|startup|import|source_comparison|fx_acquisition|fx_comparison|no_unconfirmed_cost)$') { $stage = $result }
+        if ($result -cmatch '^FAIL_(guard|startup|import|source_comparison|fx_acquisition|fx_comparison|synthetic_expected|no_unconfirmed_cost)$') { $stage = $result }
         throw 'Private acceptance not passed'
     }
 } catch {
@@ -195,9 +264,15 @@ End Function
         try { $excel.Quit() } catch {}
         $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($excel)
     }
-    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction Stop
-    if ((Get-FileHash -LiteralPath $template -Algorithm SHA256).Hash -ne $hash) { throw 'Original template hash changed' }
-    if ((Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash -ne $sourceHash) { throw 'Original ledger hash changed' }
+    try {
+        if ((Get-FileHash -LiteralPath $template -Algorithm SHA256).Hash -ne $hash) { throw 'Original template hash changed' }
+        if ($null -ne $sourceHash -and (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash -ne $sourceHash) { throw 'Original ledger hash changed' }
+    } finally {
+        Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction Stop
+    }
 }
-Write-Output 'MMF_PRIVATE_IMPORT_FX=PASS'
-Write-Output 'MMF_PRIVATE_COST_CALCULATION=NOT_RUN'
+if ($Synthetic) { Write-Output 'MMF_SYNTHETIC_PRIVATE_IMPORT_FX=PASS' }
+else {
+    Write-Output 'MMF_PRIVATE_IMPORT_FX=PASS'
+    Write-Output 'MMF_PRIVATE_COST_CALCULATION=NOT_RUN'
+}

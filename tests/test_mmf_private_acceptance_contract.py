@@ -14,6 +14,19 @@ class PrivateAcceptanceContracts(unittest.TestCase):
         self.assertNotIn("Write-Output $sourcePath", SCRIPT)
         self.assertIn("MMF_PRIVATE_COST_CALCULATION=NOT_RUN", SCRIPT)
 
+    def test_ci_uses_only_a_generated_fixture(self):
+        workflow = (ROOT / ".github/workflows/mmf-excel-smoke.yml").read_text(encoding="utf-8")
+        self.assertIn("ParameterSetName='Private'", SCRIPT)
+        self.assertIn("ParameterSetName='Synthetic'", SCRIPT)
+        self.assertIn("if (-not $Synthetic -and ($env:GITHUB_ACTIONS", SCRIPT)
+        self.assertIn("synthetic-private.xlsx", SCRIPT)
+        self.assertIn("MMF_SYNTHETIC_PRIVATE_IMPORT_FX=PASS", SCRIPT)
+        self.assertIn("Test-MmfPrivateLedger.ps1 -Synthetic", workflow)
+        self.assertNotIn("Test-MmfPrivateLedger.ps1 -LedgerPath", workflow)
+        self.assertIn("countRaw <> 4 Or refs.Count <> 4", SCRIPT)
+        for value in ("159.18", "100.5", "155.56", "102.82"):
+            self.assertIn(value, SCRIPT)
+
     def test_import_and_actual_rate_checks(self):
         self.assertIn("Call MMF銘柄_取込実行(False)", SCRIPT)
         self.assertIn("If seen.Exists(k) Then GoTo Failed", SCRIPT)

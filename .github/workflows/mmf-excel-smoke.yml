@@ -33,7 +33,7 @@ jobs:
     needs: runner-gate
     if: (github.ref == 'refs/heads/fix/mmf-summary-validation-20261130' || github.ref == 'refs/heads/fix/native-ledger-usability-20261207') && vars.MMF_EXCEL_RUNNER_ENABLED == 'true'
     runs-on: [self-hosted, Windows, mmf-excel]
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,6 +47,10 @@ jobs:
         shell: powershell
         run: |
           & .\scripts\Test-MmfExcel.ps1 -FxOnly
+      - name: Verify private acceptance harness using generated fixture only
+        shell: powershell
+        run: |
+          & .\scripts\Test-MmfPrivateLedger.ps1 -Synthetic
   excel-smoke:
     # Serial on the dedicated runner. A failed FX job must not suppress
     # the regression suite, and rerunning only excel-fx is supported.

@@ -1,6 +1,6 @@
 # Private original ledger acceptance (local only)
 
-Run from the checked-out candidate on an isolated, interactive Windows Excel test machine, with the original xlsx stored outside the repository. Never run from a public Actions workflow, never upload the customer file or results containing customer information. This is a separate local gate, not a replacement for the synthetic Windows CI.
+Run from the checked-out candidate on an isolated, interactive Windows Excel test machine, with the original xlsx stored outside the repository. Never run the private-input mode from a public Actions workflow, never upload the customer file or results containing customer information. CI uses only the mutually exclusive `-Synthetic` mode, which generates an independent fixture inside the temporary work directory and checks four public rate references. This is a separate local gate, not a replacement for the synthetic Windows CI.
 
 ```powershell
 & .\scripts\Test-MmfExcelReadiness.ps1
