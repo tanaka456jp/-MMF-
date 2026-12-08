@@ -68,8 +68,10 @@ class ExcelSmokeContracts(unittest.TestCase):
                       'Like "mmf-excel-*"', 'Application.Workbooks.Count <> 1',
                       'Application.AutomationSecurity <> 3', 'Application.EnableEvents'):
             self.assertLess(native.index(guard), native.index("fx.UsedRange.ClearContents"))
-        self.assertEqual(native.count("Call MMF為替_必要年取得(review)"), 2)
-        self.assertEqual(native.count("Abs(CDbl(actual) - CDbl(expected(i)))"), 2)
+        self.assertEqual(native.count("Call MMF為替_必要年取得(review)"), 4)
+        self.assertEqual(native.count("Abs(CDbl(actual) - CDbl(expected(i)))"), 3)
+        self.assertEqual(native.count("Abs(CDbl(actual) - CDbl(annualRates(i)))"), 1)
+        self.assertLess(native.index('stage = "annual_compare"'), native.index('stage = "annual_cache_reuse"'))
         self.assertIn("Array(157.56, 155.56, 156.56, 106.82, 102.82, 104.82)", native)
         self.assertIn("If fx.Cells(fx.Rows.Count, 1).End(xlUp).Row <> lastRow Then GoTo Failed", native)
         self.assertNotIn("ThisWorkbook.Save", native)
