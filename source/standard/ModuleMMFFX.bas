@@ -326,12 +326,35 @@ Public Sub MMF為替_指定年取得(ByVal yearInput As String)
     Application.CalculateFull
 End Sub
 
+Private Function MMF為替_年次見出し末列(ByVal src As Worksheet, ByVal rawLastCol As Long) As Long
+    Dim c As Long, code As String, codes As Object, lastRateCol As Long
+    Dim ended As Boolean, head As String, second As String, third As String
+    Set codes = CreateObject("Scripting.Dictionary")
+    For c = 3 To rawLastCol Step 3
+        code = MMF為替_通貨コード(CStr(src.Cells(1, c).Value2))
+        If code = "" Then
+            ended = True
+        Else
+            ' Do not skip an unknown/missing group or silently reorder rates.
+            If ended Or codes.Exists(code) Or c + 2 > rawLastCol Then Exit Function
+            head = UCase$(Trim$(CStr(src.Cells(2, c).Value2)))
+            second = UCase$(Trim$(CStr(src.Cells(2, c + 1).Value2)))
+            third = UCase$(Trim$(CStr(src.Cells(2, c + 2).Value2)))
+            If head <> "TTS" Or second <> "TTB" Or third <> "TTM" Then Exit Function
+            codes.Add code, True
+            lastRateCol = c + 2
+        End If
+    Next c
+    If Not codes.Exists("USD") Or Not codes.Exists("AUD") Then Exit Function
+    MMF為替_年次見出し末列 = lastRateCol
+End Function
+
 Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     Dim fx As Worksheet, src As Worksheet, downloaded As Workbook, priorSheet As Object
     Dim sourceView As ProtectedViewWindow, loadStage As String, sourceError As Long
     Dim http As Object, stream As Object, fso As Object, existing As Object
     Dim tempPath As String, errorText As String, dayNo As Long
-    Dim last As Long, lastCol As Long, destLastCol As Long, destStart As Long, startRow As Long
+    Dim last As Long, lastCol As Long, rawLastCol As Long, destLastCol As Long, destStart As Long, startRow As Long
     Dim r As Long, c As Long, n As Long, data As Variant, output() As Variant, finalRows() As Variant
     Dim oldSecurity As Long, oldEvents As Boolean, oldScreen As Boolean
     Dim wroteHeader As Boolean, wroteRows As Boolean, emptyHeader As Boolean, headerData As Variant
@@ -379,9 +402,14 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     loadStage = "layout_sheet"
     Set src = downloaded.Worksheets(1)
     last = src.Cells(src.Rows.Count, 1).End(xlUp).Row
-    lastCol = src.Cells(2, src.Columns.Count).End(xlToLeft).Column
+    rawLastCol = Application.Max(src.Cells(1, src.Columns.Count).End(xlToLeft).Column, _
+                                src.Cells(2, src.Columns.Count).End(xlToLeft).Column)
     loadStage = "layout_columns"
-    If last < 3 Or lastCol < 5 Or lastCol > 200 Or (lastCol - 2) Mod 3 <> 0 Then Err.Raise vbObjectError + 708, , "配信元の列構成が異なります。"
+    If last < 3 Or rawLastCol < 5 Or rawLastCol > 200 Then Err.Raise vbObjectError + 708, , "配信元の列構成が異なります。"
+    ' Determine the rate region from complete currency/TTS/TTB/TTM groups.
+    ' A provider annotation after the last group is not itself a rate column.
+    lastCol = MMF為替_年次見出し末列(src, rawLastCol)
+    If lastCol < 5 Then Err.Raise vbObjectError + 708, , "配信元の通貨・為替区分の見出しが不正です。"
     loadStage = "layout_row_limit"
     If last > 400 Then Err.Raise vbObjectError + 708, , "配信元の日付件数が想定外です。"
     ' Legacy downloader searched the first ten rows for the first trading date.
