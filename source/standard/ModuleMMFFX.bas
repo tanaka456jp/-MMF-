@@ -335,6 +335,7 @@ End Sub
 
 ' The caller has already verified the isolated synthetic workbook.
 Private Function MMF為替_合成見出し試験(ByVal ws As Worksheet) As Boolean
+    Dim headerRow As Long, headerData As Variant
     ws.Range("C1").Value2 = "USD"
     ws.Range("F1").Value2 = "AUD"
     ws.Range("C2:H2").Value = Array("TTS", "TTB", "TTM", "TTS", "TTB", "TTM")
@@ -352,10 +353,26 @@ Private Function MMF為替_合成見出し試験(ByVal ws As Worksheet) As Boole
     ws.Range("I2:K2").Value = Array("TTS", "TTB", "TTM")
     If MMF為替_年次見出し末列(ws, 11) <> 0 Then Exit Function
     ws.Range("A1:K2").ClearContents
+    ' Actual 2025 provider shape: currency row 1, annotations row 2, rates row 3.
+    ws.Range("C1").Value2 = "USD"
+    ws.Range("F1").Value2 = "AUD"
+    ws.Range("G2").Value2 = "annotation"
+    ws.Range("C3:H3").Value = Array("TTS", "TTB", "TTM", "TTS", "TTB", "TTM")
+    ws.Range("I3").Value2 = "annotation"
+    If MMF為替_年次見出し判定(ws, 9, headerRow) <> 8 Or headerRow <> 3 Then Exit Function
+    headerData = MMF為替_年次見出し転記値(ws, 8, headerRow)
+    If headerData(1, 3) <> "USD" Or headerData(1, 6) <> "AUD" Then Exit Function
+    If headerData(2, 3) <> "TTS" Or headerData(2, 8) <> "TTM" Then Exit Function
+    ws.Range("C2:H2").Value = Array("TTS", "TTB", "TTM", "TTS", "TTB", "TTM")
+    If MMF為替_年次見出し判定(ws, 9, headerRow) <> 0 Then Exit Function
+    ws.Range("C2:H2").ClearContents
+    ws.Range("D3").Value2 = "TTM"
+    If MMF為替_年次見出し判定(ws, 9, headerRow) <> 0 Then Exit Function
+    ws.Range("A1:K3").ClearContents
     MMF為替_合成見出し試験 = True
 End Function
 
-Private Function MMF為替_年次見出し末列(ByVal src As Worksheet, ByVal rawLastCol As Long) As Long
+Private Function MMF為替_年次見出し末列(ByVal src As Worksheet, ByVal rawLastCol As Long, Optional ByVal rateRow As Long = 2) As Long
     Dim c As Long, code As String, codes As Object, lastRateCol As Long
     Dim ended As Boolean, rateHead1 As String, rateHead2 As String, rateHead3 As String
     Set codes = CreateObject("Scripting.Dictionary")
@@ -366,9 +383,9 @@ Private Function MMF為替_年次見出し末列(ByVal src As Worksheet, ByVal r
         Else
             ' Do not skip an unknown/missing group or silently reorder rates.
             If ended Or codes.Exists(code) Or c + 2 > rawLastCol Then Exit Function
-            rateHead1 = UCase$(Trim$(CStr(src.Cells(2, c).Value2)))
-            rateHead2 = UCase$(Trim$(CStr(src.Cells(2, c + 1).Value2)))
-            rateHead3 = UCase$(Trim$(CStr(src.Cells(2, c + 2).Value2)))
+            rateHead1 = UCase$(Trim$(CStr(src.Cells(rateRow, c).Value2)))
+            rateHead2 = UCase$(Trim$(CStr(src.Cells(rateRow, c + 1).Value2)))
+            rateHead3 = UCase$(Trim$(CStr(src.Cells(rateRow, c + 2).Value2)))
             If rateHead1 <> "TTS" Or rateHead2 <> "TTB" Or rateHead3 <> "TTM" Then Exit Function
             codes.Add code, True
             lastRateCol = c + 2
@@ -376,6 +393,35 @@ Private Function MMF為替_年次見出し末列(ByVal src As Worksheet, ByVal r
     Next c
     If codes.Count = 0 Then Exit Function
     MMF為替_年次見出し末列 = lastRateCol
+End Function
+
+' Select exactly one complete rate header row. Never combine partial rows.
+Private Function MMF為替_年次見出し判定(ByVal src As Worksheet, ByVal rawLastCol As Long, ByRef rateRow As Long) As Long
+    Dim row2End As Long, row3End As Long
+    rateRow = 0
+    row2End = MMF為替_年次見出し末列(src, rawLastCol, 2)
+    row3End = MMF為替_年次見出し末列(src, rawLastCol, 3)
+    If row2End > 0 And row3End > 0 Then Exit Function
+    If row2End > 0 Then
+        rateRow = 2
+        MMF為替_年次見出し判定 = row2End
+    ElseIf row3End > 0 Then
+        rateRow = 3
+        MMF為替_年次見出し判定 = row3End
+    End If
+End Function
+
+' Keep the cache's existing two-row layout regardless of source annotations.
+Private Function MMF為替_年次見出し転記値(ByVal src As Worksheet, ByVal lastCol As Long, ByVal rateRow As Long) As Variant
+    Dim result() As Variant, currencyValues As Variant, rateValues As Variant, c As Long
+    currencyValues = src.Range(src.Cells(1, 1), src.Cells(1, lastCol)).Value2
+    rateValues = src.Range(src.Cells(rateRow, 1), src.Cells(rateRow, lastCol)).Value2
+    ReDim result(1 To 2, 1 To lastCol)
+    For c = 1 To lastCol
+        result(1, c) = currencyValues(1, c)
+        result(2, c) = rateValues(1, c)
+    Next c
+    MMF為替_年次見出し転記値 = result
 End Function
 
 ' Bounded, value-free shape of the public provider sheet. Never emit raw cells,
@@ -428,7 +474,7 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     Dim sourceView As ProtectedViewWindow, loadStage As String, sourceError As Long
     Dim http As Object, stream As Object, fso As Object, existing As Object
     Dim tempPath As String, errorText As String, dayNo As Long
-    Dim last As Long, lastCol As Long, rawLastCol As Long, destLastCol As Long, destStart As Long, startRow As Long
+    Dim last As Long, lastCol As Long, rawLastCol As Long, destLastCol As Long, destStart As Long, startRow As Long, rateRow As Long
     Dim r As Long, c As Long, n As Long, data As Variant, output() As Variant, finalRows() As Variant
     Dim oldSecurity As Long, oldEvents As Boolean, oldScreen As Boolean
     Dim wroteHeader As Boolean, wroteRows As Boolean, emptyHeader As Boolean, headerData As Variant
@@ -478,19 +524,20 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     Set src = downloaded.Worksheets(1)
     last = src.Cells(src.Rows.Count, 1).End(xlUp).Row
     rawLastCol = Application.Max(src.Cells(1, src.Columns.Count).End(xlToLeft).Column, _
-                                src.Cells(2, src.Columns.Count).End(xlToLeft).Column)
+                                src.Cells(2, src.Columns.Count).End(xlToLeft).Column, _
+                                src.Cells(3, src.Columns.Count).End(xlToLeft).Column)
     loadStage = "layout_columns"
     If last < 3 Or rawLastCol < 5 Or rawLastCol > 200 Then Err.Raise vbObjectError + 708, , "配信元の列構成が異なります。"
     ' Determine the rate region from complete currency/TTS/TTB/TTM groups.
     ' A provider annotation after the last group is not itself a rate column.
     loadStage = "layout_rate_headers"
-    lastCol = MMF為替_年次見出し末列(src, rawLastCol)
+    lastCol = MMF為替_年次見出し判定(src, rawLastCol, rateRow)
     If lastCol < 5 Then Err.Raise vbObjectError + 708, , "配信元の通貨・為替区分の見出しが不正です。"
     loadStage = "layout_row_limit"
     If last > 400 Then Err.Raise vbObjectError + 708, , "配信元の日付件数が想定外です。"
     ' Legacy downloader searched the first ten rows for the first trading date.
     loadStage = "layout_start_date"
-    For r = 3 To Application.Min(10, last)
+    For r = rateRow + 1 To Application.Min(10, last)
         If MMF為替_日付シリアル(src.Cells(r, 1).Value2, dayNo) Then
             If Year(CDate(dayNo)) = yearNo Then
                 startRow = r
@@ -500,7 +547,7 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long)
     Next r
     If startRow = 0 Then Err.Raise vbObjectError + 708, , "配信元の開始日を確認できません。"
     loadStage = "layout_destination_header"
-    headerData = src.Range(src.Cells(1, 1), src.Cells(2, lastCol)).Value2
+    headerData = MMF為替_年次見出し転記値(src, lastCol, rateRow)
     destLastCol = fx.Cells(3, fx.Columns.Count).End(xlToLeft).Column
     emptyHeader = (destLastCol < 3)
     If emptyHeader And Application.CountA(fx.UsedRange) > 0 Then Err.Raise vbObjectError + 708, , "既存為替データの見出しを確認してください。"

@@ -201,7 +201,7 @@ class FXContractTests(unittest.TestCase):
     def test_annual_header_groups_exclude_trailing_annotation_and_reject_ambiguity(self):
         loader = CODE.split("Private Sub MMF為替_年データ追記(", 1)[1].split("End Sub", 1)[0]
         header = CODE.split("Private Function MMF為替_年次見出し末列(", 1)[1].split("End Function", 1)[0]
-        self.assertIn("lastCol = MMF為替_年次見出し末列(src, rawLastCol)", loader)
+        self.assertIn("lastCol = MMF為替_年次見出し判定(src, rawLastCol, rateRow)", loader)
         self.assertNotIn("(lastCol - 2) Mod 3", loader)
         self.assertIn("If ended Or codes.Exists(code) Or c + 2 > rawLastCol Then Exit Function", header)
         self.assertIn('If rateHead1 <> "TTS" Or rateHead2 <> "TTB" Or rateHead3 <> "TTM" Then Exit Function', header)
@@ -212,6 +212,20 @@ class FXContractTests(unittest.TestCase):
         self.assertIn("MMF為替_年次見出し末列(ws, 7) <> 0", fixture)
         self.assertIn("MMF為替_年次見出し末列(ws, 11) <> 0", fixture)
         self.assertIn("If Not MMF為替_合成見出し試験(review) Then GoTo Failed", CODE)
+
+    def test_observed_provider_third_row_header_is_normalized(self):
+        loader = CODE.split("Private Sub MMF為替_年データ追記(", 1)[1].split("End Sub", 1)[0]
+        select = CODE.split("Private Function MMF為替_年次見出し判定(", 1)[1].split("End Function", 1)[0]
+        self.assertIn("row2End = MMF為替_年次見出し末列(src, rawLastCol, 2)", select)
+        self.assertIn("row3End = MMF為替_年次見出し末列(src, rawLastCol, 3)", select)
+        self.assertIn("If row2End > 0 And row3End > 0 Then Exit Function", select)
+        self.assertIn("src.Cells(3, src.Columns.Count).End(xlToLeft).Column", loader)
+        self.assertIn("headerData = MMF為替_年次見出し転記値(src, lastCol, rateRow)", loader)
+        self.assertIn("For r = rateRow + 1 To Application.Min(10, last)", loader)
+        normalize = CODE.split("Private Function MMF為替_年次見出し転記値(", 1)[1].split("End Function", 1)[0]
+        self.assertIn("result(2, c) = rateValues(1, c)", normalize)
+        self.assertIn("headerRow <> 3 Then Exit Function", CODE)
+        self.assertIn('headerData(2, 8) <> "TTM"', CODE)
 
     def test_provider_shape_diagnostic_is_bounded_and_value_free(self):
         diagnostic = CODE.split("Private Function MMF為替_配信元構造診断(", 1)[1].split("End Function", 1)[0]
@@ -239,7 +253,7 @@ class FXContractTests(unittest.TestCase):
         self.assertIn('Call MMF為替_年データ追記(CLng(yy))', manual)
         self.assertIn('Call MMF為替_年データ追記(CLng(yearKey))', auto)
         self.assertEqual(CODE.count('murc-kawasesouba.jp/fx/xls/murc_'), 1)
-        self.assertIn('For r = 3 To Application.Min(10, last)', CODE)
+        self.assertIn('For r = rateRow + 1 To Application.Min(10, last)', CODE)
         self.assertIn('Call MMF為替_通貨マスタ追記(fx)', CODE)
         master = CODE.split("Private Sub MMF為替_通貨マスタ追記(", 1)[1].split("End Sub", 1)[0]
         self.assertIn('If additions.Count = 0 Then Exit Sub', master)
