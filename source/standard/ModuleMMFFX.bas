@@ -302,7 +302,7 @@ Public Function MMFAutoFXPublicSelfTest() As String
     Next i
     stage = "cache_fill_rollback"
     If Not MMF為替_欠損補完実機試験(fx, CLng(dayValue), lastRow) Then GoTo Failed
-    ' 2019–2024 year-end public quotes, independently checked against daily
+    ' 2019-2024 year-end public quotes, independently checked against daily
     ' or year-end HTML tables. TTM is the arithmetic mean of TTS and TTB.
     ' https://www.murc-kawasesouba.jp/fx/yearend/index.php?id=2019
     ' https://www.murc-kawasesouba.jp/fx/yearend/index.php?id=2020

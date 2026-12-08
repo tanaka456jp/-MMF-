@@ -56,6 +56,15 @@ function Assert-VbaSourceMatch([string]$Actual, [string]$Expected, [string]$Name
     while ($line -lt [Math]::Min($al.Length, $bl.Length) -and [string]::Equals($al[$line], $bl[$line], [StringComparison]::Ordinal)) { $line++ }
     # Only component name and structural difference; never emit code lines.
     Write-Output ('VBA_BODY_MISMATCH=' + $Name + '; LINE=' + ($line + 1) + '; ACTUAL_LINES=' + $al.Length + '; EXPECTED_LINES=' + $bl.Length)
+    if ($line -lt $al.Length -and $line -lt $bl.Length) {
+        $col = 0
+        while ($col -lt [Math]::Min($al[$line].Length, $bl[$line].Length) -and $al[$line][$col] -ceq $bl[$line][$col]) { $col++ }
+        $ac = 'END'
+        $bc = 'END'
+        if ($col -lt $al[$line].Length) { $ac = ('U+{0:X4}' -f [int]$al[$line][$col]) }
+        if ($col -lt $bl[$line].Length) { $bc = ('U+{0:X4}' -f [int]$bl[$line][$col]) }
+        Write-Output ('VBA_FIRST_CHAR_DIFF=' + $Name + '; COLUMN=' + ($col + 1) + '; ACTUAL=' + $ac + '; EXPECTED=' + $bc)
+    }
     throw 'VBA source body mismatch'
 }
 function Get-ComponentBody($Component) {

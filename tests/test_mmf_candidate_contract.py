@@ -43,3 +43,10 @@ class CandidateContracts(unittest.TestCase):
         self.assertIn("$compiled[$entry.name], [StringComparison]::Ordinal", BUILD)
         self.assertLess(BUILD.index("MMF_CANDIDATE_SOURCE_MATCH=PASS"), BUILD.index("$book.Save()"))
         self.assertIn("Persisted VBA differs from compiled VBA", BUILD)
+
+    def test_fx_comment_uses_ascii_dash_and_diagnostic_identifies_first_character(self):
+        fx = (ROOT / "source/standard/ModuleMMFFX.bas").read_text(encoding="utf-8")
+        self.assertIn("' 2019-2024 year-end public quotes", fx)
+        self.assertNotIn("' 2019–2024 year-end public quotes", fx)
+        self.assertIn("VBA_FIRST_CHAR_DIFF=", BUILD)
+        self.assertIn("throw 'VBA source body mismatch'", BUILD)
