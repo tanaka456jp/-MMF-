@@ -2419,15 +2419,45 @@ Private Sub MMF銘柄_混在選択試算(ByVal groups As Object, ByVal picked As
     Next k
 End Sub
 
+' Reference only: the mixed trial uses settlement dates, not an approved tax report.
+Private Function MMF銘柄_混在終了単価(ByVal qty As Double, ByVal cost As Double, ByVal generalAccount As Boolean) As Variant
+    Dim rawUnit As Variant, yenUnit As Variant
+    If qty = 0# And cost = 0# Then
+        MMF銘柄_混在終了単価 = Array(Empty, Empty)
+        Exit Function
+    End If
+    If qty <= 0# Or cost <= 0# Or qty <> Fix(qty) Or cost <> Fix(cost) Then _
+        Err.Raise vbObjectError + 967, , "混在試算の終了数量・取得費が不正です。"
+    rawUnit = CDec(cost) / CDec(qty)
+    yenUnit = Empty
+    If generalAccount Then
+        yenUnit = Fix(rawUnit)
+        If yenUnit * CDec(qty) < CDec(cost) Then yenUnit = yenUnit + CDec(1)
+        yenUnit = CDbl(yenUnit)
+    End If
+    MMF銘柄_混在終了単価 = Array(CDbl(rawUnit), yenUnit)
+End Function
+
 Private Sub MMF銘柄_混在試算表(ByVal ws As Worksheet, ByVal summaries As Collection, ByVal events As Collection, _
                           ByVal evidenceRows As Collection, ByVal sourceStart As Double, ByVal startDay As Double, ByVal endDay As Double)
-    Dim r As Long, e As Long
+    Dim r As Long, e As Long, i As Long, rec As Variant, units As Variant
     ws.Name = "売買分割混在（試算）"
     ws.Range("A1").Value2 = "売買・分割併合の口座別試算（独立表・申告資料不可）"
     ws.Range("A2").Value2 = "対象期間（受渡日）：" & Format$(CDate(startDay), "yyyy/mm/dd") & " ～ " & Format$(CDate(endDay), "yyyy/mm/dd")
     ws.Range("A3").Value2 = "原本開始 " & Format$(CDate(sourceStart), "yyyy/mm/dd") & " 前の実額取得費。1株単位・費用反映済み・現金交付なしが前提。"
     ws.Range("A4:I4").Value = Array("銘柄コード", "銘柄名", "口座", "原本期首数量", "原本期首取得費", "対象開始数量", "対象開始取得費", "対象終了数量", "対象終了取得費")
     Call MMF銘柄_分割表行(ws, 5, summaries, 9)
+    ws.Range("J4:K4").Value = Array("終了単価（円・未丸め）", "一般口座1円切上げ（参考）")
+    For i = 1 To summaries.Count
+        rec = summaries(i)
+        units = MMF銘柄_混在終了単価(CDbl(rec(7)), CDbl(rec(8)), CStr(rec(2)) = "一般口座")
+        ws.Cells(i + 4, 10).Value2 = units(0)
+        ws.Cells(i + 4, 11).Value2 = units(1)
+    Next i
+    If summaries.Count > 0 Then
+        ws.Range("J5:J" & 4 + summaries.Count).NumberFormat = "0.000000"
+        ws.Range("K5:K" & 4 + summaries.Count).NumberFormat = "0"
+    End If
     r = 7 + summaries.Count
     ws.Cells(r, 1).Resize(1, 12).Value = Array("銘柄コード", "受渡日", "口座", "区分", "異動前数量", "純増減", "異動後数量", "円貨対価", "譲渡取得費", "譲渡損益", "残存取得費", "原本行数")
     Call MMF銘柄_分割表行(ws, r + 1, events, 12)
@@ -2440,7 +2470,7 @@ Private Sub MMF銘柄_混在試算表(ByVal ws As Worksheet, ByVal summaries As 
         ws.Cells(e + 1, 4).Resize(evidenceRows.Count, 1).NumberFormat = "yyyy/mm/dd"
         ws.Cells(e + 1, 15).Resize(evidenceRows.Count, 1).NumberFormat = "yyyy/mm/dd"
     End If
-    ws.Range("A4:I4").Interior.Color = RGB(31, 70, 95): ws.Range("A4:I4").Font.Color = vbWhite
+    ws.Range("A4:K4").Interior.Color = RGB(31, 70, 95): ws.Range("A4:K4").Font.Color = vbWhite
     ws.Cells(r, 1).Resize(1, 12).Interior.Color = RGB(31, 70, 95): ws.Cells(r, 1).Resize(1, 12).Font.Color = vbWhite
     ws.Cells(e, 1).Resize(1, 15).Interior.Color = RGB(31, 70, 95): ws.Cells(e, 1).Resize(1, 15).Font.Color = vbWhite
     ws.Columns("A").ColumnWidth = 23: ws.Columns("B").ColumnWidth = 42
@@ -8619,6 +8649,13 @@ Public Function MMF銘柄_売買分割混在自己試験() As String
     Call MMF銘柄_混在試算表(ws, sums, events, rows, d1, d1, d3)
     If ws.Name <> "売買分割混在（試算）" Or Not ws.ProtectContents Then GoTo Failed
     If ws.Cells(5, 9).Value2 <> 15000# Or ws.Cells(11, 9).Value2 <> 5000# Or ws.Cells(11, 10).Value2 <> 3000# Then GoTo Failed
+    If ws.Cells(5, 10).Value2 <> 500# Or ws.Cells(5, 11).Value2 <> 500# Then GoTo Failed
+    item = MMF銘柄_混在終了単価(3#, 1000#, True)
+    If Abs(CDbl(item(0)) - 1000# / 3#) > 0.000000001 Or item(1) <> 334# Then GoTo Failed
+    item = MMF銘柄_混在終了単価(3#, 1000#, False)
+    If Not IsEmpty(item(1)) Then GoTo Failed
+    item = MMF銘柄_混在終了単価(0#, 0#, True)
+    If Not IsEmpty(item(0)) Or Not IsEmpty(item(1)) Then GoTo Failed
     If ws.Cells(15, 14).Value2 <> 10000# Or ws.Cells(15, 15).Value2 <> d1 - 2# Then GoTo Failed
     wb.Close False: Set wb = Nothing
     stage = "mixed_excel_integer_bound"
