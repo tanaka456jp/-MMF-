@@ -1513,7 +1513,8 @@ Private Sub MMF銘柄_全銘柄原本解析(ByVal source As Workbook, ByVal bala
                         If buy <= 0# Or sell <> 0# Then GoTo Invalid
                     Case "売", "売付", "売却"
                         If sell <= 0# Or buy <> 0# Then GoTo Invalid
-                    Case Else: reason = "未対応取引：" & originalKind
+                    Case Else
+                        If reason = "" Then reason = "未対応取引：" & originalKind
                 End Select
                 If MMF銘柄_文字(a(r, 1)) = "" Then
                     If reason = "" Then reason = "約定日なし：取引日確認が必要"
@@ -1579,11 +1580,15 @@ Private Sub MMF銘柄_全銘柄原本解析(ByVal source As Workbook, ByVal bala
         If CLng(counts(rowKey)) <> 0 Then GoTo Invalid
     Next rowKey
     For Each raw In source.Worksheets
-        If raw.Name <> unionWs.Name Then
-            If MMF銘柄_原本見出し(raw, labels) Then
-                If Not sheets.Exists(raw.Name) Then GoTo Invalid
-            End If
-        End If
+        Select Case raw.Name
+            Case "取引一覧（統合）", "分配金・配当・利金（参考）", "資金移動・その他（参考）"
+                ' The reference views share A:L, but are not separate security ledgers.
+                If sheets.Exists(raw.Name) Then GoTo Invalid
+            Case Else
+                If MMF銘柄_原本見出し(raw, labels) Then
+                    If Not sheets.Exists(raw.Name) Then GoTo Invalid
+                End If
+        End Select
     Next raw
     Exit Sub
 Invalid:
@@ -7098,6 +7103,12 @@ Public Function MMF銘柄_全銘柄形式自己試験() As String
         bal.Cells(2 * i + 4, 1).Resize(1, 6).Value = Array(d1, "T" & i, raw.Name, 0, 0, 0)
         bal.Cells(2 * i + 5, 1).Resize(1, 6).Value = Array(d2, "T" & i, raw.Name, 0, 10, 10)
     Next i
+    Set raw = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count)): raw.Name = "分配金・配当・利金（参考）"
+    raw.Range("A5:L5").Value = headers
+    raw.Range("A6:L6").Value = un.Range("A6:L6").Value2
+    Set raw = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count)): raw.Name = "資金移動・その他（参考）"
+    raw.Range("A5:L5").Value = headers
+    raw.Range("A6:L6").Value = un.Range("A6:L6").Value2
     For i = 6 To 9
         bal.Cells(i, 7).Formula = "=D" & i & "+E" & i & "-F" & i
         bal.Cells(i, 8).Formula = "=IF(G" & i & "=0,""一致"",""要確認"")"

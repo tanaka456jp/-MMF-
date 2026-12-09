@@ -25,3 +25,9 @@ class AllSecurityNativeContracts(unittest.TestCase):
         self.assertIn('stage = "bad_formula"', VBA)
         self.assertIn('stage = "bad_union"', VBA)
         self.assertIn('item(7) <> "未取込"', VBA)
+
+    def test_shared_headers_of_reference_views_are_excluded_not_double_counted(self):
+        self.assertIn('Case "取引一覧（統合）", "分配金・配当・利金（参考）", "資金移動・その他（参考）"', VBA)
+        self.assertIn('raw.Name = "分配金・配当・利金（参考）"', VBA)
+        self.assertIn('raw.Name = "資金移動・その他（参考）"', VBA)
+        self.assertIn("If sheets.Exists(raw.Name) Then GoTo Invalid", VBA)
