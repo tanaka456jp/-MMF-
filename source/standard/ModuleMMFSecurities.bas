@@ -359,11 +359,13 @@ Public Sub MMF銘柄_商品別取得費()
         .Columns("J").ColumnWidth = 32
         .Protect Password:="1234"
     End With
-    Call MMF銘柄_商品別年次出力(report, periods, receiptMode, moneyFormat, fundCondition)
+    Call MMF銘柄_商品別年次出力(report, periods, receiptMode, moneyFormat, fundCondition, profile)
     ws.Activate
     On Error GoTo PrintSetupFailed
     Call MMF銘柄_取得費印刷設定(ws, ws.Range("A1").Resize(last, reportWidth).Address)
-    If periods.Count > 0 Then Call MMF銘柄_取得費印刷設定(report.Worksheets(2), "$A$1:$F$" & 5 + periods.Count)
+    If periods.Count > 0 Then
+        Call MMF銘柄_取得費印刷設定(report.Worksheets(2), "$A$1:$" & IIf(account = "一般口座", "G", "F") & "$" & 5 + periods.Count)
+    End If
     Exit Sub
 PrintSetupFailed:
     MsgBox "取得費を表示しました。A4印刷設定は適用できなかったため、印刷前にページ設定を確認してください。", vbInformation
@@ -393,16 +395,38 @@ Private Sub MMF銘柄_取得費印刷設定(ByVal ws As Worksheet, ByVal area As
     End With
 End Sub
 
+' Derive the ending unit from the replayed general-account cost, never the sale unit or a combined balance.
+Private Function MMF銘柄_年次一般単価(ByVal qty As Double, ByVal cost As Double, ByVal profile As String) As Variant
+    Dim quote As Long, numerator As Variant, unit As Variant
+    Select Case profile
+        Case "株式": quote = 1
+        Case "投資信託・1万口": quote = 10000
+        Case Else: Err.Raise vbObjectError + 610, , "一般口座の商品区分を確認してください。"
+    End Select
+    If qty = 0# And cost = 0# Then Exit Function
+    If qty <= 0# Or cost <= 0# Or qty <> Fix(qty) Then _
+        Err.Raise vbObjectError + 610, , "年次取得費の残高数量・円貨額を確認してください。"
+    numerator = CDec(cost) * CDec(quote)
+    unit = Fix(numerator / CDec(qty))
+    If unit * CDec(qty) < numerator Then unit = unit + CDec(1)
+    If unit > CDec(999999999999999#) Then Err.Raise vbObjectError + 610, , "年次取得単価が数値上限を超えています。"
+    MMF銘柄_年次一般単価 = CDbl(unit)
+End Function
+
 Private Sub MMF銘柄_商品別年次出力(ByVal report As Workbook, ByVal periods As Collection, _
-        ByVal receiptMode As Boolean, ByVal moneyFormat As String, ByVal fundCondition As String)
+        ByVal receiptMode As Boolean, ByVal moneyFormat As String, ByVal fundCondition As String, Optional ByVal profile As String = "")
     Dim ws As Worksheet, r As Long, c As Long, period As Variant, data() As Variant
+    Dim generalUnit As Boolean, reportWidth As Long
+    generalUnit = (profile = "株式" Or profile = "投資信託・1万口") And CStr(report.Worksheets(1).Range("D2").Value2) = "一般口座"
+    reportWidth = IIf(generalUnit, 7, 6)
     If periods.Count = 0 Then Exit Sub
-    ReDim data(1 To periods.Count, 1 To 6)
+    ReDim data(1 To periods.Count, 1 To reportWidth)
     For Each period In periods
         r = r + 1
         For c = 1 To 6
             data(r, c) = period(c - 1)
         Next c
+        If generalUnit Then data(r, 7) = MMF銘柄_年次一般単価(CDbl(period(2)), CDbl(period(3)), profile)
     Next period
     Set ws = report.Worksheets.Add(After:=report.Worksheets(1))
     With ws
@@ -417,12 +441,22 @@ Private Sub MMF銘柄_商品別年次出力(ByVal report As Workbook, ByVal peri
         End If
         .Range("A5:F5").Value2 = Array("基準日", "収録範囲", "残高数量", "円貨取得費残高", "期間の譲渡損益", _
             IIf(receiptMode, "直近受渡日・移管日", "直近取引日"))
-        .Range("A6").Resize(periods.Count, 6).Value2 = data
+        If generalUnit Then
+            .Range("G5").Value2 = IIf(profile = "株式", "一般取得単価（円／株）", "一般取得単価（円／1万口）")
+            .Range("A4:G4").Merge
+            .Range("A4").Value2 = "一般口座のみの年次残高から円未満切上げ。譲渡時単価ではありません。"
+            .Range("A4").WrapText = True
+            .Rows(4).RowHeight = 30
+            .Range("G6:G" & 5 + periods.Count).NumberFormat = "#,##0"
+            .Columns("G").ColumnWidth = 25
+            .Range("G5").WrapText = True
+        End If
+        .Range("A6").Resize(periods.Count, reportWidth).Value2 = data
         .Range("A6:A" & 5 + periods.Count).NumberFormat = "yyyy/mm/dd"
         .Range("F6:F" & 5 + periods.Count).NumberFormat = "yyyy/mm/dd"
         .Range("C6:E" & 5 + periods.Count).NumberFormat = moneyFormat
-        .Range("A5:F5").Interior.Color = RGB(31, 70, 95)
-        .Range("A5:F5").Font.Color = vbWhite
+        .Range("A5").Resize(1, reportWidth).Interior.Color = RGB(31, 70, 95)
+        .Range("A5").Resize(1, reportWidth).Font.Color = vbWhite
         .Columns("A:F").ColumnWidth = 20
         .Columns("B").ColumnWidth = 23
         .Protect Password:="1234"
@@ -448,6 +482,20 @@ Public Function MMFNomuraFundPrintLayoutSelfTest() As String
         If .PrintArea <> area Or .Orientation <> xlPortrait Or .PaperSize <> xlPaperA4 Then GoTo Finish
         If .PrintTitleRows <> "$4:$5" Or .FitToPagesWide <> 1 Then GoTo Finish
     End With
+    If Not IsEmpty(ws.Range("G6").Value2) Then GoTo Finish
+    report.Close SaveChanges:=False: Set report = Nothing
+    Set periods = New Collection
+    Set report = Workbooks.Add(xlWBATWorksheet)
+    report.Worksheets(1).Range("A2:E2").Value2 = Array("synthetic", "synthetic", "JPY", "一般口座", "株式")
+    periods.Add Array(45002#, "年末残高", 3#, 1000#, 0#, 45002#)
+    periods.Add Array(45003#, "最終取引日現在", 0#, 0#, 0#, 45003#)
+    Call MMF銘柄_商品別年次出力(report, periods, False, "#,##0", "", "株式")
+    Set ws = report.Worksheets(2)
+    area = "$A$1:$G$7"
+    Call MMF銘柄_取得費印刷設定(ws, area)
+    If ws.Range("G6").Value2 <> 334# Or Not IsEmpty(ws.Range("G7").Value2) Then GoTo Finish
+    If ws.PageSetup.PrintArea <> area Or ws.PageSetup.PrintTitleRows <> "$4:$5" Then GoTo Finish
+    If MMF銘柄_年次一般単価(10003#, 10000#, "投資信託・1万口") <> 9998# Then GoTo Finish
     MMFNomuraFundPrintLayoutSelfTest = "PASS"
 Finish:
     On Error Resume Next
