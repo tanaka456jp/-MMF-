@@ -26,6 +26,8 @@ Private Const NATIVE_IMPORT_MARKER As String = "原本確認取込 v1"
 Private Const FIRST_INDEX As Long = 5
 Private Const MAX_SECURITIES As Long = 200
 Private Const MAX_TRADES As Long = 5000
+' Match ModuleMMFCalc.MAX_EXCEL_INTEGER: Excel retains 15 significant decimal digits.
+Private Const MAX_TRIAL_EXCEL_INTEGER As Double = 999999999999999#
 Private Const FORMULA_INPUT_MESSAGE As String = "取込元または確認入力に数式があります。値を確認してください。"
 Private mBusy As Boolean
 ' テスト専用の状態。通常の操作では空欄・Falseのまま。
@@ -1486,6 +1488,8 @@ Private Function MMF銘柄_売買分割混在試算(ByVal rows As Collection, By
     If Not confirmed Or rows.Count = 0 Or startDay > endDay Then GoTo Invalid
     startDay = MMF銘柄_差分日(startDay): endDay = MMF銘柄_差分日(endDay)
     If genQty < 0# Or specQty < 0# Or genCost < 0# Or specCost < 0# Then GoTo Invalid
+    If genQty > MAX_TRIAL_EXCEL_INTEGER Or specQty > MAX_TRIAL_EXCEL_INTEGER Or _
+       genCost > MAX_TRIAL_EXCEL_INTEGER Or specCost > MAX_TRIAL_EXCEL_INTEGER Then GoTo Invalid
     If genQty <> Fix(genQty) Or specQty <> Fix(specQty) Or genCost <> Fix(genCost) Or specCost <> Fix(specCost) Then GoTo Invalid
     If (genQty = 0#) <> (genCost = 0#) Or (specQty = 0#) <> (specCost = 0#) Then GoTo Invalid
     Set grouped = CreateObject("Scripting.Dictionary"): Set actions = CreateObject("Scripting.Dictionary")
@@ -1499,6 +1503,7 @@ Private Function MMF銘柄_売買分割混在試算(ByVal rows As Collection, By
         If d < prior Or delta = 0# Or delta <> Fix(delta) Then GoTo Invalid
         prior = d
         amount = CDbl(item(13))
+        If Abs(delta) > MAX_TRIAL_EXCEL_INTEGER Or amount > MAX_TRIAL_EXCEL_INTEGER Then GoTo Invalid
         key = CStr(d) & Chr$(30) & acct
         Select Case kind
             Case "お預り", "お引出し"
@@ -1568,7 +1573,7 @@ Private Function MMF銘柄_売買分割混在試算(ByVal rows As Collection, By
                 GoTo Invalid
         End Select
         If after < 0# Or cost < 0# Or (after = 0#) <> (cost = 0#) Then GoTo Invalid
-        If after > 9007199254740991# Or cost > 9007199254740991# Then GoTo Invalid
+        If after > MAX_TRIAL_EXCEL_INTEGER Or cost > MAX_TRIAL_EXCEL_INTEGER Then GoTo Invalid
         If acct = "一般口座" Then
             g = after: gc = cost
         Else
@@ -8228,6 +8233,12 @@ Public Function MMF銘柄_売買分割混在自己試験() As String
     If ws.Cells(5, 9).Value2 <> 15000# Or ws.Cells(11, 9).Value2 <> 5000# Or ws.Cells(11, 10).Value2 <> 3000# Then GoTo Failed
     If ws.Cells(15, 14).Value2 <> 10000# Or ws.Cells(15, 15).Value2 <> d1 - 2# Then GoTo Failed
     wb.Close False: Set wb = Nothing
+    stage = "mixed_excel_integer_bound"
+    On Error Resume Next
+    v = MMF銘柄_売買分割混在試算(rows, 10#, MAX_TRIAL_EXCEL_INTEGER + 1#, 0#, 0#, d1, d3, True, detail)
+    rejected = (Err.Number <> 0): Err.Clear
+    On Error GoTo Failed
+    If Not rejected Then GoTo Failed
     stage = "mixed_entitlement"
     item = rows(3): rows.Remove 3: item(14) = d2: rows.Add item
     On Error Resume Next

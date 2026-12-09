@@ -89,3 +89,11 @@ class NativeScopeContracts(unittest.TestCase):
         self.assertIn("申告資料不可", block)
         self.assertIn("vbYesNo + vbDefaultButton2 + vbExclamation", block)
         self.assertNotIn("MMF銘柄_作成台帳", block)
+
+    def test_mixed_trial_uses_excel_safe_integer_bound(self):
+        calc = (ROOT / "source/standard/ModuleMMFCalc.bas").read_text(encoding="utf-8-sig")
+        self.assertIn("Private Const MAX_EXCEL_INTEGER As Double = 999999999999999#", calc)
+        self.assertIn("Private Const MAX_TRIAL_EXCEL_INTEGER As Double = 999999999999999#", VBA)
+        self.assertNotIn("9007199254740991#", VBA)
+        self.assertIn("If after > MAX_TRIAL_EXCEL_INTEGER Or cost > MAX_TRIAL_EXCEL_INTEGER", VBA)
+        self.assertIn('stage = "mixed_excel_integer_bound"', VBA)
