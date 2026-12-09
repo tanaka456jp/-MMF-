@@ -97,3 +97,11 @@ class NativeScopeContracts(unittest.TestCase):
         self.assertNotIn("9007199254740991#", VBA)
         self.assertIn("If after > MAX_TRIAL_EXCEL_INTEGER Or cost > MAX_TRIAL_EXCEL_INTEGER", VBA)
         self.assertIn('stage = "mixed_excel_integer_bound"', VBA)
+
+    def test_bond_trial_separates_face_amount_and_confirmed_principal_cash(self):
+        for token in ("MMF銘柄_債券行候補", "MMF銘柄_債券全額償還試算", "stagedBonds.Count = declaredCount",
+                      "confirmedAmounts.Exists(key)", "delta <> -before", "basis = cost: difference = amount - cost",
+                      'stage = "subscription_and_redemption"', 'stage = "foreign_opening"',
+                      'stage = "partial_rejected"', 'stage = "missing_amount"'):
+            self.assertIn(token, VBA)
+        self.assertIn("MMF_BOND_REDEMPTION_CORE=PASS", HARNESS)

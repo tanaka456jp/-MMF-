@@ -1591,14 +1591,124 @@ Invalid:
     Err.Raise vbObjectError + 967, , "売買・分割混在試算：原本残高、実額取得費、取引順または分割前後の権利関係を確認してください。"
 End Function
 
+
+' Face amounts are not acquisition costs. Keep the actual cash amount,
+' accrued interest and principal confirmation independent of face value.
+Private Function MMF銘柄_債券行候補(ByVal acct As String, ByVal ccy As String, ByVal kind As String, _
+                                    ByVal note As String, ByVal moneyLabel As String, ByVal buy As Double, ByVal sell As Double, _
+                                    ByVal fx As Double, ByVal yen As Double, ByVal tradeDate As Variant) As Boolean
+    If acct <> "一般口座" And acct <> "特定口座" Then Exit Function
+    If Not ccy Like "[A-Z][A-Z][A-Z]" Then Exit Function
+    If InStr(note, "額面100単位当り") = 0 Then Exit Function
+    If buy <> Fix(buy) Or sell <> Fix(sell) Or buy < 0# Or sell < 0# Then Exit Function
+    If buy > MAX_TRIAL_EXCEL_INTEGER Or sell > MAX_TRIAL_EXCEL_INTEGER Or yen > MAX_TRIAL_EXCEL_INTEGER Then Exit Function
+    If ccy = "JPY" Then
+        If yen <= 0# Or (fx <> 0# And fx <> yen) Then Exit Function
+    Else
+        If fx <= 0# Or yen < 0# Then Exit Function
+    End If
+    Select Case kind
+        Case "募集"
+            If buy <= 0# Or sell <> 0# Or moneyLabel <> "お支払金額" Or MMF銘柄_文字(tradeDate) = "" Then Exit Function
+        Case "償還"
+            If sell <= 0# Or buy <> 0# Or moneyLabel <> "お受取金額" Or MMF銘柄_文字(tradeDate) <> "" Then Exit Function
+        Case Else
+            Exit Function
+    End Select
+    MMF銘柄_債券行候補 = True
+End Function
+
+' Trial of subscriptions and full redemptions only. The user must
+' independently confirm the principal-only yen amount per source row.
+' Return quantity, carrying cost and arithmetic difference, not tax classification.
+Private Function MMF銘柄_債券全額償還試算(ByVal rows As Collection, ByVal confirmedAmounts As Object, _
+                                    ByVal genQty As Double, ByVal genCost As Double, ByVal specQty As Double, ByVal specCost As Double, _
+                                    ByVal startDay As Double, ByVal endDay As Double, ByVal confirmed As Boolean, _
+                                    ByRef detail As Collection) As Variant
+    Dim item As Variant, code As String, ccy As String, acct As String, kind As String, key As String
+    Dim seen As Object, dateAccounts As Object, d As Double, prior As Double, delta As Double, amount As Double
+    Dim expectedOpen As Double, expectedEnd As Double, g As Double, gc As Double, sp As Double, sc As Double
+    Dim sg As Double, sgc As Double, ss As Double, ssc As Double, eg As Double, egc As Double, es As Double, esc As Double
+    Dim before As Double, after As Double, cost As Double, basis As Variant, difference As Variant
+    Dim capturedStart As Boolean, capturedEnd As Boolean
+    If Not confirmed Or rows.Count = 0 Or startDay > endDay Then GoTo Invalid
+    If confirmedAmounts Is Nothing Then GoTo Invalid
+    startDay = MMF銘柄_差分日(startDay): endDay = MMF銘柄_差分日(endDay)
+    If genQty < 0# Or genCost < 0# Or specQty < 0# Or specCost < 0# Then GoTo Invalid
+    If genQty <> Fix(genQty) Or specQty <> Fix(specQty) Or genCost <> Fix(genCost) Or specCost <> Fix(specCost) Then GoTo Invalid
+    If genQty > MAX_TRIAL_EXCEL_INTEGER Or specQty > MAX_TRIAL_EXCEL_INTEGER Or genCost > MAX_TRIAL_EXCEL_INTEGER Or specCost > MAX_TRIAL_EXCEL_INTEGER Then GoTo Invalid
+    If (genQty = 0#) <> (genCost = 0#) Or (specQty = 0#) <> (specCost = 0#) Then GoTo Invalid
+    item = rows(1): code = CStr(item(0)): ccy = CStr(item(3))
+    expectedOpen = CDbl(item(12)): expectedEnd = CDbl(item(13))
+    If genQty + specQty <> expectedOpen Then GoTo Invalid
+    Set seen = CreateObject("Scripting.Dictionary"): Set dateAccounts = CreateObject("Scripting.Dictionary"): Set detail = New Collection
+    g = genQty: gc = genCost: sp = specQty: sc = specCost
+    For Each item In rows
+        If CStr(item(0)) <> code Or CStr(item(3)) <> ccy Or CDbl(item(12)) <> expectedOpen Or CDbl(item(13)) <> expectedEnd Then GoTo Invalid
+        acct = CStr(item(2)): kind = CStr(item(5)): d = MMF銘柄_差分日(item(4)): delta = CDbl(item(6))
+        If acct <> "一般口座" And acct <> "特定口座" Then GoTo Invalid
+        If d < prior Or delta = 0# Or delta <> Fix(delta) Or Abs(delta) > MAX_TRIAL_EXCEL_INTEGER Then GoTo Invalid
+        prior = d
+        key = CStr(d) & Chr$(30) & acct
+        If dateAccounts.Exists(key) Then GoTo Invalid
+        dateAccounts.Add key, True
+        key = MMF銘柄_選択キー(item(9)) & "|" & CStr(item(10))
+        If seen.Exists(key) Or Not confirmedAmounts.Exists(key) Then GoTo Invalid
+        seen.Add key, True
+        If Not IsNumeric(confirmedAmounts(key)) Then GoTo Invalid
+        amount = CDbl(confirmedAmounts(key))
+        If amount <= 0# Or amount <> Fix(amount) Or amount > MAX_TRIAL_EXCEL_INTEGER Then GoTo Invalid
+        If Not capturedStart And d >= startDay Then
+            sg = g: sgc = gc: ss = sp: ssc = sc: capturedStart = True
+        End If
+        If Not capturedEnd And d > endDay Then
+            eg = g: egc = gc: es = sp: esc = sc: capturedEnd = True
+        End If
+        If acct = "一般口座" Then
+            before = g: cost = gc
+        Else
+            before = sp: cost = sc
+        End If
+        after = before + delta: basis = Empty: difference = Empty
+        Select Case kind
+            Case "募集"
+                If delta <= 0# Then GoTo Invalid
+                cost = cost + amount
+            Case "償還"
+                ' No partial-redemption allocation or inferred interest.
+                If before <= 0# Or delta <> -before Or after <> 0# Then GoTo Invalid
+                basis = cost: difference = amount - cost: cost = 0#
+            Case Else
+                GoTo Invalid
+        End Select
+        If after < 0# Or cost < 0# Or after > MAX_TRIAL_EXCEL_INTEGER Or cost > MAX_TRIAL_EXCEL_INTEGER Then GoTo Invalid
+        If (after = 0#) <> (cost = 0#) Then GoTo Invalid
+        If acct = "一般口座" Then
+            g = after: gc = cost
+        Else
+            sp = after: sc = cost
+        End If
+        If d >= startDay And d <= endDay Then detail.Add Array(d, acct, kind, before, delta, after, amount, basis, difference, cost, key)
+    Next item
+    If g + sp <> expectedEnd Or seen.Count <> confirmedAmounts.Count Then GoTo Invalid
+    If Not capturedStart Then sg = g: sgc = gc: ss = sp: ssc = sc
+    If Not capturedEnd Then eg = g: egc = gc: es = sp: esc = sc
+    MMF銘柄_債券全額償還試算 = Array(sg, ss, sgc, ssc, eg, es, egc, esc)
+    Exit Function
+Invalid:
+    Set detail = Nothing
+    Err.Raise vbObjectError + 967, , "債券試算：口座別額面・実額取得費・元本のみの円貨額・全額償還・原本残高を確認してください。"
+End Function
+
 Private Sub MMF銘柄_全銘柄原本解析(ByVal source As Workbook, ByVal balance As Worksheet, _
                                   ByVal trades As Collection, ByVal openings As Collection, ByVal scope As Collection, _
                                   Optional ByRef coverageStart As Double = 0#, Optional ByVal nisaRows As Collection = Nothing, _
-                                  Optional ByVal actionRows As Collection = Nothing, Optional ByVal mixedRows As Collection = Nothing)
+                                  Optional ByVal actionRows As Collection = Nothing, Optional ByVal mixedRows As Collection = Nothing, _
+                                  Optional ByVal bondRows As Collection = Nothing)
     Dim indexWs As Worksheet, unionWs As Worksheet, evidence As Worksheet, raw As Worksheet
     Dim labels As Variant, ix As Variant, u As Variant, b As Variant, e As Variant, a As Variant, meta As Variant, rowInfo As Variant, item As Variant
     Dim codes As Object, sheets As Object, counts As Object, metadata As Object, quantities As Object, checked As Object
-    Dim stagedRows As Collection, stagedNisa As Collection, stagedActions As Collection, stagedMixed As Collection, key As String, code As String, label As String, sheetName As String, ccy As String, rowCcy As String
+    Dim stagedRows As Collection, stagedNisa As Collection, stagedActions As Collection, stagedMixed As Collection, stagedBonds As Collection, key As String, code As String, label As String, sheetName As String, ccy As String, rowCcy As String
     Dim nisaAccount As String
     Dim acct As String, kind As String, originalKind As String, note As String, reason As String, fxType As String, rowKey As Variant
     Dim firstDay As Double, lastDay As Double, prior As Double, d As Double, tradeDay As Double, maxReceipt As Double, priorTrade As Double
@@ -1726,7 +1836,7 @@ Private Sub MMF銘柄_全銘柄原本解析(ByVal source As Workbook, ByVal bala
         Call MMF銘柄_値入力を確認(raw.Range("A1:L" & rawLast))
         declaredCount = CLng(MMF銘柄_全銘柄必須数(ix(i, 4)))
         If CDbl(declaredCount) <> CDbl(ix(i, 4)) Or declaredCount <> rawLast - 5 Or declaredCount > 2 * MAX_TRADES Then GoTo Invalid
-        Set stagedRows = New Collection: Set stagedNisa = New Collection: Set stagedActions = New Collection: Set stagedMixed = New Collection
+        Set stagedRows = New Collection: Set stagedNisa = New Collection: Set stagedActions = New Collection: Set stagedMixed = New Collection: Set stagedBonds = New Collection
         a = Empty: ccy = "": reason = "": priorTrade = 0#: maxReceipt = firstDay: nisaAccount = ""
         If declaredCount = 0 Then reason = "無取引：取引通貨の明示確認が必要"
         If rawLast > 5 Then
@@ -1772,6 +1882,11 @@ Private Sub MMF銘柄_全銘柄原本解析(ByVal source As Workbook, ByVal bala
                     priorTrade = tradeDay
                 End If
                 amount = MMF銘柄_数値(a(r, 6)): yen = MMF銘柄_数値(a(r, 7))
+                If MMF銘柄_債券行候補(acct, rowCcy, originalKind, note, MMF銘柄_文字(a(r, 9)), buy, sell, amount, yen, a(r, 1)) Then
+                    stagedBonds.Add Array("'" & code & "|" & rowCcy, "'" & label, acct, rowCcy, d, originalKind, buy - sell, _
+                        a(r, 6), a(r, 7), "'" & sheetName, r + 5, "'" & note, openingQty, endingQty, _
+                        "'" & MMF銘柄_文字(a(r, 11)), "'" & MMF銘柄_文字(a(r, 12)), a(r, 1), "'" & MMF銘柄_文字(a(r, 9)))
+                End If
                 If MMF銘柄_分割行候補(acct, rowCcy, originalKind, note, buy, sell, amount, yen, a(r, 1), a(r, 4)) Then
                     stagedActions.Add Array("'" & code & "|JPY", "'" & label, acct, d, originalKind, buy - sell, _
                         "'" & sheetName, r + 5, "'" & MMF銘柄_文字(a(r, 11)), "'" & MMF銘柄_文字(a(r, 12)), "'" & note, openingQty, endingQty)
@@ -1847,6 +1962,16 @@ Private Sub MMF銘柄_全銘柄原本解析(ByVal source As Workbook, ByVal bala
             For Each item In stagedMixed
                 mixedRows.Add item
             Next item
+        End If
+        If Not bondRows Is Nothing And declaredCount > 0 And stagedBonds.Count = declaredCount Then
+            If reason = "債券：商品別処理の確認が必要" And ccy <> "" Then
+                For Each item In stagedBonds
+                    If CStr(item(3)) <> ccy Then GoTo Invalid
+                Next item
+                For Each item In stagedBonds
+                    bondRows.Add item
+                Next item
+            End If
         End If
         If reason = "" Then
             If stagedRows.Count <> declaredCount Then GoTo Invalid
@@ -8258,4 +8383,52 @@ Failed:
     On Error Resume Next
     If Not wb Is Nothing Then wb.Close False
     MMF銘柄_売買分割混在自己試験 = "FAIL_" & stage
+End Function
+
+
+Public Function MMF銘柄_債券全額償還自己試験() As String
+    Dim rows As New Collection, detail As Collection, confirmedAmounts As Object, item As Variant, v As Variant
+    Dim d1 As Double, d2 As Double, stage As String, rejected As Boolean, note As String
+    On Error GoTo Failed
+    d1 = CDbl(DateSerial(2024, 4, 5)): d2 = CDbl(DateSerial(2024, 10, 1))
+    note = "数量は千単位を実額に換算；単価は原本表示（額面100単位当り）"
+    stage = "recognition"
+    If Not MMF銘柄_債券行候補("一般口座", "JPY", "募集", note, "お支払金額", 10000#, 0#, 0#, 9800#, d1) Then GoTo Failed
+    If Not MMF銘柄_債券行候補("一般口座", "AUD", "償還", note, "お受取金額", 0#, 1000#, 1000#, 0#, Empty) Then GoTo Failed
+    If MMF銘柄_債券行候補("一般口座", "JPY", "償還", note, "利金", 0#, 10000#, 0#, 10000#, Empty) Then GoTo Failed
+    rows.Add Array("B|JPY", "Bond", "一般口座", "JPY", d1, "募集", 10000#, Empty, 9800#, "B", 6, note, 0#, 0#)
+    rows.Add Array("B|JPY", "Bond", "一般口座", "JPY", d2, "償還", -10000#, Empty, 10000#, "B", 7, note, 0#, 0#)
+    Set confirmedAmounts = CreateObject("Scripting.Dictionary"): confirmedAmounts.Add "B|6", 9800#: confirmedAmounts.Add "B|7", 10000#
+    stage = "subscription_and_redemption"
+    v = MMF銘柄_債券全額償還試算(rows, confirmedAmounts, 0#, 0#, 0#, 0#, d1, d2, True, detail)
+    If detail.Count <> 2 Or v(4) <> 0# Or v(6) <> 0# Then GoTo Failed
+    item = detail(1): If item(5) <> 10000# Or item(9) <> 9800# Or Not IsEmpty(item(7)) Then GoTo Failed
+    item = detail(2): If item(7) <> 9800# Or item(8) <> 200# Or item(9) <> 0# Then GoTo Failed
+    stage = "period_carry"
+    v = MMF銘柄_債券全額償還試算(rows, confirmedAmounts, 0#, 0#, 0#, 0#, d2, d2, True, detail)
+    If detail.Count <> 1 Or v(0) <> 10000# Or v(2) <> 9800# Or v(4) <> 0# Then GoTo Failed
+    stage = "foreign_opening"
+    Set rows = New Collection: Set confirmedAmounts = CreateObject("Scripting.Dictionary")
+    rows.Add Array("B|AUD", "Bond", "一般口座", "AUD", d2, "償還", -1000#, 1000#, Empty, "B", 6, note, 1000#, 0#)
+    confirmedAmounts.Add "B|6", 95000#
+    v = MMF銘柄_債券全額償還試算(rows, confirmedAmounts, 1000#, 87000#, 0#, 0#, d1, d2, True, detail)
+    item = detail(1): If item(7) <> 87000# Or item(8) <> 8000# Or v(4) <> 0# Then GoTo Failed
+    stage = "partial_rejected"
+    item = rows(1): rows.Remove 1: item(6) = -500#: item(13) = 500#: rows.Add item
+    On Error Resume Next
+    v = MMF銘柄_債券全額償還試算(rows, confirmedAmounts, 1000#, 87000#, 0#, 0#, d1, d2, True, detail)
+    rejected = (Err.Number <> 0): Err.Clear
+    On Error GoTo Failed
+    If Not rejected Then GoTo Failed
+    stage = "missing_amount"
+    confirmedAmounts.RemoveAll
+    On Error Resume Next
+    v = MMF銘柄_債券全額償還試算(rows, confirmedAmounts, 1000#, 87000#, 0#, 0#, d1, d2, True, detail)
+    rejected = (Err.Number <> 0): Err.Clear
+    On Error GoTo Failed
+    If Not rejected Then GoTo Failed
+    MMF銘柄_債券全額償還自己試験 = "PASS"
+    Exit Function
+Failed:
+    MMF銘柄_債券全額償還自己試験 = "FAIL_" & stage
 End Function
