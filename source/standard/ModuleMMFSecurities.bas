@@ -532,6 +532,144 @@ Private Function MMF銘柄_範囲行検索(ByVal ws As Worksheet, ByVal code As 
     Next r
 End Function
 
+' Read-only snapshot of the existing accounting summary, never a tax determination.
+Private Function MMF銘柄_一覧参考残高(ByVal ws As Worksheet) As Variant
+    Dim r As Long, qty As Double, unit As Variant, v As Variant
+    MMF銘柄_一覧参考残高 = Array(Empty, Empty, Empty, "未更新／確認必要")
+    On Error GoTo Invalid
+    If ws Is Nothing Then Exit Function
+    If ws.Range("K8").HasFormula Or CStr(ws.Range("K8").Value2) <> "更新済み" Then Exit Function
+    If ws.Range("F5").Value2 <> "一般口座" & vbLf & "取得単価（円）" Then Exit Function
+    r = ws.Cells(ws.Rows.Count, "A").End(xlUp).Row
+    If r < 6 Then Exit Function
+    Call MMF銘柄_値入力を確認(ws.Cells(r, 1).Resize(1, 8))
+    If Not IsEmpty(ws.Cells(r, 2).Value2) Then Exit Function
+    v = ws.Cells(r, 1).Value2
+    If Not IsNumeric(v) Then Exit Function
+    If CDbl(v) < 61# Or CDbl(v) > 2958465# Or CDbl(v) <> Fix(CDbl(v)) Then Exit Function
+    If Not IsNumeric(ws.Cells(r, 5).Value2) Then Exit Function
+    qty = CDbl(ws.Cells(r, 5).Value2)
+    If qty < 0# Then Exit Function
+    unit = ws.Cells(r, 6).Value2
+    If qty = 0# Then
+        If Len(CStr(unit)) <> 0 Then Exit Function
+        unit = Empty
+    Else
+        If Not IsNumeric(unit) Then Exit Function
+        If CDbl(unit) < 0# Then Exit Function
+        unit = CDbl(unit)
+    End If
+    MMF銘柄_一覧参考残高 = Array(CDbl(v), qty, unit, "台帳参考・税務未確定")
+Invalid:
+End Function
+
+Public Sub MMF銘柄_全銘柄取得単価一覧()
+    Dim scopeWs As Worksheet, ix As Worksheet, src As Worksheet, report As Workbook, ws As Worksheet, summaryWs As Worksheet
+    Dim last As Long, r As Long, hit As Long, code As String, status As String, label As String, ccy As String
+    Dim hasScope As Boolean, data() As Variant, v As Variant, message As String
+    If mBusy Then Exit Sub
+    On Error GoTo Failed
+    Set ix = MMF銘柄_一覧取得()
+    Set scopeWs = MMF銘柄_シート("原本取込範囲")
+    hasScope = Not scopeWs Is Nothing
+    If hasScope Then
+        If CStr(scopeWs.Range("A1").Value2) <> "全銘柄原本の取込範囲（残高照合済み・取得費未確定）" Then _
+            Err.Raise vbObjectError + 967, , "原本取込範囲の形式が異なります。"
+        Set src = scopeWs
+    Else
+        Set src = ix
+    End If
+    If src Is Nothing Then GoTo NoRows
+    last = src.Cells(src.Rows.Count, "A").End(xlUp).Row
+    If last < 5 Then GoTo NoRows
+    If last - 4 > 10000 Then Err.Raise vbObjectError + 967, , "一覧の行数が上限を超えています。"
+    ReDim data(1 To last - 4, 1 To 8)
+    For r = 5 To last
+        Set summaryWs = Nothing
+        If hasScope Then
+            Call MMF銘柄_値入力を確認(src.Cells(r, 1).Resize(1, 9))
+            ccy = MMF銘柄_文字(src.Cells(r, 5).Value2)
+            status = MMF銘柄_文字(src.Cells(r, 8).Value2)
+        Else
+            Call MMF銘柄_値入力を確認(src.Cells(r, 1).Resize(1, 6))
+            ccy = MMF銘柄_文字(src.Cells(r, 3).Value2)
+            status = "取込対象"
+        End If
+        code = MMF銘柄_範囲コード(MMF銘柄_文字(src.Cells(r, 1).Value2), ccy)
+        label = MMF銘柄_文字(src.Cells(r, 2).Value2)
+        data(r - 4, 1) = "'" & code: data(r - 4, 2) = "'" & label: data(r - 4, 3) = "'" & ccy
+        data(r - 4, 4) = "'" & status
+        data(r - 4, 8) = "個別資料確認／申告用未確定"
+        If status = "取込対象" Then
+            hit = 0
+            If Not ix Is Nothing Then hit = MMF銘柄_範囲行検索(ix, code)
+            If hit > 0 Then
+                Call MMF銘柄_値入力を確認(ix.Cells(hit, 1).Resize(1, 6))
+                Set summaryWs = MMF銘柄_シート(CStr(ix.Cells(hit, 6).Value2))
+                If Not summaryWs Is Nothing Then
+                    If Not MMF銘柄_まとめ対象(summaryWs) Then Set summaryWs = Nothing
+                End If
+                v = MMF銘柄_一覧参考残高(summaryWs)
+                data(r - 4, 5) = v(0): data(r - 4, 6) = v(1): data(r - 4, 7) = v(2)
+                data(r - 4, 8) = v(3)
+            Else
+                data(r - 4, 8) = "期首確認／計算未実行"
+            End If
+        ElseIf status = "NISA参考取込" Then
+            data(r - 4, 8) = "NISA：課税口座集計外"
+        ElseIf MMF銘柄_範囲参照先(status) <> "" Then
+            data(r - 4, 8) = "独立試算：申告用に未連携"
+        ElseIf hasScope Then
+            data(r - 4, 8) = "'" & MMF銘柄_文字(src.Cells(r, 9).Value2)
+        End If
+    Next r
+    Set report = Workbooks.Add(xlWBATWorksheet)
+    Set ws = report.Worksheets(1)
+    With ws
+        .Name = "一般口座取得単価一覧"
+        .Range("A1:H1").Merge
+        .Range("A1").Value2 = "全銘柄・一般口座取得単価一覧（台帳参考・申告資料不可）"
+        .Range("A2:H2").Merge
+        .Range("A2").Value2 = "既存まとめ表の最終残高行を表示。表示日が原本収録末日や実際の年末残高を保証するものではありません。"
+        .Range("A3:H3").Merge
+        .Range("A3").Value2 = "商品別税務単価とは別の未丸め台帳単価です。未更新・独立試算・NISAは数値を表示しません。"
+        .Range("A2:H3").WrapText = True
+        .Rows("2:3").RowHeight = 29
+        .Range("A4:H4").Value = Array("銘柄コード", "銘柄名", "通貨", "取込状態", "台帳表示日", "一般残高数量", "一般台帳単価（円・未丸め）", "確認状態")
+        .Range("A5").Resize(last - 4, 8).Value2 = data
+        .Range("A4:H4").Interior.Color = RGB(31, 70, 95)
+        .Range("A4:H4").Font.Color = vbWhite
+        .Range("A4:H4").WrapText = True
+        .Rows(4).RowHeight = 32
+        .Columns("A").ColumnWidth = 18: .Columns("B").ColumnWidth = 32
+        .Columns("C").ColumnWidth = 9: .Columns("D:G").ColumnWidth = 17
+        .Columns("H").ColumnWidth = 36
+        .Range("E5:E" & last).NumberFormat = "yyyy/mm/dd"
+        .Range("F5:G" & last).NumberFormat = "#,##0.#########"
+        .Range("A4:H" & last).AutoFilter
+        .Protect Password:="1234", AllowFiltering:=True
+    End With
+    With ws.PageSetup
+        .PrintArea = "$A$1:$H$" & last
+        .PrintTitleRows = "$1:$4"
+        .PaperSize = xlPaperA4
+        .Orientation = xlLandscape
+        .Zoom = False
+        .FitToPagesWide = 1
+        .FitToPagesTall = False
+        .CenterHeader = "台帳参考・申告資料不可"
+    End With
+    Exit Sub
+NoRows:
+    MsgBox "先に取引台帳を取り込んでください。", vbInformation
+    Exit Sub
+Failed:
+    message = Err.Description
+    On Error Resume Next
+    If Not report Is Nothing Then report.Close SaveChanges:=False
+    MsgBox "一覧の作成を中止しました：" & message, vbExclamation
+End Sub
+
 Public Sub MMF銘柄_全銘柄管理表示()
     Dim ws As Worksheet
     Set ws = MMF銘柄_シート("原本取込範囲")
@@ -679,6 +817,8 @@ Public Sub MMF銘柄_操作メニュー表示()
     menu.Rows(12).RowHeight = 34
     Call MMF銘柄_確認ボタン(menu, "MMF_StartAnnualAdd", menu.Range("B12:E12"), "取引の追加取込", "MMF銘柄_追加取込案内")
     Call MMF銘柄_確認ボタン(menu, "MMF_StartAllSecurities", menu.Range("G12:J12"), "全銘柄の取込状況", "MMF銘柄_全銘柄管理表示")
+    menu.Rows(13).RowHeight = 34
+    Call MMF銘柄_確認ボタン(menu, "MMF_StartGeneralUnits", menu.Range("B13:J13"), "全銘柄の一般口座取得単価一覧（参考）", "MMF銘柄_全銘柄取得単価一覧")
     Call MMF銘柄_確認ボタン(menu, "MMF_StartAdvanced", menu.Range("G6:J6"), "詳細機能", "MMF銘柄_詳細メニュー")
     Call MMF銘柄_開始詳細表示(menu, False)
     menu.Visible = xlSheetVisible
@@ -8600,6 +8740,23 @@ Public Function MMF銘柄_対象選択自己試験() As String
     If ws.Range("J5").Value2 <> "期首確認 → 口座別台帳" Or ws.Range("J6").Value2 <> "債券募集償還（試算）" Then GoTo Failed
     If MMF銘柄_範囲行検索(ws, "B|JPY") <> 6 Or MMF銘柄_範囲行検索(ws, "B|USD") <> 0 Then GoTo Failed
     If InStr(ws.Shapes("MMF_ScopeOpen").OnAction, "MMF銘柄_管理行を開く") = 0 Then GoTo Failed
+    stage = "scope_general_unit_snapshot"
+    ws.Cells.Clear
+    ws.Range("K8").Value2 = "更新済み"
+    ws.Range("F5").Value2 = "一般口座" & vbLf & "取得単価（円）"
+    ws.Range("A6:H6").Value2 = Array(c, Empty, "残高", 100#, 3#, 1000# / 3#, 103#, 999999#)
+    item = MMF銘柄_一覧参考残高(ws)
+    If item(0) <> c Or item(1) <> 3# Or Abs(CDbl(item(2)) - 1000# / 3#) > 0.000000001 Then GoTo Failed
+    ws.Range("K8").Value2 = "未更新"
+    item = MMF銘柄_一覧参考残高(ws)
+    If Not IsEmpty(item(2)) Then GoTo Failed
+    ws.Range("K8").Value2 = "更新済み"
+    ws.Range("E6").Value2 = 0#: ws.Range("F6").ClearContents
+    item = MMF銘柄_一覧参考残高(ws)
+    If item(1) <> 0# Or Not IsEmpty(item(2)) Then GoTo Failed
+    ws.Range("F6").Formula = "=1"
+    item = MMF銘柄_一覧参考残高(ws)
+    If Not IsEmpty(item(1)) Then GoTo Failed
     wb.Close False: Set wb = Nothing
     MMF銘柄_対象選択自己試験 = "PASS"
     Exit Function
