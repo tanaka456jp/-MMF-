@@ -1613,7 +1613,7 @@ Private Function MMF銘柄_債券行候補(ByVal acct As String, ByVal ccy As St
         If fx <= 0# Or yen < 0# Then Exit Function
     End If
     Select Case kind
-        Case "募集"
+        Case "募集", "買", "買付"
             If buy <= 0# Or sell <> 0# Or moneyLabel <> "お支払金額" Or MMF銘柄_文字(tradeDate) = "" Then Exit Function
         Case "償還"
             If sell <= 0# Or buy <> 0# Or moneyLabel <> "お受取金額" Or MMF銘柄_文字(tradeDate) <> "" Then Exit Function
@@ -1623,7 +1623,7 @@ Private Function MMF銘柄_債券行候補(ByVal acct As String, ByVal ccy As St
     MMF銘柄_債券行候補 = True
 End Function
 
-' Trial of subscriptions and full redemptions only. The user must
+' Trial of purchases, subscriptions and full redemptions only. The user must
 ' independently confirm the principal-only yen amount per source row.
 ' Return quantity, carrying cost and arithmetic difference, not tax classification.
 Private Function MMF銘柄_債券全額償還試算(ByVal rows As Collection, ByVal confirmedAmounts As Object, _
@@ -1676,7 +1676,7 @@ Private Function MMF銘柄_債券全額償還試算(ByVal rows As Collection, By
         End If
         after = before + delta: basis = Empty: difference = Empty
         Select Case kind
-            Case "募集"
+            Case "募集", "買", "買付"
                 If delta <= 0# Then GoTo Invalid
                 cost = cost + amount
             Case "償還"
@@ -2334,7 +2334,7 @@ Private Sub MMF銘柄_債券選択試算(ByVal groups As Object, ByVal picked As
     Set summaries = New Collection: Set events = New Collection: Set evidenceRows = New Collection
     For Each k In picked.Keys
         Set rows = groups(k): item = rows(1): label = MMF銘柄_選択キー(item(1))
-        If MsgBox(label & vbCrLf & "募集と口座別全額償還のみの債券で、額面・実額取得費・元本と利金等の区分を原本で確認しましたか？" & vbCrLf & _
+        If MsgBox(label & vbCrLf & "買付・募集・口座別全額償還のみの債券で、額面・実額取得費・元本と利金等の区分を原本で確認しましたか？" & vbCrLf & _
             "円貨額は全明細について確認済み実額を入力します。税務区分の判定・自動為替換算は行わない独立試算です。", vbYesNo + vbDefaultButton2 + vbExclamation, "債券試算確認") <> vbYes Then _
             Err.Raise vbObjectError + 967, , "債券試算の確認を中止しました。"
         g = MMF銘柄_分割実額入力(label & "／" & Format$(CDate(sourceStart), "yyyy/mm/dd") & "開始前／一般口座額面数量（原本両口座合計 " & item(12) & "）")
@@ -2347,7 +2347,7 @@ Private Sub MMF銘柄_債券選択試算(ByVal groups As Object, ByVal picked As
             prompt = label & "／" & Format$(CDate(rec(4)), "yyyy/mm/dd") & "／" & rec(2) & "／" & rec(5) & vbCrLf & _
                 "原本額面増減 " & rec(6) & " " & rec(3) & "、外貨額 " & CStr(rec(7)) & "、円貨額 " & CStr(rec(8)) & vbCrLf & _
                 "原本 " & rowKey & "／" & MMF銘柄_選択キー(rec(14)) & " p." & MMF銘柄_選択キー(rec(15)) & vbCrLf
-            If CStr(rec(5)) = "募集" Then
+            If CStr(rec(5)) = "募集" Or CStr(rec(5)) = "買" Or CStr(rec(5)) = "買付" Then
                 prompt = prompt & "確認済み円貨取得費（必要費用を反映、利金等を除く）"
             Else
                 prompt = prompt & "確認済み償還元本の円貨額（利金・経過利息等を除く）"
@@ -2370,7 +2370,7 @@ Private Sub MMF銘柄_債券試算表(ByVal ws As Worksheet, ByVal summaries As 
                           ByVal evidenceRows As Collection, ByVal sourceStart As Double, ByVal startDay As Double, ByVal endDay As Double)
     Dim r As Long, e As Long
     ws.Name = "債券募集償還（試算）"
-    ws.Range("A1").Value2 = "債券募集・全額償還の口座別試算（独立表・申告資料不可）"
+    ws.Range("A1").Value2 = "債券買付・募集・全額償還の口座別試算（独立表・申告資料不可）"
     ws.Range("A2").Value2 = "対象期間（受渡日）：" & Format$(CDate(startDay), "yyyy/mm/dd") & " ～ " & Format$(CDate(endDay), "yyyy/mm/dd")
     ws.Range("A3").Value2 = "原本開始 " & Format$(CDate(sourceStart), "yyyy/mm/dd") & " 前の実額取得費。確認済み円貨額を使用。税務区分・自動為替換算なし。"
     ws.Range("A4:J4").Value = Array("銘柄コード", "銘柄名", "口座", "通貨", "原本期首額面", "原本期首円貨取得費", "対象開始額面", "対象開始取得費", "対象終了額面", "対象終了取得費")
@@ -2501,7 +2501,7 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
                 ws.Cells(rowNo, 2).Value2 = item(1)
                 ws.Cells(rowNo, 3).Value2 = item(4)
                 ws.Cells(rowNo, 4).Value2 = item(3)
-                ws.Cells(rowNo, 5).Value2 = Choose(pass, "取込可能", "保有のみ・要確認", "NISA参考", "分割併合・試算", "売買分割混在・試算", "債券募集償還・試算", "未対応")
+                ws.Cells(rowNo, 5).Value2 = Choose(pass, "取込可能", "保有のみ・要確認", "NISA参考", "分割併合・試算", "売買分割混在・試算", "債券買付償還・試算", "未対応")
                 ws.Cells(rowNo, 6).Value2 = item(8)
                 rowNo = rowNo + 1
             End If
@@ -8208,6 +8208,7 @@ Public Function MMF銘柄_全銘柄形式自己試験() As String
     Dim t As Collection, o As Collection, sc As Collection, item As Variant, headers As Variant, i As Long, rejected As Boolean
     Dim stage As String, d0 As Double, d1 As Double, d2 As Double, dt As Double, receipt As Double, coveredFrom As Double
     Dim nr As New Collection, nd As Collection, nt As Object, ns As Object
+    Dim br As New Collection
     On Error GoTo Failed
     stage = "fixture"
     d0 = CDbl(DateSerial(2024, 3, 29)): d1 = CDbl(DateSerial(2024, 6, 28)): d2 = CDbl(DateSerial(2024, 9, 30))
@@ -8294,6 +8295,19 @@ Public Function MMF銘柄_全銘柄形式自己試験() As String
     rejected = (Err.Number <> 0): Err.Clear
     On Error GoTo Failed
     If Not rejected Then GoTo Failed
+    stage = "foreign_bond_native_buy"
+    wb.Worksheets("Fixture2").Range("A2").Value2 = "T2｜2024/04/01～2024/09/30｜fixture"
+    Set raw = wb.Worksheets("Fixture1")
+    raw.Range("A6:L6").Value = Array(dt, "買", 10#, 100#, Empty, 10#, Empty, receipt, "お支払金額", _
+                                    "一般口座／数量は千単位を実額に換算；単価は原本表示（額面100単位当り）", "fixture.pdf", 1)
+    un.Range("A6:L6").Value2 = raw.Range("A6:L6").Value2
+    un.Cells(6, 16).Value2 = "USD"
+    Set t = New Collection: Set o = New Collection: Set sc = New Collection
+    Call MMF銘柄_全銘柄原本解析(wb, bal, t, o, sc, coveredFrom, , , , br)
+    If t.Count <> 0 Or o.Count <> 0 Or br.Count <> 1 Or sc.Count <> 2 Then GoTo Failed
+    item = br(1)
+    If MMF銘柄_選択キー(item(0)) <> "T1|USD" Or item(5) <> "買" Or item(6) <> 10# Or item(7) <> 10# Then GoTo Failed
+    If Not IsEmpty(item(8)) Or item(16) <> dt Then GoTo Failed
     wb.Close SaveChanges:=False
     MMF銘柄_全銘柄形式自己試験 = "PASS"
     Exit Function
@@ -8532,8 +8546,20 @@ Public Function MMF銘柄_債券全額償還自己試験() As String
     confirmedAmounts.Add "B|6", 95000#
     v = MMF銘柄_債券全額償還試算(rows, confirmedAmounts, 1000#, 87000#, 0#, 0#, d1, d2, True, detail)
     item = detail(1): If item(7) <> 87000# Or item(8) <> 8000# Or v(4) <> 0# Then GoTo Failed
+    stage = "foreign_bond_purchase"
+    If Not MMF銘柄_債券行候補("特定口座", "USD", "買", note, "お支払金額", 1000#, 0#, 980#, 0#, d1) Then GoTo Failed
+    If MMF銘柄_債券行候補("特定口座", "USD", "買", "投資信託", "お支払金額", 1000#, 0#, 980#, 0#, d1) Then GoTo Failed
+    If MMF銘柄_債券行候補("特定口座", "USD", "買", note, "お受取金額", 1000#, 0#, 980#, 0#, d1) Then GoTo Failed
+    Set rows = New Collection: Set confirmedAmounts = CreateObject("Scripting.Dictionary")
+    rows.Add Array("B|USD", "Bond", "特定口座", "USD", d1, "買", 1000#, 980#, Empty, "B", 6, note, 0#, 1000#)
+    confirmedAmounts.Add "B|6", 147000#
+    v = MMF銘柄_債券全額償還試算(rows, confirmedAmounts, 0#, 0#, 0#, 0#, d1, d2, True, detail)
+    item = detail(1)
+    If v(4) <> 0# Or v(5) <> 1000# Or v(7) <> 147000# Or item(9) <> 147000# Or Not IsEmpty(item(8)) Then GoTo Failed
     stage = "partial_rejected"
-    item = rows(1): rows.Remove 1: item(6) = -500#: item(13) = 500#: rows.Add item
+    Set rows = New Collection: Set confirmedAmounts = CreateObject("Scripting.Dictionary")
+    rows.Add Array("B|AUD", "Bond", "一般口座", "AUD", d2, "償還", -500#, 500#, Empty, "B", 6, note, 1000#, 500#)
+    confirmedAmounts.Add "B|6", 47500#
     On Error Resume Next
     v = MMF銘柄_債券全額償還試算(rows, confirmedAmounts, 1000#, 87000#, 0#, 0#, d1, d2, True, detail)
     rejected = (Err.Number <> 0): Err.Clear

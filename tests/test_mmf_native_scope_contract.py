@@ -116,3 +116,12 @@ class NativeScopeContracts(unittest.TestCase):
         self.assertIn("申告資料不可", block)
         self.assertIn("vbYesNo + vbDefaultButton2 + vbExclamation", block)
         self.assertNotIn("MMF銘柄_作成台帳", block)
+
+    def test_foreign_bond_purchases_are_not_discarded_as_generic_equity_or_subscription_only(self):
+        for token in ('Case "募集", "買", "買付"', 'stage = "foreign_bond_native_buy"',
+                      'stage = "foreign_bond_purchase"', 'item(5) <> "買"',
+                      'v(7) <> 147000#', 'Call MMF銘柄_全銘柄原本解析(wb, bal, t, o, sc, coveredFrom, , , , br)'):
+            self.assertIn(token, VBA)
+        helper = VBA[VBA.index("Private Function MMF銘柄_債券行候補"):VBA.index("Private Function MMF銘柄_債券全額償還試算")]
+        self.assertIn('InStr(note, "額面100単位当り") = 0', helper)
+        self.assertIn('moneyLabel <> "お支払金額"', helper)
