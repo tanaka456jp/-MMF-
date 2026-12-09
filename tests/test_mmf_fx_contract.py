@@ -357,5 +357,19 @@ class FXContractTests(unittest.TestCase):
             self.assertIn(term, CODE)
 
 
+
+    def test_cache_conflict_diagnostic_and_bounded_transport_retry(self):
+        for token in ('mFXLoadStage <> "cache_conflict"', 'mFXCacheTestStage = "rollback_preservation"',
+                      'mFXCacheTestStage = "refill_compare"', 'mFXCacheTestError = mFXLoadError',
+                      'stage = stage & "_" & mFXCacheTestStage', 'loadStage = "cache_conflict"'):
+            self.assertIn(token, CODE)
+        http = CODE.split("Private Function MMF為替_HTTP取得(", 1)[1].split("End Function", 1)[0]
+        self.assertIn("For attempt = 1 To 2", http)
+        self.assertIn("If attempt = 2 Or Not MMF為替_HTTP再試行対象(errorNo, status)", http)
+        self.assertNotIn("SaveToFile", http)
+        self.assertNotIn("Worksheets", http)
+        self.assertIn('If errorNo = 0 And status = 200 Then', http)
+        self.assertIn('If MMF為替_HTTP再試行対象(0, 404) Then Exit Function', CODE)
+
 if __name__ == "__main__":
     unittest.main()

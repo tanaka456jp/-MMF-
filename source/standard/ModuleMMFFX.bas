@@ -14,6 +14,8 @@ Private mFXLoadError As Long
 Private mFXLayoutDiagnostic As String
 Private mFXLoadYear As Long
 Private mFXSourceDiagnostic As String
+Private mFXCacheTestStage As String
+Private mFXCacheTestError As Long
 
 Public Function MMF為替_取得(ByVal tradeDate As Variant, ByVal rateType As Variant, _
                               ByVal currencyLabel As Variant) As Variant
@@ -229,6 +231,11 @@ Public Function MMFAutoFXPolicySelfTest() As String
     If MMF為替_自動換算対象("AUD", Empty, 96.25) Then Exit Function
     If Not MMF為替_自動換算対象("USD", Empty, Empty) Then Exit Function
     If Not MMF為替_自動換算対象("AUD", 0#, 0#) Then Exit Function
+    If Not MMF為替_HTTP再試行対象(-2147012744, 0) Then Exit Function
+    If Not MMF為替_HTTP再試行対象(0, 503) Then Exit Function
+    If MMF為替_HTTP再試行対象(0, 404) Then Exit Function
+    If MMF為替_HTTP再試行対象(0, 200) Then Exit Function
+    If MMF為替_HTTP再試行対象(5, 0) Then Exit Function
     MMFAutoFXPolicySelfTest = "PASS"
 End Function
 
@@ -301,7 +308,10 @@ Public Function MMFAutoFXPublicSelfTest() As String
         If Abs(CDbl(actual) - CDbl(expected(i))) > 0.00000001 Then GoTo Failed
     Next i
     stage = "cache_fill_rollback"
-    If Not MMF為替_欠損補完実機試験(fx, CLng(dayValue), lastRow) Then GoTo Failed
+    If Not MMF為替_欠損補完実機試験(fx, CLng(dayValue), lastRow) Then
+        stage = stage & "_" & mFXCacheTestStage
+        GoTo Failed
+    End If
     ' 2019-2024 year-end public quotes, independently checked against daily
     ' or year-end HTML tables. TTM is the arithmetic mean of TTS and TTB.
     ' https://www.murc-kawasesouba.jp/fx/yearend/index.php?id=2019
@@ -366,6 +376,7 @@ Public Function MMFAutoFXPublicSelfTest() As String
     Exit Function
 Failed:
     errorNo = Err.Number
+    If Left$(stage, 20) = "cache_fill_rollback_" Then errorNo = mFXCacheTestError
     If stage = "acquire" And mFXLoadError <> 0 Then
         stage = "acquire_" & mFXLoadStage
         errorNo = mFXLoadError
@@ -387,6 +398,7 @@ End Function
 Private Function MMF為替_欠損補完実機試験(ByVal fx As Worksheet, ByVal dayValue As Long, ByVal lastRow As Long) As Boolean
     Dim r As Long, c As Long, d As Long, rowNo As Long, usdCol As Long, audCol As Long
     Dim usd As Double, aud As Double, errorNo As Long
+    mFXCacheTestStage = "find_date": mFXCacheTestError = 0
     On Error GoTo Failed
     For r = 5 To lastRow
         If MMF為替_日付シリアル(fx.Cells(r, 1).Value2, d) Then
@@ -394,6 +406,7 @@ Private Function MMF為替_欠損補完実機試験(ByVal fx As Worksheet, ByVal
         End If
     Next r
     If rowNo = 0 Then Exit Function
+    mFXCacheTestStage = "find_columns"
     For c = 3 To fx.Cells(3, fx.Columns.Count).End(xlToLeft).Column Step 3
         Select Case MMF為替_通貨コード(CStr(fx.Cells(3, c).Value2))
             Case "USD": usdCol = c
@@ -404,27 +417,54 @@ Private Function MMF為替_欠損補完実機試験(ByVal fx As Worksheet, ByVal
     usd = CDbl(fx.Cells(rowNo, usdCol).Value2): aud = CDbl(fx.Cells(rowNo, audCol).Value2)
     fx.Cells(rowNo, audCol).ClearContents
     fx.Cells(rowNo, usdCol).Value2 = usd + 1#
+    mFXCacheTestStage = "conflict_request"
+    mFXLoadStage = "": mFXLoadError = 0
     On Error Resume Next
     Call MMF為替_年データ追記(Year(CDate(dayValue)))
     errorNo = Err.Number: Err.Clear
     On Error GoTo Failed
-    If errorNo = 0 Or Not IsEmpty(fx.Cells(rowNo, audCol).Value2) Then GoTo Failed
+    If errorNo = 0 Or mFXLoadStage <> "cache_conflict" Then
+        mFXCacheTestStage = "conflict_unexpected"
+        If mFXLoadStage <> "" Then mFXCacheTestStage = mFXCacheTestStage & "_" & mFXLoadStage
+        mFXCacheTestError = mFXLoadError
+        GoTo Failed
+    End If
+    mFXCacheTestStage = "conflict_preservation"
+    If Not IsEmpty(fx.Cells(rowNo, audCol).Value2) Then GoTo Failed
     If CDbl(fx.Cells(rowNo, usdCol).Value2) <> usd + 1# Then GoTo Failed
     fx.Cells(rowNo, usdCol).Value2 = usd
+    mFXCacheTestStage = "injection_request"
+    mFXLoadStage = "": mFXLoadError = 0
     On Error Resume Next
     Call MMF為替_年データ追記(Year(CDate(dayValue)), True)
     errorNo = Err.Number: Err.Clear
     On Error GoTo Failed
-    If errorNo = 0 Or mFXLoadStage <> "fill_missing" Then GoTo Failed
+    If errorNo = 0 Or mFXLoadStage <> "fill_missing" Then
+        mFXCacheTestStage = "injection_unexpected"
+        If mFXLoadStage <> "" Then mFXCacheTestStage = mFXCacheTestStage & "_" & mFXLoadStage
+        mFXCacheTestError = mFXLoadError
+        GoTo Failed
+    End If
+    mFXCacheTestStage = "rollback_preservation"
     If Not IsEmpty(fx.Cells(rowNo, audCol).Value2) Then GoTo Failed
     If CDbl(fx.Cells(rowNo, usdCol).Value2) <> usd Then GoTo Failed
+    mFXCacheTestStage = "refill_request"
+    mFXLoadStage = "": mFXLoadError = 0
     Call MMF為替_年データ追記(Year(CDate(dayValue)))
+    mFXCacheTestStage = "refill_compare"
     If fx.Cells(fx.Rows.Count, 1).End(xlUp).Row <> lastRow Then GoTo Failed
     If Abs(CDbl(fx.Cells(rowNo, audCol).Value2) - aud) > 0.00000001 Then GoTo Failed
     If CDbl(fx.Cells(rowNo, usdCol).Value2) <> usd Then GoTo Failed
     mFXLoadStage = "": mFXLoadError = 0: mFXSourceDiagnostic = ""
     MMF為替_欠損補完実機試験 = True
+    Exit Function
 Failed:
+    If Err.Number <> 0 Then
+        mFXCacheTestError = Err.Number
+        If mFXLoadError <> 0 Then mFXCacheTestError = mFXLoadError
+        If mFXCacheTestStage = "refill_request" And mFXLoadStage <> "" Then _
+            mFXCacheTestStage = mFXCacheTestStage & "_" & mFXLoadStage
+    End If
 End Function
 
 ' Retain the legacy manual year selection (previous year + selected year).
@@ -783,6 +823,42 @@ Private Function MMF為替_再掲合成試験() As Boolean
     MMF為替_再掲合成試験 = True
 End Function
 
+' Retry only transient HTTP failures, before opening or modifying any workbook.
+Private Function MMF為替_HTTP再試行対象(ByVal errorNo As Long, ByVal status As Long) As Boolean
+    Select Case errorNo
+        Case -2147012894, -2147012889, -2147012867, -2147012744
+            MMF為替_HTTP再試行対象 = True
+    End Select
+    If errorNo <> 0 Then Exit Function
+    Select Case status
+        Case 408, 429, 500, 502, 503, 504
+            MMF為替_HTTP再試行対象 = True
+    End Select
+End Function
+
+Private Function MMF為替_HTTP取得(ByVal yearNo As Long) As Object
+    Dim http As Object, attempt As Long, status As Long, errorNo As Long, message As String
+    For attempt = 1 To 2
+        status = 0: errorNo = 0: message = ""
+        On Error Resume Next
+        Set http = CreateObject("MSXML2.ServerXMLHTTP.6.0")
+        If Err.Number = 0 Then http.setTimeouts 10000, 10000, 15000, 30000
+        If Err.Number = 0 Then http.Open "GET", "https://www.murc-kawasesouba.jp/fx/xls/murc_" & yearNo & ".xls", False
+        If Err.Number = 0 Then http.send
+        If Err.Number = 0 Then status = http.Status
+        errorNo = Err.Number: message = Err.Description: Err.Clear
+        On Error GoTo 0
+        If errorNo = 0 And status = 200 Then
+            Set MMF為替_HTTP取得 = http
+            Exit Function
+        End If
+        Set http = Nothing
+        If attempt = 2 Or Not MMF為替_HTTP再試行対象(errorNo, status) Then Exit For
+    Next attempt
+    If errorNo <> 0 Then Err.Raise errorNo, , message
+    Err.Raise vbObjectError + 708, , "配信元のHTTP応答：" & status
+End Function
+
 Private Sub MMF為替_年データ追記(ByVal yearNo As Long, Optional ByVal injectAfterFill As Boolean = False)
     Dim fx As Worksheet, src As Worksheet, downloaded As Workbook, priorSheet As Object
     Dim sourceView As ProtectedViewWindow, loadStage As String, sourceError As Long
@@ -814,11 +890,7 @@ Private Sub MMF為替_年データ追記(ByVal yearNo As Long, Optional ByVal in
     Set fso = CreateObject("Scripting.FileSystemObject")
     tempPath = fso.BuildPath(fso.GetSpecialFolder(2).Path, fso.GetTempName & ".xls")
     loadStage = "http"
-    Set http = CreateObject("MSXML2.ServerXMLHTTP.6.0")
-    http.setTimeouts 10000, 10000, 15000, 30000
-    http.Open "GET", "https://www.murc-kawasesouba.jp/fx/xls/murc_" & yearNo & ".xls", False
-    http.send
-    If http.Status <> 200 Then Err.Raise vbObjectError + 708, , "配信元のHTTP応答：" & http.Status
+    Set http = MMF為替_HTTP取得(yearNo)
     loadStage = "stream_open"
     Set stream = CreateObject("ADODB.Stream")
     stream.Type = 1
@@ -961,10 +1033,12 @@ NextSourceRow:
                         If targetRow = 0 Then
                             output(n, c) = rateValue
                         Else
+                            loadStage = "cache_conflict"
                             If MMF為替_既存セル補完候補(fx.Cells(targetRow, c).Value2, rateValue) Then
                                 If fx.Cells(targetRow, c).HasFormula Or fx.Cells(targetRow, c).MergeCells Then Err.Raise vbObjectError + 708, , "既存為替セルを安全に補完できません。"
                                 fillPlan.Add Array(targetRow, c, rateValue)
                             End If
+                            loadStage = "layout_source_dates"
                         End If
                     End If
                 End If
