@@ -35,3 +35,16 @@ class PrivateAcceptanceContracts(unittest.TestCase):
         self.assertIn("If CDbl(rate) <= 0# Then GoTo Failed", SCRIPT)
         self.assertIn("If Not IsEmpty(opening.Cells(r, c).Value2) Then GoTo Failed", SCRIPT)
         self.assertNotIn("Call MMF銘柄_取込実行(True)", SCRIPT)
+
+    def test_all_security_private_schema_separate_from_full_import(self):
+        for token in ("MMFLocalAllSecurityAcceptance", "MMFLocalAllSecurityFixture",
+                      "MMF_SYNTHETIC_ALL_SECURITY_PRIVATE_SCHEMA=PASS",
+                      "MMF_PRIVATE_ALL_SECURITY_SCHEMA=PASS", "MMF_PRIVATE_IMPORT_FX=NOT_RUN",
+                      "supportedRows <> trades.Count", "seen.Count <> expected.Count",
+                      "Call MMF銘柄_対象絞込(trades, openings, selected",
+                      "Synthetic all-security source changed"):
+            self.assertIn(token, SCRIPT)
+        block = SCRIPT[SCRIPT.index("Public Function MMFLocalAllSecurityAcceptance"):SCRIPT.index("Public Function MMFLocalAllSecurityFixture")]
+        self.assertNotIn("Call MMF銘柄_取込実行", block)
+        self.assertNotIn("SaveAs", block)
+        self.assertIn("Call MMF原本_保護ビューを閉じる(pv)", block)

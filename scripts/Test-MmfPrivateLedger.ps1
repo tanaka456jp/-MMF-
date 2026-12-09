@@ -26,6 +26,7 @@ $copy = Join-Path $work 'smoke.xlsm'
 $excel = $null
 $book = $null
 $sourceFixture = $null
+$allSchema = $false
 $stage = 'copy'
 try {
     Copy-Item -LiteralPath $template -Destination $copy
@@ -117,6 +118,160 @@ Public Function MMFLocalSyntheticFixture(ByVal path As String) As String
     wb.SaveAs Filename:=path, FileFormat:=xlOpenXMLWorkbook
     wb.Close False
     MMFLocalSyntheticFixture = "PASS"
+    Exit Function
+Failed:
+    On Error Resume Next
+    If Not wb Is Nothing Then wb.Close False
+End Function
+
+
+' This is a transient, local-only acceptance path. It deliberately does NOT
+' approve partial imports or invoke the interactive selection UI.
+Public Function MMFLocalAllSecurityAcceptance(ByVal path As String, Optional ByVal synthetic As Boolean = False) As String
+    Dim fs As Object, pv As ProtectedViewWindow, src As Workbook, bal As Worksheet, idx As Worksheet, raw As Worksheet
+    Dim trades As New Collection, openings As New Collection, scope As New Collection
+    Dim selected As Object, scoped As Object, expected As Object, seen As Object
+    Dim item As Variant, sc As Variant, key As String, code As String, sheetName As String, stage As String
+    Dim r As Long, rawRow As Long, n As Long, supportedRows As Long, totalRows As Long, c As Long
+    Dim coverageStart As Double, coverageEnd As Double, amount As Double, originalKind As String
+    On Error GoTo Failed
+    stage = "all_guard"
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    If mBusy Or mSmokeMode Or ThisWorkbook.ReadOnly Or Application.Workbooks.Count <> 1 Then GoTo Failed
+    If ThisWorkbook.Name <> "smoke.xlsm" Or Not fs.GetFileName(ThisWorkbook.Path) Like "mmf-excel-*" Then GoTo Failed
+    If Application.EnableEvents Or Application.DisplayAlerts Or Application.AutomationSecurity <> 3 Then GoTo Failed
+    stage = "all_open"
+    Set pv = MMF原本_保護ビューで開く(path)
+    Set src = pv.Workbook
+    Set bal = src.Worksheets("残高照合")
+    If Not MMF銘柄_全銘柄残高形式(bal) Then
+        Set bal = Nothing: Set src = Nothing
+        Call MMF原本_保護ビューを閉じる(pv)
+        MMFLocalAllSecurityAcceptance = "NOT_ALL_SECURITY"
+        Exit Function
+    End If
+    If src.Date1904 Then GoTo Failed
+    stage = "all_parse"
+    Call MMF銘柄_全銘柄原本解析(src, bal, trades, openings, scope, coverageStart)
+    Set idx = src.Worksheets("銘柄一覧")
+    coverageEnd = MMF銘柄_全銘柄期間日(idx.Cells(5, 8).Value2, "期末数量")
+    If coverageStart > coverageEnd Then GoTo Failed
+    stage = "all_scope"
+    Set scoped = CreateObject("Scripting.Dictionary"): Set selected = CreateObject("Scripting.Dictionary")
+    Set expected = CreateObject("Scripting.Dictionary"): Set seen = CreateObject("Scripting.Dictionary")
+    For Each sc In scope
+        code = MMF銘柄_選択キー(sc(0))
+        If scoped.Exists(code) Then GoTo Failed
+        scoped.Add code, sc
+    Next sc
+    For r = 6 To idx.Cells(idx.Rows.Count, 1).End(xlUp).Row
+        code = CStr(idx.Cells(r, 1).Value2)
+        If Not scoped.Exists(code) Then GoTo Failed
+        sc = scoped(code)
+        sheetName = CStr(idx.Cells(r, 3).Value2)
+        If MMF銘柄_選択キー(sc(2)) <> sheetName Then GoTo Failed
+        Set raw = src.Worksheets(sheetName)
+        n = MMF銘柄_全銘柄最終行(raw, 12) - 5
+        If n <> CLng(idx.Cells(r, 4).Value2) Or n <> CLng(sc(3)) Then GoTo Failed
+        If CDbl(sc(5)) <> CDbl(idx.Cells(r, 7).Value2) Or CDbl(sc(6)) <> CDbl(idx.Cells(r, 8).Value2) Then GoTo Failed
+        totalRows = totalRows + n
+        Select Case CStr(sc(7))
+            Case "取込対象"
+                selected.Add code & "|" & CStr(sc(4)), True
+                supportedRows = supportedRows + n
+                For rawRow = 6 To n + 5
+                    expected.Add sheetName & "|" & CStr(rawRow), code & "|" & CStr(sc(4))
+                Next rawRow
+            Case "未取込"
+                If Len(MMF銘柄_選択キー(sc(8))) = 0 Then GoTo Failed
+            Case Else: GoTo Failed
+        End Select
+    Next r
+    If scope.Count <> r - 6 Or supportedRows <> trades.Count Or openings.Count <> 2 * selected.Count Then GoTo Failed
+    If totalRows <> MMF銘柄_全銘柄最終行(src.Worksheets("取引一覧（統合）"), 16) - 5 Then GoTo Failed
+    stage = "all_rows"
+    For Each item In trades
+        sheetName = MMF銘柄_選択キー(item(16)): rawRow = CLng(item(17))
+        key = sheetName & "|" & CStr(rawRow)
+        If seen.Exists(key) Or Not expected.Exists(key) Then GoTo Failed
+        seen.Add key, True
+        If MMF銘柄_選択キー(item(0)) <> CStr(expected(key)) Then GoTo Failed
+        Set raw = src.Worksheets(sheetName)
+        If CStr(item(4)) <> CStr(raw.Cells(rawRow, 1).Value2) Or CStr(item(21)) <> CStr(raw.Cells(rawRow, 8).Value2) Then GoTo Failed
+        originalKind = CStr(raw.Cells(rawRow, 2).Value2)
+        If originalKind = "自動買付" Then originalKind = "買付"
+        If originalKind = "自動解約" Then originalKind = "売付"
+        If CStr(item(5)) <> originalKind Then GoTo Failed
+        For c = 3 To 5
+            If CStr(item(c + 3)) <> CStr(raw.Cells(rawRow, c).Value2) Then GoTo Failed
+        Next c
+        amount = MMF銘柄_数値(raw.Cells(rawRow, 6).Value2)
+        If CStr(item(2)) = "JPY" Then amount = MMF銘柄_数値(raw.Cells(rawRow, 7).Value2)
+        If CDbl(item(9)) <> amount Or CStr(item(10)) <> CStr(raw.Cells(rawRow, 7).Value2) Then GoTo Failed
+        If CStr(item(3)) <> MMF銘柄_原本口座候補(CStr(raw.Cells(rawRow, 10).Value2)) Then GoTo Failed
+    Next item
+    If seen.Count <> expected.Count Then GoTo Failed
+    stage = "all_selection"
+    If selected.Count > 0 Then
+        Call MMF銘柄_対象絞込(trades, openings, selected, coverageStart, coverageEnd, coverageStart, coverageEnd)
+        If trades.Count <> supportedRows Or openings.Count <> 2 * selected.Count Then GoTo Failed
+    End If
+    For Each item In openings
+        For c = 4 To 7
+            If Not IsEmpty(item(c)) Then GoTo Failed
+        Next c
+    Next item
+    If synthetic Then
+        If scope.Count <> 2 Or totalRows <> 2 Or supportedRows <> 1 Or selected.Count <> 1 Then GoTo Failed
+        If coverageStart <> CDbl(DateSerial(2024, 4, 1)) Then GoTo Failed
+    End If
+    If Not MMF銘柄_シート(REVIEW_SHEET) Is Nothing Or Not MMF銘柄_シート(OPENING_SHEET) Is Nothing Then GoTo Failed
+    Set raw = Nothing: Set idx = Nothing: Set bal = Nothing: Set src = Nothing
+    Call MMF原本_保護ビューを閉じる(pv)
+    MMFLocalAllSecurityAcceptance = "PASS_ALL_SECURITY_SCHEMA"
+    Exit Function
+Failed:
+    On Error Resume Next
+    If Not pv Is Nothing Then pv.Close
+    MMFLocalAllSecurityAcceptance = "FAIL_" & stage
+End Function
+
+Public Function MMFLocalAllSecurityFixture(ByVal path As String) As String
+    Dim fs As Object, wb As Workbook, idx As Worksheet, un As Worksheet, ev As Worksheet, bal As Worksheet, raw As Worksheet
+    Dim headers As Variant, code As String, acct As String, i As Long, d1 As Double, d2 As Double, dt As Double, receipt As Double
+    On Error GoTo Failed
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    If ThisWorkbook.Name <> "smoke.xlsm" Or Not fs.GetFileName(ThisWorkbook.Path) Like "mmf-excel-*" Then GoTo Failed
+    If path <> fs.BuildPath(ThisWorkbook.Path, "synthetic-all-security.xlsx") Or fs.FileExists(path) Then GoTo Failed
+    d1 = CDbl(DateSerial(2024, 6, 28)): d2 = CDbl(DateSerial(2024, 9, 30))
+    dt = d1: receipt = CDbl(DateSerial(2024, 7, 2))
+    Set wb = Application.Workbooks.Add(xlWBATWorksheet)
+    Set idx = wb.Worksheets(1): idx.Name = "銘柄一覧"
+    Set un = wb.Worksheets.Add(After:=idx): un.Name = "取引一覧（統合）"
+    Set ev = wb.Worksheets.Add(After:=un): ev.Name = "残高明細"
+    Set bal = wb.Worksheets.Add(After:=ev): bal.Name = "残高照合"
+    headers = Array("約定日", "取引区分", "買付数量", "買付単価", "売付数量", "外貨約定額", "円貨約定額", "受渡日", "原本の金額欄", "備考", "出典PDF", "PDF頁")
+    idx.Range("A5:I5").Value = Array("銘柄コード", "銘柄名（最終確認名）", "台帳シート名", "取引件数", "配当・分配・利金", "その他記録", "期首数量（2024/3/29）", "期末数量（2024/9/30）", "状況")
+    un.Range("A5:L5").Value = headers
+    un.Range("M5:P5").Value = Array("銘柄コード", "銘柄名", "口座区分", "通貨")
+    ev.Range("A5:I5").Value = Array("基準日", "銘柄コード", "銘柄名", "保有数量", "原本数量", "原本銘柄名", "原本記載（参考）", "出典PDF", "PDF頁")
+    bal.Range("A5:J5").Value = Array("基準日", "銘柄コード", "銘柄名", "前期残高", "増減数量", "原本期末残高", "差異", "判定", "前期出典", "当期出典")
+    For i = 1 To 2
+        code = "SYN" & CStr(i): acct = IIf(i = 1, "一般口座", "NISA（成長）")
+        Set raw = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count)): raw.Name = code
+        raw.Range("A1").Value2 = code: raw.Range("A2").Value2 = code & "｜2024/04/01～2024/09/30｜fixture"
+        raw.Range("A5:L5").Value = headers
+        raw.Range("A6:L6").Value = Array(dt, "自動買付", 10#, 100#, Empty, Empty, 1000#, receipt, "fixture", acct, "fixture.pdf", 1)
+        idx.Cells(i + 5, 1).Resize(1, 9).Value = Array(code, code, code, 1, 0, 0, 0, 10, "取引あり")
+        un.Cells(i + 5, 1).Resize(1, 12).Value2 = raw.Range("A6:L6").Value2
+        un.Cells(i + 5, 13).Resize(1, 4).Value = Array(code, code, acct, "JPY")
+        ev.Cells(i + 5, 1).Resize(1, 9).Value = Array(d2, code, code, 10, "10", code, "fixture", "fixture.pdf", 1)
+        bal.Cells(2 * i + 4, 1).Resize(1, 10).Value = Array(d1, code, code, 0, 0, 0, 0, "一致", "fixture.pdf", "fixture.pdf")
+        bal.Cells(2 * i + 5, 1).Resize(1, 10).Value = Array(d2, code, code, 0, 10, 10, 0, "一致", "fixture.pdf", "fixture.pdf")
+    Next i
+    wb.SaveAs Filename:=path, FileFormat:=xlOpenXMLWorkbook
+    wb.Close False
+    MMFLocalAllSecurityFixture = "PASS"
     Exit Function
 Failed:
     On Error Resume Next
@@ -253,16 +408,34 @@ End Function
         $scopeResult = [string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMF銘柄_対象選択自己試験")
         if ($scopeResult -cne 'PASS') { throw ('Native scope selection fixture: ' + $scopeResult) }
         Write-Output 'MMF_NATIVE_SCOPE_SELECTION=PASS'
+        $stage = 'synthetic all-security protected-view fixture'
+        $allFixture = Join-Path $work 'synthetic-all-security.xlsx'
+        if ([string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMFLocalAllSecurityFixture", $allFixture) -cne 'PASS') { throw 'All-security fixture creation failed' }
+        $allHash = (Get-FileHash -LiteralPath $allFixture -Algorithm SHA256).Hash
+        $allResult = [string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMFLocalAllSecurityAcceptance", $allFixture, $true)
+        if ($allResult -cne 'PASS_ALL_SECURITY_SCHEMA') { throw ('All-security acceptance failed: ' + $allResult) }
+        if ((Get-FileHash -LiteralPath $allFixture -Algorithm SHA256).Hash -ne $allHash) { throw 'Synthetic all-security source changed' }
+        Write-Output 'MMF_SYNTHETIC_ALL_SECURITY_PRIVATE_SCHEMA=PASS'
         $stage = 'synthetic fixture'
         $sourcePath = Join-Path $work 'synthetic-private.xlsx'
         if ([string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMFLocalSyntheticFixture", $sourcePath) -cne 'PASS') { throw 'Fixture creation failed' }
         $sourceHash = (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash
     }
-    $stage = 'local import and FX acceptance'
-    $result = [string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMFLocalPrivateAcceptance", $sourcePath, [bool]$Synthetic)
-    if ($result -cne 'PASS') {
-        if ($result -cmatch '^FAIL_(guard|startup|import|source_comparison|fx_acquisition|fx_comparison|synthetic_expected|no_unconfirmed_cost)$') { $stage = $result }
-        throw 'Private acceptance not passed'
+    $stage = 'local schema detection'
+    $allResult = [string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMFLocalAllSecurityAcceptance", $sourcePath, $false)
+    if ($allResult -ceq 'PASS_ALL_SECURITY_SCHEMA') {
+        if ($Synthetic) { throw 'Legacy fixture unexpectedly identified as all-security' }
+        $allSchema = $true
+    } elseif ($allResult -ceq 'NOT_ALL_SECURITY') {
+        $stage = 'local import and FX acceptance'
+        $result = [string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMFLocalPrivateAcceptance", $sourcePath, [bool]$Synthetic)
+        if ($result -cne 'PASS') {
+            if ($result -cmatch '^FAIL_(guard|startup|import|source_comparison|fx_acquisition|fx_comparison|synthetic_expected|no_unconfirmed_cost)$') { $stage = $result }
+            throw 'Private acceptance not passed'
+        }
+    } else {
+        if ($allResult -cmatch '^FAIL_all_(guard|open|parse|scope|rows|selection)$') { $stage = $allResult }
+        throw 'Private all-security schema acceptance not passed'
     }
 } catch {
     throw ('Private acceptance failed at stage: ' + $stage + '; HRESULT: ' + $_.Exception.HResult)
@@ -280,6 +453,11 @@ End Function
     }
 }
 if ($Synthetic) { Write-Output 'MMF_SYNTHETIC_PRIVATE_IMPORT_FX=PASS' }
+elseif ($allSchema) {
+    Write-Output 'MMF_PRIVATE_ALL_SECURITY_SCHEMA=PASS'
+    Write-Output 'MMF_PRIVATE_IMPORT_FX=NOT_RUN'
+    Write-Output 'MMF_PRIVATE_COST_CALCULATION=NOT_RUN'
+}
 else {
     Write-Output 'MMF_PRIVATE_IMPORT_FX=PASS'
     Write-Output 'MMF_PRIVATE_COST_CALCULATION=NOT_RUN'
