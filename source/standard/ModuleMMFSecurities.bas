@@ -1595,11 +1595,235 @@ Invalid:
     Err.Raise vbObjectError + 967, , "全銘柄形式の原本照合が不一致です。銘柄コード：" & code & "（元台帳は変更しません）"
 End Sub
 
+
+' Import selection only operates on fully validated native records. Never edits the original.
+Private Function MMF銘柄_選択キー(ByVal value As Variant) As String
+    Dim t As String
+    t = CStr(value)
+    If Left$(t, 1) = "'" Then t = Mid$(t, 2)
+    MMF銘柄_選択キー = t
+End Function
+
+Private Function MMF銘柄_範囲行キー(ByVal item As Variant, ByVal allSecurity As Boolean) As String
+    MMF銘柄_範囲行キー = MMF銘柄_選択キー(item(0))
+    If allSecurity Then MMF銘柄_範囲行キー = MMF銘柄_範囲行キー & "|" & CStr(item(4))
+End Function
+
+' Retain opening quantity evidence but never infer acquisition cost or account allocation.
+' For a later start, carry forward only pre-start transaction quantities (trade-date basis).
+Private Sub MMF銘柄_対象絞込(ByRef trades As Collection, ByRef openings As Collection, _
+                            ByVal selected As Object, ByVal startDay As Double, ByVal endDay As Double, _
+                            ByVal sourceStart As Double, ByVal sourceEnd As Double)
+    Dim keptTrades As New Collection, keptOpening As New Collection
+    Dim totalBefore As Object, accountBefore As Object, counts As Object, available As Object
+    Dim item As Variant, key As Variant, code As String, acctKey As String, d As Double, delta As Double, v As Double
+    If startDay < sourceStart Or endDay > sourceEnd Or startDay > endDay Or startDay <> Fix(startDay) Or endDay <> Fix(endDay) Then _
+        Err.Raise vbObjectError + 967, , "対象期間は原本の収録期間内で指定してください。"
+    If selected.Count = 0 Then Err.Raise vbObjectError + 967, , "取込銘柄を1件以上選択してください。"
+    Set totalBefore = CreateObject("Scripting.Dictionary"): Set accountBefore = CreateObject("Scripting.Dictionary")
+    Set counts = CreateObject("Scripting.Dictionary"): Set available = CreateObject("Scripting.Dictionary")
+    For Each item In openings
+        code = MMF銘柄_選択キー(item(0))
+        If Not available.Exists(code) Then available.Add code, True
+    Next item
+    For Each key In selected.Keys
+        If Not available.Exists(CStr(key)) Then Err.Raise vbObjectError + 967, , "取込未対応の銘柄が選択されています。"
+        totalBefore.Add CStr(key), 0#: counts.Add CStr(key), 0&
+    Next key
+    For Each item In trades
+        code = MMF銘柄_選択キー(item(0))
+        If selected.Exists(code) Then
+            d = MMF銘柄_差分日(item(4))
+            If d < startDay Then
+                delta = MMF銘柄_数値(item(6)) - MMF銘柄_数値(item(8))
+                totalBefore(code) = CDbl(totalBefore(code)) + delta
+                acctKey = code & Chr$(30) & CStr(item(3))
+                If Not accountBefore.Exists(acctKey) Then accountBefore.Add acctKey, 0#
+                accountBefore(acctKey) = CDbl(accountBefore(acctKey)) + delta
+            ElseIf d <= endDay Then
+                keptTrades.Add item
+                counts(code) = CLng(counts(code)) + 1
+            End If
+        End If
+    Next item
+    For Each item In openings
+        code = MMF銘柄_選択キー(item(0))
+        If selected.Exists(code) Then
+            If Not IsEmpty(item(9)) Then
+                If MMF銘柄_無取引日(item(9)) < endDay Then Err.Raise vbObjectError + 967, , "無取引銘柄の原本基準日を超えています：" & code
+            End If
+            v = MMF銘柄_数値(item(8)) + CDbl(totalBefore(code))
+            If v < -0.000001 Then Err.Raise vbObjectError + 967, , "対象開始前の数量が負になります。移管等の履歴を確認してください：" & code
+            If Abs(v) < 0.000001 Then v = 0#
+            item(8) = v
+            ' An existing account-specific quantity reference may be carried forward, not invented.
+            If Not IsEmpty(item(10)) Then
+                acctKey = code & Chr$(30) & CStr(item(3))
+                v = MMF銘柄_数値(item(10))
+                If accountBefore.Exists(acctKey) Then v = v + CDbl(accountBefore(acctKey))
+                If v < -0.000001 Then Err.Raise vbObjectError + 967, , "口座別の対象開始数量が負になります：" & code
+                If Abs(v) < 0.000001 Then v = 0#
+                item(10) = v
+            End If
+            If CLng(counts(code)) = 0 Then item(9) = endDay
+            item(4) = Empty: item(5) = Empty: item(6) = Empty: item(7) = Empty
+            keptOpening.Add item
+        End If
+    Next item
+    If keptOpening.Count <> 2 * selected.Count Then Err.Raise vbObjectError + 967, , "選択銘柄の両口座情報が不一致です。"
+    Set trades = keptTrades: Set openings = keptOpening
+End Sub
+
+Private Function MMF銘柄_選択日入力(ByVal prompt As String, ByVal defaultDay As Double) As Double
+    Dim result As Variant, t As String
+    result = Application.InputBox(prompt, "取込対象期間（約定日）", Format$(CDate(defaultDay), "yyyy/mm/dd"), Type:=2)
+    If VarType(result) = vbBoolean Then Err.Raise vbObjectError + 967, , "取込対象の選択を中止しました。"
+    t = Trim$(CStr(result))
+    If Not t Like "####/##/##" Then Err.Raise vbObjectError + 967, , "日付は yyyy/mm/dd 形式で入力してください。"
+    MMF銘柄_選択日入力 = MMF銘柄_全銘柄期間日("日（" & t & "）", "日")
+End Function
+
+Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As Collection, ByRef scope As Collection, _
+                            ByVal allSecurity As Boolean, ByVal sourceStart As Double, ByVal sourceEnd As Double, _
+                            ByRef startDay As Double, ByRef endDay As Double, ByRef limited As Boolean)
+    Dim ws As Worksheet, picked As Range, allowed As Range, overlap As Range, cell As Range
+    Dim eligible As Object, selected As Object, countRaw As Object, countKept As Object, endQty As Object, beginQty As Object
+    Dim updatedScope As New Collection, item As Variant, key As Variant, code As String, rowNo As Long, pass As Long
+    Dim lastEligible As Long, oldAlerts As Boolean, oldScreen As Boolean, message As String, previousCount As Long
+    Dim errNo As Long, errText As String
+    oldAlerts = Application.DisplayAlerts: oldScreen = Application.ScreenUpdating
+    On Error GoTo Failed
+    If Not MMF銘柄_シート("取込対象選択") Is Nothing Then Err.Raise vbObjectError + 967, , "取込対象選択シートが既にあります。"
+    Set eligible = CreateObject("Scripting.Dictionary"): Set selected = CreateObject("Scripting.Dictionary")
+    Set countRaw = CreateObject("Scripting.Dictionary"): Set countKept = CreateObject("Scripting.Dictionary")
+    Set endQty = CreateObject("Scripting.Dictionary"): Set beginQty = CreateObject("Scripting.Dictionary")
+    For Each item In openings
+        code = MMF銘柄_選択キー(item(0))
+        If Not eligible.Exists(code) Then
+            eligible.Add code, item
+            countRaw.Add code, 0&: endQty.Add code, CDbl(item(8))
+        End If
+    Next item
+    For Each item In trades
+        code = MMF銘柄_選択キー(item(0))
+        countRaw(code) = CLng(countRaw(code)) + 1
+        endQty(code) = CDbl(endQty(code)) + MMF銘柄_数値(item(6)) - MMF銘柄_数値(item(8))
+    Next item
+    If scope.Count = 0 Then
+        For Each key In eligible.Keys
+            item = eligible(key)
+            scope.Add Array(item(0), item(1), Empty, countRaw(key), item(2), item(8), endQty(key), "取込対象", "期首・口座配分・金額確認待ち")
+        Next key
+    End If
+    previousCount = eligible.Count
+    Set ws = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    ws.Name = "取込対象選択"
+    ws.Range("A1").Value2 = "取込対象の銘柄選択"
+    ws.Range("A2").Value2 = "A列の取込可能な銘柄コードを選択。全件は初期選択のままOK、個別はCtrlキーで複数選択。"
+    ws.Range("A3").Value2 = "原本収録範囲：" & Format$(CDate(sourceStart), "yyyy/mm/dd") & " ～ " & Format$(CDate(sourceEnd), "yyyy/mm/dd")
+    ws.Range("A4:F4").Value = Array("選択用コード", "銘柄名", "通貨", "原本取引数", "状態", "理由")
+    rowNo = 5
+    For pass = 1 To 2
+        For Each item In scope
+            code = MMF銘柄_範囲行キー(item, allSecurity)
+            If (pass = 1 And eligible.Exists(code)) Or (pass = 2 And Not eligible.Exists(code)) Then
+                ws.Cells(rowNo, 1).Value2 = "'" & code
+                ws.Cells(rowNo, 2).Value2 = item(1)
+                ws.Cells(rowNo, 3).Value2 = item(4)
+                ws.Cells(rowNo, 4).Value2 = item(3)
+                ws.Cells(rowNo, 5).Value2 = IIf(pass = 1, "取込可能", "未対応")
+                ws.Cells(rowNo, 6).Value2 = item(8)
+                rowNo = rowNo + 1
+            End If
+        Next item
+        If pass = 1 Then lastEligible = rowNo - 1
+    Next pass
+    If lastEligible < 5 Or lastEligible - 4 <> eligible.Count Then Err.Raise vbObjectError + 967, , "選択可能銘柄の一覧が不一致です。"
+    ws.Range("A4:F4").Interior.Color = RGB(31, 70, 95): ws.Range("A4:F4").Font.Color = vbWhite
+    ws.Columns("A").ColumnWidth = 24: ws.Columns("B").ColumnWidth = 48
+    ws.Columns("C:E").ColumnWidth = 15: ws.Columns("F").ColumnWidth = 48
+    ws.Range("A5:A" & lastEligible).Interior.Color = RGB(255, 244, 202)
+    ws.Protect Password:="1234"
+    ws.Activate
+    Application.ScreenUpdating = True
+    Set allowed = ws.Range("A5:A" & lastEligible)
+    allowed.Select
+    On Error Resume Next
+    Set picked = Application.InputBox("A列の黄色い銘柄コードを選択（Ctrlで複数）。全件はそのままOK。未対応行は選択不可。", _
+                                    "取込対象銘柄", allowed.Address, Type:=8)
+    On Error GoTo Failed
+    If picked Is Nothing Then Err.Raise vbObjectError + 967, , "取込対象の選択を中止しました。"
+    If Not picked.Parent Is ws Then Err.Raise vbObjectError + 967, , "取込対象選択シートのA列を選択してください。"
+    Set overlap = Application.Intersect(picked, allowed)
+    If overlap Is Nothing Then Err.Raise vbObjectError + 967, , "取込可能な銘柄コードを選択してください。"
+    If overlap.CountLarge <> picked.CountLarge Then Err.Raise vbObjectError + 967, , "取込未対応行または選択欄以外を選択しています。"
+    For Each cell In overlap.Cells
+        code = MMF銘柄_文字(cell.Value2)
+        If Not eligible.Exists(code) Then Err.Raise vbObjectError + 967, , "取込未対応銘柄です。"
+        If Not selected.Exists(code) Then selected.Add code, True
+    Next cell
+    startDay = MMF銘柄_選択日入力("取込開始日を入力（約定日・両端含む）。開始前の取得費は期首確認で実額入力します。", sourceStart)
+    endDay = MMF銘柄_選択日入力("取込終了日を入力（約定日・両端含む）。", sourceEnd)
+    limited = (selected.Count <> scope.Count Or startDay <> sourceStart Or endDay <> sourceEnd)
+    Call MMF銘柄_対象絞込(trades, openings, selected, startDay, endDay, sourceStart, sourceEnd)
+    For Each item In openings
+        code = MMF銘柄_選択キー(item(0))
+        If Not beginQty.Exists(code) Then
+            beginQty.Add code, item(8): countKept.Add code, 0&
+        End If
+    Next item
+    For Each item In trades
+        code = MMF銘柄_選択キー(item(0))
+        countKept(code) = CLng(countKept(code)) + 1
+    Next item
+    For Each item In scope
+        code = MMF銘柄_範囲行キー(item, allSecurity)
+        If selected.Exists(code) Then
+            item(7) = "取込対象"
+            item(8) = "対象期間 " & countKept(code) & "件／開始参考数量 " & Format$(CDbl(beginQty(code)), "0.########")
+        ElseIf eligible.Exists(code) Then
+            item(7) = "対象外（選択）": item(8) = "ユーザーが選択しなかった銘柄"
+        End If
+        updatedScope.Add item
+    Next item
+    message = Format$(CDate(startDay), "yyyy/mm/dd") & " ～ " & Format$(CDate(endDay), "yyyy/mm/dd") & vbCrLf & _
+              "取込 " & selected.Count & "銘柄／" & trades.Count & "件、原本全" & scope.Count & "銘柄" & vbCrLf & _
+              "開始前の取得費と口座配分は自動確定しません。対象外・未対応銘柄は原本取込範囲に記録します。"
+    If MsgBox(message & vbCrLf & "この範囲で取り込みますか？", vbYesNo + vbDefaultButton2 + vbQuestion, "取込範囲の確定") <> vbYes Then _
+        Err.Raise vbObjectError + 967, , "取込対象の選択を中止しました。"
+    Set scope = updatedScope
+    Application.DisplayAlerts = False
+    ws.Delete
+    Application.DisplayAlerts = oldAlerts: Application.ScreenUpdating = oldScreen
+    Exit Sub
+Failed:
+    errNo = Err.Number: errText = Err.Description
+    On Error Resume Next
+    Application.DisplayAlerts = False
+    If Not ws Is Nothing Then ws.Delete
+    Application.DisplayAlerts = oldAlerts: Application.ScreenUpdating = oldScreen
+    On Error GoTo 0
+    Err.Raise errNo, , errText
+End Sub
+
+' Persisted scope is not an ordinary full-history delta baseline.
+Private Sub MMF銘柄_限定取込差分停止()
+    Dim ws As Worksheet
+    Set ws = MMF銘柄_シート("原本取込範囲")
+    If ws Is Nothing Then Exit Sub
+    If CStr(ws.Range("O1").Value2) = "対象限定" Then
+        If ws.Range("O2").HasFormula Or CStr(ws.Range("O2").Value2) <> "いいえ" Then _
+            Err.Raise vbObjectError + 972, , "期間・銘柄限定取込の追加取込は未対応です。全履歴を含む原本から別ブックで取り込んでください。"
+    End If
+End Sub
+
 Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As ProtectedViewWindow)
     Dim raw As Worksheet, balance As Worksheet, review As Worksheet, opening As Worksheet, ix As Worksheet
     Dim headers As Variant, balanceHeaders As Variant, meta As Variant, a As Variant, data() As Variant
     Dim allTrades As New Collection, allOpening As New Collection, item As Variant
     Dim scope As New Collection, scopeWs As Worksheet, partialScope As Boolean
+    Dim allSecurity As Boolean, limited As Boolean, sourceStart As Double, sourceEnd As Double, selectedStart As Double, selectedEnd As Double
+    Dim coverageDay As Double
     Dim c As Long, r As Long, k As Long, last As Long, outRow As Long, n As Long
     Dim label As String, ccy As String, code As String, kind As String, note As String, page As String
     Dim qty As Double, dt As Double, prior As Double, expected As Double, detail As String
@@ -1621,19 +1845,16 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
     Set balance = source.Worksheets("残高照合")
     On Error GoTo Failed
     If balance Is Nothing Then Err.Raise vbObjectError + 967, , "原本の残高照合シートがありません。"
-    If MMF銘柄_全銘柄残高形式(balance) Then
-        If Not MMF銘柄_シート("原本取込範囲") Is Nothing Then Err.Raise vbObjectError + 967, , "取込範囲が既にあります。上書きしません。"
+    If Not MMF銘柄_シート("原本取込範囲") Is Nothing Then Err.Raise vbObjectError + 967, , "取込範囲が既にあります。上書きしません。"
+    allSecurity = MMF銘柄_全銘柄残高形式(balance)
+    If allSecurity Then
+        sourceStart = MMF銘柄_全銘柄期間日(source.Worksheets("銘柄一覧").Cells(5, 7).Value2, "期首数量") + 1#
+        sourceEnd = MMF銘柄_全銘柄期間日(source.Worksheets("銘柄一覧").Cells(5, 8).Value2, "期末数量")
         Call MMF銘柄_全銘柄原本解析(source, balance, allTrades, allOpening, scope)
         n = allOpening.Count \ 2
         partialScope = (n <> scope.Count)
         If n = 0 Then Err.Raise vbObjectError + 967, , "全銘柄形式の残高は照合済みですが、計算対応銘柄がありません。NISA・数量異動・無取引等は別途対応が必要です。"
-        If partialScope Then
-            If mSmokeMode Then Err.Raise vbObjectError + 967, , "全銘柄形式：一部未対応。自動試験では部分取込を承認しません。"
-            If MsgBox("全" & scope.Count & "銘柄の原本残高を照合しました。" & vbCrLf & "現在取込可能：" & n & "銘柄／未対応：" & scope.Count - n & "銘柄" & vbCrLf & _
-                "NISA・数量異動・無取引等は別処理が必要です。全銘柄の計算ではありません。" & vbCrLf & _
-                "はい：対応銘柄のみ取込、残りは「原本取込範囲」に記録。いいえ：中止。", vbYesNo + vbDefaultButton2 + vbExclamation) <> vbYes Then _
-                Err.Raise vbObjectError + 967, , "部分取込を中止しました。"
-        End If
+        If partialScope And mSmokeMode Then Err.Raise vbObjectError + 967, , "全銘柄形式：一部未対応。自動試験では部分取込を承認しません。"
         GoTo ParsedNative
     End If
     If MMF銘柄_口座別残高形式(balance) Then
@@ -1729,8 +1950,25 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
     Next raw
     If n = 0 Then Err.Raise vbObjectError + 967, , "対応する銘柄別台帳がありません。"
 ParsedNative:
+    If Not allSecurity Then
+        For r = 6 To balance.Cells(balance.Rows.Count, "A").End(xlUp).Row
+            coverageDay = MMF銘柄_差分日(balance.Cells(r, 1).Value2)
+            If sourceStart = 0# Or coverageDay < sourceStart Then sourceStart = coverageDay
+            If coverageDay > sourceEnd Then sourceEnd = coverageDay
+        Next r
+        If sourceStart > 0# Then sourceStart = CDbl(DateSerial(Year(CDate(sourceStart)), 3 * ((Month(CDate(sourceStart)) - 1) \ 3) + 1, 1))
+    End If
+    For Each item In allTrades
+        If sourceStart = 0# Or CDbl(item(4)) < sourceStart Then sourceStart = CDbl(item(4))
+    Next item
     Set raw = Nothing: Set balance = Nothing: Set source = Nothing
     Call MMF原本_保護ビューを閉じる(sourceView)
+    If Not mSmokeMode Then
+        If sourceStart < 61# Or sourceEnd < sourceStart Then Err.Raise vbObjectError + 967, , "原本収録期間が特定できません。"
+        Call MMF銘柄_選択画面(allTrades, allOpening, scope, allSecurity, sourceStart, sourceEnd, selectedStart, selectedEnd, limited)
+        n = allOpening.Count \ 2
+        partialScope = (n <> scope.Count)
+    End If
 
     If mSmokeDiagnostic Then mSmokeStage = "native_review"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
@@ -1824,7 +2062,15 @@ ParsedNative:
         scopeWs.Name = "原本取込範囲"
         scopeWs.Range("A1").Value2 = "全銘柄原本の取込範囲（残高照合済み・取得費未確定）"
         scopeWs.Range("A2").Value2 = "全" & scope.Count & "銘柄／取込対象" & n & "銘柄／未取込" & scope.Count - n & "銘柄。未取込銘柄を申告資料に含めないでください。"
-        scopeWs.Range("A4:I4").Value = Array("銘柄コード", "銘柄名", "原本シート", "原本取引数", "通貨", "期首総数量", "期末総数量", "取込状態", "理由・確認事項")
+        If selectedStart > 0# Then
+            scopeWs.Range("A3").Value2 = "対象期間（約定日・両端含む）：" & Format$(CDate(selectedStart), "yyyy/mm/dd") & " ～ " & Format$(CDate(selectedEnd), "yyyy/mm/dd") & "／" & allTrades.Count & "件"
+            scopeWs.Range("M1:O1").Value = Array("選択開始日", "選択終了日", "対象限定")
+            scopeWs.Range("M2:N2").Value2 = Array(selectedStart, selectedEnd)
+            scopeWs.Range("M2:N2").NumberFormat = "yyyy/mm/dd"
+            scopeWs.Range("O2").Value2 = IIf(limited, "はい", "いいえ")
+            scopeWs.Columns("M:O").ColumnWidth = 16
+        End If
+        scopeWs.Range("A4:I4").Value = Array("銘柄コード", "銘柄名", "原本シート", "原本取引数", "通貨", "原本期首総数量", "原本期末総数量", "取込状態", "理由・確認事項")
         ReDim data(1 To scope.Count, 1 To 9)
         For r = 1 To scope.Count
             item = scope(r)
@@ -1839,12 +2085,12 @@ ParsedNative:
         scopeWs.Columns("D:H").ColumnWidth = 16: scopeWs.Columns("I").ColumnWidth = 55
         scopeWs.Range("A4:I" & 4 + scope.Count).AutoFilter
         scopeWs.Protect Password:="1234", AllowFiltering:=True
-        If partialScope Then
+        If selectedStart > 0# Then
             review.Unprotect Password:="1234"
-            review.Range("A3").Value2 = "部分取込：全" & scope.Count & "銘柄中" & n & "銘柄のみ。原本取込範囲を参照。期首・口座・金額確認後に計算。"
+            review.Range("A3").Value2 = "対象：" & Format$(CDate(selectedStart), "yyyy/mm/dd") & " ～ " & Format$(CDate(selectedEnd), "yyyy/mm/dd") & "（約定日）／" & n & "銘柄。原本取込範囲を参照。"
             review.Protect Password:="1234", AllowFiltering:=True
             opening.Unprotect Password:="1234"
-            opening.Range("A3").Value2 = "部分取込：" & n & "銘柄のみ。E:Gを口座別実額入力。移管履歴と簿価を確認。未取込は原本取込範囲を参照。"
+            opening.Range("A3").Value2 = "開始日 " & Format$(CDate(selectedStart), "yyyy/mm/dd") & " の取引前数量・外貨簿価・円貨簿価をE:Gに口座別実額入力。Iは開始前の明細増減反映後の参考数量。"
             opening.Protect Password:="1234"
         End If
     End If
@@ -2310,6 +2556,14 @@ Public Sub MMF銘柄_繰越読込()
     Dim started As Boolean, committed As Boolean, msg As String, staged() As Variant
     If mBusy Then Exit Sub
     On Error GoTo Failed
+    Dim scopeCheck As Worksheet, chosenDay As Double
+    Set scopeCheck = MMF銘柄_シート("原本取込範囲")
+    If Not scopeCheck Is Nothing Then
+        If CStr(scopeCheck.Range("M1").Value2) = "選択開始日" Then
+            chosenDay = MMF銘柄_差分日(scopeCheck.Range("M2").Value2)
+            If Month(CDate(chosenDay)) <> 1 Or Day(CDate(chosenDay)) <> 1 Then Err.Raise vbObjectError + 970, , "前年簿価の繰越は1月1日開始の対象期間のみ対応します。"
+        End If
+    End If
     Set ix = MMF銘柄_一覧取得()
     Set ws = MMF銘柄_シート(OPENING_SHEET)
     Set review = MMF銘柄_シート(REVIEW_SHEET)
@@ -2672,6 +2926,7 @@ Public Sub MMF銘柄_差分候補()
     Dim oldEvents As Boolean, oldAlerts As Boolean, oldSecurity As Long, captured As Boolean, msg As String
     If mBusy Then Exit Sub
     On Error GoTo Failed
+    Call MMF銘柄_限定取込差分停止
     Call MMF移管_通常処理停止
     Set ix = MMF銘柄_一覧取得()
     Set review = MMF銘柄_シート(REVIEW_SHEET)
@@ -7145,4 +7400,49 @@ Failed:
     On Error Resume Next
     If Not wb Is Nothing Then wb.Close SaveChanges:=False
     MMF銘柄_全銘柄形式自己試験 = "FAIL_" & stage
+End Function
+
+
+Public Function MMF銘柄_対象選択自己試験() As String
+    Dim t As New Collection, o As New Collection, picked As Object, item As Variant, i As Long, a As Double, b As Double, c As Double
+    Dim stage As String, rejected As Boolean
+    On Error GoTo Failed
+    a = CDbl(DateSerial(2024, 1, 1)): b = CDbl(DateSerial(2024, 2, 1)): c = CDbl(DateSerial(2024, 3, 1))
+    Set picked = CreateObject("Scripting.Dictionary"): picked.Add "A|JPY", True
+    For i = 1 To 2
+        o.Add Array("'A|JPY", "'A", "JPY", IIf(i = 1, "一般口座", "特定口座"), Empty, Empty, Empty, Empty, 100#, Empty, IIf(i = 1, 100#, 0#))
+        o.Add Array("'B|JPY", "'B", "JPY", IIf(i = 1, "一般口座", "特定口座"), Empty, Empty, Empty, Empty, 20#, Empty, Empty)
+    Next i
+    t.Add Array("'A|JPY", "'A", "JPY", "一般口座", a, "買", 30#, Empty, Empty)
+    t.Add Array("'A|JPY", "'A", "JPY", "一般口座", b, "売", Empty, Empty, 5#)
+    t.Add Array("'A|JPY", "'A", "JPY", "一般口座", c, "買", 10#, Empty, Empty)
+    t.Add Array("'B|JPY", "'B", "JPY", "一般口座", b, "売", Empty, Empty, 10#)
+    stage = "inclusive"
+    Call MMF銘柄_対象絞込(t, o, picked, b, b, a, c)
+    If t.Count <> 1 Or o.Count <> 2 Then GoTo Failed
+    item = t(1): If item(4) <> b Or item(8) <> 5# Then GoTo Failed
+    item = o(1): If item(8) <> 130# Or item(10) <> 130# Then GoTo Failed
+    If Not IsEmpty(item(4)) Or Not IsEmpty(item(5)) Or Not IsEmpty(item(6)) Then GoTo Failed
+    item = o(2): If item(8) <> 130# Or item(10) <> 0# Then GoTo Failed
+    stage = "empty_period"
+    Call MMF銘柄_対象絞込(t, o, picked, c, c, b, c)
+    If t.Count <> 0 Or o.Count <> 2 Then GoTo Failed
+    item = o(1): If item(8) <> 125# Or item(9) <> c Or item(10) <> 125# Then GoTo Failed
+    stage = "invalid_range"
+    On Error Resume Next
+    Call MMF銘柄_対象絞込(t, o, picked, a, c, b, c)
+    rejected = (Err.Number <> 0): Err.Clear
+    On Error GoTo Failed
+    If Not rejected Then GoTo Failed
+    stage = "unknown_security"
+    picked.Add "C|JPY", True
+    On Error Resume Next
+    Call MMF銘柄_対象絞込(t, o, picked, c, c, b, c)
+    rejected = (Err.Number <> 0): Err.Clear
+    On Error GoTo Failed
+    If Not rejected Then GoTo Failed
+    MMF銘柄_対象選択自己試験 = "PASS"
+    Exit Function
+Failed:
+    MMF銘柄_対象選択自己試験 = "FAIL_" & stage
 End Function

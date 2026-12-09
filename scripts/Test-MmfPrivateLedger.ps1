@@ -249,6 +249,10 @@ End Function
         $schemaResult = [string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMF銘柄_全銘柄形式自己試験")
         if ($schemaResult -cne 'PASS') { throw ('All-security schema fixture: ' + $schemaResult) }
         Write-Output 'MMF_ALL_SECURITY_NATIVE_SCHEMA=PASS'
+        $stage = 'native scope selection synthetic'
+        $scopeResult = [string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMF銘柄_対象選択自己試験")
+        if ($scopeResult -cne 'PASS') { throw ('Native scope selection fixture: ' + $scopeResult) }
+        Write-Output 'MMF_NATIVE_SCOPE_SELECTION=PASS'
         $stage = 'synthetic fixture'
         $sourcePath = Join-Path $work 'synthetic-private.xlsx'
         if ([string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMFLocalSyntheticFixture", $sourcePath) -cne 'PASS') { throw 'Fixture creation failed' }

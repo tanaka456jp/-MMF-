@@ -1,0 +1,25 @@
+from pathlib import Path
+import unittest
+ROOT = Path(__file__).resolve().parents[1]
+VBA = (ROOT / "source/standard/ModuleMMFSecurities.bas").read_text(encoding="utf-8-sig")
+HARNESS = (ROOT / "scripts/Test-MmfPrivateLedger.ps1").read_text(encoding="utf-8-sig")
+class NativeScopeContracts(unittest.TestCase):
+    def test_scope_selection_precedes_creation_of_review(self):
+        block = VBA[VBA.index("Private Sub MMF銘柄_原本取込("):VBA.index("Private Function MMF銘柄_期首読込(")]
+        self.assertLess(block.index("Call MMF原本_保護ビューを閉じる(sourceView)"), block.index("Call MMF銘柄_選択画面"))
+        self.assertLess(block.index("Call MMF銘柄_選択画面"), block.index("Set review = ThisWorkbook.Worksheets.Add"))
+        self.assertIn('ws.Name = "取込対象選択"', VBA)
+        self.assertIn("overlap.CountLarge <> picked.CountLarge", VBA)
+        self.assertIn("vbYesNo + vbDefaultButton2 + vbQuestion", VBA)
+    def test_inclusive_dates_and_opening_not_assumed(self):
+        for token in ("d < startDay", "ElseIf d <= endDay Then", "CDbl(totalBefore(code))", "CDbl(accountBefore(acctKey))",
+                      "item(4) = Empty: item(5) = Empty: item(6) = Empty: item(7) = Empty",
+                      "startDay < sourceStart Or endDay > sourceEnd", "If CLng(counts(code)) = 0 Then item(9) = endDay"):
+            self.assertIn(token, VBA)
+    def test_selection_persists_scope_and_guards_unsupported_operations(self):
+        for token in ('"対象外（選択）"', 'scopeWs.Range("M1:O1")', 'scopeWs.Range("O2").Value2',
+                      "Call MMF銘柄_限定取込差分停止", "前年簿価の繰越は1月1日開始"):
+            self.assertIn(token, VBA)
+        self.assertIn("MMF_NATIVE_SCOPE_SELECTION=PASS", HARNESS)
+        for case in ("inclusive", "empty_period", "invalid_range", "unknown_security"):
+            self.assertIn('stage = "' + case + '"', VBA)
