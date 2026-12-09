@@ -412,6 +412,9 @@ End Function
         $splitResult = [string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMF銘柄_分割併合自己試験")
         if ($splitResult -cne 'PASS') { throw ('Corporate action core: ' + $splitResult) }
         Write-Output 'MMF_CORPORATE_ACTION_CORE=PASS'
+        $mixedResult = [string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMF銘柄_売買分割混在自己試験")
+        if ($mixedResult -cne 'PASS') { throw ('Mixed corporate action core: ' + $mixedResult) }
+        Write-Output 'MMF_MIXED_CORPORATE_ACTION_CORE=PASS'
         $stage = 'synthetic all-security protected-view fixture'
         $allFixture = Join-Path $work 'synthetic-all-security.xlsx'
         if ([string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMFLocalAllSecurityFixture", $allFixture) -cne 'PASS') { throw 'All-security fixture creation failed' }

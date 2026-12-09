@@ -68,3 +68,13 @@ class NativeScopeContracts(unittest.TestCase):
         self.assertIn("vbYesNo + vbDefaultButton2 + vbExclamation", block)
         self.assertIn("申告資料不可", block)
         self.assertNotIn("MMF銘柄_作成台帳", block)
+
+    def test_mixed_equity_action_core_is_bounded_and_uses_existing_disposal(self):
+        for token in ("MMF銘柄_売買分割混在試算", "stagedMixed.Count = declaredCount",
+                      "MMFDomesticShareDisposal(before, cost, -delta, amount)",
+                      "If tradeDays.Exists(key) Then GoTo Invalid",
+                      "If CDbl(key) >= td And CDbl(key) <= d Then GoTo Invalid",
+                      'stage = "mixed_cost"', 'stage = "mixed_entitlement"',
+                      "If g + sp <> expectedEnd Then GoTo Invalid"):
+            self.assertIn(token, VBA)
+        self.assertIn("MMF_MIXED_CORPORATE_ACTION_CORE=PASS", HARNESS)
