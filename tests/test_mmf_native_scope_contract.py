@@ -78,3 +78,14 @@ class NativeScopeContracts(unittest.TestCase):
                       "If g + sp <> expectedEnd Then GoTo Invalid"):
             self.assertIn(token, VBA)
         self.assertIn("MMF_MIXED_CORPORATE_ACTION_CORE=PASS", HARNESS)
+
+    def test_mixed_selection_and_report_are_separate_from_taxable_calculation(self):
+        for token in ("mixedGroups.Add code, actionGroup", "mixedSelected.Add code, True",
+                      "MMF銘柄_混在選択試算", "MMF銘柄_混在試算表",
+                      'item(7) = "売買分割混在試算"', "If Not mixedWs Is Nothing Then mixedWs.Delete",
+                      'stage = "mixed_report"', "原本期首取得費", "譲渡損益"):
+            self.assertIn(token, VBA)
+        block = VBA[VBA.index("Private Sub MMF銘柄_混在選択試算"):VBA.index("Private Sub MMF銘柄_選択画面")]
+        self.assertIn("申告資料不可", block)
+        self.assertIn("vbYesNo + vbDefaultButton2 + vbExclamation", block)
+        self.assertNotIn("MMF銘柄_作成台帳", block)
