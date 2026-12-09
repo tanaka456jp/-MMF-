@@ -245,6 +245,10 @@ End Function
     if ($compile.Enabled) { throw 'Compile did not complete' }
     Write-Output 'VBA_COMPILE=PASS'
     if ($Synthetic) {
+        $stage = 'all-security native schema synthetic'
+        $schemaResult = [string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMF銘柄_全銘柄形式自己試験")
+        if ($schemaResult -cne 'PASS') { throw ('All-security schema fixture: ' + $schemaResult) }
+        Write-Output 'MMF_ALL_SECURITY_NATIVE_SCHEMA=PASS'
         $stage = 'synthetic fixture'
         $sourcePath = Join-Path $work 'synthetic-private.xlsx'
         if ([string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMFLocalSyntheticFixture", $sourcePath) -cne 'PASS') { throw 'Fixture creation failed' }

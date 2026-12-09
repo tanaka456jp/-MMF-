@@ -1304,10 +1304,297 @@ Public Function MMF銘柄_移管追加原本候補(ByVal source As Workbook, ByV
     Err.Raise vbObjectError + 967, , "対象銘柄の原本がありません。"
 End Function
 
+
+' All-security ledger v2: balance evidence is settlement-date based, not trade-date based.
+Private Function MMF銘柄_全銘柄残高形式(ByVal ws As Worksheet) As Boolean
+    MMF銘柄_全銘柄残高形式 = MMF銘柄_原本見出し(ws, Array("基準日", "銘柄コード", "銘柄名", "前期残高", "増減数量", "原本期末残高", "差異", "判定", "前期出典", "当期出典"))
+End Function
+
+Private Function MMF銘柄_全銘柄期間日(ByVal value As Variant, ByVal prefix As String) As Double
+    Dim t As String, parts As Variant, d As Date, i As Long
+    t = MMF銘柄_文字(value)
+    If Left$(t, Len(prefix) + 1) <> prefix & "（" Or Right$(t, 1) <> "）" Then GoTo Invalid
+    parts = Split(Mid$(t, Len(prefix) + 2, Len(t) - Len(prefix) - 2), "/")
+    If UBound(parts) <> 2 Then GoTo Invalid
+    For i = 0 To 2
+        If Not IsNumeric(parts(i)) Then GoTo Invalid
+    Next i
+    d = DateSerial(CLng(parts(0)), CLng(parts(1)), CLng(parts(2)))
+    If Year(d) <> CLng(parts(0)) Or Month(d) <> CLng(parts(1)) Or Day(d) <> CLng(parts(2)) Then GoTo Invalid
+    MMF銘柄_全銘柄期間日 = MMF銘柄_差分日(CDbl(d))
+    Exit Function
+Invalid:
+    Err.Raise vbObjectError + 967, , "全銘柄台帳の期間見出しが不正です。"
+End Function
+
+Private Function MMF銘柄_全銘柄必須数(ByVal v As Variant) As Double
+    If MMF銘柄_文字(v) = "" Or Not IsNumeric(v) Then Err.Raise vbObjectError + 967, , "全銘柄台帳の数量欄が不正です。"
+    MMF銘柄_全銘柄必須数 = MMF銘柄_数値(v)
+End Function
+
+Private Function MMF銘柄_全銘柄最終行(ByVal ws As Worksheet, ByVal columns As Long) As Long
+    Dim c As Long, last As Long
+    last = 5
+    For c = 1 To columns
+        last = Application.Max(last, ws.Cells(ws.Rows.Count, c).End(xlUp).Row)
+    Next c
+    If last > 100005 Then Err.Raise vbObjectError + 967, , "全銘柄台帳の行数が上限超過です。"
+    MMF銘柄_全銘柄最終行 = last
+End Function
+
+Private Function MMF銘柄_全銘柄行鍵(ByVal code As String, ByRef a As Variant, ByVal r As Long) As String
+    Dim c As Long, fields(0 To 12) As Variant
+    fields(0) = code
+    For c = 1 To 12
+        fields(c) = a(r, c)
+    Next c
+    MMF銘柄_全銘柄行鍵 = MMF銘柄_差分署名(fields)
+End Function
+
+Private Function MMF銘柄_全銘柄数量(ByVal balances As Object, ByVal code As String, ByVal d As Double) As Double
+    Dim key As String
+    key = code & Chr$(30) & CStr(d)
+    If balances.Exists(key) Then MMF銘柄_全銘柄数量 = CDbl(balances(key))
+End Function
+
+Private Sub MMF銘柄_全銘柄原本解析(ByVal source As Workbook, ByVal balance As Worksheet, _
+                                  ByVal trades As Collection, ByVal openings As Collection, ByVal scope As Collection)
+    Dim indexWs As Worksheet, unionWs As Worksheet, evidence As Worksheet, raw As Worksheet
+    Dim labels As Variant, ix As Variant, u As Variant, b As Variant, e As Variant, a As Variant, meta As Variant, rowInfo As Variant, item As Variant
+    Dim codes As Object, sheets As Object, counts As Object, metadata As Object, quantities As Object, checked As Object
+    Dim stagedRows As Collection, key As String, code As String, label As String, sheetName As String, ccy As String, rowCcy As String
+    Dim acct As String, kind As String, originalKind As String, note As String, reason As String, fxType As String, rowKey As Variant
+    Dim firstDay As Double, lastDay As Double, prior As Double, d As Double, tradeDay As Double, maxReceipt As Double, priorTrade As Double
+    Dim openingQty As Double, endingQty As Double, prevQty As Double, qty As Double, delta As Double, actualDelta As Double, diff As Double
+    Dim buy As Double, sell As Double, amount As Double, yen As Double, r As Long, i As Long, j As Long, c As Long, last As Long, rawLast As Long
+    Dim hits As Long, declaredCount As Long, sourceCount As Long, matched As Long, formula As String, expectedFormula As String
+    Set indexWs = source.Worksheets("銘柄一覧")
+    Set unionWs = source.Worksheets("取引一覧（統合）")
+    Set evidence = source.Worksheets("残高明細")
+    labels = Array("約定日", "取引区分", "買付数量", "買付単価", "売付数量", "外貨約定額", "円貨約定額", "受渡日", "原本の金額欄", "備考", "出典PDF", "PDF頁")
+    If Not MMF銘柄_原本見出し(indexWs, Array("銘柄コード", "銘柄名（最終確認名）", "台帳シート名", "取引件数", "配当・分配・利金", "その他記録")) Then GoTo Invalid
+    If MMF銘柄_文字(indexWs.Cells(5, 9).Value2) <> "状況" Then GoTo Invalid
+    firstDay = MMF銘柄_全銘柄期間日(indexWs.Cells(5, 7).Value2, "期首数量")
+    lastDay = MMF銘柄_全銘柄期間日(indexWs.Cells(5, 8).Value2, "期末数量")
+    If firstDay >= lastDay Then GoTo Invalid
+    If Not MMF銘柄_原本見出し(unionWs, labels) Then GoTo Invalid
+    If MMF銘柄_文字(unionWs.Cells(5, 13).Value2) <> "銘柄コード" Or MMF銘柄_文字(unionWs.Cells(5, 14).Value2) <> "銘柄名" Or _
+       MMF銘柄_文字(unionWs.Cells(5, 15).Value2) <> "口座区分" Or MMF銘柄_文字(unionWs.Cells(5, 16).Value2) <> "通貨" Then GoTo Invalid
+    If Not MMF銘柄_原本見出し(evidence, Array("基準日", "銘柄コード", "銘柄名", "保有数量", "原本数量", "原本銘柄名", "原本記載（参考）", "出典PDF", "PDF頁")) Then GoTo Invalid
+    last = MMF銘柄_全銘柄最終行(indexWs, 9)
+    If last < 6 Or last - 5 > MAX_SECURITIES Then GoTo Invalid
+    Call MMF銘柄_値入力を確認(indexWs.Range("A5:I" & last))
+    ix = indexWs.Range("A6:I" & last).Value2
+    Set codes = CreateObject("Scripting.Dictionary"): Set sheets = CreateObject("Scripting.Dictionary")
+    Set counts = CreateObject("Scripting.Dictionary"): Set metadata = CreateObject("Scripting.Dictionary")
+    Set quantities = CreateObject("Scripting.Dictionary"): Set checked = CreateObject("Scripting.Dictionary")
+    For i = 1 To UBound(ix, 1)
+        code = MMF銘柄_文字(ix(i, 1)): sheetName = MMF銘柄_文字(ix(i, 3))
+        If code = "" Or sheetName = "" Or MMF銘柄_文字(ix(i, 2)) = "" Then GoTo Invalid
+        If codes.Exists(code) Or sheets.Exists(sheetName) Then GoTo Invalid
+        codes.Add code, i: sheets.Add sheetName, True
+    Next i
+    last = MMF銘柄_全銘柄最終行(unionWs, 16)
+    Call MMF銘柄_値入力を確認(unionWs.Range("A5:P" & last))
+    If last > 5 Then
+        u = unionWs.Range("A6:P" & last).Value2
+        For r = 1 To UBound(u, 1)
+            code = MMF銘柄_文字(u(r, 13)): acct = MMF銘柄_文字(u(r, 15)): ccy = UCase$(MMF銘柄_文字(u(r, 16)))
+            If Not codes.Exists(code) Then GoTo Invalid
+            If MMF銘柄_文字(u(r, 14)) <> MMF銘柄_文字(ix(CLng(codes(code)), 2)) Then GoTo Invalid
+            If Not ccy Like "[A-Z][A-Z][A-Z]" Or acct = "" Then GoTo Invalid
+            key = MMF銘柄_全銘柄行鍵(code, u, r)
+            If metadata.Exists(key) Then
+                rowInfo = metadata(key)
+                If CStr(rowInfo(0)) <> acct Or CStr(rowInfo(1)) <> ccy Then GoTo Invalid
+            Else
+                metadata.Add key, Array(acct, ccy)
+            End If
+            Call MMF銘柄_差分加算(counts, key)
+            sourceCount = sourceCount + 1
+        Next r
+    End If
+    last = MMF銘柄_全銘柄最終行(evidence, 9)
+    If last < 6 Then GoTo Invalid
+    Call MMF銘柄_値入力を確認(evidence.Range("A5:I" & last))
+    e = evidence.Range("A6:I" & last).Value2
+    For r = 1 To UBound(e, 1)
+        code = MMF銘柄_文字(e(r, 2)): d = MMF銘柄_差分日(e(r, 1))
+        If Not codes.Exists(code) Or d < firstDay Or d > lastDay Then GoTo Invalid
+        If MMF銘柄_文字(e(r, 8)) = "" Or MMF銘柄_文字(e(r, 9)) = "" Then GoTo Invalid
+        key = code & Chr$(30) & CStr(d)
+        If quantities.Exists(key) Then GoTo Invalid
+        quantities.Add key, MMF銘柄_全銘柄必須数(e(r, 4))
+    Next r
+    last = MMF銘柄_全銘柄最終行(balance, 10)
+    If last < 6 Then GoTo Invalid
+    Call MMF銘柄_値入力を確認(balance.Range("A5:F" & last))
+    Call MMF銘柄_値入力を確認(balance.Range("I5:J" & last))
+    Call MMF銘柄_値入力を確認(balance.Range("G5:H5"))
+    b = balance.Range("A6:J" & last).Value2
+    For r = 1 To UBound(b, 1)
+        code = MMF銘柄_文字(b(r, 2)): d = MMF銘柄_差分日(b(r, 1))
+        If Not codes.Exists(code) Or d <= firstDay Or d > lastDay Then GoTo Invalid
+        If MMF銘柄_文字(b(r, 3)) <> MMF銘柄_文字(ix(CLng(codes(code)), 2)) Then GoTo Invalid
+        If MMF銘柄_文字(b(r, 5)) = "" Or Not IsNumeric(b(r, 5)) Then GoTo Invalid
+        diff = MMF銘柄_全銘柄必須数(b(r, 4)) + CDbl(b(r, 5)) - MMF銘柄_全銘柄必須数(b(r, 6))
+        If Abs(diff) > 0.000001 Then GoTo Invalid
+        If Abs(MMF銘柄_全銘柄数量(quantities, code, d) - CDbl(b(r, 6))) > 0.000001 Then GoTo Invalid
+        key = code & Chr$(30) & CStr(d)
+        If checked.Exists(key) Then GoTo Invalid
+        checked.Add key, True
+        For c = 7 To 8
+            If c = 7 Then
+                expectedFormula = "=D" & r + 5 & "+E" & r + 5 & "-F" & r + 5
+            Else
+                expectedFormula = "=IF(G" & r + 5 & "=0,""一致"",""要確認"")"
+            End If
+            If balance.Cells(r + 5, c).HasFormula Then
+                If StrComp(CStr(balance.Cells(r + 5, c).Formula), expectedFormula, vbTextCompare) <> 0 Then GoTo Invalid
+            ElseIf c = 7 Then
+                If Not IsNumeric(b(r, c)) Then GoTo Invalid
+                If Abs(CDbl(b(r, c)) - diff) > 0.000001 Then GoTo Invalid
+            Else
+                If MMF銘柄_文字(b(r, c)) <> "一致" Then GoTo Invalid
+            End If
+        Next c
+    Next r
+    For Each rowKey In quantities.Keys
+        If CDbl(quantities(rowKey)) > 0# Then
+            If Right$(CStr(rowKey), Len(CStr(firstDay)) + 1) <> Chr$(30) & CStr(firstDay) Then
+                If Not checked.Exists(rowKey) Then GoTo Invalid
+            End If
+        End If
+    Next rowKey
+    For i = 1 To UBound(ix, 1)
+        code = MMF銘柄_文字(ix(i, 1)): label = MMF銘柄_文字(ix(i, 2)): sheetName = MMF銘柄_文字(ix(i, 3))
+        openingQty = MMF銘柄_全銘柄必須数(ix(i, 7)): endingQty = MMF銘柄_全銘柄必須数(ix(i, 8))
+        If Abs(openingQty - MMF銘柄_全銘柄数量(quantities, code, firstDay)) > 0.000001 Then GoTo Invalid
+        If Abs(endingQty - MMF銘柄_全銘柄数量(quantities, code, lastDay)) > 0.000001 Then GoTo Invalid
+        Set raw = source.Worksheets(sheetName)
+        If Not MMF銘柄_原本見出し(raw, labels) Then GoTo Invalid
+        meta = Split(MMF銘柄_文字(raw.Range("A2").Value2), "｜")
+        If MMF銘柄_文字(meta(0)) <> code Or MMF銘柄_文字(raw.Range("A1").Value2) <> label Then GoTo Invalid
+        rawLast = MMF銘柄_全銘柄最終行(raw, 12)
+        Call MMF銘柄_値入力を確認(raw.Range("A1:L" & rawLast))
+        declaredCount = CLng(MMF銘柄_全銘柄必須数(ix(i, 4)))
+        If CDbl(declaredCount) <> CDbl(ix(i, 4)) Or declaredCount <> rawLast - 5 Or declaredCount > 2 * MAX_TRADES Then GoTo Invalid
+        Set stagedRows = New Collection
+        a = Empty: ccy = "": reason = "": priorTrade = 0#: maxReceipt = firstDay
+        If declaredCount = 0 Then reason = "無取引：取引通貨の明示確認が必要"
+        If rawLast > 5 Then
+            a = raw.Range("A6:L" & rawLast).Value2
+            For r = 1 To UBound(a, 1)
+                key = MMF銘柄_全銘柄行鍵(code, a, r)
+                If Not counts.Exists(key) Then GoTo Invalid
+                If CLng(counts(key)) <= 0 Then GoTo Invalid
+                counts(key) = CLng(counts(key)) - 1: matched = matched + 1
+                rowInfo = metadata(key): acct = CStr(rowInfo(0)): rowCcy = CStr(rowInfo(1))
+                If ccy = "" Then ccy = rowCcy
+                If ccy <> rowCcy Then reason = "複数取引通貨"
+                d = MMF銘柄_差分日(a(r, 8))
+                If d <= firstDay Or d > lastDay Then GoTo Invalid
+                If d > maxReceipt Then maxReceipt = d
+                buy = MMF銘柄_数値(a(r, 3)): sell = MMF銘柄_数値(a(r, 5))
+                If (buy > 0# And sell > 0#) Or (buy = 0# And sell = 0#) Then GoTo Invalid
+                originalKind = MMF銘柄_文字(a(r, 2)): kind = originalKind
+                note = MMF銘柄_文字(a(r, 10))
+                If acct <> "一般口座" And acct <> "特定口座" Then
+                    reason = "NISA等：口座別計算の対応が必要"
+                ElseIf MMF銘柄_原本口座候補(note) <> acct Or Left$(note, 4) = "NISA" Then
+                    GoTo Invalid
+                End If
+                Select Case kind
+                    Case "自動買付": kind = "買付"
+                    Case "自動解約": kind = "売付"
+                End Select
+                Select Case kind
+                    Case "買", "買付", "再投資", "累投"
+                        If buy <= 0# Or sell <> 0# Then GoTo Invalid
+                    Case "売", "売付", "売却"
+                        If sell <= 0# Or buy <> 0# Then GoTo Invalid
+                    Case Else: reason = "未対応取引：" & originalKind
+                End Select
+                If MMF銘柄_文字(a(r, 1)) = "" Then
+                    If reason = "" Then reason = "約定日なし：取引日確認が必要"
+                Else
+                    tradeDay = MMF銘柄_差分日(a(r, 1))
+                    If tradeDay > d Then GoTo Invalid
+                    If tradeDay < priorTrade Then reason = "約定日順の確認が必要"
+                    priorTrade = tradeDay
+                End If
+                amount = MMF銘柄_数値(a(r, 6)): yen = MMF銘柄_数値(a(r, 7))
+                If rowCcy = "JPY" Then
+                    If amount > 0# And amount <> yen Then GoTo Invalid
+                    amount = yen
+                End If
+                If amount <= 0# And reason = "" Then reason = "金額の確認が必要"
+                If InStr(1, label, "債", vbTextCompare) > 0 Or InStr(1, note, "額面", vbTextCompare) > 0 Then reason = "債券：商品別処理の確認が必要"
+                If reason = "" Then
+                    fxType = ""
+                    If rowCcy <> "JPY" And yen = 0# Then
+                        If sell > 0# Then fxType = "TTB" Else fxType = "TTS"
+                    End If
+                    item = Array("'" & code & "|" & rowCcy, "'" & label, rowCcy, acct, tradeDay, kind, _
+                        a(r, 3), a(r, 4), a(r, 5), amount, a(r, 7), fxType, Empty, _
+                        "'" & note & "／原本区分：" & originalKind & "／出典：" & MMF銘柄_文字(a(r, 11)) & " p." & MMF銘柄_文字(a(r, 12)) & "／原本行：" & sheetName & "!" & r + 5, _
+                        Empty, Empty, "'" & sheetName, r + 5, "'" & MMF銘柄_文字(a(r, 11)), "'" & MMF銘柄_文字(a(r, 12)), acct & "（参考）", d, "'" & MMF銘柄_文字(a(r, 9)))
+                    stagedRows.Add item
+                End If
+            Next r
+        End If
+        ' Every security, including excluded securities, must reconcile by settlement date.
+        prevQty = openingQty: prior = firstDay: hits = 0
+        For j = 1 To UBound(b, 1)
+            If MMF銘柄_文字(b(j, 2)) = code Then
+                d = MMF銘柄_差分日(b(j, 1))
+                If d <= prior Or Abs(prevQty - CDbl(b(j, 4))) > 0.000001 Then GoTo Invalid
+                actualDelta = 0#
+                If IsArray(a) Then
+                    For r = 1 To UBound(a, 1)
+                        qty = CDbl(a(r, 8))
+                        If qty > prior And qty <= d Then actualDelta = actualDelta + MMF銘柄_数値(a(r, 3)) - MMF銘柄_数値(a(r, 5))
+                    Next r
+                End If
+                If Abs(actualDelta - CDbl(b(j, 5))) > 0.000001 Or Abs(prevQty + actualDelta - CDbl(b(j, 6))) > 0.000001 Then GoTo Invalid
+                prevQty = CDbl(b(j, 6)): prior = d: hits = hits + 1
+            End If
+        Next j
+        If hits = 0 Or prior < maxReceipt Or Abs(prevQty - endingQty) > 0.000001 Then GoTo Invalid
+        If endingQty > 0# And prior <> lastDay Then GoTo Invalid
+        If reason = "" Then
+            If stagedRows.Count <> declaredCount Then GoTo Invalid
+            For Each item In stagedRows
+                trades.Add item
+            Next item
+            openings.Add Array("'" & code & "|" & ccy, "'" & label, ccy, "一般口座", Empty, Empty, Empty, Empty, openingQty, Empty, Empty)
+            openings.Add Array("'" & code & "|" & ccy, "'" & label, ccy, "特定口座", Empty, Empty, Empty, Empty, openingQty, Empty, Empty)
+            scope.Add Array("'" & code, "'" & label, "'" & sheetName, declaredCount, ccy, openingQty, endingQty, "取込対象", "期首・口座配分・金額確認待ち")
+        Else
+            scope.Add Array("'" & code, "'" & label, "'" & sheetName, declaredCount, ccy, openingQty, endingQty, "未取込", "'" & reason)
+        End If
+    Next i
+    If matched <> sourceCount Then GoTo Invalid
+    For Each rowKey In counts.Keys
+        If CLng(counts(rowKey)) <> 0 Then GoTo Invalid
+    Next rowKey
+    For Each raw In source.Worksheets
+        If raw.Name <> unionWs.Name Then
+            If MMF銘柄_原本見出し(raw, labels) Then
+                If Not sheets.Exists(raw.Name) Then GoTo Invalid
+            End If
+        End If
+    Next raw
+    Exit Sub
+Invalid:
+    Err.Raise vbObjectError + 967, , "全銘柄形式の原本照合が不一致です。銘柄コード：" & code & "（元台帳は変更しません）"
+End Sub
+
 Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As ProtectedViewWindow)
     Dim raw As Worksheet, balance As Worksheet, review As Worksheet, opening As Worksheet, ix As Worksheet
     Dim headers As Variant, balanceHeaders As Variant, meta As Variant, a As Variant, data() As Variant
     Dim allTrades As New Collection, allOpening As New Collection, item As Variant
+    Dim scope As New Collection, scopeWs As Worksheet, partialScope As Boolean
     Dim c As Long, r As Long, k As Long, last As Long, outRow As Long, n As Long
     Dim label As String, ccy As String, code As String, kind As String, note As String, page As String
     Dim qty As Double, dt As Double, prior As Double, expected As Double, detail As String
@@ -1329,6 +1616,21 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
     Set balance = source.Worksheets("残高照合")
     On Error GoTo Failed
     If balance Is Nothing Then Err.Raise vbObjectError + 967, , "原本の残高照合シートがありません。"
+    If MMF銘柄_全銘柄残高形式(balance) Then
+        If Not MMF銘柄_シート("原本取込範囲") Is Nothing Then Err.Raise vbObjectError + 967, , "取込範囲が既にあります。上書きしません。"
+        Call MMF銘柄_全銘柄原本解析(source, balance, allTrades, allOpening, scope)
+        n = allOpening.Count \ 2
+        partialScope = (n <> scope.Count)
+        If n = 0 Then Err.Raise vbObjectError + 967, , "全銘柄形式の残高は照合済みですが、計算対応銘柄がありません。NISA・数量異動・無取引等は別途対応が必要です。"
+        If partialScope Then
+            If mSmokeMode Then Err.Raise vbObjectError + 967, , "全銘柄形式：一部未対応。自動試験では部分取込を承認しません。"
+            If MsgBox("全" & scope.Count & "銘柄の原本残高を照合しました。" & vbCrLf & "現在取込可能：" & n & "銘柄／未対応：" & scope.Count - n & "銘柄" & vbCrLf & _
+                "NISA・数量異動・無取引等は別処理が必要です。全銘柄の計算ではありません。" & vbCrLf & _
+                "はい：対応銘柄のみ取込、残りは「原本取込範囲」に記録。いいえ：中止。", vbYesNo + vbDefaultButton2 + vbExclamation) <> vbYes Then _
+                Err.Raise vbObjectError + 967, , "部分取込を中止しました。"
+        End If
+        GoTo ParsedNative
+    End If
     If MMF銘柄_口座別残高形式(balance) Then
         Call MMF銘柄_口座別残高検証(balance)
     Else
@@ -1421,6 +1723,7 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
         End Select
     Next raw
     If n = 0 Then Err.Raise vbObjectError + 967, , "対応する銘柄別台帳がありません。"
+ParsedNative:
     Set raw = Nothing: Set balance = Nothing: Set source = Nothing
     Call MMF原本_保護ビューを閉じる(sourceView)
 
@@ -1511,6 +1814,35 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
     opening.Cells.Locked = True
     opening.Range("E5:H" & 4 + allOpening.Count).Locked = False
     opening.Protect Password:="1234"
+    If scope.Count > 0 Then
+        Set scopeWs = ThisWorkbook.Worksheets.Add(After:=opening)
+        scopeWs.Name = "原本取込範囲"
+        scopeWs.Range("A1").Value2 = "全銘柄原本の取込範囲（残高照合済み・取得費未確定）"
+        scopeWs.Range("A2").Value2 = "全" & scope.Count & "銘柄／取込対象" & n & "銘柄／未取込" & scope.Count - n & "銘柄。未取込銘柄を申告資料に含めないでください。"
+        scopeWs.Range("A4:I4").Value = Array("銘柄コード", "銘柄名", "原本シート", "原本取引数", "通貨", "期首総数量", "期末総数量", "取込状態", "理由・確認事項")
+        ReDim data(1 To scope.Count, 1 To 9)
+        For r = 1 To scope.Count
+            item = scope(r)
+            For c = 1 To 9
+                data(r, c) = item(c - 1)
+            Next c
+        Next r
+        scopeWs.Range("A5").Resize(scope.Count, 9).Value2 = data
+        scopeWs.Range("A4:I4").Interior.Color = RGB(31, 70, 95)
+        scopeWs.Range("A4:I4").Font.Color = vbWhite
+        scopeWs.Columns("A").ColumnWidth = 18: scopeWs.Columns("B:C").ColumnWidth = 45
+        scopeWs.Columns("D:H").ColumnWidth = 16: scopeWs.Columns("I").ColumnWidth = 55
+        scopeWs.Range("A4:I" & 4 + scope.Count).AutoFilter
+        scopeWs.Protect Password:="1234", AllowFiltering:=True
+        If partialScope Then
+            review.Unprotect Password:="1234"
+            review.Range("A3").Value2 = "部分取込：全" & scope.Count & "銘柄中" & n & "銘柄のみ。原本取込範囲を参照。期首・口座・金額確認後に計算。"
+            review.Protect Password:="1234", AllowFiltering:=True
+            opening.Unprotect Password:="1234"
+            opening.Range("A3").Value2 = "部分取込：" & n & "銘柄のみ。E:Gを口座別実額入力。移管履歴と簿価を確認。未取込は原本取込範囲を参照。"
+            opening.Protect Password:="1234"
+        End If
+    End If
     Set ix = MMF銘柄_一覧取得()
     If Not ix Is Nothing Then
         ' 正式計算のA:Fは未生成のまま、右側に確認待ち銘柄を示す。
@@ -1536,6 +1868,7 @@ Failed:
     On Error Resume Next
     Application.DisplayAlerts = False
     Call MMF銘柄_確認待ち表示解除
+    If Not scopeWs Is Nothing Then scopeWs.Delete
     If Not opening Is Nothing Then opening.Delete
     If Not review Is Nothing Then review.Delete
     Application.DisplayAlerts = oldAlerts
@@ -2388,6 +2721,7 @@ Public Sub MMF銘柄_差分候補()
     headers = Array("約定日", "取引区分", "買付数量", "買付単価", "売付数量", "外貨約定額", "円貨約定額", "受渡日", "原本の金額欄", "備考", "出典PDF", "PDF頁")
     balanceHeaders = Array("基準日", "銘柄", "通貨", "期末数量（原本）", "前期末数量", "当期買付数量", "当期売付数量", "当期増減（口）", "差額（口）", "判定", "出典PDF", "PDF頁")
     Set balance = source.Worksheets("残高照合")
+    If MMF銘柄_全銘柄残高形式(balance) Then Err.Raise vbObjectError + 972, , "全銘柄形式の追加取込は未対応です。既存台帳を変更しません。"
     accountLayout = MMF銘柄_口座別残高形式(balance)
     If accountLayout Then
         If scopeYear = 0 Then Err.Raise vbObjectError + 972, , "口座別の原本は翌年分または同一年の更新原本として取り込んでください。"
@@ -6729,4 +7063,75 @@ End Sub
 ' A non-mutating probe distinguishes macro lookup from execution failure.
 Public Function MMFDeltaProbe() As String
     MMFDeltaProbe = "PASS"
+End Function
+
+
+' Synthetic structural fixture: no customer content. Cross-quarter settlement, JPY, NISA and formula rejection.
+Public Function MMF銘柄_全銘柄形式自己試験() As String
+    Dim wb As Workbook, ix As Worksheet, un As Worksheet, ev As Worksheet, bal As Worksheet, raw As Worksheet
+    Dim t As Collection, o As Collection, sc As Collection, item As Variant, headers As Variant, i As Long, rejected As Boolean
+    Dim stage As String, d0 As Double, d1 As Double, d2 As Double, dt As Double, receipt As Double
+    On Error GoTo Failed
+    stage = "fixture"
+    d0 = CDbl(DateSerial(2024, 3, 29)): d1 = CDbl(DateSerial(2024, 6, 28)): d2 = CDbl(DateSerial(2024, 9, 30))
+    dt = CDbl(DateSerial(2024, 6, 28)): receipt = CDbl(DateSerial(2024, 7, 2))
+    Set wb = Application.Workbooks.Add(xlWBATWorksheet)
+    Set ix = wb.Worksheets(1): ix.Name = "銘柄一覧"
+    Set un = wb.Worksheets.Add(After:=ix): un.Name = "取引一覧（統合）"
+    Set ev = wb.Worksheets.Add(After:=un): ev.Name = "残高明細"
+    Set bal = wb.Worksheets.Add(After:=ev): bal.Name = "残高照合"
+    headers = Array("約定日", "取引区分", "買付数量", "買付単価", "売付数量", "外貨約定額", "円貨約定額", "受渡日", "原本の金額欄", "備考", "出典PDF", "PDF頁")
+    ix.Range("A5:I5").Value = Array("銘柄コード", "銘柄名（最終確認名）", "台帳シート名", "取引件数", "配当・分配・利金", "その他記録", "期首数量（2024/3/29）", "期末数量（2024/9/30）", "状況")
+    un.Range("A5:L5").Value = headers
+    un.Range("M5:P5").Value = Array("銘柄コード", "銘柄名", "口座区分", "通貨")
+    ev.Range("A5:I5").Value = Array("基準日", "銘柄コード", "銘柄名", "保有数量", "原本数量", "原本銘柄名", "原本記載（参考）", "出典PDF", "PDF頁")
+    bal.Range("A5:J5").Value = Array("基準日", "銘柄コード", "銘柄名", "前期残高", "増減数量", "原本期末残高", "差異", "判定", "前期出典", "当期出典")
+    For i = 1 To 2
+        Set raw = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count)): raw.Name = "Fixture" & i
+        raw.Range("A1").Value2 = raw.Name: raw.Range("A2").Value2 = "T" & i & "｜fixture"
+        raw.Range("A5:L5").Value = headers
+        raw.Range("A6:L6").Value = Array(dt, "買", 10#, 100#, Empty, Empty, 1000#, receipt, "お支払金額", IIf(i = 1, "一般口座", "NISA（成長）"), "fixture.pdf", 1)
+        ix.Cells(i + 5, 1).Resize(1, 9).Value = Array("T" & i, raw.Name, raw.Name, 1, 0, 0, 0, 10, "取引あり")
+        un.Cells(i + 5, 1).Resize(1, 12).Value2 = raw.Range("A6:L6").Value2
+        un.Cells(i + 5, 13).Resize(1, 4).Value = Array("T" & i, raw.Name, IIf(i = 1, "一般口座", "NISA（成長）"), "JPY")
+        ev.Cells(i + 5, 1).Resize(1, 9).Value = Array(d2, "T" & i, raw.Name, 10, "10", raw.Name, "fixture", "fixture.pdf", 1)
+        bal.Cells(2 * i + 4, 1).Resize(1, 6).Value = Array(d1, "T" & i, raw.Name, 0, 0, 0)
+        bal.Cells(2 * i + 5, 1).Resize(1, 6).Value = Array(d2, "T" & i, raw.Name, 0, 10, 10)
+    Next i
+    For i = 6 To 9
+        bal.Cells(i, 7).Formula = "=D" & i & "+E" & i & "-F" & i
+        bal.Cells(i, 8).Formula = "=IF(G" & i & "=0,""一致"",""要確認"")"
+    Next i
+    stage = "valid"
+    Set t = New Collection: Set o = New Collection: Set sc = New Collection
+    Call MMF銘柄_全銘柄原本解析(wb, bal, t, o, sc)
+    If t.Count <> 1 Or o.Count <> 2 Or sc.Count <> 2 Then GoTo Failed
+    item = t(1)
+    If item(9) <> 1000# Or item(10) <> 1000# Or item(4) <> dt Or item(21) <> receipt Then GoTo Failed
+    item = sc(2)
+    If item(7) <> "未取込" Then GoTo Failed
+    stage = "bad_formula"
+    bal.Cells(6, 7).Formula = "=0"
+    Set t = New Collection: Set o = New Collection: Set sc = New Collection
+    On Error Resume Next
+    Call MMF銘柄_全銘柄原本解析(wb, bal, t, o, sc)
+    rejected = (Err.Number <> 0): Err.Clear
+    On Error GoTo Failed
+    If Not rejected Then GoTo Failed
+    stage = "bad_union"
+    bal.Cells(6, 7).Formula = "=D6+E6-F6"
+    un.Cells(6, 7).Value2 = 1001#
+    Set t = New Collection: Set o = New Collection: Set sc = New Collection
+    On Error Resume Next
+    Call MMF銘柄_全銘柄原本解析(wb, bal, t, o, sc)
+    rejected = (Err.Number <> 0): Err.Clear
+    On Error GoTo Failed
+    If Not rejected Then GoTo Failed
+    wb.Close SaveChanges:=False
+    MMF銘柄_全銘柄形式自己試験 = "PASS"
+    Exit Function
+Failed:
+    On Error Resume Next
+    If Not wb Is Nothing Then wb.Close SaveChanges:=False
+    MMF銘柄_全銘柄形式自己試験 = "FAIL_" & stage
 End Function
