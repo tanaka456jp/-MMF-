@@ -49,3 +49,11 @@ class NativeScopeContracts(unittest.TestCase):
         block = VBA[VBA.index("Private Sub MMF銘柄_NISA参考表"):VBA.index("Private Sub MMF銘柄_選択画面")]
         self.assertNotIn("MMF銘柄_作成台帳", block)
         self.assertIn("税務取得費・非課税枠・売却損益の計算ではありません", block)
+
+    def test_corporate_action_core_requires_confirmed_cost_and_nets_same_day(self):
+        for token in ("MMF銘柄_分割行候補", "MMF銘柄_分割併合試算", "stagedActions.Count = declaredCount",
+                      "If Not confirmed Then GoTo Invalid", "CStr(d) & Chr$(30) & acct",
+                      "after = before + delta", "cost / after", "Abs(g + sp - expectedEnd)",
+                      'stage = "same_day_net"', 'stage = "bad_account_allocation"'):
+            self.assertIn(token, VBA)
+        self.assertIn("MMF_CORPORATE_ACTION_CORE=PASS", HARNESS)

@@ -1364,13 +1364,108 @@ Private Function MMF銘柄_全銘柄数量(ByVal balances As Object, ByVal code 
     If balances.Exists(key) Then MMF銘柄_全銘柄数量 = CDbl(balances(key))
 End Function
 
+
+' Corporate action candidates are not ordinary acquisitions or disposals.
+Private Function MMF銘柄_分割行候補(ByVal acct As String, ByVal ccy As String, ByVal kind As String, _
+                                    ByVal note As String, ByVal buy As Double, ByVal sell As Double, _
+                                    ByVal amount As Double, ByVal yen As Double, ByVal tradeDate As Variant, ByVal unitPrice As Variant) As Boolean
+    If acct <> "一般口座" And acct <> "特定口座" Then Exit Function
+    If ccy <> "JPY" Or amount <> 0# Or yen <> 0# Then Exit Function
+    If MMF銘柄_文字(tradeDate) <> "" Or MMF銘柄_文字(unitPrice) <> "" Then Exit Function
+    If InStr(note, "数量異動（売買ではない）") = 0 Or InStr(note, "約定日記載なし") = 0 Then Exit Function
+    If InStr(note, "株式分割追加発行") > 0 Then
+        If kind <> "お預り" Or buy <= 0# Or sell <> 0# Then Exit Function
+    ElseIf InStr(note, "株式併合・株式分割") > 0 Then
+        Select Case kind
+            Case "お預り": If buy <= 0# Or sell <> 0# Then Exit Function
+            Case "お引出し": If sell <= 0# Or buy <> 0# Then Exit Function
+            Case Else: Exit Function
+        End Select
+    Else
+        Exit Function
+    End If
+    If buy <> Fix(buy) Or sell <> Fix(sell) Then Exit Function
+    MMF銘柄_分割行候補 = True
+End Function
+
+' Input is one security, verified split/merge-only history, with original
+' account allocation and cost explicitly supplied. Same-day same-account
+' components are netted before applying a quantity change.
+Private Function MMF銘柄_分割併合試算(ByVal rows As Collection, ByVal genQty As Double, ByVal genCost As Double, _
+                                    ByVal specQty As Double, ByVal specCost As Double, _
+                                    ByVal startDay As Double, ByVal endDay As Double, _
+                                    ByVal confirmed As Boolean, ByRef detail As Collection) As Variant
+    Dim grouped As Object, item As Variant, v As Variant, key As Variant, code As String, acct As String
+    Dim d As Double, prior As Double, expectedOpen As Double, expectedEnd As Double, delta As Double
+    Dim g As Double, sp As Double, startG As Double, startS As Double, endG As Double, endS As Double, before As Double, after As Double, cost As Double
+    Dim capturedStart As Boolean, capturedEnd As Boolean
+    If Not confirmed Then GoTo Invalid
+    If rows.Count = 0 Or startDay > endDay Then GoTo Invalid
+    startDay = MMF銘柄_差分日(startDay): endDay = MMF銘柄_差分日(endDay)
+    If genQty < 0# Or specQty < 0# Or genCost < 0# Or specCost < 0# Then GoTo Invalid
+    If genQty <> Fix(genQty) Or specQty <> Fix(specQty) Then GoTo Invalid
+    If (genQty = 0# And genCost <> 0#) Or (genQty > 0# And genCost <= 0#) Then GoTo Invalid
+    If (specQty = 0# And specCost <> 0#) Or (specQty > 0# And specCost <= 0#) Then GoTo Invalid
+    Set grouped = CreateObject("Scripting.Dictionary"): Set detail = New Collection
+    item = rows(1): code = CStr(item(0)): expectedOpen = CDbl(item(11)): expectedEnd = CDbl(item(12))
+    If Abs(genQty + specQty - expectedOpen) > 0.000001 Or expectedOpen <= 0# Or expectedEnd <= 0# Then GoTo Invalid
+    For Each item In rows
+        If CStr(item(0)) <> code Or CDbl(item(11)) <> expectedOpen Or CDbl(item(12)) <> expectedEnd Then GoTo Invalid
+        acct = CStr(item(2)): d = MMF銘柄_差分日(item(3)): delta = CDbl(item(5))
+        If d < prior Or delta = 0# Or delta <> Fix(delta) Then GoTo Invalid
+        prior = d
+        If acct <> "一般口座" And acct <> "特定口座" Then GoTo Invalid
+        If CStr(item(4)) = "お預り" Then
+            If delta <= 0# Then GoTo Invalid
+        ElseIf CStr(item(4)) = "お引出し" Then
+            If delta >= 0# Then GoTo Invalid
+        Else
+            GoTo Invalid
+        End If
+        key = CStr(d) & Chr$(30) & acct
+        If Not grouped.Exists(key) Then grouped.Add key, Array(d, acct, 0#, 0&)
+        v = grouped(key)
+        v(2) = CDbl(v(2)) + delta: v(3) = CLng(v(3)) + 1
+        grouped(key) = v
+    Next item
+    g = genQty: sp = specQty
+    For Each key In grouped.Keys
+        v = grouped(key): d = CDbl(v(0)): acct = CStr(v(1)): delta = CDbl(v(2))
+        If Not capturedStart And d >= startDay Then
+            startG = g: startS = sp: capturedStart = True
+        End If
+        If Not capturedEnd And d > endDay Then
+            endG = g: endS = sp: capturedEnd = True
+        End If
+        If acct = "一般口座" Then
+            before = g: cost = genCost
+        Else
+            before = sp: cost = specCost
+        End If
+        after = before + delta
+        ' Neither a newly opened holding nor a full disposal is a split.
+        If before <= 0# Or after <= 0# Or delta = 0# Then GoTo Invalid
+        If acct = "一般口座" Then g = after Else sp = after
+        If d >= startDay And d <= endDay Then detail.Add Array(d, acct, before, delta, after, cost, cost / after, v(3))
+    Next key
+    If Abs(g + sp - expectedEnd) > 0.000001 Then GoTo Invalid
+    If Not capturedStart Then startG = g: startS = sp
+    If Not capturedEnd Then endG = g: endS = sp
+    MMF銘柄_分割併合試算 = Array(startG, startS, endG, endS, genCost, specCost)
+    Exit Function
+Invalid:
+    Set detail = Nothing
+    Err.Raise vbObjectError + 967, , "分割・併合試算：口座別期首数量・取得費、現金交付なしの確認、数量増減または原本残高が不一致です。"
+End Function
+
 Private Sub MMF銘柄_全銘柄原本解析(ByVal source As Workbook, ByVal balance As Worksheet, _
                                   ByVal trades As Collection, ByVal openings As Collection, ByVal scope As Collection, _
-                                  Optional ByRef coverageStart As Double = 0#, Optional ByVal nisaRows As Collection = Nothing)
+                                  Optional ByRef coverageStart As Double = 0#, Optional ByVal nisaRows As Collection = Nothing, _
+                                  Optional ByVal actionRows As Collection = Nothing)
     Dim indexWs As Worksheet, unionWs As Worksheet, evidence As Worksheet, raw As Worksheet
     Dim labels As Variant, ix As Variant, u As Variant, b As Variant, e As Variant, a As Variant, meta As Variant, rowInfo As Variant, item As Variant
     Dim codes As Object, sheets As Object, counts As Object, metadata As Object, quantities As Object, checked As Object
-    Dim stagedRows As Collection, stagedNisa As Collection, key As String, code As String, label As String, sheetName As String, ccy As String, rowCcy As String
+    Dim stagedRows As Collection, stagedNisa As Collection, stagedActions As Collection, key As String, code As String, label As String, sheetName As String, ccy As String, rowCcy As String
     Dim nisaAccount As String
     Dim acct As String, kind As String, originalKind As String, note As String, reason As String, fxType As String, rowKey As Variant
     Dim firstDay As Double, lastDay As Double, prior As Double, d As Double, tradeDay As Double, maxReceipt As Double, priorTrade As Double
@@ -1498,7 +1593,7 @@ Private Sub MMF銘柄_全銘柄原本解析(ByVal source As Workbook, ByVal bala
         Call MMF銘柄_値入力を確認(raw.Range("A1:L" & rawLast))
         declaredCount = CLng(MMF銘柄_全銘柄必須数(ix(i, 4)))
         If CDbl(declaredCount) <> CDbl(ix(i, 4)) Or declaredCount <> rawLast - 5 Or declaredCount > 2 * MAX_TRADES Then GoTo Invalid
-        Set stagedRows = New Collection: Set stagedNisa = New Collection
+        Set stagedRows = New Collection: Set stagedNisa = New Collection: Set stagedActions = New Collection
         a = Empty: ccy = "": reason = "": priorTrade = 0#: maxReceipt = firstDay: nisaAccount = ""
         If declaredCount = 0 Then reason = "無取引：取引通貨の明示確認が必要"
         If rawLast > 5 Then
@@ -1544,6 +1639,10 @@ Private Sub MMF銘柄_全銘柄原本解析(ByVal source As Workbook, ByVal bala
                     priorTrade = tradeDay
                 End If
                 amount = MMF銘柄_数値(a(r, 6)): yen = MMF銘柄_数値(a(r, 7))
+                If MMF銘柄_分割行候補(acct, rowCcy, originalKind, note, buy, sell, amount, yen, a(r, 1), a(r, 4)) Then
+                    stagedActions.Add Array("'" & code & "|JPY", "'" & label, acct, d, originalKind, buy - sell, _
+                        "'" & sheetName, r + 5, "'" & MMF銘柄_文字(a(r, 11)), "'" & MMF銘柄_文字(a(r, 12)), "'" & note, openingQty, endingQty)
+                End If
                 If openingQty = 0# And rowCcy = "JPY" And buy > 0# And sell = 0# And yen > 0# And _
                    (acct = "NISA（つみたて）" Or acct = "NISA（成長）") And Left$(note, Len(acct)) = acct And _
                    (originalKind = "定期買付" Or originalKind = "買" Or originalKind = "買付" Or originalKind = "自動買付") And _
@@ -1592,6 +1691,12 @@ Private Sub MMF銘柄_全銘柄原本解析(ByVal source As Workbook, ByVal bala
         Next j
         If hits = 0 Or prior < maxReceipt Or Abs(prevQty - endingQty) > 0.000001 Then GoTo Invalid
         If endingQty > 0# And prior <> lastDay Then GoTo Invalid
+        If Not actionRows Is Nothing And declaredCount > 0 And stagedActions.Count = declaredCount And _
+           ccy = "JPY" And openingQty > 0# And endingQty > 0# Then
+            For Each item In stagedActions
+                actionRows.Add item
+            Next item
+        End If
         If reason = "" Then
             If stagedRows.Count <> declaredCount Then GoTo Invalid
             For Each item In stagedRows
@@ -7695,4 +7800,45 @@ Public Function MMF銘柄_対象選択自己試験() As String
     Exit Function
 Failed:
     MMF銘柄_対象選択自己試験 = "FAIL_" & stage
+End Function
+
+
+Public Function MMF銘柄_分割併合自己試験() As String
+    Dim rows As New Collection, detail As Collection, item As Variant, result As Variant
+    Dim d1 As Double, d2 As Double, note As String, stage As String, rejected As Boolean
+    On Error GoTo Failed
+    d1 = CDbl(DateSerial(2024, 4, 1)): d2 = CDbl(DateSerial(2024, 10, 1))
+    note = "一般口座／株式併合・株式分割／数量異動（売買ではない）／約定日記載なし"
+    stage = "recognition"
+    If Not MMF銘柄_分割行候補("一般口座", "JPY", "お引出し", note, 0#, 100#, 0#, 0#, Empty, Empty) Then GoTo Failed
+    If MMF銘柄_分割行候補("一般口座", "JPY", "お引出し", note, 0#, 100#, 0#, 1#, Empty, Empty) Then GoTo Failed
+    If MMF銘柄_分割行候補("一般口座", "JPY", "お引出し", "他社移管／数量異動（売買ではない）／約定日記載なし", 0#, 100#, 0#, 0#, Empty, Empty) Then GoTo Failed
+    rows.Add Array("X|JPY", "X", "一般口座", d1, "お引出し", -100#, "X", 6, "fixture", "1", note, 120#, 50#)
+    rows.Add Array("X|JPY", "X", "一般口座", d1, "お預り", 10#, "X", 7, "fixture", "1", note, 120#, 50#)
+    rows.Add Array("X|JPY", "X", "特定口座", d2, "お預り", 20#, "X", 8, "fixture", "2", note, 120#, 50#)
+    stage = "same_day_net"
+    result = MMF銘柄_分割併合試算(rows, 100#, 100000#, 20#, 30000#, d1, d2, True, detail)
+    If detail.Count <> 2 Or result(0) <> 100# Or result(1) <> 20# Or result(2) <> 10# Or result(3) <> 40# Then GoTo Failed
+    If result(4) <> 100000# Or result(5) <> 30000# Then GoTo Failed
+    item = detail(1): If item(2) <> 100# Or item(3) <> -90# Or item(4) <> 10# Or item(5) <> 100000# Or item(6) <> 10000# Or item(7) <> 2 Then GoTo Failed
+    item = detail(2): If item(5) <> 30000# Or item(6) <> 750# Then GoTo Failed
+    stage = "period"
+    result = MMF銘柄_分割併合試算(rows, 100#, 100000#, 20#, 30000#, d2, d2, True, detail)
+    If detail.Count <> 1 Or result(0) <> 10# Or result(1) <> 20# Or result(2) <> 10# Or result(3) <> 40# Then GoTo Failed
+    stage = "unconfirmed"
+    On Error Resume Next
+    result = MMF銘柄_分割併合試算(rows, 100#, 100000#, 20#, 30000#, d1, d2, False, detail)
+    rejected = (Err.Number <> 0): Err.Clear
+    On Error GoTo Failed
+    If Not rejected Then GoTo Failed
+    stage = "bad_account_allocation"
+    On Error Resume Next
+    result = MMF銘柄_分割併合試算(rows, 90#, 100000#, 30#, 30000#, d1, d2, True, detail)
+    rejected = (Err.Number <> 0): Err.Clear
+    On Error GoTo Failed
+    If Not rejected Then GoTo Failed
+    MMF銘柄_分割併合自己試験 = "PASS"
+    Exit Function
+Failed:
+    MMF銘柄_分割併合自己試験 = "FAIL_" & stage
 End Function

@@ -408,6 +408,10 @@ End Function
         $scopeResult = [string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMF銘柄_対象選択自己試験")
         if ($scopeResult -cne 'PASS') { throw ('Native scope selection fixture: ' + $scopeResult) }
         Write-Output 'MMF_NATIVE_SCOPE_SELECTION=PASS'
+        $stage = 'split and consolidation core synthetic'
+        $splitResult = [string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMF銘柄_分割併合自己試験")
+        if ($splitResult -cne 'PASS') { throw ('Corporate action core: ' + $splitResult) }
+        Write-Output 'MMF_CORPORATE_ACTION_CORE=PASS'
         $stage = 'synthetic all-security protected-view fixture'
         $allFixture = Join-Path $work 'synthetic-all-security.xlsx'
         if ([string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMFLocalAllSecurityFixture", $allFixture) -cne 'PASS') { throw 'All-security fixture creation failed' }
