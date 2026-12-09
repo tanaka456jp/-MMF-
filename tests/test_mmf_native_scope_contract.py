@@ -30,3 +30,13 @@ class NativeScopeContracts(unittest.TestCase):
                       "coverageStart = commonStart", "allTrades, allOpening, scope, sourceStart",
                       'stage = "bad_coverage"', "coveredFrom <> CDbl(DateSerial(2024, 4, 1))"):
             self.assertIn(token, VBA)
+
+    def test_zero_trade_holdings_require_explicit_currency_and_taxable_account_confirmation(self):
+        for token in ("MMF銘柄_無取引選択可能", "MMF銘柄_無取引選択追加",
+                      "保有のみ銘柄の口座確認を中止", "保有のみ銘柄の通貨確認を中止",
+                      'confirmedCurrency.Add code, ccy', 'item(7) = "取込対象"',
+                      'stage = "holding_only"', 'stage = "holding_invalid"'):
+            self.assertIn(token, VBA)
+        helper = VBA[VBA.index("Private Function MMF銘柄_無取引選択追加"):VBA.index("Private Sub MMF銘柄_選択画面")]
+        self.assertIn("Empty, Empty, Empty, Empty, CDbl(item(5)), closingDay, Empty", helper)
+        self.assertNotIn("trades.Add", helper)

@@ -1696,13 +1696,36 @@ Private Function MMF銘柄_選択日入力(ByVal prompt As String, ByVal default
     MMF銘柄_選択日入力 = MMF銘柄_全銘柄期間日("日（" & t & "）", "日")
 End Function
 
+
+' A validated zero-trade security may be registered only after explicit
+' currency and taxable-account scope confirmation; never infer currency from valuation.
+Private Function MMF銘柄_無取引選択可能(ByVal item As Variant) As Boolean
+    If CStr(item(7)) <> "未取込" Or CStr(item(8)) <> "'無取引：取引通貨の明示確認が必要" Then Exit Function
+    If CDbl(item(3)) <> 0# Or CStr(item(4)) <> "" Then Exit Function
+    If CDbl(item(5)) <= 0# Or Abs(CDbl(item(5)) - CDbl(item(6))) > 0.000001 Then Exit Function
+    MMF銘柄_無取引選択可能 = True
+End Function
+
+Private Function MMF銘柄_無取引選択追加(ByVal item As Variant, ByVal ccy As String, _
+                                          ByVal closingDay As Double, ByVal openings As Collection) As String
+    Dim code As String
+    If Not MMF銘柄_無取引選択可能(item) Then Err.Raise vbObjectError + 967, , "無取引保有銘柄の原本条件が不一致です。"
+    If Not ccy Like "[A-Z][A-Z][A-Z]" Then Err.Raise vbObjectError + 967, , "通貨コードを半角英字3文字で確認してください。"
+    closingDay = MMF銘柄_差分日(closingDay)
+    code = MMF銘柄_選択キー(item(0)) & "|" & ccy
+    openings.Add Array("'" & code, item(1), ccy, "一般口座", Empty, Empty, Empty, Empty, CDbl(item(5)), closingDay, Empty)
+    openings.Add Array("'" & code, item(1), ccy, "特定口座", Empty, Empty, Empty, Empty, CDbl(item(5)), closingDay, Empty)
+    MMF銘柄_無取引選択追加 = code
+End Function
+
 Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As Collection, ByRef scope As Collection, _
                             ByVal allSecurity As Boolean, ByVal sourceStart As Double, ByVal sourceEnd As Double, _
                             ByRef startDay As Double, ByRef endDay As Double, ByRef limited As Boolean)
     Dim ws As Worksheet, picked As Range, allowed As Range, overlap As Range, cell As Range
     Dim eligible As Object, selected As Object, countRaw As Object, countKept As Object, endQty As Object, beginQty As Object
     Dim updatedScope As New Collection, item As Variant, key As Variant, code As String, rowNo As Long, pass As Long
-    Dim lastEligible As Long, oldAlerts As Boolean, oldScreen As Boolean, message As String, previousCount As Long
+    Dim holding As Object, confirmedCurrency As Object, answer As Variant, ccy As String, actualCode As String
+    Dim lastEligible As Long, lastDefault As Long, oldAlerts As Boolean, oldScreen As Boolean, message As String, previousCount As Long
     Dim errNo As Long, errText As String
     oldAlerts = Application.DisplayAlerts: oldScreen = Application.ScreenUpdating
     On Error GoTo Failed
@@ -1729,41 +1752,58 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
         Next key
     End If
     previousCount = eligible.Count
+    Set holding = CreateObject("Scripting.Dictionary"): Set confirmedCurrency = CreateObject("Scripting.Dictionary")
+    If allSecurity Then
+        For Each item In scope
+            If MMF銘柄_無取引選択可能(item) Then
+                code = MMF銘柄_範囲行キー(item, True)
+                If eligible.Exists(code) Then Err.Raise vbObjectError + 967, , "無取引銘柄の識別が重複しています。"
+                holding.Add code, item
+            End If
+        Next item
+    End If
     Set ws = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
     ws.Name = "取込対象選択"
     ws.Range("A1").Value2 = "取込対象の銘柄選択"
-    ws.Range("A2").Value2 = "A列の取込可能な銘柄コードを選択。全件は初期選択のままOK、個別はCtrlキーで複数選択。"
+    ws.Range("A2").Value2 = "黄色の通常銘柄は初期選択。保有のみの銘柄もCtrlで追加選択可（通貨・課税口座の確認が必要）。未対応行は選択不可。"
     ws.Range("A3").Value2 = "原本収録範囲：" & Format$(CDate(sourceStart), "yyyy/mm/dd") & " ～ " & Format$(CDate(sourceEnd), "yyyy/mm/dd")
     ws.Range("A4:F4").Value = Array("選択用コード", "銘柄名", "通貨", "原本取引数", "状態", "理由")
     rowNo = 5
-    For pass = 1 To 2
+    For pass = 1 To 3
         For Each item In scope
             code = MMF銘柄_範囲行キー(item, allSecurity)
-            If (pass = 1 And eligible.Exists(code)) Or (pass = 2 And Not eligible.Exists(code)) Then
+            If (pass = 1 And eligible.Exists(code)) Or (pass = 2 And holding.Exists(code)) Or _
+               (pass = 3 And Not eligible.Exists(code) And Not holding.Exists(code)) Then
                 ws.Cells(rowNo, 1).Value2 = "'" & code
                 ws.Cells(rowNo, 2).Value2 = item(1)
                 ws.Cells(rowNo, 3).Value2 = item(4)
                 ws.Cells(rowNo, 4).Value2 = item(3)
-                ws.Cells(rowNo, 5).Value2 = IIf(pass = 1, "取込可能", "未対応")
+                ws.Cells(rowNo, 5).Value2 = Choose(pass, "取込可能", "保有のみ・要確認", "未対応")
                 ws.Cells(rowNo, 6).Value2 = item(8)
                 rowNo = rowNo + 1
             End If
         Next item
-        If pass = 1 Then lastEligible = rowNo - 1
+        If pass = 1 Then lastDefault = rowNo - 1
+        If pass = 2 Then lastEligible = rowNo - 1
     Next pass
-    If lastEligible < 5 Or lastEligible - 4 <> eligible.Count Then Err.Raise vbObjectError + 967, , "選択可能銘柄の一覧が不一致です。"
+    If lastEligible < 5 Or lastEligible - 4 <> eligible.Count + holding.Count Then Err.Raise vbObjectError + 967, , "選択可能銘柄の一覧が不一致です。"
     ws.Range("A4:F4").Interior.Color = RGB(31, 70, 95): ws.Range("A4:F4").Font.Color = vbWhite
     ws.Columns("A").ColumnWidth = 24: ws.Columns("B").ColumnWidth = 48
     ws.Columns("C:E").ColumnWidth = 15: ws.Columns("F").ColumnWidth = 48
     ws.Range("A5:A" & lastEligible).Interior.Color = RGB(255, 244, 202)
+    If holding.Count > 0 Then ws.Range("A" & lastDefault + 1 & ":A" & lastEligible).Interior.Color = RGB(214, 233, 247)
     ws.Protect Password:="1234"
     ws.Activate
     Application.ScreenUpdating = True
     Set allowed = ws.Range("A5:A" & lastEligible)
-    allowed.Select
+    If lastDefault >= 5 Then
+        ws.Range("A5:A" & lastDefault).Select
+    Else
+        allowed.Select
+    End If
     On Error Resume Next
-    Set picked = Application.InputBox("A列の黄色い銘柄コードを選択（Ctrlで複数）。全件はそのままOK。未対応行は選択不可。", _
-                                    "取込対象銘柄", allowed.Address, Type:=8)
+    Set picked = Application.InputBox("黄色・青色のA列コードを選択（Ctrlで複数）。青色は保有のみ・通貨確認が必要です。", _
+                                    "取込対象銘柄", Selection.Address, Type:=8)
     On Error GoTo Failed
     If picked Is Nothing Then Err.Raise vbObjectError + 967, , "取込対象の選択を中止しました。"
     If Not picked.Parent Is ws Then Err.Raise vbObjectError + 967, , "取込対象選択シートのA列を選択してください。"
@@ -1772,8 +1812,25 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
     If overlap.CountLarge <> picked.CountLarge Then Err.Raise vbObjectError + 967, , "取込未対応行または選択欄以外を選択しています。"
     For Each cell In overlap.Cells
         code = MMF銘柄_文字(cell.Value2)
-        If Not eligible.Exists(code) Then Err.Raise vbObjectError + 967, , "取込未対応銘柄です。"
-        If Not selected.Exists(code) Then selected.Add code, True
+        If holding.Exists(code) Then
+            If Not confirmedCurrency.Exists(code) Then
+                item = holding(code)
+                If MsgBox(MMF銘柄_選択キー(item(1)) & vbCrLf & "期間内の売買・数量異動なし。一般・特定口座のみの保有であることを原本で確認しましたか？" & vbCrLf & _
+                    "NISA等を含む場合は中止してください。取得費は実額入力します。", vbYesNo + vbDefaultButton2 + vbExclamation, "保有のみ銘柄の確認") <> vbYes Then _
+                    Err.Raise vbObjectError + 967, , "保有のみ銘柄の口座確認を中止しました。"
+                answer = Application.InputBox(MMF銘柄_選択キー(item(1)) & " の取得費計算通貨（例：JPY、USD、AUD）を原本で確認して入力してください。", _
+                                             "保有のみ銘柄の通貨確認", Type:=2)
+                If VarType(answer) = vbBoolean Then Err.Raise vbObjectError + 967, , "保有のみ銘柄の通貨確認を中止しました。"
+                ccy = UCase$(Trim$(CStr(answer)))
+                actualCode = MMF銘柄_無取引選択追加(item, ccy, sourceEnd, openings)
+                If selected.Exists(actualCode) Or eligible.Exists(actualCode) Then Err.Raise vbObjectError + 967, , "銘柄識別が重複しています。"
+                confirmedCurrency.Add code, ccy
+                selected.Add actualCode, True
+            End If
+        Else
+            If Not eligible.Exists(code) Then Err.Raise vbObjectError + 967, , "取込未対応銘柄です。"
+            If Not selected.Exists(code) Then selected.Add code, True
+        End If
     Next cell
     startDay = MMF銘柄_選択日入力("取込開始日を入力（約定日・両端含む）。開始前の取得費は期首確認で実額入力します。", sourceStart)
     endDay = MMF銘柄_選択日入力("取込終了日を入力（約定日・両端含む）。", sourceEnd)
@@ -1791,10 +1848,15 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
     Next item
     For Each item In scope
         code = MMF銘柄_範囲行キー(item, allSecurity)
-        If selected.Exists(code) Then
+        If confirmedCurrency.Exists(code) Then
+            item(4) = confirmedCurrency(code)
+            code = MMF銘柄_範囲行キー(item, allSecurity)
+            item(7) = "取込対象"
+            item(8) = "保有のみ・通貨確認済／開始参考数量 " & Format$(CDbl(beginQty(code)), "0.########") & "／口座別簿価入力待ち"
+        ElseIf selected.Exists(code) Then
             item(7) = "取込対象"
             item(8) = "対象期間 " & countKept(code) & "件／開始参考数量 " & Format$(CDbl(beginQty(code)), "0.########")
-        ElseIf eligible.Exists(code) Then
+        ElseIf eligible.Exists(code) Or holding.Exists(code) Then
             item(7) = "対象外（選択）": item(8) = "ユーザーが選択しなかった銘柄"
         End If
         updatedScope.Add item
@@ -1865,7 +1927,7 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
         Call MMF銘柄_全銘柄原本解析(source, balance, allTrades, allOpening, scope, sourceStart)
         n = allOpening.Count \ 2
         partialScope = (n <> scope.Count)
-        If n = 0 Then Err.Raise vbObjectError + 967, , "全銘柄形式の残高は照合済みですが、計算対応銘柄がありません。NISA・数量異動・無取引等は別途対応が必要です。"
+        If n = 0 And mSmokeMode Then Err.Raise vbObjectError + 967, , "全銘柄形式：自動試験で承認済みの計算対応銘柄がありません。"
         If partialScope And mSmokeMode Then Err.Raise vbObjectError + 967, , "全銘柄形式：一部未対応。自動試験では部分取込を承認しません。"
         GoTo ParsedNative
     End If
@@ -7429,7 +7491,7 @@ End Function
 
 Public Function MMF銘柄_対象選択自己試験() As String
     Dim t As New Collection, o As New Collection, picked As Object, item As Variant, i As Long, a As Double, b As Double, c As Double
-    Dim stage As String, rejected As Boolean
+    Dim stage As String, rejected As Boolean, holding As Variant, holdCode As String
     On Error GoTo Failed
     a = CDbl(DateSerial(2024, 1, 1)): b = CDbl(DateSerial(2024, 2, 1)): c = CDbl(DateSerial(2024, 3, 1))
     Set picked = CreateObject("Scripting.Dictionary"): picked.Add "A|JPY", True
@@ -7465,6 +7527,30 @@ Public Function MMF銘柄_対象選択自己試験() As String
     rejected = (Err.Number <> 0): Err.Clear
     On Error GoTo Failed
     If Not rejected Then GoTo Failed
+    stage = "holding_only"
+    Set t = New Collection: Set o = New Collection: Set picked = CreateObject("Scripting.Dictionary")
+    holding = Array("'H", "'Holding", "'H", 0, "", 15#, 15#, "未取込", "'無取引：取引通貨の明示確認が必要")
+    If Not MMF銘柄_無取引選択可能(holding) Then GoTo Failed
+    holdCode = MMF銘柄_無取引選択追加(holding, "JPY", c, o)
+    If holdCode <> "H|JPY" Or o.Count <> 2 Then GoTo Failed
+    picked.Add holdCode, True
+    Call MMF銘柄_対象絞込(t, o, picked, b, b, a, c)
+    If t.Count <> 0 Or o.Count <> 2 Then GoTo Failed
+    For Each item In o
+        If item(8) <> 15# Or item(9) <> b Or Not IsEmpty(item(10)) Then GoTo Failed
+        For i = 4 To 7
+            If Not IsEmpty(item(i)) Then GoTo Failed
+        Next i
+    Next item
+    stage = "holding_invalid"
+    holding(6) = 16#
+    If MMF銘柄_無取引選択可能(holding) Then GoTo Failed
+    holding(6) = 15#
+    On Error Resume Next
+    holdCode = MMF銘柄_無取引選択追加(holding, "円", c, o)
+    rejected = (Err.Number <> 0): Err.Clear
+    On Error GoTo Failed
+    If Not rejected Or o.Count <> 2 Then GoTo Failed
     MMF銘柄_対象選択自己試験 = "PASS"
     Exit Function
 Failed:
