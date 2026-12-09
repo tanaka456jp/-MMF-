@@ -125,3 +125,14 @@ class NativeScopeContracts(unittest.TestCase):
         helper = VBA[VBA.index("Private Function MMF銘柄_債券行候補"):VBA.index("Private Function MMF銘柄_債券全額償還試算")]
         self.assertIn('InStr(note, "額面100単位当り") = 0', helper)
         self.assertIn('moneyLabel <> "お支払金額"', helper)
+
+    def test_scope_index_navigation_keeps_trial_reports_out_of_taxable_registry(self):
+        for token in ("MMF銘柄_全銘柄管理表示", "MMF銘柄_管理行を開く", "MMF銘柄_範囲参照先",
+                      "MMF_StartAllSecurities", "MMF_ScopeOpen", 'stage = "scope_navigation"',
+                      'Call MMF銘柄_管理画面設定(scopeWs)', 'scopeWs.Range("A4:J"'):
+            self.assertIn(token, VBA)
+        block = VBA[VBA.index("Public Sub MMF銘柄_管理行を開く"):VBA.index("Private Sub MMF銘柄_管理画面設定")]
+        self.assertIn("If targetName = INDEX_NAME Then", block)
+        self.assertIn("Call MMF銘柄_リンク処理", block)
+        self.assertIn("If hit = 0 Then GoTo Invalid", block)
+        self.assertNotIn("MMF銘柄_作成台帳", block)

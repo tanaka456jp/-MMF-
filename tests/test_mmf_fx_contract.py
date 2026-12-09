@@ -163,7 +163,10 @@ class FXContractTests(unittest.TestCase):
         self.assertIn('If wroteRows Then fx.Cells(destStart, 1).Resize(n, lastCol).ClearContents', loader)
         self.assertNotIn('fx.Cells.Clear', loader)
         self.assertIn('Application.AutomationSecurity = oldSecurity', loader)
-        self.assertIn('murc-kawasesouba.jp/fx/xls/murc_', loader)
+        self.assertIn('Set http = MMF為替_HTTP取得(yearNo)', loader)
+        transport = CODE.split("Private Function MMF為替_HTTP取得(", 1)[1].split("End Function", 1)[0]
+        self.assertIn('murc-kawasesouba.jp/fx/xls/murc_', transport)
+        self.assertIn('If errorNo = 0 And status = 200 Then', transport)
 
     def test_ado_stream_closes_once_and_preserves_failure_stage(self):
         loader = CODE.split("Private Sub MMF為替_年データ追記(", 1)[1].split("End Sub", 1)[0]

@@ -454,6 +454,129 @@ Finish:
     If Not report Is Nothing Then report.Close SaveChanges:=False
 End Function
 
+
+' The scope table is a navigation index, not a tax report. Keep independent
+' trial results separate from the registered taxable-account ledger.
+Private Function MMF銘柄_範囲参照先(ByVal status As String) As String
+    Select Case status
+        Case "取込対象": MMF銘柄_範囲参照先 = INDEX_NAME
+        Case "NISA参考取込": MMF銘柄_範囲参照先 = "NISA取引（参考）"
+        Case "分割併合試算": MMF銘柄_範囲参照先 = "株式分割併合（試算）"
+        Case "売買分割混在試算": MMF銘柄_範囲参照先 = "売買分割混在（試算）"
+        Case "債券募集償還試算": MMF銘柄_範囲参照先 = "債券募集償還（試算）"
+    End Select
+End Function
+
+Private Function MMF銘柄_範囲コード(ByVal rawCode As String, ByVal ccy As String) As String
+    rawCode = MMF銘柄_選択キー(rawCode)
+    If InStr(rawCode, "|") = 0 Then rawCode = rawCode & "|" & ccy
+    MMF銘柄_範囲コード = rawCode
+End Function
+
+Private Function MMF銘柄_範囲行検索(ByVal ws As Worksheet, ByVal code As String) As Long
+    Dim r As Long, last As Long
+    last = ws.Cells(ws.Rows.Count, "A").End(xlUp).Row
+    For r = 5 To last
+        If MMF銘柄_選択キー(MMF銘柄_文字(ws.Cells(r, 1).Value2)) = code Then
+            MMF銘柄_範囲行検索 = r
+            Exit Function
+        End If
+    Next r
+End Function
+
+Public Sub MMF銘柄_全銘柄管理表示()
+    Dim ws As Worksheet
+    Set ws = MMF銘柄_シート("原本取込範囲")
+    If ws Is Nothing Then
+        Call MMF銘柄_一覧表示
+        Exit Sub
+    End If
+    If CStr(ws.Range("A1").Value2) <> "全銘柄原本の取込範囲（残高照合済み・取得費未確定）" Then
+        MsgBox "原本取込範囲の形式が異なります。", vbExclamation
+        Exit Sub
+    End If
+    ws.Visible = xlSheetVisible
+    ws.Activate
+End Sub
+
+Public Sub MMF銘柄_管理行を開く()
+    Dim scopeWs As Worksheet, target As Worksheet, ix As Worksheet, opening As Worksheet
+    Dim code As String, targetName As String, r As Long, hit As Long, status As String
+    On Error GoTo Failed
+    If mBusy Then Exit Sub
+    If Not (ActiveWorkbook Is ThisWorkbook) Then Exit Sub
+    Set scopeWs = MMF銘柄_シート("原本取込範囲")
+    If scopeWs Is Nothing Then Exit Sub
+    If Not (ActiveSheet Is scopeWs) Then Exit Sub
+    If CStr(scopeWs.Range("A1").Value2) <> "全銘柄原本の取込範囲（残高照合済み・取得費未確定）" Then GoTo Invalid
+    If TypeName(Selection) <> "Range" Then GoTo Invalid
+    If Selection.Areas.Count <> 1 Or Selection.Rows.Count <> 1 Then GoTo Invalid
+    r = Selection.Row
+    If r < 5 Or r > scopeWs.Cells(scopeWs.Rows.Count, "A").End(xlUp).Row Then GoTo Invalid
+    If scopeWs.Rows(r).Hidden Then GoTo Invalid
+    Call MMF銘柄_値入力を確認(scopeWs.Range("A" & r & ":I" & r))
+    status = MMF銘柄_文字(scopeWs.Cells(r, 8).Value2)
+    targetName = MMF銘柄_範囲参照先(status)
+    If targetName = "" Then
+        MsgBox "選択銘柄は対象外または未対応です。" & vbCrLf & MMF銘柄_文字(scopeWs.Cells(r, 9).Value2), vbInformation
+        Exit Sub
+    End If
+    code = MMF銘柄_範囲コード(MMF銘柄_文字(scopeWs.Cells(r, 1).Value2), MMF銘柄_文字(scopeWs.Cells(r, 5).Value2))
+    If targetName = INDEX_NAME Then
+        Set ix = MMF銘柄_一覧取得()
+        If Not ix Is Nothing Then
+            hit = MMF銘柄_範囲行検索(ix, code)
+            If hit > 0 Then
+                If ix.Cells(hit, 2).Hyperlinks.Count <> 1 Then GoTo Invalid
+                Call MMF銘柄_リンク処理(ix, ix.Cells(hit, 2).Hyperlinks(1))
+                Exit Sub
+            End If
+        End If
+        Set opening = MMF銘柄_シート(OPENING_SHEET)
+        If opening Is Nothing Then GoTo Invalid
+        Set target = opening
+    Else
+        Set target = MMF銘柄_シート(targetName)
+    End If
+    If target Is Nothing Then GoTo Invalid
+    hit = MMF銘柄_範囲行検索(target, code)
+    If hit = 0 Then GoTo Invalid
+    target.Visible = xlSheetVisible
+    target.Activate
+    Application.Goto target.Cells(hit, 1), True
+    Exit Sub
+Invalid:
+    MsgBox "対象の1行を選択してください。銘柄の参照先が存在しない場合は取込状態を確認してください。", vbExclamation
+    Exit Sub
+Failed:
+    MsgBox "銘柄の表示を中止しました：" & Err.Description, vbExclamation
+End Sub
+
+Private Sub MMF銘柄_管理画面設定(ByVal ws As Worksheet)
+    Dim last As Long, r As Long, status As String, dest As String
+    last = ws.Cells(ws.Rows.Count, "A").End(xlUp).Row
+    ws.Range("J4").Value2 = "詳細参照先"
+    For r = 5 To last
+        status = MMF銘柄_文字(ws.Cells(r, 8).Value2)
+        dest = MMF銘柄_範囲参照先(status)
+        If dest = INDEX_NAME Then
+            ws.Cells(r, 10).Value2 = "期首確認 → 口座別台帳"
+        ElseIf dest <> "" Then
+            ws.Cells(r, 10).Value2 = dest
+        Else
+            ws.Cells(r, 10).Value2 = "対象外／未対応"
+        End If
+    Next r
+    ws.Range("J4").Interior.Color = RGB(31, 70, 95): ws.Range("J4").Font.Color = vbWhite
+    ws.Columns("J").ColumnWidth = 28
+    ws.Range("J1:L1").Merge
+    ws.Range("J1").Value2 = "対象行を選んで詳細を開く"
+    ws.Rows(2).RowHeight = 32
+    Call MMF銘柄_確認ボタン(ws, "MMF_ScopeOpen", ws.Range("J2:L2"), "選択銘柄の詳細", "MMF銘柄_管理行を開く")
+    Call MMF銘柄_確認ボタン(ws, "MMF_ScopeMenu", ws.Range("J3:L3"), "操作メニュー", "MMF銘柄_操作メニュー表示")
+    ws.Rows(3).RowHeight = 32
+End Sub
+
 Public Sub MMF銘柄_一覧表示()
     Dim ix As Worksheet
     Set ix = MMF銘柄_一覧取得()
@@ -507,6 +630,7 @@ Public Sub MMF銘柄_操作メニュー表示()
     End If
     menu.Rows(12).RowHeight = 34
     Call MMF銘柄_確認ボタン(menu, "MMF_StartAnnualAdd", menu.Range("B12:E12"), "取引の追加取込", "MMF銘柄_追加取込案内")
+    Call MMF銘柄_確認ボタン(menu, "MMF_StartAllSecurities", menu.Range("G12:J12"), "全銘柄の取込状況", "MMF銘柄_全銘柄管理表示")
     Call MMF銘柄_確認ボタン(menu, "MMF_StartAdvanced", menu.Range("G6:J6"), "詳細機能", "MMF銘柄_詳細メニュー")
     Call MMF銘柄_開始詳細表示(menu, False)
     menu.Visible = xlSheetVisible
@@ -2955,7 +3079,8 @@ ScopeOnly:
         scopeWs.Range("A4:I4").Font.Color = vbWhite
         scopeWs.Columns("A").ColumnWidth = 18: scopeWs.Columns("B:C").ColumnWidth = 45
         scopeWs.Columns("D:H").ColumnWidth = 16: scopeWs.Columns("I").ColumnWidth = 55
-        scopeWs.Range("A4:I" & 4 + scope.Count).AutoFilter
+        Call MMF銘柄_管理画面設定(scopeWs)
+        scopeWs.Range("A4:J" & 4 + scope.Count).AutoFilter
         scopeWs.Protect Password:="1234", AllowFiltering:=True
         If selectedStart > 0# And Not review Is Nothing Then
             review.Unprotect Password:="1234"
@@ -8321,6 +8446,7 @@ End Function
 Public Function MMF銘柄_対象選択自己試験() As String
     Dim t As New Collection, o As New Collection, picked As Object, item As Variant, i As Long, a As Double, b As Double, c As Double
     Dim stage As String, rejected As Boolean, holding As Variant, holdCode As String
+    Dim wb As Workbook, ws As Worksheet
     On Error GoTo Failed
     a = CDbl(DateSerial(2024, 1, 1)): b = CDbl(DateSerial(2024, 2, 1)): c = CDbl(DateSerial(2024, 3, 1))
     Set picked = CreateObject("Scripting.Dictionary"): picked.Add "A|JPY", True
@@ -8380,9 +8506,28 @@ Public Function MMF銘柄_対象選択自己試験() As String
     rejected = (Err.Number <> 0): Err.Clear
     On Error GoTo Failed
     If Not rejected Or o.Count <> 2 Then GoTo Failed
+    stage = "scope_navigation"
+    If MMF銘柄_範囲参照先("取込対象") <> INDEX_NAME Then GoTo Failed
+    If MMF銘柄_範囲参照先("NISA参考取込") <> "NISA取引（参考）" Then GoTo Failed
+    If MMF銘柄_範囲参照先("分割併合試算") <> "株式分割併合（試算）" Then GoTo Failed
+    If MMF銘柄_範囲参照先("売買分割混在試算") <> "売買分割混在（試算）" Then GoTo Failed
+    If MMF銘柄_範囲参照先("債券募集償還試算") <> "債券募集償還（試算）" Then GoTo Failed
+    If MMF銘柄_範囲参照先("未取込") <> "" Or MMF銘柄_範囲参照先("対象外（選択）") <> "" Then GoTo Failed
+    If MMF銘柄_範囲コード("'1234", "JPY") <> "1234|JPY" Then GoTo Failed
+    If MMF銘柄_範囲コード("1234|JPY", "JPY") <> "1234|JPY" Then GoTo Failed
+    Set wb = Application.Workbooks.Add(xlWBATWorksheet): Set ws = wb.Worksheets(1)
+    ws.Range("A5").Value2 = "A|JPY": ws.Range("A6").Value2 = "B|JPY"
+    ws.Range("H5").Value2 = "取込対象": ws.Range("H6").Value2 = "債券募集償還試算"
+    Call MMF銘柄_管理画面設定(ws)
+    If ws.Range("J5").Value2 <> "期首確認 → 口座別台帳" Or ws.Range("J6").Value2 <> "債券募集償還（試算）" Then GoTo Failed
+    If MMF銘柄_範囲行検索(ws, "B|JPY") <> 6 Or MMF銘柄_範囲行検索(ws, "B|USD") <> 0 Then GoTo Failed
+    If InStr(ws.Shapes("MMF_ScopeOpen").OnAction, "MMF銘柄_管理行を開く") = 0 Then GoTo Failed
+    wb.Close False: Set wb = Nothing
     MMF銘柄_対象選択自己試験 = "PASS"
     Exit Function
 Failed:
+    On Error Resume Next
+    If Not wb Is Nothing Then wb.Close False
     MMF銘柄_対象選択自己試験 = "FAIL_" & stage
 End Function
 
