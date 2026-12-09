@@ -1016,6 +1016,11 @@ CleanExit:
     End If
     If staged Then
         If MMF銘柄_シート(OPENING_SHEET) Is Nothing Then
+            If Not MMF銘柄_シート("債券募集償還（試算）") Is Nothing Then
+                MMF銘柄_シート("原本取込範囲").Activate
+                MsgBox "債券の独立試算表を作成しました。通常の課税口座台帳には連携していません。", vbInformation
+                Exit Sub
+            End If
             If Not MMF銘柄_シート("売買分割混在（試算）") Is Nothing Then
                 MMF銘柄_シート("原本取込範囲").Activate
                 MsgBox "売買分割混在の独立試算表を作成しました。通常の課税口座台帳には連携していません。", vbInformation
@@ -2319,12 +2324,84 @@ Private Sub MMF銘柄_混在試算表(ByVal ws As Worksheet, ByVal summaries As 
     ws.Protect Password:="1234"
 End Sub
 
+
+Private Sub MMF銘柄_債券選択試算(ByVal groups As Object, ByVal picked As Object, _
+                           ByVal sourceStart As Double, ByVal startDay As Double, ByVal endDay As Double, _
+                           ByRef summaries As Collection, ByRef events As Collection, ByRef evidenceRows As Collection)
+    Dim k As Variant, item As Variant, detail As Collection, rows As Collection, v As Variant, rec As Variant
+    Dim label As String, g As Double, gc As Double, sp As Double, sc As Double, amount As Double
+    Dim amounts As Object, rowKey As String, prompt As String
+    Set summaries = New Collection: Set events = New Collection: Set evidenceRows = New Collection
+    For Each k In picked.Keys
+        Set rows = groups(k): item = rows(1): label = MMF銘柄_選択キー(item(1))
+        If MsgBox(label & vbCrLf & "募集と口座別全額償還のみの債券で、額面・実額取得費・元本と利金等の区分を原本で確認しましたか？" & vbCrLf & _
+            "円貨額は全明細について確認済み実額を入力します。税務区分の判定・自動為替換算は行わない独立試算です。", vbYesNo + vbDefaultButton2 + vbExclamation, "債券試算確認") <> vbYes Then _
+            Err.Raise vbObjectError + 967, , "債券試算の確認を中止しました。"
+        g = MMF銘柄_分割実額入力(label & "／" & Format$(CDate(sourceStart), "yyyy/mm/dd") & "開始前／一般口座額面数量（原本両口座合計 " & item(12) & "）")
+        gc = MMF銘柄_分割実額入力(label & "／一般口座の原本期首円貨取得費総額")
+        sp = MMF銘柄_分割実額入力(label & "／原本期首特定口座額面数量")
+        sc = MMF銘柄_分割実額入力(label & "／特定口座の原本期首円貨取得費総額")
+        Set amounts = CreateObject("Scripting.Dictionary")
+        For Each rec In rows
+            rowKey = MMF銘柄_選択キー(rec(9)) & "|" & CStr(rec(10))
+            prompt = label & "／" & Format$(CDate(rec(4)), "yyyy/mm/dd") & "／" & rec(2) & "／" & rec(5) & vbCrLf & _
+                "原本額面増減 " & rec(6) & " " & rec(3) & "、外貨額 " & CStr(rec(7)) & "、円貨額 " & CStr(rec(8)) & vbCrLf & _
+                "原本 " & rowKey & "／" & MMF銘柄_選択キー(rec(14)) & " p." & MMF銘柄_選択キー(rec(15)) & vbCrLf
+            If CStr(rec(5)) = "募集" Then
+                prompt = prompt & "確認済み円貨取得費（必要費用を反映、利金等を除く）"
+            Else
+                prompt = prompt & "確認済み償還元本の円貨額（利金・経過利息等を除く）"
+            End If
+            amount = MMF銘柄_分割実額入力(prompt)
+            If amounts.Exists(rowKey) Then Err.Raise vbObjectError + 967, , "債券原本行が重複しています。"
+            amounts.Add rowKey, amount
+            evidenceRows.Add Array(rec(0), rec(1), rec(2), rec(3), rec(4), rec(5), rec(6), rec(7), rec(8), rec(9), rec(10), rec(11), rec(12), rec(13), rec(14), rec(15), rec(16), rec(17), amount)
+        Next rec
+        v = MMF銘柄_債券全額償還試算(rows, amounts, g, gc, sp, sc, startDay, endDay, True, detail)
+        summaries.Add Array(item(0), item(1), "一般口座", item(3), g, gc, v(0), v(2), v(4), v(6))
+        summaries.Add Array(item(0), item(1), "特定口座", item(3), sp, sc, v(1), v(3), v(5), v(7))
+        For Each rec In detail
+            events.Add Array("'" & CStr(k), rec(0), rec(1), rec(2), rec(3), rec(4), rec(5), rec(6), rec(7), rec(8), rec(9), "'" & CStr(rec(10)))
+        Next rec
+    Next k
+End Sub
+
+Private Sub MMF銘柄_債券試算表(ByVal ws As Worksheet, ByVal summaries As Collection, ByVal events As Collection, _
+                          ByVal evidenceRows As Collection, ByVal sourceStart As Double, ByVal startDay As Double, ByVal endDay As Double)
+    Dim r As Long, e As Long
+    ws.Name = "債券募集償還（試算）"
+    ws.Range("A1").Value2 = "債券募集・全額償還の口座別試算（独立表・申告資料不可）"
+    ws.Range("A2").Value2 = "対象期間（受渡日）：" & Format$(CDate(startDay), "yyyy/mm/dd") & " ～ " & Format$(CDate(endDay), "yyyy/mm/dd")
+    ws.Range("A3").Value2 = "原本開始 " & Format$(CDate(sourceStart), "yyyy/mm/dd") & " 前の実額取得費。確認済み円貨額を使用。税務区分・自動為替換算なし。"
+    ws.Range("A4:J4").Value = Array("銘柄コード", "銘柄名", "口座", "通貨", "原本期首額面", "原本期首円貨取得費", "対象開始額面", "対象開始取得費", "対象終了額面", "対象終了取得費")
+    Call MMF銘柄_分割表行(ws, 5, summaries, 10)
+    r = 7 + summaries.Count
+    ws.Cells(r, 1).Resize(1, 12).Value = Array("銘柄コード", "受渡日", "口座", "区分", "異動前額面", "純増減", "異動後額面", "確認済円貨額", "償還取得費", "償還差額（参考）", "残存取得費", "原本行キー")
+    Call MMF銘柄_分割表行(ws, r + 1, events, 12)
+    If events.Count > 0 Then ws.Cells(r + 1, 2).Resize(events.Count, 1).NumberFormat = "yyyy/mm/dd"
+    e = r + events.Count + 3
+    ws.Cells(e - 1, 1).Value2 = "原本全期間の明細と確認済み円貨額（対象期間外も含む）"
+    ws.Cells(e, 1).Resize(1, 19).Value = Array("銘柄コード", "銘柄名", "口座", "通貨", "受渡日", "原本区分", "額面増減", "原本外貨額", "原本円貨額", "元シート", "原本行", "備考", "原本期首合計", "原本期末合計", "出典PDF", "PDF頁", "約定日", "原本金額欄", "確認済円貨額")
+    Call MMF銘柄_分割表行(ws, e + 1, evidenceRows, 19)
+    If evidenceRows.Count > 0 Then
+        ws.Cells(e + 1, 5).Resize(evidenceRows.Count, 1).NumberFormat = "yyyy/mm/dd"
+        ws.Cells(e + 1, 17).Resize(evidenceRows.Count, 1).NumberFormat = "yyyy/mm/dd"
+    End If
+    ws.Range("A4:J4").Interior.Color = RGB(31, 70, 95): ws.Range("A4:J4").Font.Color = vbWhite
+    ws.Cells(r, 1).Resize(1, 12).Interior.Color = RGB(31, 70, 95): ws.Cells(r, 1).Resize(1, 12).Font.Color = vbWhite
+    ws.Cells(e, 1).Resize(1, 19).Interior.Color = RGB(31, 70, 95): ws.Cells(e, 1).Resize(1, 19).Font.Color = vbWhite
+    ws.Columns("A").ColumnWidth = 23: ws.Columns("B").ColumnWidth = 42
+    ws.Columns("C:S").ColumnWidth = 20: ws.Columns("L").ColumnWidth = 45
+    ws.Protect Password:="1234"
+End Sub
+
 Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As Collection, ByRef scope As Collection, _
                             ByVal allSecurity As Boolean, ByVal sourceStart As Double, ByVal sourceEnd As Double, _
                             ByRef startDay As Double, ByRef endDay As Double, ByRef limited As Boolean, _
                             ByVal nisaRows As Collection, ByRef nisaDetails As Collection, ByRef nisaTotals As Object, _
                             ByVal actionRows As Collection, ByRef actionSummaries As Collection, ByRef actionEvents As Collection, ByRef actionEvidence As Collection, _
-                            ByVal mixedRows As Collection, ByRef mixedSummaries As Collection, ByRef mixedEvents As Collection, ByRef mixedEvidence As Collection)
+                            ByVal mixedRows As Collection, ByRef mixedSummaries As Collection, ByRef mixedEvents As Collection, ByRef mixedEvidence As Collection, _
+                            ByVal bondRows As Collection, ByRef bondSummaries As Collection, ByRef bondEvents As Collection, ByRef bondEvidence As Collection)
     Dim ws As Worksheet, picked As Range, allowed As Range, overlap As Range, cell As Range
     Dim eligible As Object, selected As Object, countRaw As Object, countKept As Object, endQty As Object, beginQty As Object
     Dim updatedScope As New Collection, item As Variant, key As Variant, code As String, rowNo As Long, pass As Long
@@ -2332,6 +2409,7 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
     Dim nisaEligible As Object, nisaSelected As Object, nisaTotal As Variant, lastHolding As Long
     Dim actionGroups As Object, actionSelected As Object, actionGroup As Collection, lastNisa As Long
     Dim mixedGroups As Object, mixedSelected As Object, lastAction As Long
+    Dim bondGroups As Object, bondSelected As Object, lastMixed As Long
     Dim lastEligible As Long, lastDefault As Long, oldAlerts As Boolean, oldScreen As Boolean, message As String, previousCount As Long
     Dim errNo As Long, errText As String
     oldAlerts = Application.DisplayAlerts: oldScreen = Application.ScreenUpdating
@@ -2381,6 +2459,16 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
         Set actionGroup = mixedGroups(code)
         actionGroup.Add item
     Next item
+    Set bondGroups = CreateObject("Scripting.Dictionary"): Set bondSelected = CreateObject("Scripting.Dictionary")
+    For Each item In bondRows
+        code = MMF銘柄_選択キー(item(0))
+        If Not bondGroups.Exists(code) Then
+            Set actionGroup = New Collection
+            bondGroups.Add code, actionGroup
+        End If
+        Set actionGroup = bondGroups(code)
+        actionGroup.Add item
+    Next item
     For Each item In scope
         If CStr(item(7)) = "NISA参考候補" Then nisaEligible.Add MMF銘柄_範囲行キー(item, allSecurity), True
     Next item
@@ -2400,19 +2488,20 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
     ws.Range("A3").Value2 = "原本収録範囲：" & Format$(CDate(sourceStart), "yyyy/mm/dd") & " ～ " & Format$(CDate(sourceEnd), "yyyy/mm/dd")
     ws.Range("A4:F4").Value = Array("選択用コード", "銘柄名", "通貨", "原本取引数", "状態", "理由")
     rowNo = 5
-    For pass = 1 To 6
+    For pass = 1 To 7
         For Each item In scope
             code = MMF銘柄_範囲行キー(item, allSecurity)
             If (pass = 1 And eligible.Exists(code)) Or (pass = 2 And holding.Exists(code)) Or _
                (pass = 3 And nisaEligible.Exists(code)) Or _
                (pass = 4 And actionGroups.Exists(code)) Or _
                (pass = 5 And mixedGroups.Exists(code)) Or _
-               (pass = 6 And Not eligible.Exists(code) And Not holding.Exists(code) And Not nisaEligible.Exists(code) And Not actionGroups.Exists(code) And Not mixedGroups.Exists(code)) Then
+               (pass = 6 And bondGroups.Exists(code)) Or _
+               (pass = 7 And Not eligible.Exists(code) And Not holding.Exists(code) And Not nisaEligible.Exists(code) And Not actionGroups.Exists(code) And Not mixedGroups.Exists(code) And Not bondGroups.Exists(code)) Then
                 ws.Cells(rowNo, 1).Value2 = "'" & code
                 ws.Cells(rowNo, 2).Value2 = item(1)
                 ws.Cells(rowNo, 3).Value2 = item(4)
                 ws.Cells(rowNo, 4).Value2 = item(3)
-                ws.Cells(rowNo, 5).Value2 = Choose(pass, "取込可能", "保有のみ・要確認", "NISA参考", "分割併合・試算", "売買分割混在・試算", "未対応")
+                ws.Cells(rowNo, 5).Value2 = Choose(pass, "取込可能", "保有のみ・要確認", "NISA参考", "分割併合・試算", "売買分割混在・試算", "債券募集償還・試算", "未対応")
                 ws.Cells(rowNo, 6).Value2 = item(8)
                 rowNo = rowNo + 1
             End If
@@ -2421,9 +2510,10 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
         If pass = 2 Then lastHolding = rowNo - 1
         If pass = 3 Then lastNisa = rowNo - 1
         If pass = 4 Then lastAction = rowNo - 1
-        If pass = 5 Then lastEligible = rowNo - 1
+        If pass = 5 Then lastMixed = rowNo - 1
+        If pass = 6 Then lastEligible = rowNo - 1
     Next pass
-    If lastEligible < 5 Or lastEligible - 4 <> eligible.Count + holding.Count + nisaEligible.Count + actionGroups.Count + mixedGroups.Count Then Err.Raise vbObjectError + 967, , "選択可能銘柄の一覧が不一致です。"
+    If lastEligible < 5 Or lastEligible - 4 <> eligible.Count + holding.Count + nisaEligible.Count + actionGroups.Count + mixedGroups.Count + bondGroups.Count Then Err.Raise vbObjectError + 967, , "選択可能銘柄の一覧が不一致です。"
     ws.Range("A4:F4").Interior.Color = RGB(31, 70, 95): ws.Range("A4:F4").Font.Color = vbWhite
     ws.Columns("A").ColumnWidth = 24: ws.Columns("B").ColumnWidth = 48
     ws.Columns("C:E").ColumnWidth = 15: ws.Columns("F").ColumnWidth = 48
@@ -2431,7 +2521,8 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
     If holding.Count > 0 Then ws.Range("A" & lastDefault + 1 & ":A" & lastHolding).Interior.Color = RGB(214, 233, 247)
     If nisaEligible.Count > 0 Then ws.Range("A" & lastHolding + 1 & ":A" & lastNisa).Interior.Color = RGB(220, 242, 215)
     If actionGroups.Count > 0 Then ws.Range("A" & lastNisa + 1 & ":A" & lastAction).Interior.Color = RGB(238, 222, 250)
-    If mixedGroups.Count > 0 Then ws.Range("A" & lastAction + 1 & ":A" & lastEligible).Interior.Color = RGB(255, 224, 196)
+    If mixedGroups.Count > 0 Then ws.Range("A" & lastAction + 1 & ":A" & lastMixed).Interior.Color = RGB(255, 224, 196)
+    If bondGroups.Count > 0 Then ws.Range("A" & lastMixed + 1 & ":A" & lastEligible).Interior.Color = RGB(215, 241, 239)
     ws.Protect Password:="1234"
     ws.Activate
     Application.ScreenUpdating = True
@@ -2442,7 +2533,7 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
         allowed.Select
     End If
     On Error Resume Next
-    Set picked = Application.InputBox("色付きA列を選択（Ctrlで複数）。紫色は分割併合、橙色は売買分割混在の独立試算です。", _
+    Set picked = Application.InputBox("色付きA列を選択（Ctrlで複数）。紫・橙・青緑は独立試算（分割併合・売買混在・債券）。", _
                                     "取込対象銘柄", Selection.Address, Type:=8)
     On Error GoTo Failed
     If picked Is Nothing Then Err.Raise vbObjectError + 967, , "取込対象の選択を中止しました。"
@@ -2452,7 +2543,9 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
     If overlap.CountLarge <> picked.CountLarge Then Err.Raise vbObjectError + 967, , "取込未対応行または選択欄以外を選択しています。"
     For Each cell In overlap.Cells
         code = MMF銘柄_文字(cell.Value2)
-        If mixedGroups.Exists(code) Then
+        If bondGroups.Exists(code) Then
+            If Not bondSelected.Exists(code) Then bondSelected.Add code, True
+        ElseIf mixedGroups.Exists(code) Then
             If Not mixedSelected.Exists(code) Then mixedSelected.Add code, True
         ElseIf actionGroups.Exists(code) Then
             If Not actionSelected.Exists(code) Then actionSelected.Add code, True
@@ -2481,16 +2574,17 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
     startDay = MMF銘柄_選択日入力("取込開始日を入力（約定日・両端含む）。開始前の取得費は期首確認で実額入力します。", sourceStart)
     endDay = MMF銘柄_選択日入力("取込終了日を入力（約定日・両端含む）。", sourceEnd)
     If startDay < sourceStart Or endDay > sourceEnd Or startDay > endDay Then Err.Raise vbObjectError + 967, , "対象期間は原本の収録期間内で指定してください。"
-    limited = (selected.Count <> scope.Count Or startDay <> sourceStart Or endDay <> sourceEnd Or nisaSelected.Count > 0 Or actionSelected.Count > 0 Or mixedSelected.Count > 0)
+    limited = (selected.Count <> scope.Count Or startDay <> sourceStart Or endDay <> sourceEnd Or nisaSelected.Count > 0 Or actionSelected.Count > 0 Or mixedSelected.Count > 0 Or bondSelected.Count > 0)
     If selected.Count > 0 Then
         Call MMF銘柄_対象絞込(trades, openings, selected, startDay, endDay, sourceStart, sourceEnd)
     Else
-        If nisaSelected.Count = 0 And actionSelected.Count = 0 And mixedSelected.Count = 0 Then Err.Raise vbObjectError + 967, , "取込対象を選択してください。"
+        If nisaSelected.Count = 0 And actionSelected.Count = 0 And mixedSelected.Count = 0 And bondSelected.Count = 0 Then Err.Raise vbObjectError + 967, , "取込対象を選択してください。"
         Set trades = New Collection: Set openings = New Collection
     End If
     Call MMF銘柄_NISA範囲(nisaRows, nisaSelected, startDay, endDay, nisaDetails, nisaTotals)
     Call MMF銘柄_分割選択試算(actionGroups, actionSelected, sourceStart, startDay, endDay, actionSummaries, actionEvents, actionEvidence)
     Call MMF銘柄_混在選択試算(mixedGroups, mixedSelected, sourceStart, startDay, endDay, mixedSummaries, mixedEvents, mixedEvidence)
+    Call MMF銘柄_債券選択試算(bondGroups, bondSelected, sourceStart, startDay, endDay, bondSummaries, bondEvents, bondEvidence)
     For Each item In openings
         code = MMF銘柄_選択キー(item(0))
         If Not beginQty.Exists(code) Then
@@ -2503,7 +2597,10 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
     Next item
     For Each item In scope
         code = MMF銘柄_範囲行キー(item, allSecurity)
-        If mixedSelected.Exists(code) Then
+        If bondSelected.Exists(code) Then
+            item(7) = "債券募集償還試算"
+            item(8) = "受渡日基準・確認済円貨額の独立試算／通常取得費計算に未連携"
+        ElseIf mixedSelected.Exists(code) Then
             item(7) = "売買分割混在試算"
             item(8) = "受渡日基準・独立試算表／通常取得費計算に未連携"
         ElseIf actionSelected.Exists(code) Then
@@ -2521,14 +2618,14 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
         ElseIf selected.Exists(code) Then
             item(7) = "取込対象"
             item(8) = "対象期間 " & countKept(code) & "件／開始参考数量 " & Format$(CDbl(beginQty(code)), "0.########")
-        ElseIf eligible.Exists(code) Or holding.Exists(code) Or nisaEligible.Exists(code) Or actionGroups.Exists(code) Or mixedGroups.Exists(code) Then
+        ElseIf eligible.Exists(code) Or holding.Exists(code) Or nisaEligible.Exists(code) Or actionGroups.Exists(code) Or mixedGroups.Exists(code) Or bondGroups.Exists(code) Then
             item(7) = "対象外（選択）": item(8) = "ユーザーが選択しなかった銘柄"
         End If
         updatedScope.Add item
     Next item
     message = Format$(CDate(startDay), "yyyy/mm/dd") & " ～ " & Format$(CDate(endDay), "yyyy/mm/dd") & vbCrLf & _
               "課税口座 " & selected.Count & "銘柄／" & trades.Count & "件、NISA参考 " & nisaSelected.Count & "銘柄／" & nisaDetails.Count & "件" & vbCrLf & _
-              "分割併合独立試算 " & actionSelected.Count & "銘柄／売買分割混在 " & mixedSelected.Count & "銘柄（受渡日）" & vbCrLf & _
+              "分割併合独立試算 " & actionSelected.Count & "銘柄／売買分割混在 " & mixedSelected.Count & "銘柄／債券 " & bondSelected.Count & "銘柄（受渡日）" & vbCrLf & _
               "開始前の取得費と口座配分は自動確定しません。対象外・未対応銘柄は原本取込範囲に記録します。"
     If MsgBox(message & vbCrLf & "この範囲で取り込みますか？", vbYesNo + vbDefaultButton2 + vbExclamation, "取込範囲の確定") <> vbYes Then _
         Err.Raise vbObjectError + 967, , "取込対象の選択を中止しました。"
@@ -2566,6 +2663,7 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
     Dim nisaRows As New Collection, nisaDetails As New Collection, nisaTotals As Object, nisaWs As Worksheet
     Dim actionRows As New Collection, actionSummaries As New Collection, actionEvents As New Collection, actionEvidence As New Collection, actionWs As Worksheet
     Dim mixedRows As New Collection, mixedSummaries As New Collection, mixedEvents As New Collection, mixedEvidence As New Collection, mixedWs As Worksheet
+    Dim bondRows As New Collection, bondSummaries As New Collection, bondEvents As New Collection, bondEvidence As New Collection, bondWs As Worksheet
     Dim allSecurity As Boolean, limited As Boolean, sourceStart As Double, sourceEnd As Double, selectedStart As Double, selectedEnd As Double
     Dim coverageDay As Double
     Dim c As Long, r As Long, k As Long, last As Long, outRow As Long, n As Long
@@ -2589,6 +2687,7 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
     Set balance = source.Worksheets("残高照合")
     On Error GoTo Failed
     If balance Is Nothing Then Err.Raise vbObjectError + 967, , "原本の残高照合シートがありません。"
+    If Not MMF銘柄_シート("債券募集償還（試算）") Is Nothing Then Err.Raise vbObjectError + 967, , "債券試算表が既にあります。上書きしません。"
     If Not MMF銘柄_シート("売買分割混在（試算）") Is Nothing Then Err.Raise vbObjectError + 967, , "混在試算表が既にあります。上書きしません。"
     If Not MMF銘柄_シート("株式分割併合（試算）") Is Nothing Then Err.Raise vbObjectError + 967, , "分割併合試算表が既にあります。上書きしません。"
     If Not MMF銘柄_シート("NISA取引（参考）") Is Nothing Then Err.Raise vbObjectError + 967, , "NISA参考表が既にあります。上書きしません。"
@@ -2599,7 +2698,7 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
         If mSmokeMode Then
             Call MMF銘柄_全銘柄原本解析(source, balance, allTrades, allOpening, scope, sourceStart)
         Else
-            Call MMF銘柄_全銘柄原本解析(source, balance, allTrades, allOpening, scope, sourceStart, nisaRows, actionRows, mixedRows)
+            Call MMF銘柄_全銘柄原本解析(source, balance, allTrades, allOpening, scope, sourceStart, nisaRows, actionRows, mixedRows, bondRows)
         End If
         n = allOpening.Count \ 2
         partialScope = (n <> scope.Count)
@@ -2717,7 +2816,7 @@ ParsedNative:
     Call MMF原本_保護ビューを閉じる(sourceView)
     If Not mSmokeMode Then
         If sourceStart < 61# Or sourceEnd < sourceStart Then Err.Raise vbObjectError + 967, , "原本収録期間が特定できません。"
-        Call MMF銘柄_選択画面(allTrades, allOpening, scope, allSecurity, sourceStart, sourceEnd, selectedStart, selectedEnd, limited, nisaRows, nisaDetails, nisaTotals, actionRows, actionSummaries, actionEvents, actionEvidence, mixedRows, mixedSummaries, mixedEvents, mixedEvidence)
+        Call MMF銘柄_選択画面(allTrades, allOpening, scope, allSecurity, sourceStart, sourceEnd, selectedStart, selectedEnd, limited, nisaRows, nisaDetails, nisaTotals, actionRows, actionSummaries, actionEvents, actionEvidence, mixedRows, mixedSummaries, mixedEvents, mixedEvidence, bondRows, bondSummaries, bondEvents, bondEvidence)
         n = allOpening.Count \ 2
         partialScope = (n <> scope.Count)
     End If
@@ -2811,6 +2910,10 @@ ParsedNative:
     opening.Range("E5:H" & 4 + allOpening.Count).Locked = False
     opening.Protect Password:="1234"
 ScopeOnly:
+    If bondSummaries.Count > 0 Then
+        Set bondWs = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+        Call MMF銘柄_債券試算表(bondWs, bondSummaries, bondEvents, bondEvidence, sourceStart, selectedStart, selectedEnd)
+    End If
     If mixedSummaries.Count > 0 Then
         Set mixedWs = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
         Call MMF銘柄_混在試算表(mixedWs, mixedSummaries, mixedEvents, mixedEvidence, sourceStart, selectedStart, selectedEnd)
@@ -2892,6 +2995,7 @@ Failed:
     If Not nisaWs Is Nothing Then nisaWs.Delete
     If Not actionWs Is Nothing Then actionWs.Delete
     If Not mixedWs Is Nothing Then mixedWs.Delete
+    If Not bondWs Is Nothing Then bondWs.Delete
     If Not opening Is Nothing Then opening.Delete
     If Not review Is Nothing Then review.Delete
     Application.DisplayAlerts = oldAlerts
@@ -8389,6 +8493,7 @@ End Function
 Public Function MMF銘柄_債券全額償還自己試験() As String
     Dim rows As New Collection, detail As Collection, confirmedAmounts As Object, item As Variant, v As Variant
     Dim d1 As Double, d2 As Double, stage As String, rejected As Boolean, note As String
+    Dim wb As Workbook, ws As Worksheet, sums As New Collection, events As New Collection, evidenceRows As New Collection
     On Error GoTo Failed
     d1 = CDbl(DateSerial(2024, 4, 5)): d2 = CDbl(DateSerial(2024, 10, 1))
     note = "数量は千単位を実額に換算；単価は原本表示（額面100単位当り）"
@@ -8404,6 +8509,20 @@ Public Function MMF銘柄_債券全額償還自己試験() As String
     If detail.Count <> 2 Or v(4) <> 0# Or v(6) <> 0# Then GoTo Failed
     item = detail(1): If item(5) <> 10000# Or item(9) <> 9800# Or Not IsEmpty(item(7)) Then GoTo Failed
     item = detail(2): If item(7) <> 9800# Or item(8) <> 200# Or item(9) <> 0# Then GoTo Failed
+    stage = "bond_report"
+    sums.Add Array("B|JPY", "Bond", "一般口座", "JPY", 0#, 0#, v(0), v(2), v(4), v(6))
+    sums.Add Array("B|JPY", "Bond", "特定口座", "JPY", 0#, 0#, v(1), v(3), v(5), v(7))
+    For Each item In detail
+        events.Add Array("B|JPY", item(0), item(1), item(2), item(3), item(4), item(5), item(6), item(7), item(8), item(9), item(10))
+    Next item
+    evidenceRows.Add Array("B|JPY", "Bond", "一般口座", "JPY", d1, "募集", 10000#, Empty, 9800#, "B", 6, note, 0#, 0#, "fixture", "1", d1, "お支払金額", 9800#)
+    evidenceRows.Add Array("B|JPY", "Bond", "一般口座", "JPY", d2, "償還", -10000#, Empty, 10000#, "B", 7, note, 0#, 0#, "fixture", "2", Empty, "お受取金額", 10000#)
+    Set wb = Application.Workbooks.Add(xlWBATWorksheet): Set ws = wb.Worksheets(1)
+    Call MMF銘柄_債券試算表(ws, sums, events, evidenceRows, d1, d1, d2)
+    If ws.Name <> "債券募集償還（試算）" Or Not ws.ProtectContents Then GoTo Failed
+    If ws.Cells(5, 10).Value2 <> 0# Or ws.Cells(11, 9).Value2 <> 9800# Or ws.Cells(11, 10).Value2 <> 200# Then GoTo Failed
+    If ws.Cells(15, 19).Value2 <> 9800# Or ws.Cells(16, 19).Value2 <> 10000# Then GoTo Failed
+    wb.Close False: Set wb = Nothing
     stage = "period_carry"
     v = MMF銘柄_債券全額償還試算(rows, confirmedAmounts, 0#, 0#, 0#, 0#, d2, d2, True, detail)
     If detail.Count <> 1 Or v(0) <> 10000# Or v(2) <> 9800# Or v(4) <> 0# Then GoTo Failed
@@ -8430,5 +8549,7 @@ Public Function MMF銘柄_債券全額償還自己試験() As String
     MMF銘柄_債券全額償還自己試験 = "PASS"
     Exit Function
 Failed:
+    On Error Resume Next
+    If Not wb Is Nothing Then wb.Close False
     MMF銘柄_債券全額償還自己試験 = "FAIL_" & stage
 End Function

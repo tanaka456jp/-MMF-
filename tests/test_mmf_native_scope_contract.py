@@ -105,3 +105,14 @@ class NativeScopeContracts(unittest.TestCase):
                       'stage = "partial_rejected"', 'stage = "missing_amount"'):
             self.assertIn(token, VBA)
         self.assertIn("MMF_BOND_REDEMPTION_CORE=PASS", HARNESS)
+
+    def test_bond_selection_and_report_preserve_confirmed_cash_and_source_evidence(self):
+        for token in ("bondGroups.Add code, actionGroup", "bondSelected.Add code, True",
+                      "MMF銘柄_債券選択試算", "MMF銘柄_債券試算表",
+                      'item(7) = "債券募集償還試算"', "If Not bondWs Is Nothing Then bondWs.Delete",
+                      'stage = "bond_report"', "原本全期間の明細と確認済み円貨額"):
+            self.assertIn(token, VBA)
+        block = VBA[VBA.index("Private Sub MMF銘柄_債券選択試算"):VBA.index("Private Sub MMF銘柄_選択画面")]
+        self.assertIn("申告資料不可", block)
+        self.assertIn("vbYesNo + vbDefaultButton2 + vbExclamation", block)
+        self.assertNotIn("MMF銘柄_作成台帳", block)

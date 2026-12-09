@@ -48,3 +48,11 @@ class PrivateAcceptanceContracts(unittest.TestCase):
         self.assertNotIn("Call MMF銘柄_取込実行", block)
         self.assertNotIn("SaveAs", block)
         self.assertIn("Call MMF原本_保護ビューを閉じる(pv)", block)
+
+    def test_synthetic_steps_run_after_external_fx_failure_but_candidate_requires_success(self):
+        workflow = (ROOT / ".github/workflows/mmf-excel-smoke.yml").read_text(encoding="utf-8")
+        step = workflow.split("Verify private acceptance harness using generated fixture only", 1)[1].split("  excel-smoke:", 1)[0]
+        self.assertIn("if: always() && !cancelled() && steps.fx_readiness.outcome == 'success'", step)
+        candidate = workflow.split("  candidate-build:", 1)[1].split("  updater-acceptance:", 1)[0]
+        self.assertIn("needs: [runner-gate, excel-fx, excel-smoke]", candidate)
+        self.assertIn("if: success()", candidate)

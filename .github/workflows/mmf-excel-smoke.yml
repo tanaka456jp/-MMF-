@@ -48,6 +48,9 @@ jobs:
         run: |
           & .\scripts\Test-MmfExcel.ps1 -FxOnly
       - name: Verify private acceptance harness using generated fixture only
+        # Keep the offline calculation evidence even if the public FX request failed.
+        # Both steps must still pass for candidate-build.
+        if: always() && !cancelled() && steps.fx_readiness.outcome == 'success'
         shell: powershell
         run: |
           & .\scripts\Test-MmfPrivateLedger.ps1 -Synthetic
