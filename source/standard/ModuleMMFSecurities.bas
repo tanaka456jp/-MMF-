@@ -1013,6 +1013,13 @@ CleanExit:
         Exit Sub
     End If
     If staged Then
+        If MMF銘柄_シート(OPENING_SHEET) Is Nothing Then
+            If Not MMF銘柄_シート("NISA取引（参考）") Is Nothing Then
+                MMF銘柄_シート("NISA取引（参考）").Activate
+                MsgBox "NISA参考表を作成しました。課税口座の取得費計算は行いません。", vbInformation
+                Exit Sub
+            End If
+        End If
         Call MMF銘柄_期首表示
         MsgBox "取引台帳を読み取りました。銘柄・口座ごとの開始残高を入力し、「全銘柄を計算」を押してください。口座が不明な取引は計算前に確認できます。", vbInformation
     ElseIf success Then
@@ -1359,11 +1366,12 @@ End Function
 
 Private Sub MMF銘柄_全銘柄原本解析(ByVal source As Workbook, ByVal balance As Worksheet, _
                                   ByVal trades As Collection, ByVal openings As Collection, ByVal scope As Collection, _
-                                  Optional ByRef coverageStart As Double = 0#)
+                                  Optional ByRef coverageStart As Double = 0#, Optional ByVal nisaRows As Collection = Nothing)
     Dim indexWs As Worksheet, unionWs As Worksheet, evidence As Worksheet, raw As Worksheet
     Dim labels As Variant, ix As Variant, u As Variant, b As Variant, e As Variant, a As Variant, meta As Variant, rowInfo As Variant, item As Variant
     Dim codes As Object, sheets As Object, counts As Object, metadata As Object, quantities As Object, checked As Object
-    Dim stagedRows As Collection, key As String, code As String, label As String, sheetName As String, ccy As String, rowCcy As String
+    Dim stagedRows As Collection, stagedNisa As Collection, key As String, code As String, label As String, sheetName As String, ccy As String, rowCcy As String
+    Dim nisaAccount As String
     Dim acct As String, kind As String, originalKind As String, note As String, reason As String, fxType As String, rowKey As Variant
     Dim firstDay As Double, lastDay As Double, prior As Double, d As Double, tradeDay As Double, maxReceipt As Double, priorTrade As Double
     Dim declaredStart As Double, declaredEnd As Double, commonStart As Double, coverage As Variant
@@ -1490,8 +1498,8 @@ Private Sub MMF銘柄_全銘柄原本解析(ByVal source As Workbook, ByVal bala
         Call MMF銘柄_値入力を確認(raw.Range("A1:L" & rawLast))
         declaredCount = CLng(MMF銘柄_全銘柄必須数(ix(i, 4)))
         If CDbl(declaredCount) <> CDbl(ix(i, 4)) Or declaredCount <> rawLast - 5 Or declaredCount > 2 * MAX_TRADES Then GoTo Invalid
-        Set stagedRows = New Collection
-        a = Empty: ccy = "": reason = "": priorTrade = 0#: maxReceipt = firstDay
+        Set stagedRows = New Collection: Set stagedNisa = New Collection
+        a = Empty: ccy = "": reason = "": priorTrade = 0#: maxReceipt = firstDay: nisaAccount = ""
         If declaredCount = 0 Then reason = "無取引：取引通貨の明示確認が必要"
         If rawLast > 5 Then
             a = raw.Range("A6:L" & rawLast).Value2
@@ -1536,6 +1544,16 @@ Private Sub MMF銘柄_全銘柄原本解析(ByVal source As Workbook, ByVal bala
                     priorTrade = tradeDay
                 End If
                 amount = MMF銘柄_数値(a(r, 6)): yen = MMF銘柄_数値(a(r, 7))
+                If openingQty = 0# And rowCcy = "JPY" And buy > 0# And sell = 0# And yen > 0# And _
+                   (acct = "NISA（つみたて）" Or acct = "NISA（成長）") And Left$(note, Len(acct)) = acct And _
+                   (originalKind = "定期買付" Or originalKind = "買" Or originalKind = "買付" Or originalKind = "自動買付") And _
+                   MMF銘柄_文字(a(r, 1)) <> "" Then
+                    If nisaAccount = "" Then nisaAccount = acct
+                    If nisaAccount = acct Then
+                        stagedNisa.Add Array("'" & code & "|JPY", "'" & label, acct, tradeDay, d, originalKind, buy, yen, _
+                            "'" & sheetName, r + 5, "'" & MMF銘柄_文字(a(r, 11)), "'" & MMF銘柄_文字(a(r, 12)), "'" & MMF銘柄_文字(a(r, 9)))
+                    End If
+                End If
                 If rowCcy = "JPY" Then
                     If amount > 0# And amount <> yen Then GoTo Invalid
                     amount = yen
@@ -1582,6 +1600,12 @@ Private Sub MMF銘柄_全銘柄原本解析(ByVal source As Workbook, ByVal bala
             openings.Add Array("'" & code & "|" & ccy, "'" & label, ccy, "一般口座", Empty, Empty, Empty, Empty, openingQty, Empty, Empty)
             openings.Add Array("'" & code & "|" & ccy, "'" & label, ccy, "特定口座", Empty, Empty, Empty, Empty, openingQty, Empty, Empty)
             scope.Add Array("'" & code, "'" & label, "'" & sheetName, declaredCount, ccy, openingQty, endingQty, "取込対象", "期首・口座配分・金額確認待ち")
+        ElseIf Not nisaRows Is Nothing And declaredCount > 0 And stagedNisa.Count = declaredCount And _
+               ccy = "JPY" And openingQty = 0# And reason = "NISA等：口座別計算の対応が必要" Then
+            For Each item In stagedNisa
+                nisaRows.Add item
+            Next item
+            scope.Add Array("'" & code, "'" & label, "'" & sheetName, declaredCount, ccy, openingQty, endingQty, "NISA参考候補", "一般・特定口座とは別管理")
         Else
             scope.Add Array("'" & code, "'" & label, "'" & sheetName, declaredCount, ccy, openingQty, endingQty, "未取込", "'" & reason)
         End If
@@ -1718,13 +1742,78 @@ Private Function MMF銘柄_無取引選択追加(ByVal item As Variant, ByVal cc
     MMF銘柄_無取引選択追加 = code
 End Function
 
+
+' Keep NISA purchase history separate from the taxable ledger. No tax-cost
+' or annual allowance calculation is performed by this reference report.
+Private Sub MMF銘柄_NISA範囲(ByVal rows As Collection, ByVal selected As Object, _
+                          ByVal startDay As Double, ByVal endDay As Double, _
+                          ByRef details As Collection, ByRef totals As Object)
+    Dim item As Variant, code As String, v As Variant, d As Double, k As Variant
+    Set details = New Collection: Set totals = CreateObject("Scripting.Dictionary")
+    If startDay > endDay Then Err.Raise vbObjectError + 967, , "NISA対象期間が不正です。"
+    For Each item In rows
+        code = MMF銘柄_選択キー(item(0))
+        If selected.Exists(code) Then
+            If Not totals.Exists(code) Then totals.Add code, Array(item(0), item(1), item(2), 0#, 0#, 0#, 0#, 0&)
+            v = totals(code)
+            If CStr(v(2)) <> CStr(item(2)) Then Err.Raise vbObjectError + 967, , "NISA口座の混在は未対応です。"
+            d = MMF銘柄_差分日(item(3))
+            If d < startDay Then
+                v(3) = CDbl(v(3)) + CDbl(item(6)): v(4) = CDbl(v(4)) + CDbl(item(7))
+            ElseIf d <= endDay Then
+                details.Add item
+                v(5) = CDbl(v(5)) + CDbl(item(6)): v(6) = CDbl(v(6)) + CDbl(item(7)): v(7) = CLng(v(7)) + 1
+            End If
+            totals(code) = v
+        End If
+    Next item
+    If totals.Count <> selected.Count Then Err.Raise vbObjectError + 967, , "NISA選択銘柄の明細がありません。"
+End Sub
+
+Private Sub MMF銘柄_NISA参考表(ByVal ws As Worksheet, ByVal details As Collection, ByVal totals As Object, _
+                             ByVal startDay As Double, ByVal endDay As Double)
+    Dim item As Variant, k As Variant, r As Long, c As Long, data() As Variant, firstDetail As Long
+    ws.Name = "NISA取引（参考）"
+    ws.Range("A1").Value2 = "NISA購入・保有記録（参考・課税口座の取得費計算対象外）"
+    ws.Range("A2").Value2 = Format$(CDate(startDay), "yyyy/mm/dd") & " ～ " & Format$(CDate(endDay), "yyyy/mm/dd") & "（約定日）"
+    ws.Range("A3").Value2 = "原本円貨額の合計です。税務取得費・非課税枠・売却損益の計算ではありません。"
+    ws.Range("A4:I4").Value = Array("銘柄コード", "銘柄名", "NISA口座", "開始数量", "開始前購入額", "期間購入数量", "期間購入額", "終了数量", "期間取引数")
+    r = 5
+    For Each k In totals.Keys
+        item = totals(k)
+        ws.Cells(r, 1).Resize(1, 9).Value = Array(item(0), item(1), item(2), item(3), item(4), item(5), item(6), CDbl(item(3)) + CDbl(item(5)), item(7))
+        r = r + 1
+    Next k
+    firstDetail = r + 2
+    ws.Cells(firstDetail, 1).Resize(1, 13).Value = Array("銘柄コード", "銘柄名", "NISA口座", "約定日", "受渡日", "原本取引区分", "購入数量", "原本円貨額", "元シート", "原本行", "出典PDF", "PDF頁", "原本金額欄")
+    If details.Count > 0 Then
+        ReDim data(1 To details.Count, 1 To 13)
+        For r = 1 To details.Count
+            item = details(r)
+            For c = 1 To 13
+                data(r, c) = item(c - 1)
+            Next c
+        Next r
+        ws.Cells(firstDetail + 1, 1).Resize(details.Count, 13).Value2 = data
+        ws.Range(ws.Cells(firstDetail + 1, 4), ws.Cells(firstDetail + details.Count, 5)).NumberFormat = "yyyy/mm/dd"
+    End If
+    ws.Range("A4:I4").Interior.Color = RGB(31, 70, 95): ws.Range("A4:I4").Font.Color = vbWhite
+    ws.Cells(firstDetail, 1).Resize(1, 13).Interior.Color = RGB(31, 70, 95)
+    ws.Cells(firstDetail, 1).Resize(1, 13).Font.Color = vbWhite
+    ws.Columns("A").ColumnWidth = 22: ws.Columns("B").ColumnWidth = 42
+    ws.Columns("C:M").ColumnWidth = 17
+    ws.Protect Password:="1234"
+End Sub
+
 Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As Collection, ByRef scope As Collection, _
                             ByVal allSecurity As Boolean, ByVal sourceStart As Double, ByVal sourceEnd As Double, _
-                            ByRef startDay As Double, ByRef endDay As Double, ByRef limited As Boolean)
+                            ByRef startDay As Double, ByRef endDay As Double, ByRef limited As Boolean, _
+                            ByVal nisaRows As Collection, ByRef nisaDetails As Collection, ByRef nisaTotals As Object)
     Dim ws As Worksheet, picked As Range, allowed As Range, overlap As Range, cell As Range
     Dim eligible As Object, selected As Object, countRaw As Object, countKept As Object, endQty As Object, beginQty As Object
     Dim updatedScope As New Collection, item As Variant, key As Variant, code As String, rowNo As Long, pass As Long
     Dim holding As Object, confirmedCurrency As Object, answer As Variant, ccy As String, actualCode As String
+    Dim nisaEligible As Object, nisaSelected As Object, nisaTotal As Variant, lastHolding As Long
     Dim lastEligible As Long, lastDefault As Long, oldAlerts As Boolean, oldScreen As Boolean, message As String, previousCount As Long
     Dim errNo As Long, errText As String
     oldAlerts = Application.DisplayAlerts: oldScreen = Application.ScreenUpdating
@@ -1753,6 +1842,10 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
     End If
     previousCount = eligible.Count
     Set holding = CreateObject("Scripting.Dictionary"): Set confirmedCurrency = CreateObject("Scripting.Dictionary")
+    Set nisaEligible = CreateObject("Scripting.Dictionary"): Set nisaSelected = CreateObject("Scripting.Dictionary")
+    For Each item In scope
+        If CStr(item(7)) = "NISA参考候補" Then nisaEligible.Add MMF銘柄_範囲行キー(item, allSecurity), True
+    Next item
     If allSecurity Then
         For Each item In scope
             If MMF銘柄_無取引選択可能(item) Then
@@ -1769,29 +1862,32 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
     ws.Range("A3").Value2 = "原本収録範囲：" & Format$(CDate(sourceStart), "yyyy/mm/dd") & " ～ " & Format$(CDate(sourceEnd), "yyyy/mm/dd")
     ws.Range("A4:F4").Value = Array("選択用コード", "銘柄名", "通貨", "原本取引数", "状態", "理由")
     rowNo = 5
-    For pass = 1 To 3
+    For pass = 1 To 4
         For Each item In scope
             code = MMF銘柄_範囲行キー(item, allSecurity)
             If (pass = 1 And eligible.Exists(code)) Or (pass = 2 And holding.Exists(code)) Or _
-               (pass = 3 And Not eligible.Exists(code) And Not holding.Exists(code)) Then
+               (pass = 3 And nisaEligible.Exists(code)) Or _
+               (pass = 4 And Not eligible.Exists(code) And Not holding.Exists(code) And Not nisaEligible.Exists(code)) Then
                 ws.Cells(rowNo, 1).Value2 = "'" & code
                 ws.Cells(rowNo, 2).Value2 = item(1)
                 ws.Cells(rowNo, 3).Value2 = item(4)
                 ws.Cells(rowNo, 4).Value2 = item(3)
-                ws.Cells(rowNo, 5).Value2 = Choose(pass, "取込可能", "保有のみ・要確認", "未対応")
+                ws.Cells(rowNo, 5).Value2 = Choose(pass, "取込可能", "保有のみ・要確認", "NISA参考", "未対応")
                 ws.Cells(rowNo, 6).Value2 = item(8)
                 rowNo = rowNo + 1
             End If
         Next item
         If pass = 1 Then lastDefault = rowNo - 1
-        If pass = 2 Then lastEligible = rowNo - 1
+        If pass = 2 Then lastHolding = rowNo - 1
+        If pass = 3 Then lastEligible = rowNo - 1
     Next pass
-    If lastEligible < 5 Or lastEligible - 4 <> eligible.Count + holding.Count Then Err.Raise vbObjectError + 967, , "選択可能銘柄の一覧が不一致です。"
+    If lastEligible < 5 Or lastEligible - 4 <> eligible.Count + holding.Count + nisaEligible.Count Then Err.Raise vbObjectError + 967, , "選択可能銘柄の一覧が不一致です。"
     ws.Range("A4:F4").Interior.Color = RGB(31, 70, 95): ws.Range("A4:F4").Font.Color = vbWhite
     ws.Columns("A").ColumnWidth = 24: ws.Columns("B").ColumnWidth = 48
     ws.Columns("C:E").ColumnWidth = 15: ws.Columns("F").ColumnWidth = 48
     ws.Range("A5:A" & lastEligible).Interior.Color = RGB(255, 244, 202)
-    If holding.Count > 0 Then ws.Range("A" & lastDefault + 1 & ":A" & lastEligible).Interior.Color = RGB(214, 233, 247)
+    If holding.Count > 0 Then ws.Range("A" & lastDefault + 1 & ":A" & lastHolding).Interior.Color = RGB(214, 233, 247)
+    If nisaEligible.Count > 0 Then ws.Range("A" & lastHolding + 1 & ":A" & lastEligible).Interior.Color = RGB(220, 242, 215)
     ws.Protect Password:="1234"
     ws.Activate
     Application.ScreenUpdating = True
@@ -1802,7 +1898,7 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
         allowed.Select
     End If
     On Error Resume Next
-    Set picked = Application.InputBox("黄色・青色のA列コードを選択（Ctrlで複数）。青色は保有のみ・通貨確認が必要です。", _
+    Set picked = Application.InputBox("黄色・青色・緑色のA列コードを選択（Ctrlで複数）。青色は通貨確認、緑色はNISA参考です。", _
                                     "取込対象銘柄", Selection.Address, Type:=8)
     On Error GoTo Failed
     If picked Is Nothing Then Err.Raise vbObjectError + 967, , "取込対象の選択を中止しました。"
@@ -1812,7 +1908,9 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
     If overlap.CountLarge <> picked.CountLarge Then Err.Raise vbObjectError + 967, , "取込未対応行または選択欄以外を選択しています。"
     For Each cell In overlap.Cells
         code = MMF銘柄_文字(cell.Value2)
-        If holding.Exists(code) Then
+        If nisaEligible.Exists(code) Then
+            If Not nisaSelected.Exists(code) Then nisaSelected.Add code, True
+        ElseIf holding.Exists(code) Then
             If Not confirmedCurrency.Exists(code) Then
                 item = holding(code)
                 If MsgBox(MMF銘柄_選択キー(item(1)) & vbCrLf & "期間内の売買・数量異動なし。一般・特定口座のみの保有であることを原本で確認しましたか？" & vbCrLf & _
@@ -1834,8 +1932,15 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
     Next cell
     startDay = MMF銘柄_選択日入力("取込開始日を入力（約定日・両端含む）。開始前の取得費は期首確認で実額入力します。", sourceStart)
     endDay = MMF銘柄_選択日入力("取込終了日を入力（約定日・両端含む）。", sourceEnd)
-    limited = (selected.Count <> scope.Count Or startDay <> sourceStart Or endDay <> sourceEnd)
-    Call MMF銘柄_対象絞込(trades, openings, selected, startDay, endDay, sourceStart, sourceEnd)
+    If startDay < sourceStart Or endDay > sourceEnd Or startDay > endDay Then Err.Raise vbObjectError + 967, , "対象期間は原本の収録期間内で指定してください。"
+    limited = (selected.Count <> scope.Count Or startDay <> sourceStart Or endDay <> sourceEnd Or nisaSelected.Count > 0)
+    If selected.Count > 0 Then
+        Call MMF銘柄_対象絞込(trades, openings, selected, startDay, endDay, sourceStart, sourceEnd)
+    Else
+        If nisaSelected.Count = 0 Then Err.Raise vbObjectError + 967, , "取込対象を選択してください。"
+        Set trades = New Collection: Set openings = New Collection
+    End If
+    Call MMF銘柄_NISA範囲(nisaRows, nisaSelected, startDay, endDay, nisaDetails, nisaTotals)
     For Each item In openings
         code = MMF銘柄_選択キー(item(0))
         If Not beginQty.Exists(code) Then
@@ -1848,7 +1953,11 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
     Next item
     For Each item In scope
         code = MMF銘柄_範囲行キー(item, allSecurity)
-        If confirmedCurrency.Exists(code) Then
+        If nisaSelected.Exists(code) Then
+            nisaTotal = nisaTotals(code)
+            item(7) = "NISA参考取込"
+            item(8) = "課税口座計算対象外／期間購入 " & nisaTotal(7) & "件"
+        ElseIf confirmedCurrency.Exists(code) Then
             item(4) = confirmedCurrency(code)
             code = MMF銘柄_範囲行キー(item, allSecurity)
             item(7) = "取込対象"
@@ -1856,13 +1965,13 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
         ElseIf selected.Exists(code) Then
             item(7) = "取込対象"
             item(8) = "対象期間 " & countKept(code) & "件／開始参考数量 " & Format$(CDbl(beginQty(code)), "0.########")
-        ElseIf eligible.Exists(code) Or holding.Exists(code) Then
+        ElseIf eligible.Exists(code) Or holding.Exists(code) Or nisaEligible.Exists(code) Then
             item(7) = "対象外（選択）": item(8) = "ユーザーが選択しなかった銘柄"
         End If
         updatedScope.Add item
     Next item
     message = Format$(CDate(startDay), "yyyy/mm/dd") & " ～ " & Format$(CDate(endDay), "yyyy/mm/dd") & vbCrLf & _
-              "取込 " & selected.Count & "銘柄／" & trades.Count & "件、原本全" & scope.Count & "銘柄" & vbCrLf & _
+              "課税口座 " & selected.Count & "銘柄／" & trades.Count & "件、NISA参考 " & nisaSelected.Count & "銘柄／" & nisaDetails.Count & "件" & vbCrLf & _
               "開始前の取得費と口座配分は自動確定しません。対象外・未対応銘柄は原本取込範囲に記録します。"
     If MsgBox(message & vbCrLf & "この範囲で取り込みますか？", vbYesNo + vbDefaultButton2 + vbExclamation, "取込範囲の確定") <> vbYes Then _
         Err.Raise vbObjectError + 967, , "取込対象の選択を中止しました。"
@@ -1897,6 +2006,7 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
     Dim headers As Variant, balanceHeaders As Variant, meta As Variant, a As Variant, data() As Variant
     Dim allTrades As New Collection, allOpening As New Collection, item As Variant
     Dim scope As New Collection, scopeWs As Worksheet, partialScope As Boolean
+    Dim nisaRows As New Collection, nisaDetails As New Collection, nisaTotals As Object, nisaWs As Worksheet
     Dim allSecurity As Boolean, limited As Boolean, sourceStart As Double, sourceEnd As Double, selectedStart As Double, selectedEnd As Double
     Dim coverageDay As Double
     Dim c As Long, r As Long, k As Long, last As Long, outRow As Long, n As Long
@@ -1920,11 +2030,16 @@ Private Sub MMF銘柄_原本取込(ByRef source As Workbook, ByRef sourceView As
     Set balance = source.Worksheets("残高照合")
     On Error GoTo Failed
     If balance Is Nothing Then Err.Raise vbObjectError + 967, , "原本の残高照合シートがありません。"
+    If Not MMF銘柄_シート("NISA取引（参考）") Is Nothing Then Err.Raise vbObjectError + 967, , "NISA参考表が既にあります。上書きしません。"
     If Not MMF銘柄_シート("原本取込範囲") Is Nothing Then Err.Raise vbObjectError + 967, , "取込範囲が既にあります。上書きしません。"
     allSecurity = MMF銘柄_全銘柄残高形式(balance)
     If allSecurity Then
         sourceEnd = MMF銘柄_全銘柄期間日(source.Worksheets("銘柄一覧").Cells(5, 8).Value2, "期末数量")
-        Call MMF銘柄_全銘柄原本解析(source, balance, allTrades, allOpening, scope, sourceStart)
+        If mSmokeMode Then
+            Call MMF銘柄_全銘柄原本解析(source, balance, allTrades, allOpening, scope, sourceStart)
+        Else
+            Call MMF銘柄_全銘柄原本解析(source, balance, allTrades, allOpening, scope, sourceStart, nisaRows)
+        End If
         n = allOpening.Count \ 2
         partialScope = (n <> scope.Count)
         If n = 0 And mSmokeMode Then Err.Raise vbObjectError + 967, , "全銘柄形式：自動試験で承認済みの計算対応銘柄がありません。"
@@ -2041,11 +2156,12 @@ ParsedNative:
     Call MMF原本_保護ビューを閉じる(sourceView)
     If Not mSmokeMode Then
         If sourceStart < 61# Or sourceEnd < sourceStart Then Err.Raise vbObjectError + 967, , "原本収録期間が特定できません。"
-        Call MMF銘柄_選択画面(allTrades, allOpening, scope, allSecurity, sourceStart, sourceEnd, selectedStart, selectedEnd, limited)
+        Call MMF銘柄_選択画面(allTrades, allOpening, scope, allSecurity, sourceStart, sourceEnd, selectedStart, selectedEnd, limited, nisaRows, nisaDetails, nisaTotals)
         n = allOpening.Count \ 2
         partialScope = (n <> scope.Count)
     End If
 
+    If allOpening.Count = 0 Then GoTo ScopeOnly
     If mSmokeDiagnostic Then mSmokeStage = "native_review"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set review = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
@@ -2133,11 +2249,19 @@ ParsedNative:
     opening.Cells.Locked = True
     opening.Range("E5:H" & 4 + allOpening.Count).Locked = False
     opening.Protect Password:="1234"
+ScopeOnly:
+    If Not nisaTotals Is Nothing Then
+        If nisaTotals.Count > 0 Then
+            Set nisaWs = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+            Call MMF銘柄_NISA参考表(nisaWs, nisaDetails, nisaTotals, selectedStart, selectedEnd)
+        End If
+    End If
     If scope.Count > 0 Then
-        Set scopeWs = ThisWorkbook.Worksheets.Add(After:=opening)
+        Set scopeWs = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
         scopeWs.Name = "原本取込範囲"
         scopeWs.Range("A1").Value2 = "全銘柄原本の取込範囲（残高照合済み・取得費未確定）"
-        scopeWs.Range("A2").Value2 = "全" & scope.Count & "銘柄／取込対象" & n & "銘柄／未取込" & scope.Count - n & "銘柄。未取込銘柄を申告資料に含めないでください。"
+        scopeWs.Range("A2").Value2 = "全" & scope.Count & "銘柄／課税口座取込 " & n & "銘柄。NISA参考・対象外・未対応はH列参照。"
+        If Not nisaTotals Is Nothing Then scopeWs.Range("A2").Value2 = scopeWs.Range("A2").Value2 & " NISA参考 " & nisaTotals.Count & "銘柄。"
         If selectedStart > 0# Then
             scopeWs.Range("A3").Value2 = "対象期間（約定日・両端含む）：" & Format$(CDate(selectedStart), "yyyy/mm/dd") & " ～ " & Format$(CDate(selectedEnd), "yyyy/mm/dd") & "／" & allTrades.Count & "件"
             scopeWs.Range("M1:O1").Value = Array("選択開始日", "選択終了日", "対象限定")
@@ -2161,7 +2285,7 @@ ParsedNative:
         scopeWs.Columns("D:H").ColumnWidth = 16: scopeWs.Columns("I").ColumnWidth = 55
         scopeWs.Range("A4:I" & 4 + scope.Count).AutoFilter
         scopeWs.Protect Password:="1234", AllowFiltering:=True
-        If selectedStart > 0# Then
+        If selectedStart > 0# And Not review Is Nothing Then
             review.Unprotect Password:="1234"
             review.Range("A3").Value2 = "対象：" & Format$(CDate(selectedStart), "yyyy/mm/dd") & " ～ " & Format$(CDate(selectedEnd), "yyyy/mm/dd") & "（約定日）／" & n & "銘柄。原本取込範囲を参照。"
             review.Protect Password:="1234", AllowFiltering:=True
@@ -2196,6 +2320,7 @@ Failed:
     Application.DisplayAlerts = False
     Call MMF銘柄_確認待ち表示解除
     If Not scopeWs Is Nothing Then scopeWs.Delete
+    If Not nisaWs Is Nothing Then nisaWs.Delete
     If Not opening Is Nothing Then opening.Delete
     If Not review Is Nothing Then review.Delete
     Application.DisplayAlerts = oldAlerts
@@ -7407,6 +7532,7 @@ Public Function MMF銘柄_全銘柄形式自己試験() As String
     Dim wb As Workbook, ix As Worksheet, un As Worksheet, ev As Worksheet, bal As Worksheet, raw As Worksheet
     Dim t As Collection, o As Collection, sc As Collection, item As Variant, headers As Variant, i As Long, rejected As Boolean
     Dim stage As String, d0 As Double, d1 As Double, d2 As Double, dt As Double, receipt As Double, coveredFrom As Double
+    Dim nr As New Collection, nd As Collection, nt As Object, ns As Object
     On Error GoTo Failed
     stage = "fixture"
     d0 = CDbl(DateSerial(2024, 3, 29)): d1 = CDbl(DateSerial(2024, 6, 28)): d2 = CDbl(DateSerial(2024, 9, 30))
@@ -7453,6 +7579,20 @@ Public Function MMF銘柄_全銘柄形式自己試験() As String
     If item(9) <> 1000# Or item(10) <> 1000# Or item(4) <> dt Or item(21) <> receipt Then GoTo Failed
     item = sc(2)
     If item(7) <> "未取込" Then GoTo Failed
+    stage = "nisa_reference"
+    Set t = New Collection: Set o = New Collection: Set sc = New Collection
+    Call MMF銘柄_全銘柄原本解析(wb, bal, t, o, sc, coveredFrom, nr)
+    If nr.Count <> 1 Or t.Count <> 1 Or o.Count <> 2 Then GoTo Failed
+    item = sc(2): If item(7) <> "NISA参考候補" Then GoTo Failed
+    Set ns = CreateObject("Scripting.Dictionary"): ns.Add "T2|JPY", True
+    Call MMF銘柄_NISA範囲(nr, ns, dt + 1#, d2, nd, nt)
+    If nd.Count <> 0 Or nt.Count <> 1 Then GoTo Failed
+    item = nt("T2|JPY")
+    If item(3) <> 10# Or item(4) <> 1000# Or item(5) <> 0# Then GoTo Failed
+    Call MMF銘柄_NISA範囲(nr, ns, dt, dt, nd, nt)
+    If nd.Count <> 1 Then GoTo Failed
+    item = nt("T2|JPY")
+    If item(3) <> 0# Or item(5) <> 10# Or item(6) <> 1000# Then GoTo Failed
     stage = "bad_formula"
     bal.Cells(6, 7).Formula = "=0"
     Set t = New Collection: Set o = New Collection: Set sc = New Collection

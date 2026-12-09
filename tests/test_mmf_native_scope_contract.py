@@ -40,3 +40,12 @@ class NativeScopeContracts(unittest.TestCase):
         helper = VBA[VBA.index("Private Function MMF銘柄_無取引選択追加"):VBA.index("Private Sub MMF銘柄_選択画面")]
         self.assertIn("Empty, Empty, Empty, Empty, CDbl(item(5)), closingDay, Empty", helper)
         self.assertNotIn("trades.Add", helper)
+
+    def test_nisa_reference_does_not_enter_taxable_openings_or_trades(self):
+        for token in ("NISA参考候補", "NISA参考取込", "MMF銘柄_NISA範囲", "MMF銘柄_NISA参考表", 'stage = "nisa_reference"',
+                      "stagedNisa.Count = declaredCount", "openingQty = 0#", "NISA口座の混在は未対応",
+                      "If allOpening.Count = 0 Then GoTo ScopeOnly", "If Not nisaWs Is Nothing Then nisaWs.Delete"):
+            self.assertIn(token, VBA)
+        block = VBA[VBA.index("Private Sub MMF銘柄_NISA参考表"):VBA.index("Private Sub MMF銘柄_選択画面")]
+        self.assertNotIn("MMF銘柄_作成台帳", block)
+        self.assertIn("税務取得費・非課税枠・売却損益の計算ではありません", block)
