@@ -10,7 +10,7 @@ class NativeScopeContracts(unittest.TestCase):
         self.assertLess(block.index("Call MMF銘柄_選択画面"), block.index("Set review = ThisWorkbook.Worksheets.Add"))
         self.assertIn('ws.Name = "取込対象選択"', VBA)
         self.assertIn("overlap.CountLarge <> picked.CountLarge", VBA)
-        self.assertIn("vbYesNo + vbDefaultButton2 + vbQuestion", VBA)
+        self.assertIn("vbYesNo + vbDefaultButton2 + vbExclamation", VBA)
     def test_inclusive_dates_and_opening_not_assumed(self):
         for token in ("d < startDay", "ElseIf d <= endDay Then", "CDbl(totalBefore(code))", "CDbl(accountBefore(acctKey))",
                       "item(4) = Empty: item(5) = Empty: item(6) = Empty: item(7) = Empty",

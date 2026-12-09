@@ -1789,7 +1789,7 @@ Private Sub MMF銘柄_選択画面(ByRef trades As Collection, ByRef openings As
     message = Format$(CDate(startDay), "yyyy/mm/dd") & " ～ " & Format$(CDate(endDay), "yyyy/mm/dd") & vbCrLf & _
               "取込 " & selected.Count & "銘柄／" & trades.Count & "件、原本全" & scope.Count & "銘柄" & vbCrLf & _
               "開始前の取得費と口座配分は自動確定しません。対象外・未対応銘柄は原本取込範囲に記録します。"
-    If MsgBox(message & vbCrLf & "この範囲で取り込みますか？", vbYesNo + vbDefaultButton2 + vbQuestion, "取込範囲の確定") <> vbYes Then _
+    If MsgBox(message & vbCrLf & "この範囲で取り込みますか？", vbYesNo + vbDefaultButton2 + vbExclamation, "取込範囲の確定") <> vbYes Then _
         Err.Raise vbObjectError + 967, , "取込対象の選択を中止しました。"
     Set scope = updatedScope
     Application.DisplayAlerts = False
