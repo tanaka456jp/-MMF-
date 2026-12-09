@@ -23,3 +23,10 @@ class NativeScopeContracts(unittest.TestCase):
         self.assertIn("MMF_NATIVE_SCOPE_SELECTION=PASS", HARNESS)
         for case in ("inclusive", "empty_period", "invalid_range", "unknown_security"):
             self.assertIn('stage = "' + case + '"', VBA)
+
+    def test_declared_source_period_not_inferred_from_prior_balance(self):
+        for token in ('coverage = Split(Trim$(CStr(meta(1))), "～")', "declaredStart <> commonStart",
+                      "declaredEnd <> lastDay", "tradeDay < declaredStart Or tradeDay > declaredEnd",
+                      "coverageStart = commonStart", "allTrades, allOpening, scope, sourceStart",
+                      'stage = "bad_coverage"', "coveredFrom <> CDbl(DateSerial(2024, 4, 1))"):
+            self.assertIn(token, VBA)
