@@ -57,3 +57,14 @@ class NativeScopeContracts(unittest.TestCase):
                       'stage = "same_day_net"', 'stage = "bad_account_allocation"'):
             self.assertIn(token, VBA)
         self.assertIn("MMF_CORPORATE_ACTION_CORE=PASS", HARNESS)
+
+    def test_corporate_action_selection_is_separate_and_reported(self):
+        for token in ("actionGroups.Add code, actionGroup", "actionSelected.Add code, True",
+                      "MMF銘柄_分割選択試算", "MMF銘柄_分割試算表", 'item(7) = "分割併合試算"',
+                      "If Not actionWs Is Nothing Then actionWs.Delete", 'stage = "report"',
+                      "通常取得費計算に未連携"):
+            self.assertIn(token, VBA)
+        block = VBA[VBA.index("Private Sub MMF銘柄_分割選択試算"):VBA.index("Private Sub MMF銘柄_選択画面")]
+        self.assertIn("vbYesNo + vbDefaultButton2 + vbExclamation", block)
+        self.assertIn("申告資料不可", block)
+        self.assertNotIn("MMF銘柄_作成台帳", block)
