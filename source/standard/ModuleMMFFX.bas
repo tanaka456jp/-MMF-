@@ -16,6 +16,61 @@ Private mFXLoadYear As Long
 Private mFXSourceDiagnostic As String
 Private mFXCacheTestStage As String
 Private mFXCacheTestError As Long
+Private mFXScopedJournal As Collection
+
+' The scoped rehearsal is a transaction: only previously empty cells may be
+' written, and the exact date formats are restored as well as their contents.
+Public Sub MMF為替_限定保全開始()
+    If Not mFXScopedJournal Is Nothing Then Err.Raise vbObjectError + 708, , "為替保全が既に実行中です。"
+    Set mFXScopedJournal = New Collection
+End Sub
+
+Private Sub MMF為替_限定保全記録(ByVal area As Range, Optional ByVal dateFormat As Boolean = False)
+    Dim formats As Variant, r As Long
+    If mFXScopedJournal Is Nothing Then Exit Sub
+    If Not (area.Parent.Parent Is ThisWorkbook) Then Err.Raise vbObjectError + 708, , "為替保全対象が不正です。"
+    If area.Parent.Name <> MMF_FX_DATA And area.Parent.Name <> "マスタ" Then Err.Raise vbObjectError + 708, , "為替保全対象が不正です。"
+    If Application.CountA(area) <> 0 Then Err.Raise vbObjectError + 708, , "為替追記先に既存値があります。"
+    If dateFormat Then
+        ReDim formats(1 To area.Rows.Count)
+        For r = 1 To area.Rows.Count
+            formats(r) = area.Cells(r, 1).NumberFormat
+        Next r
+    End If
+    mFXScopedJournal.Add Array(area.Parent.Name, area.Address, formats)
+End Sub
+
+Public Sub MMF為替_限定保全復元()
+    Dim i As Long, r As Long, item As Variant, formats As Variant, area As Range, failed As Boolean
+    If mFXScopedJournal Is Nothing Then Err.Raise vbObjectError + 708, , "為替保全が開始されていません。"
+    On Error Resume Next
+    For i = mFXScopedJournal.Count To 1 Step -1
+        Err.Clear
+        item = mFXScopedJournal(i): Set area = Nothing
+        Set area = ThisWorkbook.Worksheets(CStr(item(0))).Range(CStr(item(1)))
+        If Err.Number <> 0 Or area Is Nothing Then
+            failed = True
+        Else
+            area.ClearContents
+            If Err.Number <> 0 Then failed = True
+            Err.Clear
+            formats = item(2)
+            If IsArray(formats) Then
+                For r = 1 To UBound(formats)
+                    Err.Clear
+                    area.Cells(r, 1).NumberFormat = formats(r)
+                    If Err.Number <> 0 Then failed = True
+                    If CStr(area.Cells(r, 1).NumberFormat) <> CStr(formats(r)) Then failed = True
+                Next r
+            End If
+            Err.Clear
+            If Application.CountA(area) <> 0 Or Err.Number <> 0 Then failed = True
+        End If
+    Next i
+    Set mFXScopedJournal = Nothing
+    On Error GoTo 0
+    If failed Then Err.Raise vbObjectError + 708, , "為替保全の復元に失敗しました。元ブックを保存せず閉じてください。"
+End Sub
 
 Public Function MMF為替_取得(ByVal tradeDate As Variant, ByVal rateType As Variant, _
                               ByVal currencyLabel As Variant) As Variant
@@ -330,6 +385,22 @@ Public Function MMFAutoFXPublicSelfTest() As String
         Array(133.7, 131.7, 132.7, 91.57, 87.57, 89.57), _
         Array(142.83, 140.83, 141.83, 98.94, 94.94, 96.94), _
         Array(159.18, 157.18, 158.18, 100.5, 96.5, 98.5))
+    stage = "scoped_cache_transaction"
+    Call MMF為替_限定保全開始
+    Call MMF為替_年データ追記(2019)
+    Call MMF為替_年データ追記(2020)
+    actual = MMF為替_取得(CDbl(yearEnds(0)), "TTS", "USD")
+    If IsError(actual) Then GoTo Failed
+    If Abs(CDbl(actual) - 110.56) > 0.00000001 Then GoTo Failed
+    Call MMF為替_限定保全復元
+    If fx.Cells(fx.Rows.Count, 1).End(xlUp).Row <> lastRow Then GoTo Failed
+    actual = MMF為替_取得(CDbl(yearEnds(0)), "TTS", "USD")
+    If Not IsError(actual) Then GoTo Failed
+    actual = MMF為替_取得(CDbl(yearEnds(1)), "TTS", "USD")
+    If Not IsError(actual) Then GoTo Failed
+    actual = MMF為替_取得(dayValue, "TTS", "USD")
+    If IsError(actual) Then GoTo Failed
+    If Abs(CDbl(actual) - 157.56) > 0.00000001 Then GoTo Failed
     stage = "annual_fixture"
     For y = 0 To UBound(yearEnds)
         For i = 0 To 5
@@ -376,6 +447,11 @@ Public Function MMFAutoFXPublicSelfTest() As String
     Exit Function
 Failed:
     errorNo = Err.Number
+    If Not mFXScopedJournal Is Nothing Then
+        On Error Resume Next
+        Call MMF為替_限定保全復元
+        On Error GoTo 0
+    End If
     If Left$(stage, 20) = "cache_fill_rollback_" Then errorNo = mFXCacheTestError
     If stage = "acquire" And mFXLoadError <> 0 Then
         stage = "acquire_" & mFXLoadStage
@@ -1053,6 +1129,7 @@ NextSourceRow:
     Call MMF原本_保護ビューを閉じる(sourceView)
     loadStage = "append"
     If emptyHeader Then
+        Call MMF為替_限定保全記録(fx.Range(fx.Cells(3, 1), fx.Cells(4, lastCol)))
         wroteHeader = True
         For c = 1 To lastCol
             If Not IsEmpty(headerData(1, c)) Then fx.Cells(3, c).Value2 = headerData(1, c)
@@ -1060,6 +1137,7 @@ NextSourceRow:
         Next c
     End If
     If n > 0 Then
+        Call MMF為替_限定保全記録(fx.Cells(destStart, 1).Resize(n, lastCol), True)
         wroteRows = True
         ReDim finalRows(1 To n, 1 To lastCol)
         For r = 1 To n
@@ -1072,6 +1150,7 @@ NextSourceRow:
     End If
     loadStage = "fill_missing"
     For Each fill In fillPlan
+        Call MMF為替_限定保全記録(fx.Cells(CLng(fill(0)), CLng(fill(1))))
         wroteFill = wroteFill + 1
         fx.Cells(CLng(fill(0)), CLng(fill(1))).Value2 = CDbl(fill(2))
     Next fill
@@ -1140,6 +1219,7 @@ Private Sub MMF為替_通貨マスタ追記(ByVal fx As Worksheet)
         data(r, 1) = v
     Next v
     firstWrite = last + 1
+    Call MMF為替_限定保全記録(master.Cells(firstWrite, 2).Resize(additions.Count, 1))
     wrote = True
     master.Cells(firstWrite, 2).Resize(additions.Count, 1).Value2 = data
     Exit Sub
