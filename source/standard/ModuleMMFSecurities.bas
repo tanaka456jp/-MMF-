@@ -513,6 +513,21 @@ Public Function MMFNomuraFundPrintLayoutSelfTest() As String
     periods.Add Array(45002#, "最終受渡日・移管日現在", 200#, 266.68, 16.66, 45002#)
     tax = MMF銘柄_税務一覧最終値(periods, "外貨建MMF・一般口座", 100, 2)
     If tax(3) <> 133.34 Then GoTo Finish
+    Dim cfg As Object, loaded As Object, cfgWs As Worksheet, cfgKey As String
+    Set cfg = CreateObject("Scripting.Dictionary")
+    cfgKey = MMF銘柄_税務設定キー("001|USD", "synthetic", "USD")
+    cfg.Add cfgKey, Array("001|USD", "synthetic", "USD", "外貨建MMF・一般口座", 100&, 2&)
+    Call MMF銘柄_税務設定保存(report, cfgWs, cfg)
+    Set cfgWs = report.Worksheets("一般口座商品設定")
+    Set loaded = MMF銘柄_税務設定読込(cfgWs)
+    If loaded.Count <> 1 Or Not loaded.Exists(cfgKey) Then GoTo Finish
+    If loaded.Exists(MMF銘柄_税務設定キー("001|USD", "other", "USD")) Then GoTo Finish
+    tax = loaded(cfgKey)
+    If tax(4) <> 100 Or tax(5) <> 2 Then GoTo Finish
+    cfg.RemoveAll
+    Call MMF銘柄_税務設定保存(report, cfgWs, cfg)
+    Set loaded = MMF銘柄_税務設定読込(cfgWs)
+    If loaded.Count <> 0 Then GoTo Finish
     MMFNomuraFundPrintLayoutSelfTest = "PASS"
 Finish:
     On Error Resume Next
@@ -619,12 +634,124 @@ Public Sub MMF銘柄_全銘柄取得単価一覧()
     Call MMF銘柄_取得単価一覧本体(False)
 End Sub
 
+Private Function MMF銘柄_税務設定キー(ByVal code As String, ByVal label As String, ByVal ccy As String) As String
+    If code = "" Or label = "" Or Not ccy Like "[A-Z][A-Z][A-Z]" Then _
+        Err.Raise vbObjectError + 610, , "税務設定の銘柄識別情報が不正です。"
+    MMF銘柄_税務設定キー = MMF銘柄_差分署名(Array(code, label, ccy))
+End Function
+
+Private Function MMF銘柄_税務設定有効(ByVal ccy As String, ByVal profile As String, ByVal quote As Variant, ByVal decimals As Variant) As Boolean
+    If Not IsNumeric(quote) Or Not IsNumeric(decimals) Then Exit Function
+    If VarType(quote) = vbString Or VarType(decimals) = vbString Then Exit Function
+    Select Case profile
+        Case "株式", "投資信託・1万口"
+            If profile = "投資信託・1万口" And ccy <> "JPY" Then Exit Function
+            MMF銘柄_税務設定有効 = (CDbl(quote) = 0# And CDbl(decimals) = -1#)
+        Case "外貨建MMF・一般口座"
+            If ccy = "JPY" Then Exit Function
+            If CDbl(quote) <> 1# And CDbl(quote) <> 100# And CDbl(quote) <> 10000# Then Exit Function
+            MMF銘柄_税務設定有効 = (CDbl(decimals) >= 0# And CDbl(decimals) <= 4# And CDbl(decimals) = Fix(CDbl(decimals)))
+    End Select
+End Function
+
+Private Function MMF銘柄_税務設定読込(ByVal ws As Worksheet) As Object
+    Dim settings As Object, last As Long, r As Long, c As Long, rec As Variant, key As String, headers As Variant
+    Set settings = CreateObject("Scripting.Dictionary")
+    settings.CompareMode = vbBinaryCompare
+    If Not ws Is Nothing Then
+        If Not ws.ProtectContents Then GoTo Invalid
+        Call MMF銘柄_値入力を確認(ws.UsedRange)
+        If CStr(ws.Range("A1").Value2) <> "一般口座商品設定 v1（検証用）" Then GoTo Invalid
+        headers = Array("銘柄コード", "銘柄名", "通貨", "商品区分", "基準口数", "切上げ桁数")
+        For c = 1 To 6
+            If CStr(ws.Cells(4, c).Value2) <> headers(c - 1) Then GoTo Invalid
+        Next c
+        last = ws.Cells(ws.Rows.Count, 1).End(xlUp).Row
+        For c = 2 To 6
+            If ws.Cells(ws.Rows.Count, c).End(xlUp).Row > last Then GoTo Invalid
+        Next c
+        If last > 10004 Then GoTo Invalid
+        For r = 5 To last
+            rec = Array(MMF銘柄_文字(ws.Cells(r, 1).Value2), MMF銘柄_文字(ws.Cells(r, 2).Value2), _
+                MMF銘柄_文字(ws.Cells(r, 3).Value2), MMF銘柄_文字(ws.Cells(r, 4).Value2), ws.Cells(r, 5).Value2, ws.Cells(r, 6).Value2)
+            key = MMF銘柄_税務設定キー(CStr(rec(0)), CStr(rec(1)), CStr(rec(2)))
+            If settings.Exists(key) Then GoTo Invalid
+            If Not MMF銘柄_税務設定有効(CStr(rec(2)), CStr(rec(3)), rec(4), rec(5)) Then GoTo Invalid
+            settings.Add key, rec
+        Next r
+    End If
+    Set MMF銘柄_税務設定読込 = settings
+    Exit Function
+Invalid:
+    Err.Raise vbObjectError + 610, , "保存済み商品設定が不正です。上書きせず処理を中止します。"
+End Function
+
+Private Sub MMF銘柄_税務設定保存(ByVal wb As Workbook, ByVal ws As Worksheet, ByVal settings As Object)
+    Dim old As Object, key As Variant, rec As Variant, data() As Variant, r As Long, n As Long, oldCount As Long
+    Dim created As Boolean, oldAlerts As Boolean, message As String, backup As Variant
+    If wb.ReadOnly Or wb.ProtectStructure Then Err.Raise vbObjectError + 610, , "商品設定を保存できないブックです。"
+    Set old = MMF銘柄_税務設定読込(ws)
+    oldCount = old.Count
+    n = CLng(Application.Max(1, oldCount, settings.Count))
+    If n > 10000 Then Err.Raise vbObjectError + 610, , "商品設定の件数が上限を超えています。"
+    ReDim data(1 To n, 1 To 6)
+    For Each key In settings.Keys
+        rec = settings(key): r = r + 1
+        If Not MMF銘柄_税務設定有効(CStr(rec(2)), CStr(rec(3)), rec(4), rec(5)) Then Err.Raise vbObjectError + 610, , "商品設定の値が不正です。"
+        data(r, 1) = "'" & CStr(rec(0)): data(r, 2) = "'" & CStr(rec(1))
+        data(r, 3) = "'" & CStr(rec(2)): data(r, 4) = "'" & CStr(rec(3))
+        data(r, 5) = rec(4): data(r, 6) = rec(5)
+    Next key
+    oldAlerts = Application.DisplayAlerts
+    On Error GoTo Failed
+    If ws Is Nothing Then
+        Set ws = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count))
+        created = True
+        ws.Name = "一般口座商品設定"
+        ws.Range("A1").Value2 = "一般口座商品設定 v1（検証用）"
+        ws.Range("A2").Value2 = "計算条件のみ保存。取得費・原本・申告可否は毎回再確認。"
+        ws.Range("A4:F4").Value = Array("銘柄コード", "銘柄名", "通貨", "商品区分", "基準口数", "切上げ桁数")
+        ws.Range("A4:F4").Interior.Color = RGB(31, 70, 95): ws.Range("A4:F4").Font.Color = vbWhite
+        ws.Columns("A").ColumnWidth = 24: ws.Columns("B").ColumnWidth = 45
+        ws.Columns("C:F").ColumnWidth = 22
+    Else
+        backup = ws.Range("A5").Resize(n, 6).Value2
+        ws.Unprotect Password:="1234"
+    End If
+    ws.Range("A5").Resize(n, 6).Value2 = data
+    ws.Protect Password:="1234"
+    Set old = MMF銘柄_税務設定読込(ws)
+    If old.Count <> settings.Count Then Err.Raise vbObjectError + 610, , "保存件数が一致しません。"
+    For Each key In settings.Keys
+        If Not old.Exists(key) Then Err.Raise vbObjectError + 610, , "保存銘柄が一致しません。"
+        rec = old(key)
+        If MMF銘柄_差分署名(rec) <> MMF銘柄_差分署名(settings(key)) Then Err.Raise vbObjectError + 610, , "保存条件が一致しません。"
+    Next key
+    Exit Sub
+Failed:
+    message = Err.Description
+    On Error Resume Next
+    If created Then
+        Application.DisplayAlerts = False
+        ws.Delete
+    ElseIf Not ws Is Nothing Then
+        ws.Unprotect Password:="1234"
+        If IsArray(backup) Then ws.Range("A5").Resize(n, 6).Value2 = backup
+        ws.Protect Password:="1234"
+    End If
+    Application.DisplayAlerts = oldAlerts
+    On Error GoTo 0
+    Err.Raise vbObjectError + 610, , "商品設定保存を中止：" & message
+End Sub
+
 Private Sub MMF銘柄_取得単価一覧本体(ByVal taxMode As Boolean)
     Dim scopeWs As Worksheet, ix As Worksheet, src As Worksheet, report As Workbook, ws As Worksheet, summaryWs As Worksheet
     Dim last As Long, r As Long, hit As Long, code As String, status As String, label As String, ccy As String
     Dim hasScope As Boolean, data() As Variant, v As Variant, message As String
     Dim reportWidth As Long, choice As Variant, profile As String, generalWs As Worksheet, tax As Variant
     Dim fundQuote As Long, fundDecimals As Long, fundInput As Variant
+    Dim settings As Object, settingWs As Worksheet, settingKey As String, saved As Variant
+    Dim reuse As Boolean, reuseChoice As VbMsgBoxResult, changed As Boolean
     If mBusy Then Exit Sub
     reportWidth = IIf(taxMode, 14, 8)
     If taxMode Then
@@ -633,6 +760,16 @@ Private Sub MMF銘柄_取得単価一覧本体(ByVal taxMode As Boolean)
             vbYesNo + vbDefaultButton2 + vbQuestion, "一般口座税務単価の一括検証") <> vbYes Then Exit Sub
     End If
     On Error GoTo Failed
+    If taxMode Then
+        Set settingWs = MMF銘柄_シート("一般口座商品設定")
+        Set settings = MMF銘柄_税務設定読込(settingWs)
+        If settings.Count > 0 Then
+            reuseChoice = MsgBox("保存済みの商品設定を再利用しますか？" & vbCrLf & _
+                "はい：一致する銘柄のみ再利用　いいえ：今回の対象銘柄を設定し直す", vbYesNoCancel + vbDefaultButton1 + vbQuestion)
+            If reuseChoice = vbCancel Then Exit Sub
+            reuse = (reuseChoice = vbYes)
+        End If
+    End If
     Set ix = MMF銘柄_一覧取得()
     Set scopeWs = MMF銘柄_シート("原本取込範囲")
     hasScope = Not scopeWs Is Nothing
@@ -678,6 +815,12 @@ Private Sub MMF銘柄_取得単価一覧本体(ByVal taxMode As Boolean)
                 data(r - 4, 5) = v(0): data(r - 4, 6) = v(1): data(r - 4, 7) = v(2)
                 data(r - 4, 8) = v(3)
                 If taxMode Then
+                    settingKey = MMF銘柄_税務設定キー(code, label, ccy)
+                    profile = "": fundQuote = 0: fundDecimals = -1
+                    If reuse And settings.Exists(settingKey) Then
+                        saved = settings(settingKey)
+                        profile = CStr(saved(3)): fundQuote = CLng(saved(4)): fundDecimals = CLng(saved(5))
+                    Else
                     choice = Application.InputBox(label & "（" & code & "）" & vbCrLf & _
                         "1：1株単位の国内・外国株式　2：円建て投資信託（1万口・元本払戻なし）" & vbCrLf & _
                         "3：外貨建MMF（整数口数・基準口数と端数条件を確認）" & vbCrLf & _
@@ -706,6 +849,17 @@ Private Sub MMF銘柄_取得単価一覧本体(ByVal taxMode As Boolean)
                         Case 0#: data(r - 4, 14) = "商品区分未確認"
                         Case Else: data(r - 4, 14) = "商品区分入力不正"
                     End Select
+                    If settings.Exists(settingKey) Then settings.Remove settingKey: changed = True
+                    If profile <> "" Then
+                        If MMF銘柄_税務設定有効(ccy, profile, fundQuote, fundDecimals) Then
+                            settings.Add settingKey, Array(code, label, ccy, profile, fundQuote, fundDecimals)
+                            changed = True
+                        Else
+                            profile = ""
+                            data(r - 4, 14) = "商品区分と通貨・端数条件が不一致"
+                        End If
+                    End If
+                    End If
                     If profile <> "" Then
                         Set generalWs = MMF銘柄_シート(CStr(ix.Cells(hit, 4).Value2))
                         tax = MMF銘柄_税務一覧再計算(MMF銘柄_文字(ix.Cells(hit, 1).Value2), label, ccy, generalWs, profile, fundQuote, fundDecimals)
@@ -776,6 +930,17 @@ Private Sub MMF銘柄_取得単価一覧本体(ByVal taxMode As Boolean)
         .FitToPagesTall = False
         .CenterHeader = "台帳参考・申告資料不可"
     End With
+    If taxMode And changed Then
+        If MsgBox("今回の銘柄別商品設定を元のVBAブックに保存しますか？" & vbCrLf & _
+            "はいの場合は、次回も使えるように元ブックを通常の保存操作で保存してください。", vbYesNo + vbDefaultButton2 + vbQuestion) = vbYes Then
+            On Error GoTo SaveFailed
+            Call MMF銘柄_税務設定保存(ThisWorkbook, settingWs, settings)
+            ws.Activate
+        End If
+    End If
+    Exit Sub
+SaveFailed:
+    MsgBox "一覧は作成済みですが、商品設定は保存できませんでした：" & Err.Description, vbExclamation
     Exit Sub
 NoRows:
     MsgBox "先に取引台帳を取り込んでください。", vbInformation
