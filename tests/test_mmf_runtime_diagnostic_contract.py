@@ -25,6 +25,19 @@ class RuntimeDiagnostic(unittest.TestCase):
         self.assertIn("REASON=[a-z_]+$') {",P)
         self.assertLess(P.index("throw 'Synthetic native import or delta export failed'"),P.index("$fullStaged = [IO.Path]::GetFullPath($staged)"))
         self.assertLess(P.index("Malformed synthetic diagnostic marker"),P.index("DELTA_EXPORT=PASS"))
+    def test_scoped_chain_diagnostics_and_final_success_are_unambiguous(self):
+        chain = P.split("# Scoped full-history chain:", 1)[1]
+        self.assertIn("if ($result -cmatch '^FAIL_[a-z]+_-?[0-9]+$') {", chain)
+        self.assertIn("if ($result -cmatch '^FAIL_-?[0-9]+$') {", chain)
+        self.assertEqual(chain.count("} finally {"), 1)
+        self.assertEqual(chain.count("Write-Output 'MMF_EXCEL_SMOKE=PASS'"), 1)
+        self.assertLess(chain.index("throw 'Scoped export regression failed'"), chain.index("$scopedOutput = [IO.Path]::GetFullPath($result)"))
+        self.assertLess(chain.index("throw 'Scoped read-only verification failed'"), chain.index("Write-Output ('DELTA_SCOPED_' + $stepNo + '=PASS')"))
+        self.assertLess(chain.index("Scoped original base hash changed"), chain.index("Write-Output 'MMF_EXCEL_SMOKE=PASS'"))
+        self.assertIn("foreach ($stepNo in @(1, 2))", chain)
+        self.assertIn("Scoped input hash changed", chain)
+        self.assertIn("Scoped output hash changed", chain)
+
     def test_diagnostic_survives_output_stream_filtering(self):
         marker = P.index("if ($staged -cmatch")
         assign = P.index("$stage = $staged", marker)
