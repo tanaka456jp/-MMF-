@@ -3401,6 +3401,36 @@ Private Function MMF銘柄_限定追加入力(ByVal item As Variant) As Variant
     MMF銘柄_限定追加入力 = row
 End Function
 
+' Prepare the same 23-column evidence record used by the registered review.
+' Caller must first complete the scoped comparison and the confirmed-amount trial.
+Private Function MMF銘柄_限定履歴行(ByVal item As Variant) As Variant
+    Dim row As Variant, receipt As Double, acct As String, ccy As String
+    row = MMF銘柄_限定追加入力(item)
+    acct = CStr(item(3)): ccy = CStr(item(2))
+    receipt = MMF銘柄_差分日(item(21))
+    If receipt < CDbl(row(0)) Then Err.Raise vbObjectError + 975, , "追加明細の受渡日が約定日より前です。"
+    If MMF銘柄_選択キー(item(16)) = "" Or MMF銘柄_数値(item(17)) < 6# Then _
+        Err.Raise vbObjectError + 975, , "追加明細の原本行が不正です。"
+    If CStr(item(20)) <> acct & "（参考）" Then Err.Raise vbObjectError + 975, , "追加明細の原本口座が不一致です。"
+    If MMF銘柄_差分入力状態(ccy, acct, CDbl(row(5)), CDbl(row(6)), CStr(row(7)), MMF銘柄_数値(row(8)), "確認済") <> "入力確認済候補" Then _
+        Err.Raise vbObjectError + 975, , "追加明細の金額・為替条件が不正です。"
+    MMF銘柄_限定履歴行 = Array(MMF銘柄_選択キー(item(0)), MMF銘柄_選択キー(item(1)), ccy, acct, _
+        row(0), row(1), row(2), row(3), row(4), row(5), row(6), row(7), row(8), MMF銘柄_選択キー(row(9)), _
+        Empty, "確認済", MMF銘柄_選択キー(item(16)), item(17), MMF銘柄_選択キー(item(18)), _
+        MMF銘柄_選択キー(item(19)), item(20), receipt, MMF銘柄_選択キー(item(22)))
+End Function
+
+Private Function MMF銘柄_限定履歴候補(ByVal trades As Collection, ByVal picked As Object, ByVal endDay As Double) As Collection
+    Dim result As New Collection, item As Variant
+    For Each item In trades
+        If picked.Exists(MMF銘柄_選択キー(item(0))) Then
+            If MMF銘柄_差分日(item(4)) > endDay Then result.Add MMF銘柄_限定履歴行(item)
+        End If
+    Next item
+    If result.Count = 0 Then Err.Raise vbObjectError + 975, , "追加履歴候補がありません。"
+    Set MMF銘柄_限定履歴候補 = result
+End Function
+
 ' Rebuild each account from the confirmed opening and original inputs, then verify a true append.
 ' The source workbook is never saved. Temporary sheets are always removed.
 Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal sourceOpenings As Collection, _
@@ -3562,6 +3592,8 @@ Private Sub MMF銘柄_限定追加比較本体(ByVal calculateTrial As Boolean)
     Dim item As Variant, a As Variant, fields(0 To 22) As Variant, data() As Variant, code As String, file As Variant
     Dim oldEvents As Boolean, oldSecurity As Long, captured As Boolean, message As String
     Dim trialResults As Collection, trialWs As Worksheet, trialData() As Variant
+    Dim history As Collection, historyWs As Worksheet, historyData() As Variant, v As Variant, oldOrder As Boolean
+    Dim trialCount As Long
     If mBusy Then Exit Sub
     On Error GoTo Failed
     If calculateTrial Then
@@ -3615,6 +3647,7 @@ Private Sub MMF銘柄_限定追加比較本体(ByVal calculateTrial As Boolean)
         End If
     Next item
     Set result = MMF銘柄_限定比較行(trades, prior, picked, startDay, endDay)
+    oldOrder = MMF銘柄_限定比較順一致(trades, prior, picked, startDay, endDay)
     ReDim data(1 To result.Count, 1 To 7)
     r = 0
     For Each item In result
@@ -3638,16 +3671,21 @@ Private Sub MMF銘柄_限定追加比較本体(ByVal calculateTrial As Boolean)
             If CStr(data(r, 7)) <> "件数照合一致・追加反映未承認" Then _
                 Err.Raise vbObjectError + 975, , "既存期間の差異があるため追加試算を中止します。"
         Next r
-        If Not MMF銘柄_限定比較順一致(trades, prior, picked, startDay, endDay) Then _
+        If Not oldOrder Then _
             Err.Raise vbObjectError + 975, , "既存期間の銘柄別取引順が異なるため追加試算を中止します。"
+        Set history = MMF銘柄_限定履歴候補(trades, picked, endDay)
         Set trialResults = MMF銘柄_限定追加試算(trades, openings, scope, picked, startDay, endDay)
+        For Each item In trialResults
+            trialCount = trialCount + CLng(item(3))
+        Next item
+        If trialCount <> history.Count Then Err.Raise vbObjectError + 975, , "追加履歴と口座別試算の件数が不一致です。"
     End If
     Set report = Workbooks.Add(xlWBATWorksheet): Set ws = report.Worksheets(1)
     With ws
         .Name = "限定取込追加比較"
         .Range("A1").Value2 = "限定取込の更新原本比較（未反映・申告資料不可）"
         .Range("A2").Value2 = "既存期間：" & Format$(CDate(startDay), "yyyy/mm/dd") & "～" & Format$(CDate(endDay), "yyyy/mm/dd")
-        .Range("A3").Value2 = "約定日基準。対象外銘柄は比較外。期首・口座別取得費・追加反映は未確認。"
+        .Range("A3").Value2 = "約定日基準。対象外銘柄は比較外。期首・口座別取得費・追加反映は未確認。取引順：" & IIf(oldOrder, "一致", "差異・要確認")
         .Range("A4:G4").Value2 = Array("銘柄コード", "銘柄名", "一致", "既存欠落", "期間内追加・変更", "期間後候補", "確認状態")
         .Range("A5").Resize(result.Count, 7).Value2 = data
         .Range("A4:G4").Interior.Color = RGB(31, 70, 95): .Range("A4:G4").Font.Color = vbWhite
@@ -3676,6 +3714,33 @@ Private Sub MMF銘柄_限定追加比較本体(ByVal calculateTrial As Boolean)
             .Columns("A:I").ColumnWidth = 20: .Columns("B").ColumnWidth = 35
             .Range("E5:I" & 4 + trialResults.Count).NumberFormat = "#,##0.#########"
             .Protect Password:="1234"
+        End With
+        Set historyWs = report.Worksheets.Add(After:=trialWs)
+        ReDim historyData(1 To history.Count, 1 To 23)
+        r = 0
+        For Each item In history
+            r = r + 1
+            For c = 1 To 23
+                v = item(c - 1)
+                If VarType(v) = vbString Then
+                    If Len(CStr(v)) > 0 Then historyData(r, c) = "'" & CStr(v)
+                Else
+                    historyData(r, c) = v
+                End If
+            Next c
+        Next item
+        With historyWs
+            .Name = "限定追加履歴候補"
+            .Range("A1").Value2 = "追加履歴候補（元台帳未反映・申告不可）"
+            .Range("A2").Value2 = "口座・円貨額・取引順の利用者確認と試算結果をもとに生成。正式な追記ではありません。"
+            .Range("A4:W4").Value2 = review.Range("A4:W4").Value2
+            .Range("A5").Resize(history.Count, 23).Value2 = historyData
+            .Range("E5:E" & history.Count + 4).NumberFormat = "yyyy/mm/dd"
+            .Range("V5:V" & history.Count + 4).NumberFormat = "yyyy/mm/dd"
+            .Range("A4:W4").Interior.Color = RGB(31, 70, 95): .Range("A4:W4").Font.Color = vbWhite
+            .Columns("A:W").ColumnWidth = 18: .Columns("B").ColumnWidth = 35: .Columns("N").ColumnWidth = 55
+            .Range("A4:W" & history.Count + 4).AutoFilter
+            .Protect Password:="1234", AllowFiltering:=True
         End With
     End If
 Finish:
@@ -9498,6 +9563,24 @@ Public Function MMF銘柄_対象選択自己試験() As String
     tx(10) = 1500#
     item = MMF銘柄_限定追加入力(tx)
     If item(6) <> 1500# Or Not IsEmpty(item(8)) Then GoTo Failed
+    stage = "scoped_delta_history"
+    tx(0) = "A|USD": tx(2) = "USD": tx(3) = "一般口座": tx(4) = c: tx(21) = c
+    tx(10) = 1500#: tx(13) = "'=literal": tx(16) = "'synthetic": tx(17) = 6
+    item = MMF銘柄_限定履歴行(tx)
+    If item(0) <> "A|USD" Or item(10) <> 1500# Or item(15) <> "確認済" Or item(13) <> "=literal" Then GoTo Failed
+    If item(16) <> "synthetic" Or item(17) <> 6 Or item(21) <> c Then GoTo Failed
+    tx(21) = b
+    On Error Resume Next
+    item = MMF銘柄_限定履歴行(tx)
+    rejected = (Err.Number <> 0): Err.Clear
+    On Error GoTo Failed
+    If Not rejected Then GoTo Failed
+    tx(21) = c: tx(20) = "特定口座（参考）"
+    On Error Resume Next
+    item = MMF銘柄_限定履歴行(tx)
+    rejected = (Err.Number <> 0): Err.Clear
+    On Error GoTo Failed
+    If Not rejected Then GoTo Failed
     stage = "scope_general_unit_snapshot"
     ws.Cells.Clear
     ws.Range("K8").Value2 = "更新済み"
