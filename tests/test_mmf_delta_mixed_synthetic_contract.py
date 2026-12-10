@@ -57,6 +57,24 @@ class MixedChain(unittest.TestCase):
         self.assertIn('marker.Range("A3").Value2 = "限定取込期間延長 v1"',export)
         self.assertLess(export.index("保存後の限定範囲証跡が不正です"),export.index("fs.MoveFile partialPath, finalPath"))
         self.assertIn("scoped.Range(addr).FormulaR1C1, target.Range(addr).FormulaR1C1",export)
+    def test_scoped_chain_requires_protected_marker_and_increasing_period(self):
+        guard=S.split("Private Sub MMF銘柄_限定連続条件(",1)[1].split("End Sub",1)[0]
+        for token in ('marker.ProtectContents','限定取込期間延長 v1','ThisWorkbook.ReadOnly','ThisWorkbook.ProtectStructure','MMF_反映試験_申告不可.xlsm','差分取込候補','Application.Workbooks.Count <> 1','MMF_TMP_*','MMF_TMP_Q0001','<= oldEnd'):
+            self.assertIn(token,guard)
+        baseline=S.split("Private Sub MMF銘柄_限定連続台帳確認(",1)[1].split("End Sub",1)[0]
+        self.assertLess(baseline.index("Application.CalculateFullRebuild"),baseline.index("MMF銘柄_差分既存照合()"))
+        for token in ("MMF銘柄_差分まとめ行照合","MMF銘柄_再取込計算エラー","scopeWs.Cells(sr, 7).Value2"):
+            self.assertIn(token,baseline)
+        flow=S.split("Private Sub MMF銘柄_限定追加比較本体(",1)[1].split("End Sub",1)[0]
+        self.assertIn("If calculateTrial And sourceEnd <= endDay Then",flow)
+        self.assertLess(flow.index("Call MMF銘柄_限定連続条件(chainMarker)"),flow.index("Application.GetOpenFilename"))
+        self.assertLess(flow.index("Call MMF銘柄_限定連続台帳確認"),flow.index("Set history = MMF銘柄_限定履歴候補"))
+        for proc in ("MMF銘柄_差分複製出力","MMF銘柄_新規反映複製"):
+            export=S.split("Private Sub "+proc+"(",1)[1].split("End Sub",1)[0]
+            self.assertIn("Call MMF銘柄_限定連続条件(marker, scoped)",export)
+            self.assertLess(export.index("Call MMF銘柄_限定連続条件(marker, scoped)"),export.index("ThisWorkbook.SaveCopyAs partialPath"))
+            self.assertIn("If Not mSmokeMode Or Not mSmokeChain Then Err.Raise",export)
+            self.assertIn("fs.FileExists(finalPath)",export)
     def test_mixed_diagnostic_fails_closed(self):
         d=S.split("Public Function MMFDeltaSyntheticMixedExportDiagnostic()",1)[1].split("End Function",1)[0]
         self.assertIn("path = MMFDeltaSyntheticMixedExportSelfTest()",d)
