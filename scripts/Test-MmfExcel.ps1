@@ -705,9 +705,7 @@ public static class MmfFxPathIdentity {
         if ($book.ReadOnly) { throw 'Scoped working copy unexpectedly read-only' }
         $macro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaSyntheticScopedExportSelfTest"
         $result = [string]$excel.Run($macro, [int]$stepNo)
-        if ($result -cmatch '^FAIL_[a-z]+_-?[0-9]+
-$
-) {
+        if ($result -cmatch '^FAIL_[a-z]+_-?[0-9]+$') {
             $stage = 'scoped ' + $result
             throw 'Scoped export regression failed'
         }
@@ -727,9 +725,7 @@ $
         $macro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaSyntheticScopedReadSelfTest"
         $result = [string]$excel.Run($macro, [int]$stepNo)
         if ($result -cne 'PASS') {
-            if ($result -cmatch '^FAIL_-?[0-9]+
-$
-) { $stage += ': ' + $result }
+            if ($result -cmatch '^FAIL_-?[0-9]+$') { $stage += ': ' + $result }
             throw 'Scoped read-only verification failed'
         }
         $book.Close($false)
