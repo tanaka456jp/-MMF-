@@ -496,6 +496,13 @@ Public Function MMFNomuraFundPrintLayoutSelfTest() As String
     If ws.Range("G6").Value2 <> 334# Or Not IsEmpty(ws.Range("G7").Value2) Then GoTo Finish
     If ws.PageSetup.PrintArea <> area Or ws.PageSetup.PrintTitleRows <> "$4:$5" Then GoTo Finish
     If MMF銘柄_年次一般単価(10003#, 10000#, "投資信託・1万口") <> 9998# Then GoTo Finish
+    Dim tax As Variant
+    tax = MMF銘柄_税務一覧最終値(periods, "株式")
+    If tax(0) <> 45003# Or tax(1) <> 0# Or tax(2) <> 0# Or Not IsEmpty(tax(3)) Then GoTo Finish
+    Set periods = New Collection
+    periods.Add Array(45002#, "最終受渡日・移管日現在", 10003#, 10000#, 0#, 45002#)
+    tax = MMF銘柄_税務一覧最終値(periods, "投資信託・1万口")
+    If tax(0) <> 45002# Or tax(1) <> 10003# Or tax(2) <> 10000# Or tax(3) <> 9998# Then GoTo Finish
     MMFNomuraFundPrintLayoutSelfTest = "PASS"
 Finish:
     On Error Resume Next
@@ -563,11 +570,54 @@ Private Function MMF銘柄_一覧参考残高(ByVal ws As Worksheet) As Variant
 Invalid:
 End Function
 
+Private Function MMF銘柄_税務一覧最終値(ByVal periods As Collection, ByVal profile As String) As Variant
+    Dim rec As Variant, unit As Variant
+    If periods.Count = 0 Then Err.Raise vbObjectError + 610, , "一般口座の基準日を確認できません。"
+    rec = periods(periods.Count)
+    unit = MMF銘柄_年次一般単価(CDbl(rec(2)), CDbl(rec(3)), profile)
+    MMF銘柄_税務一覧最終値 = Array(rec(0), rec(2), rec(3), unit, rec(1))
+End Function
+
+Private Function MMF銘柄_税務一覧再計算(ByVal code As String, ByVal label As String, ByVal ccy As String, _
+        ByVal generalWs As Worksheet, ByVal profile As String) As Variant
+    Dim history As Collection, detail As Collection, periods As Collection, dates As Object
+    Dim opening As Variant, noTradeDate As Double, expectedLabel As String, expectedCcy As String
+    On Error GoTo Failed
+    expectedLabel = label: expectedCcy = ccy
+    If generalWs Is Nothing Then Err.Raise vbObjectError + 610, , "一般口座台帳がありません。"
+    If profile = "投資信託・1万口" And ccy <> "JPY" Then Err.Raise vbObjectError + 610, , "円建て投資信託のみ対応します。"
+    Set history = MMF移管_商品別取得費履歴(code, label, ccy, opening, "一般口座", False)
+    If expectedLabel <> label Or expectedCcy <> ccy Then Err.Raise vbObjectError + 610, , "銘柄名・通貨が不一致です。"
+    Set dates = MMF銘柄_受渡日証跡(code, "一般口座")
+    Set detail = MMF商品別取得費明細(history, opening, profile, "一般口座", dates)
+    If detail.Count = 0 Then noTradeDate = MMF銘柄_無取引基準日(generalWs)
+    Set periods = MMF商品別年次確認(detail, noTradeDate, opening, True)
+    MMF銘柄_税務一覧再計算 = MMF銘柄_税務一覧最終値(periods, profile)
+    Exit Function
+Failed:
+    MMF銘柄_税務一覧再計算 = Array(Empty, Empty, Empty, Empty, "再計算不可：" & Err.Description)
+End Function
+
+Public Sub MMF銘柄_全銘柄税務単価一覧()
+    Call MMF銘柄_取得単価一覧本体(True)
+End Sub
+
 Public Sub MMF銘柄_全銘柄取得単価一覧()
+    Call MMF銘柄_取得単価一覧本体(False)
+End Sub
+
+Private Sub MMF銘柄_取得単価一覧本体(ByVal taxMode As Boolean)
     Dim scopeWs As Worksheet, ix As Worksheet, src As Worksheet, report As Workbook, ws As Worksheet, summaryWs As Worksheet
     Dim last As Long, r As Long, hit As Long, code As String, status As String, label As String, ccy As String
     Dim hasScope As Boolean, data() As Variant, v As Variant, message As String
+    Dim reportWidth As Long, choice As Variant, profile As String, generalWs As Worksheet, tax As Variant
     If mBusy Then Exit Sub
+    reportWidth = IIf(taxMode, 14, 8)
+    If taxMode Then
+        If MsgBox("銘柄ごとに資料で確認した商品区分を指定します。期首取得費・費用・為替・同日順を確認済みの銘柄のみ指定してください。" & vbCrLf & _
+            "受渡日証跡の照合が必要です。外貨建MMF・債券・分割混在はこの一括税務試算の対象外です。", _
+            vbYesNo + vbDefaultButton2 + vbQuestion, "一般口座税務単価の一括検証") <> vbYes Then Exit Sub
+    End If
     On Error GoTo Failed
     Set ix = MMF銘柄_一覧取得()
     Set scopeWs = MMF銘柄_シート("原本取込範囲")
@@ -583,7 +633,7 @@ Public Sub MMF銘柄_全銘柄取得単価一覧()
     last = src.Cells(src.Rows.Count, "A").End(xlUp).Row
     If last < 5 Then GoTo NoRows
     If last - 4 > 10000 Then Err.Raise vbObjectError + 967, , "一覧の行数が上限を超えています。"
-    ReDim data(1 To last - 4, 1 To 8)
+    ReDim data(1 To last - 4, 1 To reportWidth)
     For r = 5 To last
         Set summaryWs = Nothing
         If hasScope Then
@@ -600,6 +650,7 @@ Public Sub MMF銘柄_全銘柄取得単価一覧()
         data(r - 4, 1) = "'" & code: data(r - 4, 2) = "'" & label: data(r - 4, 3) = "'" & ccy
         data(r - 4, 4) = "'" & status
         data(r - 4, 8) = "個別資料確認／申告用未確定"
+        If taxMode Then data(r - 4, 14) = "対象外／未計算"
         If status = "取込対象" Then
             hit = 0
             If Not ix Is Nothing Then hit = MMF銘柄_範囲行検索(ix, code)
@@ -612,6 +663,27 @@ Public Sub MMF銘柄_全銘柄取得単価一覧()
                 v = MMF銘柄_一覧参考残高(summaryWs)
                 data(r - 4, 5) = v(0): data(r - 4, 6) = v(1): data(r - 4, 7) = v(2)
                 data(r - 4, 8) = v(3)
+                If taxMode Then
+                    choice = Application.InputBox(label & "（" & code & "）" & vbCrLf & _
+                        "1：1株単位の国内・外国株式　2：円建て投資信託（1万口・元本払戻なし）" & vbCrLf & _
+                        "0：未確認・その他商品（計算しない）　取消：一覧作成を中止", "一般口座の商品区分", 0, Type:=1)
+                    If VarType(choice) = vbBoolean Then Exit Sub
+                    profile = ""
+                    Select Case CDbl(choice)
+                        Case 1#: profile = "株式"
+                        Case 2#: profile = "投資信託・1万口"
+                        Case 0#: data(r - 4, 14) = "商品区分未確認"
+                        Case Else: data(r - 4, 14) = "商品区分入力不正"
+                    End Select
+                    If profile <> "" Then
+                        Set generalWs = MMF銘柄_シート(CStr(ix.Cells(hit, 4).Value2))
+                        tax = MMF銘柄_税務一覧再計算(MMF銘柄_文字(ix.Cells(hit, 1).Value2), label, ccy, generalWs, profile)
+                        data(r - 4, 9) = profile
+                        data(r - 4, 10) = tax(0): data(r - 4, 11) = tax(1)
+                        data(r - 4, 12) = tax(2): data(r - 4, 13) = tax(3)
+                        data(r - 4, 14) = "'" & CStr(tax(4))
+                    End If
+                End If
             Else
                 data(r - 4, 8) = "期首確認／計算未実行"
             End If
@@ -636,7 +708,20 @@ Public Sub MMF銘柄_全銘柄取得単価一覧()
         .Range("A2:H3").WrapText = True
         .Rows("2:3").RowHeight = 29
         .Range("A4:H4").Value = Array("銘柄コード", "銘柄名", "通貨", "取込状態", "台帳表示日", "一般残高数量", "一般台帳単価（円・未丸め）", "確認状態")
-        .Range("A5").Resize(last - 4, 8).Value2 = data
+        If taxMode Then
+            .Range("A1:H1").UnMerge: .Range("A1:N1").Merge
+            .Range("A1").Value2 = "全銘柄・一般口座税務取得単価（検証用・申告資料不可）"
+            .Range("I4:N4").Value = Array("確認商品区分", "税務試算基準日", "一般残高数量", "一般円貨取得費", "一般取得単価（円／株・1万口）", "税務試算状態")
+            .Range("I4:N4").Interior.Color = RGB(31, 70, 95)
+            .Range("I4:N4").Font.Color = vbWhite: .Range("I4:N4").WrapText = True
+            .Columns("I:M").ColumnWidth = 18: .Columns("N").ColumnWidth = 40
+            .Range("J5:J" & last).NumberFormat = "yyyy/mm/dd"
+            .Range("K5:M" & last).NumberFormat = "#,##0.####"
+            .Range("I2:N2").Merge: .Range("I2").Value2 = "右欄は受渡日証跡に基づき一般口座履歴を再計算した検証値。"
+            .Range("I3:N3").Merge: .Range("I3").Value2 = "対象期間の末日とは限りません。商品区分に応じ1株・1万口単位。"
+            .Range("I2:N3").WrapText = True
+        End If
+        .Range("A5").Resize(last - 4, reportWidth).Value2 = data
         .Range("A4:H4").Interior.Color = RGB(31, 70, 95)
         .Range("A4:H4").Font.Color = vbWhite
         .Range("A4:H4").WrapText = True
@@ -646,11 +731,11 @@ Public Sub MMF銘柄_全銘柄取得単価一覧()
         .Columns("H").ColumnWidth = 36
         .Range("E5:E" & last).NumberFormat = "yyyy/mm/dd"
         .Range("F5:G" & last).NumberFormat = "#,##0.#########"
-        .Range("A4:H" & last).AutoFilter
+        .Range("A4").Resize(last - 3, reportWidth).AutoFilter
         .Protect Password:="1234", AllowFiltering:=True
     End With
     With ws.PageSetup
-        .PrintArea = "$A$1:$H$" & last
+        .PrintArea = "$A$1:$" & IIf(taxMode, "N", "H") & "$" & last
         .PrintTitleRows = "$1:$4"
         .PaperSize = xlPaperA4
         .Orientation = xlLandscape
@@ -819,6 +904,8 @@ Public Sub MMF銘柄_操作メニュー表示()
     Call MMF銘柄_確認ボタン(menu, "MMF_StartAllSecurities", menu.Range("G12:J12"), "全銘柄の取込状況", "MMF銘柄_全銘柄管理表示")
     menu.Rows(13).RowHeight = 34
     Call MMF銘柄_確認ボタン(menu, "MMF_StartGeneralUnits", menu.Range("B13:J13"), "全銘柄の一般口座取得単価一覧（参考）", "MMF銘柄_全銘柄取得単価一覧")
+    menu.Rows(14).RowHeight = 34
+    Call MMF銘柄_確認ボタン(menu, "MMF_StartTaxUnits", menu.Range("B14:J14"), "一般口座税務取得単価の一括検証", "MMF銘柄_全銘柄税務単価一覧")
     Call MMF銘柄_確認ボタン(menu, "MMF_StartAdvanced", menu.Range("G6:J6"), "詳細機能", "MMF銘柄_詳細メニュー")
     Call MMF銘柄_開始詳細表示(menu, False)
     menu.Visible = xlSheetVisible
