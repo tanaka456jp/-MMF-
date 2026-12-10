@@ -39,6 +39,24 @@ class MixedChain(unittest.TestCase):
             self.assertIn(token,P)
         self.assertLess(P.index("DELTA_YEAR_"),P.index("DELTA_MIXED_"))
         self.assertLess(P.index("DELTA_MIXED_"),P.index("MMF_EXCEL_SMOKE=PASS"))
+    def test_scoped_mixed_registration_shares_history_and_reserves_sheet_names(self):
+        scoped=S.split("Private Function MMF銘柄_限定追加試算(",1)[1].split("End Function",1)[0]
+        self.assertIn("n = 0\n    For Each key In newProof.Keys",scoped)
+        self.assertIn("newTradeCount <> CLng(proof(3))",scoped)
+        self.assertIn("MMF銘柄_限定複製履歴(review, history, trades, allPicked",scoped)
+        self.assertIn("MMF銘柄_差分まとめ検証(ix, ledgers, appended, created, newProof.Count)",scoped)
+        self.assertIn("MMF銘柄_差分反映計画(ix, review, ledgers, appended, newProof.Count)",scoped)
+        self.assertIn("existingPlan.Remove review.Name",scoped)
+        self.assertLess(scoped.index("Call MMF銘柄_新規反映複製("),scoped.index("Call MMF為替_限定保全復元"))
+        scope=S.split("Private Function MMF銘柄_限定複製範囲(",1)[1].split("End Function",1)[0]
+        self.assertIn("ElseIf newProof.Exists(code) Then",scope)
+        self.assertIn("newCount <> newProof.Count",scope)
+        self.assertIn("CDbl(item(5)) <> 0#",scope)
+        export=S.split("Private Sub MMF銘柄_新規反映複製(",1)[1].split("End Sub",1)[0]
+        self.assertIn("If scoped Is Nothing Then",export)
+        self.assertIn('marker.Range("A3").Value2 = "限定取込期間延長 v1"',export)
+        self.assertLess(export.index("保存後の限定範囲証跡が不正です"),export.index("fs.MoveFile partialPath, finalPath"))
+        self.assertIn("scoped.Range(addr).FormulaR1C1, target.Range(addr).FormulaR1C1",export)
     def test_mixed_diagnostic_fails_closed(self):
         d=S.split("Public Function MMFDeltaSyntheticMixedExportDiagnostic()",1)[1].split("End Function",1)[0]
         self.assertIn("path = MMFDeltaSyntheticMixedExportSelfTest()",d)
