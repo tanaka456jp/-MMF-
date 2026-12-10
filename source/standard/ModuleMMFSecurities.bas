@@ -3569,6 +3569,7 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
     Dim oldResults As Object, record As Variant, sheetKey As Variant
     Dim fxJournalOwned As Boolean, fxRestoreFailed As Boolean
     Dim proof As Variant, newGen As Worksheet, newSpec As Worksheet, newSummary As Worksheet, mode As Variant
+    Dim allPicked As Object, existingPlan As Object, newTradeCount As Long
     Dim created As New Collection, results As New Collection, rows As Collection, added As Collection
     Dim additions As Object, starts As Object, ends As Object, expected As Object, sourceStartQty As Object
     Dim item As Variant, key As Variant, code As String, acct As String, row As Variant, opening As Variant
@@ -3580,7 +3581,6 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
     Call MMF移管_通常処理停止
     oldCount = MMF銘柄_差分既存照合()
     If newProof Is Nothing Then Set newProof = CreateObject("Scripting.Dictionary")
-    If backupFolder <> "" And newProof.Count > 0 Then Err.Raise vbObjectError + 975, , "新規銘柄の一体複製登録は未対応です。"
     Set ix = MMF銘柄_一覧取得(): Set template = MMF銘柄_シート("MMF取引台帳")
     Set openingWs = MMF銘柄_シート(OPENING_SHEET)
     If ix Is Nothing Or template Is Nothing Or openingWs Is Nothing Then Err.Raise vbObjectError + 975, , "既存計算・ひな形がありません。"
@@ -3727,16 +3727,18 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
         If Abs(CDbl(stateG(0)) + CDbl(stateS(0)) - CDbl(expected(code))) > 0.000001 Then _
             Err.Raise vbObjectError + 975, , "更新原本の期末合計数量が不一致：" & code
     Next key
-    ' Trial newly acquired securities in the same FX transaction and result table.
+    ' Reserve G/S/M suffixes 1..newProof.Count for new registrations.
+    n = 0
     For Each key In newProof.Keys
         code = CStr(key): proof = newProof(key)
         If picked.Exists(code) Or MMF銘柄_新規識別(ix, code, CStr(proof(0)), CStr(proof(1))) <> "新規候補" Then Err.Raise vbObjectError + 975, , "新規銘柄識別が不正です。"
-        n = n + 1
+        n = n + 1: newTradeCount = 0
         For c = 4 To 5
             acct = IIf(c = 4, "一般口座", "特定口座")
             Set added = New Collection
             If additions.Exists(code & Chr$(30) & acct) Then Set added = additions(code & Chr$(30) & acct)
             If added.Count > MAX_TRADES Then Err.Raise vbObjectError + 975, , "新規銘柄の明細が上限超過です。"
+            newTradeCount = newTradeCount + added.Count
             tempName = "MMF_TMP_" & IIf(c = 4, "G", "S") & Format$(n, "0000")
             Call MMF銘柄_作成台帳(template, tempName, CStr(proof(0)), CStr(proof(1)), added, created, Array(0#, 0#, 0#))
             Set trial = MMF銘柄_シート(tempName)
@@ -3752,6 +3754,7 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
             If c = 4 And CDbl(current(0)) > 0# Then result(8) = CDbl(current(2)) / CDbl(current(0))
             results.Add result
         Next c
+        If newTradeCount <> CLng(proof(3)) Or newTradeCount = 0 Then Err.Raise vbObjectError + 975, , "新規銘柄の履歴件数が不一致です。"
         Call MMF銘柄_差分まとめ数値(CDbl(stateG(0)) + CDbl(stateS(0)), CDbl(proof(2)))
         Set newSummary = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
         created.Add newSummary: newSummary.Name = "MMF_TMP_M" & Format$(n, "0000")
@@ -3760,13 +3763,29 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
             If Not MMF口座_まとめ更新(True, Nothing, newGen, newSpec, newSummary) Then Err.Raise vbObjectError + 975, , "新規まとめ試算に失敗しました。"
             Call MMF銘柄_差分まとめ行照合(newGen, newSpec, newSummary)
         Next mode
+        newSummary.Range("K5").Value2 = "年次"
+        If Not MMF口座_まとめ更新(True, Nothing, newGen, newSpec, newSummary) Then Err.Raise vbObjectError + 975, , "年次まとめ生成に失敗しました。"
+        Call MMF銘柄_差分まとめ行照合(newGen, newSpec, newSummary)
     Next key
     If backupFolder <> "" Then
         Set review = MMF銘柄_シート(REVIEW_SHEET): Set scopeWs = MMF銘柄_シート("原本取込範囲")
-        Call MMF銘柄_限定複製履歴(review, history, trades, picked, startDay, sourceEnd, created)
-        summaryCount = MMF銘柄_差分まとめ検証(ix, ledgers, appended, created)
-        Set scopeTrial = MMF銘柄_限定複製範囲(scopeWs, sourceScope, picked, startDay, sourceEnd, oldCount + history.Count, created)
-        Call MMF銘柄_差分複製出力(ix, review, ledgers, appended, created, backupPath, oldVisibility, exportPath, scopeTrial)
+        Set allPicked = CreateObject("Scripting.Dictionary")
+        For Each key In picked.Keys
+            allPicked.Add CStr(key), picked(key)
+        Next key
+        For Each key In newProof.Keys
+            proof = newProof(key): allPicked.Add CStr(key), CStr(proof(0))
+        Next key
+        Call MMF銘柄_限定複製履歴(review, history, trades, allPicked, startDay, sourceEnd, created)
+        If appended.Count > 0 Then summaryCount = MMF銘柄_差分まとめ検証(ix, ledgers, appended, created, newProof.Count)
+        Set scopeTrial = MMF銘柄_限定複製範囲(scopeWs, sourceScope, picked, startDay, sourceEnd, oldCount + history.Count, created, newProof)
+        If newProof.Count = 0 Then
+            Call MMF銘柄_差分複製出力(ix, review, ledgers, appended, created, backupPath, oldVisibility, exportPath, scopeTrial)
+        Else
+            Set existingPlan = MMF銘柄_差分反映計画(ix, review, ledgers, appended, newProof.Count)
+            existingPlan.Remove review.Name
+            Call MMF銘柄_新規反映複製(ix, review, openingWs, newProof, history.Count, backupPath, oldVisibility, exportPath, existingPlan, scopeTrial)
+        End If
     End If
 Finish:
     On Error Resume Next
@@ -3836,7 +3855,12 @@ Private Sub MMF銘柄_限定複製履歴(ByVal review As Worksheet, ByVal histor
         a = target.Cells(r, 1).Resize(1, 23).Value2
         For c = 0 To 22
             fields(c) = a(1, c + 1)
-            If r <= oldLast Then Call MMF銘柄_差分セル照合(target.Cells(r, c + 1), review.Cells(r, c + 1).Value2)
+            If r <= oldLast Then
+                Call MMF銘柄_差分セル照合(target.Cells(r, c + 1), review.Cells(r, c + 1).Value2)
+            Else
+                item = history(r - oldLast)
+                Call MMF銘柄_差分セル照合(target.Cells(r, c + 1), item(c))
+            End If
         Next c
         combined.Add fields
     Next r
@@ -3860,8 +3884,11 @@ Private Function MMF銘柄_限定範囲行(ByVal ws As Worksheet, ByVal code As 
 End Function
 
 Private Function MMF銘柄_限定複製範囲(ByVal original As Worksheet, ByVal sourceScope As Collection, _
-        ByVal picked As Object, ByVal startDay As Double, ByVal sourceEnd As Double, ByVal count As Long, ByVal created As Collection) As Worksheet
+        ByVal picked As Object, ByVal startDay As Double, ByVal sourceEnd As Double, ByVal count As Long, ByVal created As Collection, _
+        Optional ByVal newProof As Object = Nothing) As Worksheet
     Dim target As Worksheet, r As Long, code As String, item As Variant, updated As Long
+    Dim newCount As Long, c As Long, proof As Variant
+    If newProof Is Nothing Then Set newProof = CreateObject("Scripting.Dictionary")
     If original Is Nothing Then Err.Raise vbObjectError + 975, , "取込範囲がありません。"
     If Not original.ProtectContents Or sourceEnd <= MMF銘柄_差分日(original.Range("N2").Value2) Then Err.Raise vbObjectError + 975, , "取込範囲の延長条件が不正です。"
     original.Copy After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
@@ -3878,9 +3905,23 @@ Private Function MMF銘柄_限定複製範囲(ByVal original As Worksheet, ByVal
             target.Cells(r, 6).Value2 = item(5): target.Cells(r, 7).Value2 = item(6)
             target.Cells(r, 9).Value2 = "期間延長・複製試験（申告不可）"
             updated = updated + 1
+        ElseIf newProof.Exists(code) Then
+            proof = newProof(code)
+            If MMF銘柄_限定範囲行(target, code) <> 0 Or CStr(item(7)) <> "取込対象" Or CDbl(item(5)) <> 0# Then Err.Raise vbObjectError + 975, , "新規原本範囲が不正です。"
+            If MMF銘柄_選択キー(item(1)) <> CStr(proof(0)) Or CStr(item(4)) <> CStr(proof(1)) Then Err.Raise vbObjectError + 975, , "新規原本識別が不一致です。"
+            Call MMF銘柄_差分まとめ数値(CDbl(item(6)), CDbl(proof(2)))
+            r = target.Cells(target.Rows.Count, "A").End(xlUp).Row + 1
+            If Application.CountA(target.Cells(r, 1).Resize(1, 9)) <> 0 Then Err.Raise vbObjectError + 975, , "新規範囲追記先が空欄ではありません。"
+            For c = 0 To 7
+                target.Cells(r, c + 1).Value2 = item(c)
+            Next c
+            target.Cells(r, 9).Value2 = "新規期首ゼロ・複製試験（申告不可）"
+            newCount = newCount + 1
         End If
     Next item
-    If updated <> picked.Count Then Err.Raise vbObjectError + 975, , "延長対象件数が不一致です。"
+    If updated <> picked.Count Or newCount <> newProof.Count Then Err.Raise vbObjectError + 975, , "延長対象件数が不一致です。"
+    If target.AutoFilterMode Then target.AutoFilterMode = False
+    target.Range("A4:I" & target.Cells(target.Rows.Count, "A").End(xlUp).Row).AutoFilter
     target.Range("N2").Value2 = sourceEnd
     target.Range("O2").Value2 = "はい"
     target.Range("A3").Value2 = "対象期間（約定日）： " & Format$(CDate(startDay), "yyyy/mm/dd") & " ～ " & Format$(CDate(sourceEnd), "yyyy/mm/dd") & "／" & count & "件。対象外行は旧原本の記録。"
@@ -4091,11 +4132,10 @@ Private Sub MMF銘柄_限定追加比較本体(ByVal calculateTrial As Boolean, 
         Next r
         If Not oldOrder Then _
             Err.Raise vbObjectError + 975, , "既存期間の銘柄別取引順が異なるため追加試算を中止します。"
+        Set newProof = MMF銘柄_限定新規試算選択(newCandidates, ix)
         If exportCopy And newCandidates.Count > 0 Then
-            If MsgBox("今回の複製は登録済み銘柄のみ対象です。対象外・新規銘柄 " & newCandidates.Count & " 件は登録せず、別表に表示します。続行しますか？", vbYesNo + vbDefaultButton2 + vbExclamation) <> vbYes Then GoTo Finish
+            If MsgBox("選択した新規銘柄 " & newProof.Count & " 件と既存銘柄を検証専用複製へ登録します。対象外 " & newCandidates.Count - newProof.Count & " 件は登録しません。続行しますか？", vbYesNo + vbDefaultButton2 + vbExclamation) <> vbYes Then GoTo Finish
         End If
-        Set newProof = CreateObject("Scripting.Dictionary")
-        If Not exportCopy Then Set newProof = MMF銘柄_限定新規試算選択(newCandidates, ix)
         Set historyPicked = CreateObject("Scripting.Dictionary")
         For Each selectedCode In picked.Keys
             historyPicked.Add CStr(selectedCode), True
@@ -4136,13 +4176,13 @@ Private Sub MMF銘柄_限定追加比較本体(ByVal calculateTrial As Boolean, 
                 newData(r, c) = item(c - 1)
             Next c
             If Not newProof Is Nothing Then
-                If newProof.Exists(MMF銘柄_選択キー(item(0))) Then newData(r, 8) = "新規取得費試算済・未登録"
+                If newProof.Exists(MMF銘柄_選択キー(item(0))) Then newData(r, 8) = IIf(exportPath <> "", "検証専用複製へ登録済", "新規取得費試算済・未登録")
             End If
         Next item
         With newWs
             .Name = "対象外・新規銘柄候補"
             .Range("A1").Value2 = "対象外・新規銘柄の確認（未登録・申告不可）"
-            .Range("A2").Value2 = "期首数量ゼロだけで取得費を確定しません。今回の複製には登録しません。"
+            .Range("A2").Value2 = "期首数量・取得費ゼロを確認した選択銘柄のみ試算または検証複製へ登録。正式登録は未承認。"
             .Range("A4:H4").Value2 = Array("銘柄コード", "銘柄名", "通貨", "原本期首数量", "原本期末数量", "既存期間以前の件数", "期間後件数", "確認状態")
             .Range("A5").Resize(newCandidates.Count, 8).Value2 = newData
             .Range("A4:H4").Interior.Color = RGB(31, 70, 95): .Range("A4:H4").Font.Color = vbWhite
@@ -7212,7 +7252,7 @@ End Sub
 
 ' 元ブックは一時シートを含む状態で SaveCopyAs するだけ。登録シートの書込み先は別ブックに限定。
 ' マクロ無効・手動計算で保存構造を検証する。再読込後のUDF計算は別途実機検証が必要。
-Private Function MMF銘柄_差分反映計画(ByVal ix As Worksheet, ByVal review As Worksheet, ByVal ledgers As Object, ByVal appendedLedgers As Object) As Object
+Private Function MMF銘柄_差分反映計画(ByVal ix As Worksheet, ByVal review As Worksheet, ByVal ledgers As Object, ByVal appendedLedgers As Object, Optional ByVal offset As Long = 0) As Object
     Dim plan As Object, k As Variant, src As Worksheet, original As Worksheet
     Dim lastOld As Long, lastNew As Long, c As Long, r As Long, n As Long, lastSummary As Long
     Dim code As String, genKey As String, specKey As String
@@ -7239,7 +7279,7 @@ Private Function MMF銘柄_差分反映計画(ByVal ix As Worksheet, ByVal revie
         genKey = code & Chr$(30) & "一般口座": specKey = code & Chr$(30) & "特定口座"
         If appendedLedgers.Exists(genKey) Or appendedLedgers.Exists(specKey) Then
             n = n + 1
-            Set src = MMF銘柄_シート("MMF_TMP_M" & Format$(n, "0000"))
+            Set src = MMF銘柄_シート("MMF_TMP_M" & Format$(n + offset, "0000"))
             If src Is Nothing Then Err.Raise vbObjectError + 984, , "一時まとめ表がありません。"
             lastSummary = Application.Max(13, src.Cells(src.Rows.Count, "A").End(xlUp).Row)
             plan.Add MMF銘柄_文字(ix.Cells(r, 6).Value2), Array(src.Name, "A1:K" & lastSummary, "summary")
@@ -9142,7 +9182,8 @@ End Sub
 
 ' 一時台帳を含むSaveCopyAsから、コピー内だけで登録を構成。マクロ無効で保存・再読込。
 Private Sub MMF銘柄_新規反映複製(ByVal ix As Worksheet, ByVal review As Worksheet, ByVal openingWs As Worksheet, _
-    ByVal newProof As Object, ByVal historyCount As Long, ByVal backupPath As String, ByVal oldVisibility As XlSheetVisibility, ByRef exportPath As String, ByVal existingPlan As Object)
+    ByVal newProof As Object, ByVal historyCount As Long, ByVal backupPath As String, ByVal oldVisibility As XlSheetVisibility, ByRef exportPath As String, ByVal existingPlan As Object, _
+    Optional ByVal scoped As Worksheet = Nothing)
     Dim fs As Object, copyBook As Workbook, target As Worksheet, src As Worksheet, marker As Worksheet, sh As Worksheet
     Dim registry As Worksheet, history As Worksheet, opening As Worksheet, plan As Object, k As Variant, item As Variant, v As Variant
     Dim folder As String, partialPath As String, finalPath As String, prefix As String, suffix As String, name As String, addr As String
@@ -9253,10 +9294,24 @@ Private Sub MMF銘柄_新規反映複製(ByVal ix As Worksheet, ByVal review As 
     Set target = Nothing
     If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_delete_candidate"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
-    Set target = copyBook.Worksheets("差分取込候補")
-    If Not (target.Parent Is copyBook) Then Err.Raise vbObjectError + 990, , "候補削除先が不正です。"
-    target.Delete
-    Set target = Nothing
+    If scoped Is Nothing Then
+        Set target = copyBook.Worksheets("差分取込候補")
+        If Not (target.Parent Is copyBook) Then Err.Raise vbObjectError + 990, , "候補削除先が不正です。"
+        target.Delete
+        Set target = Nothing
+    Else
+        addr = "A1:O" & scoped.Cells(scoped.Rows.Count, "A").End(xlUp).Row
+        Set target = copyBook.Worksheets("原本取込範囲")
+        Set src = copyBook.Worksheets(scoped.Name)
+        If Not target.ProtectContents Or Not src.ProtectContents Then Err.Raise vbObjectError + 990, , "範囲保護が不正です。"
+        target.Unprotect Password:="1234"
+        If target.AutoFilterMode Then target.AutoFilterMode = False
+        src.Range(addr).Copy Destination:=target.Range(addr)
+        target.Range("A4:I" & scoped.Cells(scoped.Rows.Count, "A").End(xlUp).Row).AutoFilter
+        target.Protect Password:="1234", AllowFiltering:=True
+        Call MMF銘柄_差分保全配列(src.Range(addr).FormulaR1C1, target.Range(addr).FormulaR1C1)
+        Set src = Nothing: Set target = Nothing
+    End If
     If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_delete_temp"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     For r = copyBook.Worksheets.Count To 1 Step -1
@@ -9280,6 +9335,7 @@ Private Sub MMF銘柄_新規反映複製(ByVal ix As Worksheet, ByVal review As 
     End If
     marker.Range("A1").Value2 = "検証専用：申告資料・正式台帳として使用禁止"
     marker.Range("A2").Value2 = "新規銘柄の登録・履歴追加試験。実機再計算・再取込・印刷検証は未実施。"
+    If Not scoped Is Nothing Then marker.Range("A3").Value2 = "限定取込期間延長 v1"
     marker.Columns("A").ColumnWidth = 100
     marker.Protect Password:="1234"
     marker.Activate
@@ -9373,6 +9429,12 @@ Private Sub MMF銘柄_新規反映複製(ByVal ix As Worksheet, ByVal review As 
     Next sh
     Set marker = copyBook.Worksheets("反映試験・申告不可")
     If Not marker.ProtectContents Or CStr(marker.Range("A1").Value2) <> "検証専用：申告資料・正式台帳として使用禁止" Then Err.Raise vbObjectError + 990, , "試験警告が不正です。"
+    If Not scoped Is Nothing Then
+        Set target = copyBook.Worksheets("原本取込範囲")
+        addr = "A1:O" & scoped.Cells(scoped.Rows.Count, "A").End(xlUp).Row
+        If Not target.ProtectContents Or CStr(marker.Range("A3").Value2) <> "限定取込期間延長 v1" Then Err.Raise vbObjectError + 990, , "保存後の限定範囲証跡が不正です。"
+        Call MMF銘柄_差分保全配列(scoped.Range(addr).FormulaR1C1, target.Range(addr).FormulaR1C1)
+    End If
     If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_close_read"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     If copyBook Is ThisWorkbook Then Err.Raise vbObjectError + 990, , "元ブックの終了は禁止です。"
