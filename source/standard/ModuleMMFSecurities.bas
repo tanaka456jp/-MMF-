@@ -3644,6 +3644,17 @@ Private Sub MMF銘柄_限定複製履歴(ByVal review As Worksheet, ByVal histor
     target.Protect Password:="1234", AllowFiltering:=True
 End Sub
 
+' Native scope A contains the bare security code; currency is in E, not C as in the index.
+Private Function MMF銘柄_限定範囲行(ByVal ws As Worksheet, ByVal code As String) As Long
+    Dim r As Long
+    For r = 5 To ws.Cells(ws.Rows.Count, "A").End(xlUp).Row
+        If MMF銘柄_範囲コード(CStr(ws.Cells(r, 1).Value2), CStr(ws.Cells(r, 5).Value2)) = code Then
+            If MMF銘柄_限定範囲行 <> 0 Then Err.Raise vbObjectError + 975, , "取込範囲の銘柄が重複しています。"
+            MMF銘柄_限定範囲行 = r
+        End If
+    Next r
+End Function
+
 Private Function MMF銘柄_限定複製範囲(ByVal original As Worksheet, ByVal sourceScope As Collection, _
         ByVal picked As Object, ByVal startDay As Double, ByVal sourceEnd As Double, ByVal count As Long, ByVal created As Collection) As Worksheet
     Dim target As Worksheet, r As Long, code As String, item As Variant, updated As Long
@@ -3656,7 +3667,7 @@ Private Function MMF銘柄_限定複製範囲(ByVal original As Worksheet, ByVal
     For Each item In sourceScope
         code = MMF銘柄_範囲行キー(item, True)
         If picked.Exists(code) Then
-            r = MMF銘柄_範囲行検索(target, code)
+            r = MMF銘柄_限定範囲行(target, code)
             If r = 0 Or CStr(item(7)) <> "取込対象" Then Err.Raise vbObjectError + 975, , "延長対象銘柄が不一致です。"
             target.Cells(r, 3).Value2 = item(2)
             target.Cells(r, 4).Value2 = item(3)
@@ -7265,6 +7276,7 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
     End If
     marker.Range("A1").Value2 = "検証専用：申告資料・正式台帳として使用禁止"
     marker.Range("A2").Value2 = "差分反映後の数式・入力値の保存試験。再計算・実際の再取込・印刷検証は未実施。"
+    If Not scoped Is Nothing Then marker.Range("A3").Value2 = "限定取込期間延長 v1"
     marker.Columns("A").ColumnWidth = 100
     marker.Range("A1").Font.Color = vbRed
     marker.Protect Password:="1234"
@@ -7479,6 +7491,12 @@ Public Function MMFDeltaReimportSelfTest() As String
     Next ws
     candidateOwned = True
     ' 実際の原本ファイル選択・読取専用取込・多重集合比較を既存処理で実行する。
+    If CStr(marker.Range("A3").Value2) = "限定取込期間延長 v1" Then
+        If mCurrentYearPreview Or mNextYearPreview Then Err.Raise vbObjectError + 985, , "限定取込は全期間を含む同一原本で再照合してください。"
+        Call MMF銘柄_限定保存後再照合(ix, checked)
+        candidateOwned = False
+        GoTo ReimportVerified
+    End If
     Call MMF銘柄_差分候補
     Set out = MMF銘柄_シート("差分取込候補")
     If out Is Nothing Then Err.Raise vbObjectError + 985, , "再取込が中止または失敗しました。"
@@ -7504,6 +7522,7 @@ Public Function MMFDeltaReimportSelfTest() As String
     out.Delete
     Set out = Nothing
     candidateOwned = False
+ReimportVerified:
     Application.CalculateFullRebuild
     If Application.CalculationState <> xlDone Then Err.Raise vbObjectError + 985, , "再取込後の計算が完了していません。"
     If MMF銘柄_差分既存照合() <> checked Then Err.Raise vbObjectError + 985, , "再取込後の履歴照合件数が不一致です。"
@@ -7533,6 +7552,84 @@ Failed:
     End If
     Err.Raise savedNumber, , savedMessage & "／試験ブックを保存せず閉じてください。"
 End Function
+
+' Reopen the original only in protected view and independently verify the saved scoped copy.
+Private Sub MMF銘柄_限定保存後再照合(ByVal ix As Worksheet, ByVal checked As Long)
+    Dim scopeWs As Worksheet, review As Worksheet, source As Workbook, view As ProtectedViewWindow, balance As Worksheet
+    Dim picked As Object, verified As Object, prior As New Collection, trades As New Collection, openings As New Collection, scope As New Collection
+    Dim results As Collection, item As Variant, fields(0 To 22) As Variant, a As Variant, file As Variant
+    Dim startDay As Double, endDay As Double, sourceStart As Double, sourceEnd As Double, qty As Double, state As Variant
+    Dim r As Long, c As Long, hit As Long, sr As Long, code As String, ws As Worksheet, msg As String
+    On Error GoTo Failed
+    Set scopeWs = MMF銘柄_シート("原本取込範囲"): Set review = MMF銘柄_シート(REVIEW_SHEET)
+    If scopeWs Is Nothing Or review Is Nothing Then Err.Raise vbObjectError + 985, , "保存済み範囲・履歴がありません。"
+    If Not scopeWs.ProtectContents Or Not review.ProtectContents Then Err.Raise vbObjectError + 985, , "範囲・履歴の保護が不正です。"
+    Call MMF銘柄_値入力を確認(scopeWs.Range("M1:O2"))
+    If CStr(scopeWs.Range("O1").Value2) <> "対象限定" Or CStr(scopeWs.Range("O2").Value2) <> "はい" Then Err.Raise vbObjectError + 985, , "保存済み範囲が不正です。"
+    startDay = MMF銘柄_差分日(scopeWs.Range("M2").Value2): endDay = MMF銘柄_差分日(scopeWs.Range("N2").Value2)
+    Set picked = CreateObject("Scripting.Dictionary"): Set verified = CreateObject("Scripting.Dictionary")
+    For r = 5 To scopeWs.Cells(scopeWs.Rows.Count, "A").End(xlUp).Row
+        Call MMF銘柄_値入力を確認(scopeWs.Cells(r, 1).Resize(1, 9))
+        If CStr(scopeWs.Cells(r, 8).Value2) = "取込対象" Then
+            code = MMF銘柄_範囲コード(CStr(scopeWs.Cells(r, 1).Value2), CStr(scopeWs.Cells(r, 5).Value2))
+            picked.Add code, CStr(scopeWs.Cells(r, 2).Value2)
+        End If
+    Next r
+    If picked.Count = 0 Or picked.Count <> ix.Cells(ix.Rows.Count, "A").End(xlUp).Row - FIRST_INDEX + 1 Then Err.Raise vbObjectError + 985, , "登録銘柄と保存範囲が不一致です。"
+    For r = 5 To review.Cells(review.Rows.Count, "A").End(xlUp).Row
+        Call MMF銘柄_値入力を確認(review.Cells(r, 1).Resize(1, 23))
+        a = review.Cells(r, 1).Resize(1, 23).Value2
+        For c = 0 To 22
+            fields(c) = a(1, c + 1)
+        Next c
+        prior.Add fields
+    Next r
+    If prior.Count <> checked Then Err.Raise vbObjectError + 985, , "保存済み履歴の件数が不一致です。"
+    file = Application.GetOpenFilename("Excel ブック (*.xlsm;*.xlsx),*.xlsm;*.xlsx", , "期間延長に使用した同一原本")
+    If VarType(file) = vbBoolean Then Err.Raise vbObjectError + 985, , "再照合を中止しました。"
+    Application.AutomationSecurity = 3
+    Set view = MMF原本_保護ビューで開く(CStr(file)): Set source = view.Workbook
+    If source.Date1904 Then Err.Raise vbObjectError + 985, , "1904日付方式は未対応です。"
+    Set balance = source.Worksheets("残高照合")
+    If Not MMF銘柄_全銘柄残高形式(balance) Then Err.Raise vbObjectError + 985, , "全銘柄形式の原本が必要です。"
+    Call MMF銘柄_全銘柄原本解析(source, balance, trades, openings, scope, sourceStart)
+    sourceEnd = MMF銘柄_全銘柄期間日(source.Worksheets("銘柄一覧").Cells(5, 8).Value2, "期末数量")
+    If sourceStart > startDay Or sourceEnd <> endDay Then Err.Raise vbObjectError + 985, , "再照合原本の収録期間が異なります。"
+    Set results = MMF銘柄_限定比較行(trades, prior, picked, startDay, endDay)
+    For Each item In results
+        If item(2) <> 0 Or item(3) <> 0 Or item(4) <> 0 Then Err.Raise vbObjectError + 985, , "再照合で追加・欠落・変更を検出しました。"
+    Next item
+    If Not MMF銘柄_限定比較順一致(trades, prior, picked, startDay, endDay) Then Err.Raise vbObjectError + 985, , "再照合で取引順が不一致です。"
+    For Each item In scope
+        code = MMF銘柄_範囲行キー(item, True)
+        If picked.Exists(code) Then
+            If CStr(item(7)) <> "取込対象" Or MMF銘柄_選択キー(item(1)) <> CStr(picked(code)) Then Err.Raise vbObjectError + 985, , "原本の対象銘柄が不一致です。"
+            sr = MMF銘柄_限定範囲行(scopeWs, code): hit = MMF銘柄_範囲行検索(ix, code)
+            If sr = 0 Or hit = 0 Then Err.Raise vbObjectError + 985, , "保存済み銘柄がありません。"
+            If Abs(MMF銘柄_数値(scopeWs.Cells(sr, 7).Value2) - CDbl(item(6))) > 0.000001 Then Err.Raise vbObjectError + 985, , "保存済み原本期末数量が不一致です。"
+            qty = 0#
+            For c = 4 To 5
+                Set ws = MMF銘柄_シート(CStr(ix.Cells(hit, c).Value2))
+                If ws Is Nothing Then Err.Raise vbObjectError + 985, , "登録口座がありません。"
+                state = MMF銘柄_差分試算残高(ws, Application.Max(11, ws.Cells(ws.Rows.Count, "A").End(xlUp).Row))
+                qty = qty + CDbl(state(0))
+            Next c
+            If Abs(qty - CDbl(item(6))) > 0.000001 Then Err.Raise vbObjectError + 985, , "再計算後の原本期末数量が不一致です。"
+            verified.Add code, True
+        End If
+    Next item
+    If verified.Count <> picked.Count Then Err.Raise vbObjectError + 985, , "再照合対象銘柄が不足しています。"
+    Set balance = Nothing: Set source = Nothing
+    Call MMF原本_保護ビューを閉じる(view)
+    Exit Sub
+Failed:
+    msg = Err.Description
+    On Error Resume Next
+    Set balance = Nothing: Set source = Nothing
+    Call MMF原本_保護ビューを閉じる(view)
+    On Error GoTo 0
+    Err.Raise vbObjectError + 985, , msg
+End Sub
 
 Private Sub MMF銘柄_再取込計算エラー(ByVal values As Variant)
     Dim r As Long, c As Long
@@ -9727,6 +9824,18 @@ Public Function MMF銘柄_対象選択自己試験() As String
     If Not MMF銘柄_限定比較順一致(sourceRows, savedRows, picked, b, c) Then GoTo Failed
     On Error Resume Next
     Set evidenceRows = MMF銘柄_限定履歴候補(sourceRows, picked, c)
+    rejected = (Err.Number <> 0): Err.Clear
+    On Error GoTo Failed
+    If Not rejected Then GoTo Failed
+    stage = "scoped_native_scope_key"
+    ws.Cells.Clear
+    ws.Range("A5").Value2 = "A": ws.Range("E5").Value2 = "USD"
+    ws.Range("A6").Value2 = "A": ws.Range("E6").Value2 = "JPY"
+    If MMF銘柄_限定範囲行(ws, "A|USD") <> 5 Or MMF銘柄_限定範囲行(ws, "A|JPY") <> 6 Then GoTo Failed
+    If MMF銘柄_限定範囲行(ws, "A|AUD") <> 0 Then GoTo Failed
+    ws.Range("A7").Value2 = "A|USD": ws.Range("E7").Value2 = "USD"
+    On Error Resume Next
+    i = MMF銘柄_限定範囲行(ws, "A|USD")
     rejected = (Err.Number <> 0): Err.Clear
     On Error GoTo Failed
     If Not rejected Then GoTo Failed
