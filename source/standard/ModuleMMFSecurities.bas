@@ -4022,6 +4022,67 @@ Public Sub MMF銘柄_限定追加複製試験()
     Call MMF銘柄_限定追加比較本体(True, True)
 End Sub
 
+' Only previously saved scoped rehearsal copies may enter this separate chain.
+' Ordinary delta candidates and the existing synthetic-only routes remain unchanged.
+Private Sub MMF銘柄_限定連続条件(ByVal marker As Worksheet, Optional ByVal scoped As Worksheet = Nothing)
+    Dim scopeWs As Worksheet, sh As Worksheet, oldEnd As Double
+    If marker Is Nothing Then Err.Raise vbObjectError + 975, , "限定連続更新の警告がありません。"
+    If Not (marker.Parent Is ThisWorkbook) Or Not marker.ProtectContents Then Err.Raise vbObjectError + 975, , "限定連続更新の警告保護が不正です。"
+    Call MMF銘柄_値入力を確認(marker.Range("A1:A3"))
+    If CStr(marker.Range("A1").Value2) <> "検証専用：申告資料・正式台帳として使用禁止" Or _
+       CStr(marker.Range("A3").Value2) <> "限定取込期間延長 v1" Then Err.Raise vbObjectError + 975, , "限定期間延長の検証専用ブックではありません。"
+    If ThisWorkbook.ReadOnly Or ThisWorkbook.ProtectStructure Or ThisWorkbook.Date1904 Or ThisWorkbook.FileFormat <> xlOpenXMLWorkbookMacroEnabled Then Err.Raise vbObjectError + 975, , "書込可能な検証専用xlsmが必要です。"
+    If ThisWorkbook.Name <> "MMF_反映試験_申告不可.xlsm" Or ThisWorkbook.Path = "" Then Err.Raise vbObjectError + 975, , "保存済みの検証専用ファイル名が必要です。"
+    If Not MMF銘柄_シート("差分取込候補") Is Nothing Then Err.Raise vbObjectError + 975, , "旧差分候補が残っています。"
+    Set scopeWs = MMF銘柄_シート("原本取込範囲")
+    If scopeWs Is Nothing Then Err.Raise vbObjectError + 975, , "保存済み範囲がありません。"
+    If Not scopeWs.ProtectContents Then Err.Raise vbObjectError + 975, , "保存済み範囲の保護が不正です。"
+    Call MMF銘柄_値入力を確認(scopeWs.Range("M1:O2"))
+    If CStr(scopeWs.Range("O1").Value2) <> "対象限定" Or CStr(scopeWs.Range("O2").Value2) <> "はい" Then Err.Raise vbObjectError + 975, , "限定取込範囲が不正です。"
+    oldEnd = MMF銘柄_差分日(scopeWs.Range("N2").Value2)
+    If MMF銘柄_差分日(scopeWs.Range("M2").Value2) > oldEnd Then Err.Raise vbObjectError + 975, , "保存済み期間が不正です。"
+    If scoped Is Nothing Then
+        If Application.Workbooks.Count <> 1 Then Err.Raise vbObjectError + 975, , "連続更新時は他のExcelブックを閉じてください。"
+        For Each sh In ThisWorkbook.Worksheets
+            If sh.Name Like "MMF_TMP_*" Then Err.Raise vbObjectError + 975, , "一時シートが残っています。"
+        Next sh
+    Else
+        If Not (scoped.Parent Is ThisWorkbook) Or scoped.Name <> "MMF_TMP_Q0001" Or Not scoped.ProtectContents Then Err.Raise vbObjectError + 975, , "延長範囲の保護が不正です。"
+        Call MMF銘柄_値入力を確認(scoped.Range("M1:O2"))
+        If CStr(scoped.Range("O1").Value2) <> "対象限定" Or CStr(scoped.Range("O2").Value2) <> "はい" Or _
+           MMF銘柄_差分日(scoped.Range("M2").Value2) <> MMF銘柄_差分日(scopeWs.Range("M2").Value2) Or _
+           MMF銘柄_差分日(scoped.Range("N2").Value2) <= oldEnd Then Err.Raise vbObjectError + 975, , "連続更新の期間が不正です。"
+    End If
+End Sub
+
+' Recalculate the saved baseline before accepting a further append.
+Private Sub MMF銘柄_限定連続台帳確認(ByVal ix As Worksheet, ByVal scopeWs As Worksheet, ByVal picked As Object)
+    Dim key As Variant, r As Long, sr As Long, c As Long, lastRow As Long, ws As Worksheet
+    Dim gen As Worksheet, spec As Worksheet, summary As Worksheet, state As Variant, qty As Double, checked As Long
+    Application.CalculateFullRebuild
+    If Application.CalculationState <> xlDone Then Err.Raise vbObjectError + 975, , "連続更新前の再計算が未完了です。"
+    checked = MMF銘柄_差分既存照合()
+    If checked <= 0 Or picked.Count <> ix.Cells(ix.Rows.Count, "A").End(xlUp).Row - FIRST_INDEX + 1 Then Err.Raise vbObjectError + 975, , "保存済み銘柄・履歴が不一致です。"
+    For Each key In picked.Keys
+        r = MMF銘柄_範囲行検索(ix, CStr(key)): sr = MMF銘柄_限定範囲行(scopeWs, CStr(key))
+        If r = 0 Or sr = 0 Then Err.Raise vbObjectError + 975, , "連続更新の登録銘柄がありません。"
+        If CStr(ix.Cells(r, 2).Value2) <> CStr(picked(key)) Then Err.Raise vbObjectError + 975, , "保存済み銘柄名が不一致です。"
+        Set gen = MMF銘柄_シート(CStr(ix.Cells(r, 4).Value2)): Set spec = MMF銘柄_シート(CStr(ix.Cells(r, 5).Value2))
+        Set summary = MMF銘柄_シート(CStr(ix.Cells(r, 6).Value2))
+        If gen Is Nothing Or spec Is Nothing Or summary Is Nothing Then Err.Raise vbObjectError + 975, , "登録口座・まとめ表がありません。"
+        Call MMF銘柄_差分まとめ行照合(gen, spec, summary)
+        qty = 0#
+        For c = 4 To 5
+            If c = 4 Then Set ws = gen Else Set ws = spec
+            lastRow = Application.Max(11, ws.Cells(ws.Rows.Count, "A").End(xlUp).Row)
+            state = MMF銘柄_差分試算残高(ws, lastRow)
+            qty = qty + CDbl(state(0))
+            If lastRow >= 12 Then Call MMF銘柄_再取込計算エラー(ws.Range("K12:Y" & lastRow).Value2)
+        Next c
+        Call MMF銘柄_差分まとめ数値(qty, MMF銘柄_数値(scopeWs.Cells(sr, 7).Value2))
+    Next key
+End Sub
+
 Private Sub MMF銘柄_限定追加比較本体(ByVal calculateTrial As Boolean, Optional ByVal exportCopy As Boolean = False)
     Dim scopeWs As Worksheet, review As Worksheet, source As Workbook, sourceView As ProtectedViewWindow
     Dim report As Workbook, ws As Worksheet, balance As Worksheet, picked As Object, available As Object
@@ -4034,6 +4095,7 @@ Private Sub MMF銘柄_限定追加比較本体(ByVal calculateTrial As Boolean, 
     Dim trialCount As Long, backupFolder As String, exportPath As String
     Dim newCandidates As Collection, newWs As Worksheet, newData() As Variant, ix As Worksheet
     Dim newProof As Object, historyPicked As Object, selectedCode As Variant
+    Dim chainMarker As Worksheet
     If mBusy Then Exit Sub
     On Error GoTo Failed
     If calculateTrial Then
@@ -4043,8 +4105,10 @@ Private Sub MMF銘柄_限定追加比較本体(ByVal calculateTrial As Boolean, 
     If exportCopy Then
         If ThisWorkbook.Path = "" Or ThisWorkbook.ReadOnly Or ThisWorkbook.FileFormat <> xlOpenXMLWorkbookMacroEnabled Then _
             Err.Raise vbObjectError + 975, , "保存済みxlsmが必要です。"
-        If Not MMF銘柄_シート("反映試験・申告不可") Is Nothing Or Not MMF銘柄_シート("差分取込候補") Is Nothing Then _
-            Err.Raise vbObjectError + 975, , "既存試験ブック・差分候補があるため中止します。"
+        If Not MMF銘柄_シート("差分取込候補") Is Nothing Then _
+            Err.Raise vbObjectError + 975, , "既存差分候補があるため中止します。"
+        Set chainMarker = MMF銘柄_シート("反映試験・申告不可")
+        If Not chainMarker Is Nothing Then Call MMF銘柄_限定連続条件(chainMarker)
         If MsgBox("申告不可の検証用複製を作成します。元台帳は保存しません。同期対象外のローカル保存先を選択してください。", vbYesNo + vbDefaultButton2 + vbExclamation) <> vbYes Then Exit Sub
         With Application.FileDialog(msoFileDialogFolderPicker)
             .Title = "反映前バックアップと検証複製の保存先"
@@ -4099,6 +4163,7 @@ Private Sub MMF銘柄_限定追加比較本体(ByVal calculateTrial As Boolean, 
     Call MMF銘柄_全銘柄原本解析(source, balance, trades, openings, scope, sourceStart)
     sourceEnd = MMF銘柄_全銘柄期間日(source.Worksheets("銘柄一覧").Cells(5, 8).Value2, "期末数量")
     If sourceStart > startDay Or sourceEnd < endDay Then Err.Raise vbObjectError + 972, , "更新原本が既存対象期間をすべて含んでいません。"
+    If calculateTrial And sourceEnd <= endDay Then Err.Raise vbObjectError + 975, , "更新原本の期末が延長されていません。同じ原本は追加反映しません。"
     For Each item In scope
         If CStr(item(7)) = "取込対象" Then
             code = MMF銘柄_範囲行キー(item, True)
@@ -4129,6 +4194,7 @@ Private Sub MMF銘柄_限定追加比較本体(ByVal calculateTrial As Boolean, 
     Set balance = Nothing: Set source = Nothing
     Call MMF原本_保護ビューを閉じる(sourceView)
     If calculateTrial Then
+        If Not chainMarker Is Nothing Then Call MMF銘柄_限定連続台帳確認(ix, scopeWs, picked)
         For r = 1 To UBound(data, 1)
             If CStr(data(r, 7)) <> "件数照合一致・追加反映未承認" Then _
                 Err.Raise vbObjectError + 975, , "既存期間の差異があるため追加試算を中止します。"
@@ -7534,9 +7600,13 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
     If fs.FileExists(partialPath) Or fs.FileExists(finalPath) Then Err.Raise vbObjectError + 984, , "既存試験ファイルを上書きしません。"
     Set marker = MMF銘柄_シート("反映試験・申告不可")
     If Not marker Is Nothing Then
-        ' 通常の試験ブックは再反映不可。CI内の合成専用コピーだけ例外。
-        If Not mSmokeMode Or Not mSmokeChain Then Err.Raise vbObjectError + 984, , "既存試験ブックを再反映できません。"
-        Call MMF銘柄_合成連続隔離確認
+        ' Scoped chains are separate from ordinary/synthetic delta chains.
+        If scoped Is Nothing Then
+            If Not mSmokeMode Or Not mSmokeChain Then Err.Raise vbObjectError + 984, , "既存試験ブックを再反映できません。"
+            Call MMF銘柄_合成連続隔離確認
+        Else
+            Call MMF銘柄_限定連続条件(marker, scoped)
+        End If
     End If
     If mSmokeDiagnostic Then mSmokeStage = "copy_plan"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
@@ -9206,6 +9276,11 @@ Private Sub MMF銘柄_新規反映複製(ByVal ix As Worksheet, ByVal review As 
     historyLast = review.Cells(review.Rows.Count, "A").End(xlUp).Row
     openingLast = openingWs.Cells(openingWs.Rows.Count, "A").End(xlUp).Row
     If historyCount < 1 Or openingLast <> 4 + 2 * (indexLast - 4) Then Err.Raise vbObjectError + 990, , "追記範囲が不正です。"
+    If Not scoped Is Nothing Then
+        Set marker = MMF銘柄_シート("反映試験・申告不可")
+        If Not marker Is Nothing Then Call MMF銘柄_限定連続条件(marker, scoped)
+        Set marker = Nothing
+    End If
     If mSmokeDiagnostic Then mSmokeStage = "mixed_copy_plan"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     Set plan = CreateObject("Scripting.Dictionary")
@@ -9330,8 +9405,10 @@ Private Sub MMF銘柄_新規反映複製(ByVal ix As Worksheet, ByVal review As 
         Set marker = copyBook.Worksheets.Add(Before:=copyBook.Worksheets(1))
         marker.Name = "反映試験・申告不可"
     Else
-        ' 試算本体で単独ブック・専用名・警告を照合済みの合成経路のみ。
-        If Not mSmokeMode Or Not mSmokeChain Then Err.Raise vbObjectError + 990, , "既存試験ブックの再反映は禁止です。"
+        ' Only the validated scoped chain or the pre-existing isolated CI chain.
+        If scoped Is Nothing Then
+            If Not mSmokeMode Or Not mSmokeChain Then Err.Raise vbObjectError + 990, , "既存試験ブックの再反映は禁止です。"
+        End If
         Set marker = copyBook.Worksheets("反映試験・申告不可")
         If Not (marker.Parent Is copyBook) Or Not marker.ProtectContents Then Err.Raise vbObjectError + 990, , "試験警告が不正です。"
         marker.Unprotect Password:="1234"
