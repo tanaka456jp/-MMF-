@@ -689,6 +689,87 @@ public static class MmfFxPathIdentity {
     }
     if ((Get-FileHash -LiteralPath $mixedBase -Algorithm SHA256).Hash -ne $mixedBaseHash) { throw 'Mixed base file hash changed' }
 
+    # Scoped full-history chain: parsed-shape fixture, actual copy, reopen, second copy.
+    # The original staging files remain byte-identical on disk.
+    $scopedInput = Join-Path $work 'smoke-scoped-base.xlsm'
+    if (Test-Path -LiteralPath $scopedInput) { throw 'Scoped base already exists' }
+    Copy-Item -LiteralPath $mixedBase -Destination $scopedInput
+    $scopedBaseHash = (Get-FileHash -LiteralPath $scopedInput -Algorithm SHA256).Hash
+    foreach ($stepNo in @(1, 2)) {
+        Write-Output ('DELTA_SCOPED_' + $stepNo + '=START')
+        $stage = 'synthetic scoped export ' + $stepNo
+        $scopedInputHash = (Get-FileHash -LiteralPath $scopedInput -Algorithm SHA256).Hash
+        $excel.AutomationSecurity = 1
+        $book = $excel.Workbooks.Open($scopedInput, 0, $false)
+        $excel.AutomationSecurity = 3
+        if ($book.ReadOnly) { throw 'Scoped working copy unexpectedly read-only' }
+        $macro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaSyntheticScopedExportSelfTest"
+        $result = [string]$excel.Run($macro, [int]$stepNo)
+        if ($result -cmatch '^FAIL_[a-z]+_-?[0-9]+
+
+} catch {
+    # Never log worksheet contents, paths from client data, or raw COM messages.
+    throw ('MMF Excel smoke failed at stage: ' + $stage + '; HRESULT: ' + $_.Exception.HResult)
+} finally {
+    if ($null -ne $sourceFixture) { try { $sourceFixture.Close($false) } catch {} }
+    if ($null -ne $book) { try { $book.Close($false) } catch {} }
+    if ($null -ne $excel) {
+        try { $excel.Quit() } catch {}
+        $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($excel)
+    }
+    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    if ((Get-FileHash -LiteralPath $template -Algorithm SHA256).Hash -ne $hash) { throw 'Original template hash changed' }
+}
+Write-Output 'MMF_EXCEL_SMOKE=PASS'
+) {
+            $stage = 'scoped ' + $result
+            throw 'Scoped export regression failed'
+        }
+        if ([string]::IsNullOrWhiteSpace($result) -or $result.StartsWith('FAIL_')) { throw 'Invalid scoped export result' }
+        $scopedOutput = [IO.Path]::GetFullPath($result)
+        if (-not $scopedOutput.StartsWith($work + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Scoped output outside isolated directory' }
+        if ($scopedOutput -eq $scopedInput -or -not (Test-Path -LiteralPath $scopedOutput -PathType Leaf)) { throw 'Scoped output missing' }
+        $book.Close($false)
+        $book = $null
+        if ((Get-FileHash -LiteralPath $scopedInput -Algorithm SHA256).Hash -ne $scopedInputHash) { throw 'Scoped input hash changed' }
+        $scopedOutputHash = (Get-FileHash -LiteralPath $scopedOutput -Algorithm SHA256).Hash
+        $stage = 'synthetic scoped read-only verification ' + $stepNo
+        $excel.AutomationSecurity = 1
+        $book = $excel.Workbooks.Open($scopedOutput, 0, $true)
+        $excel.AutomationSecurity = 3
+        if (-not $book.ReadOnly) { throw 'Scoped staged copy must be read-only' }
+        $macro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaSyntheticScopedReadSelfTest"
+        $result = [string]$excel.Run($macro, [int]$stepNo)
+        if ($result -cne 'PASS') {
+            if ($result -cmatch '^FAIL_-?[0-9]+
+
+} catch {
+    # Never log worksheet contents, paths from client data, or raw COM messages.
+    throw ('MMF Excel smoke failed at stage: ' + $stage + '; HRESULT: ' + $_.Exception.HResult)
+} finally {
+    if ($null -ne $sourceFixture) { try { $sourceFixture.Close($false) } catch {} }
+    if ($null -ne $book) { try { $book.Close($false) } catch {} }
+    if ($null -ne $excel) {
+        try { $excel.Quit() } catch {}
+        $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($excel)
+    }
+    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    if ((Get-FileHash -LiteralPath $template -Algorithm SHA256).Hash -ne $hash) { throw 'Original template hash changed' }
+}
+Write-Output 'MMF_EXCEL_SMOKE=PASS'
+) { $stage += ': ' + $result }
+            throw 'Scoped read-only verification failed'
+        }
+        $book.Close($false)
+        $book = $null
+        if ((Get-FileHash -LiteralPath $scopedOutput -Algorithm SHA256).Hash -ne $scopedOutputHash) { throw 'Scoped output hash changed' }
+        $scopedInput = $scopedOutput
+        Write-Output ('DELTA_SCOPED_' + $stepNo + '=PASS')
+    }
+    if ((Get-FileHash -LiteralPath (Join-Path $work 'smoke-scoped-base.xlsm') -Algorithm SHA256).Hash -ne $scopedBaseHash) { throw 'Scoped original base hash changed' }
+    if ((Get-FileHash -LiteralPath $mixedBase -Algorithm SHA256).Hash -ne $mixedBaseHash) { throw 'Mixed base file hash changed after scoped chain' }
+
+
 } catch {
     # Never log worksheet contents, paths from client data, or raw COM messages.
     throw ('MMF Excel smoke failed at stage: ' + $stage + '; HRESULT: ' + $_.Exception.HResult)
