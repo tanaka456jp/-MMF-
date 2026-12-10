@@ -3872,8 +3872,15 @@ Private Sub MMF銘柄_限定複製履歴(ByVal review As Worksheet, ByVal histor
         If item(2) <> 0 Or item(3) <> 0 Or item(4) <> 0 Then Err.Raise vbObjectError + 975, , "同一原本の再照合で差分が発生しました。"
     Next item
     If Not MMF銘柄_限定比較順一致(trades, combined, picked, startDay, sourceEnd) Then Err.Raise vbObjectError + 975, , "追記後の取引順が不一致です。"
+    target.Range("A3").Value2 = MMF銘柄_限定履歴表示(startDay, sourceEnd, picked.Count, combined.Count)
     target.Protect Password:="1234", AllowFiltering:=True
 End Sub
+
+' Shared period caption for the copied history; the source caption is never changed.
+Private Function MMF銘柄_限定履歴表示(ByVal startDay As Double, ByVal endDay As Double, ByVal securities As Long, ByVal count As Long) As String
+    If startDay > endDay Or securities < 1 Or count < 1 Then Err.Raise vbObjectError + 975, , "履歴表示の期間・件数が不正です。"
+    MMF銘柄_限定履歴表示 = "対象：" & Format$(CDate(startDay), "yyyy/mm/dd") & " ～ " & Format$(CDate(endDay), "yyyy/mm/dd") & "（約定日）／" & securities & "銘柄／" & count & "件。検証専用。"
+End Function
 
 ' Native scope A contains the bare security code; currency is in E, not C as in the index.
 Private Function MMF銘柄_限定範囲行(ByVal ws As Worksheet, ByVal code As String) As Long
@@ -3903,6 +3910,7 @@ Private Function MMF銘柄_限定複製範囲(ByVal original As Worksheet, ByVal
         If picked.Exists(code) Then
             r = MMF銘柄_限定範囲行(target, code)
             If r = 0 Or CStr(item(7)) <> "取込対象" Then Err.Raise vbObjectError + 975, , "延長対象銘柄が不一致です。"
+            If MMF銘柄_選択キー(item(1)) <> CStr(picked(code)) Or CStr(target.Cells(r, 2).Value2) <> CStr(picked(code)) Then Err.Raise vbObjectError + 975, , "延長対象銘柄名が不一致です。"
             target.Cells(r, 3).Value2 = item(2)
             target.Cells(r, 4).Value2 = item(3)
             target.Cells(r, 6).Value2 = item(5): target.Cells(r, 7).Value2 = item(6)
@@ -3927,6 +3935,7 @@ Private Function MMF銘柄_限定複製範囲(ByVal original As Worksheet, ByVal
     target.Range("A4:I" & target.Cells(target.Rows.Count, "A").End(xlUp).Row).AutoFilter
     target.Range("N2").Value2 = sourceEnd
     target.Range("O2").Value2 = "はい"
+    target.Range("A2").Value2 = "範囲記録 " & target.Cells(target.Rows.Count, "A").End(xlUp).Row - 4 & "銘柄／課税口座登録 " & picked.Count + newProof.Count & "銘柄。対象外行は旧原本の記録。"
     target.Range("A3").Value2 = "対象期間（約定日）： " & Format$(CDate(startDay), "yyyy/mm/dd") & " ～ " & Format$(CDate(sourceEnd), "yyyy/mm/dd") & "／" & count & "件。対象外行は旧原本の記録。"
     target.Protect Password:="1234", AllowFiltering:=True
     Set MMF銘柄_限定複製範囲 = target
@@ -7656,6 +7665,7 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
         If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
         copied.Range(srcAddr).Copy Destination:=target.Range(srcAddr)
         If CStr(record(2)) = "history" Then
+            If Not scoped Is Nothing Then target.Range("A3").Value2 = copied.Range("A3").Value2
             If target.AutoFilterMode Then target.AutoFilterMode = False
             target.Range("A4:W" & target.Cells(target.Rows.Count, "A").End(xlUp).Row).AutoFilter
             target.Protect Password:="1234", AllowFiltering:=True
@@ -7757,6 +7767,12 @@ Private Sub MMF銘柄_差分複製出力(ByVal ix As Worksheet, ByVal review As 
         Call MMF銘柄_差分保全配列(src.Range(srcAddr).FormulaR1C1, target.Range(srcAddr).FormulaR1C1)
     Next k
     If CStr(copyBook.Worksheets("反映試験・申告不可").Range("A1").Value2) <> "検証専用：申告資料・正式台帳として使用禁止" Then Err.Raise vbObjectError + 984, , "試験表示が不正です。"
+    If Not scoped Is Nothing Then
+        Set target = copyBook.Worksheets(REVIEW_SHEET)
+        Set src = ThisWorkbook.Worksheets("MMF_TMP_H0001")
+        If Not target.ProtectContents Or Not copyBook.Worksheets("原本取込範囲").ProtectContents Then Err.Raise vbObjectError + 984, , "限定履歴・範囲の保存後保護が不正です。"
+        Call MMF銘柄_差分セル照合(target.Range("A3"), src.Range("A3").Value2)
+    End If
     If mSmokeDiagnostic Then mSmokeStage = "copy_close_read"
     If mSmokeDiagnostic Then MMFDeltaWriteCheckpoint
     If copyBook Is ThisWorkbook Then Err.Raise vbObjectError + 984, , "元ブックの終了は禁止です。"
@@ -9361,6 +9377,7 @@ Private Sub MMF銘柄_新規反映複製(ByVal ix As Worksheet, ByVal review As 
     Set target = copyBook.Worksheets("MMF_TMP_H0001")
     If Not (target.Parent Is copyBook) Then Err.Raise vbObjectError + 990, , "履歴の転記元が不正です。"
     target.Range(addr).Copy Destination:=history.Range(addr)
+    If Not scoped Is Nothing Then history.Range("A3").Value2 = target.Range("A3").Value2
     If history.AutoFilterMode Then history.AutoFilterMode = False
     history.Range("A4:W" & historyLast + historyCount).AutoFilter
     history.Protect Password:="1234", AllowFiltering:=True
@@ -9464,6 +9481,7 @@ Private Sub MMF銘柄_新規反映複製(ByVal ix As Worksheet, ByVal review As 
     Call MMF銘柄_差分保全配列(openingWs.Range("A5:J" & openingLast).Value2, opening.Range("A5:J" & openingLast).Value2)
     Set src = MMF銘柄_シート("MMF_TMP_H0001")
     Call MMF銘柄_差分保全配列(src.Range("A5:W" & historyLast + historyCount).FormulaR1C1, history.Range("A5:W" & historyLast + historyCount).FormulaR1C1)
+    If Not scoped Is Nothing Then Call MMF銘柄_差分セル照合(history.Range("A3"), src.Range("A3").Value2)
     For Each k In plan.Keys
         item = plan(k): addr = CStr(item(1))
         Set src = ThisWorkbook.Worksheets(CStr(item(0)))
@@ -9858,6 +9876,8 @@ Private Sub MMF銘柄_限定合成期待値(ByVal stepNo As Long)
         Call MMF銘柄_差分まとめ数値(gen.Range("S13").Value2, 2000#)
     End If
     Call MMF銘柄_差分まとめ数値(scopeWs.Range("N2").Value2, CDbl(DateSerial(2025 + stepNo, 3, 31)))
+    Call MMF銘柄_差分セル照合(review.Range("A3"), MMF銘柄_限定履歴表示(CDbl(DateSerial(2025, 1, 1)), CDbl(DateSerial(2025 + stepNo, 3, 31)), 2, 4 + 2 * stepNo))
+    Call MMF銘柄_差分セル照合(scopeWs.Range("A2"), "範囲記録 2銘柄／課税口座登録 2銘柄。対象外行は旧原本の記録。")
 End Sub
 
 Public Function MMFDeltaSyntheticScopedExportSelfTest(ByVal stepNo As Long) As String
