@@ -3836,14 +3836,10 @@ Finish:
         Application.DisplayAlerts = oldAlerts: Application.ScreenUpdating = oldScreen
     End If
     On Error GoTo 0
-    If fxRestoreFailed Then
-        mScopedTrialStage = "fxrestore"
-        Err.Raise vbObjectError + 975, , "為替・過年度計算の復元確認に失敗しました。元ブックを保存せず閉じてください。"
-    End If
-    If cleanupFailed Then
-        mScopedTrialStage = "cleanup"
-        Err.Raise vbObjectError + 975, , "一時シートの削除に失敗しました。保存せず終了してください。"
-    End If
+    If fxRestoreFailed Then mScopedTrialStage = "fxrestore"
+    If fxRestoreFailed Then Err.Raise vbObjectError + 975, , "為替・過年度計算の復元確認に失敗しました。元ブックを保存せず閉じてください。"
+    If cleanupFailed Then mScopedTrialStage = "cleanup"
+    If cleanupFailed Then Err.Raise vbObjectError + 975, , "一時シートの削除に失敗しました。保存せず終了してください。"
     If message <> "" Then Err.Raise vbObjectError + 975, , message
     Set MMF銘柄_限定追加試算 = results
     Exit Function
