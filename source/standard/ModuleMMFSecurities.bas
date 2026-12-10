@@ -396,21 +396,27 @@ Private Sub MMF銘柄_取得費印刷設定(ByVal ws As Worksheet, ByVal area As
 End Sub
 
 ' Derive the ending unit from the replayed general-account cost, never the sale unit or a combined balance.
-Private Function MMF銘柄_年次一般単価(ByVal qty As Double, ByVal cost As Double, ByVal profile As String) As Variant
-    Dim quote As Long, numerator As Variant, unit As Variant
+Private Function MMF銘柄_年次一般単価(ByVal qty As Double, ByVal cost As Double, ByVal profile As String, _
+        Optional ByVal fundQuote As Long = 0, Optional ByVal fundDecimals As Long = -1) As Variant
+    Dim quote As Long, numerator As Variant, unit As Variant, multiplier As Long
+    multiplier = 1
     Select Case profile
         Case "株式": quote = 1
         Case "投資信託・1万口": quote = 10000
+        Case "外貨建MMF・一般口座"
+            If fundQuote <> 1 And fundQuote <> 100 And fundQuote <> 10000 Then Err.Raise vbObjectError + 610, , "基準口数を確認してください。"
+            If fundDecimals < 0 Or fundDecimals > 4 Then Err.Raise vbObjectError + 610, , "取得単価の端数条件を確認してください。"
+            quote = fundQuote: multiplier = CLng(10 ^ fundDecimals)
         Case Else: Err.Raise vbObjectError + 610, , "一般口座の商品区分を確認してください。"
     End Select
     If qty = 0# And cost = 0# Then Exit Function
     If qty <= 0# Or cost <= 0# Or qty <> Fix(qty) Then _
         Err.Raise vbObjectError + 610, , "年次取得費の残高数量・円貨額を確認してください。"
-    numerator = CDec(cost) * CDec(quote)
+    numerator = CDec(cost) * CDec(quote) * CDec(multiplier)
     unit = Fix(numerator / CDec(qty))
     If unit * CDec(qty) < numerator Then unit = unit + CDec(1)
     If unit > CDec(999999999999999#) Then Err.Raise vbObjectError + 610, , "年次取得単価が数値上限を超えています。"
-    MMF銘柄_年次一般単価 = CDbl(unit)
+    MMF銘柄_年次一般単価 = CDbl(unit / CDec(multiplier))
 End Function
 
 Private Sub MMF銘柄_商品別年次出力(ByVal report As Workbook, ByVal periods As Collection, _
@@ -503,6 +509,10 @@ Public Function MMFNomuraFundPrintLayoutSelfTest() As String
     periods.Add Array(45002#, "最終受渡日・移管日現在", 10003#, 10000#, 0#, 45002#)
     tax = MMF銘柄_税務一覧最終値(periods, "投資信託・1万口")
     If tax(0) <> 45002# Or tax(1) <> 10003# Or tax(2) <> 10000# Or tax(3) <> 9998# Then GoTo Finish
+    Set periods = New Collection
+    periods.Add Array(45002#, "最終受渡日・移管日現在", 200#, 266.68, 16.66, 45002#)
+    tax = MMF銘柄_税務一覧最終値(periods, "外貨建MMF・一般口座", 100, 2)
+    If tax(3) <> 133.34 Then GoTo Finish
     MMFNomuraFundPrintLayoutSelfTest = "PASS"
 Finish:
     On Error Resume Next
@@ -570,29 +580,32 @@ Private Function MMF銘柄_一覧参考残高(ByVal ws As Worksheet) As Variant
 Invalid:
 End Function
 
-Private Function MMF銘柄_税務一覧最終値(ByVal periods As Collection, ByVal profile As String) As Variant
+Private Function MMF銘柄_税務一覧最終値(ByVal periods As Collection, ByVal profile As String, _
+        Optional ByVal fundQuote As Long = 0, Optional ByVal fundDecimals As Long = -1) As Variant
     Dim rec As Variant, unit As Variant
     If periods.Count = 0 Then Err.Raise vbObjectError + 610, , "一般口座の基準日を確認できません。"
     rec = periods(periods.Count)
-    unit = MMF銘柄_年次一般単価(CDbl(rec(2)), CDbl(rec(3)), profile)
+    unit = MMF銘柄_年次一般単価(CDbl(rec(2)), CDbl(rec(3)), profile, fundQuote, fundDecimals)
     MMF銘柄_税務一覧最終値 = Array(rec(0), rec(2), rec(3), unit, rec(1))
 End Function
 
 Private Function MMF銘柄_税務一覧再計算(ByVal code As String, ByVal label As String, ByVal ccy As String, _
-        ByVal generalWs As Worksheet, ByVal profile As String) As Variant
+        ByVal generalWs As Worksheet, ByVal profile As String, Optional ByVal fundQuote As Long = 0, _
+        Optional ByVal fundDecimals As Long = -1) As Variant
     Dim history As Collection, detail As Collection, periods As Collection, dates As Object
     Dim opening As Variant, noTradeDate As Double, expectedLabel As String, expectedCcy As String
     On Error GoTo Failed
     expectedLabel = label: expectedCcy = ccy
     If generalWs Is Nothing Then Err.Raise vbObjectError + 610, , "一般口座台帳がありません。"
     If profile = "投資信託・1万口" And ccy <> "JPY" Then Err.Raise vbObjectError + 610, , "円建て投資信託のみ対応します。"
+    If profile = "外貨建MMF・一般口座" And ccy = "JPY" Then Err.Raise vbObjectError + 610, , "外貨建MMFの通貨を確認してください。"
     Set history = MMF移管_商品別取得費履歴(code, label, ccy, opening, "一般口座", False)
     If expectedLabel <> label Or expectedCcy <> ccy Then Err.Raise vbObjectError + 610, , "銘柄名・通貨が不一致です。"
     Set dates = MMF銘柄_受渡日証跡(code, "一般口座")
-    Set detail = MMF商品別取得費明細(history, opening, profile, "一般口座", dates)
+    Set detail = MMF商品別取得費明細(history, opening, profile, "一般口座", dates, fundQuote, fundDecimals)
     If detail.Count = 0 Then noTradeDate = MMF銘柄_無取引基準日(generalWs)
     Set periods = MMF商品別年次確認(detail, noTradeDate, opening, True)
-    MMF銘柄_税務一覧再計算 = MMF銘柄_税務一覧最終値(periods, profile)
+    MMF銘柄_税務一覧再計算 = MMF銘柄_税務一覧最終値(periods, profile, fundQuote, fundDecimals)
     Exit Function
 Failed:
     MMF銘柄_税務一覧再計算 = Array(Empty, Empty, Empty, Empty, "再計算不可：" & Err.Description)
@@ -611,11 +624,12 @@ Private Sub MMF銘柄_取得単価一覧本体(ByVal taxMode As Boolean)
     Dim last As Long, r As Long, hit As Long, code As String, status As String, label As String, ccy As String
     Dim hasScope As Boolean, data() As Variant, v As Variant, message As String
     Dim reportWidth As Long, choice As Variant, profile As String, generalWs As Worksheet, tax As Variant
+    Dim fundQuote As Long, fundDecimals As Long, fundInput As Variant
     If mBusy Then Exit Sub
     reportWidth = IIf(taxMode, 14, 8)
     If taxMode Then
         If MsgBox("銘柄ごとに資料で確認した商品区分を指定します。期首取得費・費用・為替・同日順を確認済みの銘柄のみ指定してください。" & vbCrLf & _
-            "受渡日証跡の照合が必要です。外貨建MMF・債券・分割混在はこの一括税務試算の対象外です。", _
+            "受渡日証跡の照合が必要です。債券・分割混在は対象外。外貨建MMFは整数口数・指定条件による検証用です。", _
             vbYesNo + vbDefaultButton2 + vbQuestion, "一般口座税務単価の一括検証") <> vbYes Then Exit Sub
     End If
     On Error GoTo Failed
@@ -666,19 +680,37 @@ Private Sub MMF銘柄_取得単価一覧本体(ByVal taxMode As Boolean)
                 If taxMode Then
                     choice = Application.InputBox(label & "（" & code & "）" & vbCrLf & _
                         "1：1株単位の国内・外国株式　2：円建て投資信託（1万口・元本払戻なし）" & vbCrLf & _
+                        "3：外貨建MMF（整数口数・基準口数と端数条件を確認）" & vbCrLf & _
                         "0：未確認・その他商品（計算しない）　取消：一覧作成を中止", "一般口座の商品区分", 0, Type:=1)
                     If VarType(choice) = vbBoolean Then Exit Sub
-                    profile = ""
+                    profile = "": fundQuote = 0: fundDecimals = -1
                     Select Case CDbl(choice)
                         Case 1#: profile = "株式"
                         Case 2#: profile = "投資信託・1万口"
+                        Case 3#
+                            fundInput = Application.InputBox("確認済み基準口数（1・100・10000）を入力してください。", "外貨建MMF・一般口座", Type:=1)
+                            If VarType(fundInput) = vbBoolean Then Exit Sub
+                            If CDbl(fundInput) <> 1# And CDbl(fundInput) <> 100# And CDbl(fundInput) <> 10000# Then
+                                data(r - 4, 14) = "基準口数不正"
+                            Else
+                                fundQuote = CLng(fundInput)
+                                fundInput = Application.InputBox("確認済み円貨取得単価の切上げ桁数（整数円は0、小数1～4）を入力してください。", "外貨建MMF・端数条件", Type:=1)
+                                If VarType(fundInput) = vbBoolean Then Exit Sub
+                                If CDbl(fundInput) < 0# Or CDbl(fundInput) > 4# Or CDbl(fundInput) <> Fix(CDbl(fundInput)) Then
+                                    data(r - 4, 14) = "端数条件不正"
+                                Else
+                                    fundDecimals = CLng(fundInput)
+                                    profile = "外貨建MMF・一般口座"
+                                End If
+                            End If
                         Case 0#: data(r - 4, 14) = "商品区分未確認"
                         Case Else: data(r - 4, 14) = "商品区分入力不正"
                     End Select
                     If profile <> "" Then
                         Set generalWs = MMF銘柄_シート(CStr(ix.Cells(hit, 4).Value2))
-                        tax = MMF銘柄_税務一覧再計算(MMF銘柄_文字(ix.Cells(hit, 1).Value2), label, ccy, generalWs, profile)
+                        tax = MMF銘柄_税務一覧再計算(MMF銘柄_文字(ix.Cells(hit, 1).Value2), label, ccy, generalWs, profile, fundQuote, fundDecimals)
                         data(r - 4, 9) = profile
+                        If profile = "外貨建MMF・一般口座" Then data(r - 4, 9) = profile & "／" & fundQuote & "口・小数" & fundDecimals & "桁切上げ"
                         data(r - 4, 10) = tax(0): data(r - 4, 11) = tax(1)
                         data(r - 4, 12) = tax(2): data(r - 4, 13) = tax(3)
                         data(r - 4, 14) = "'" & CStr(tax(4))
@@ -711,14 +743,14 @@ Private Sub MMF銘柄_取得単価一覧本体(ByVal taxMode As Boolean)
         If taxMode Then
             .Range("A1:H1").UnMerge: .Range("A1:N1").Merge
             .Range("A1").Value2 = "全銘柄・一般口座税務取得単価（検証用・申告資料不可）"
-            .Range("I4:N4").Value = Array("確認商品区分", "税務試算基準日", "一般残高数量", "一般円貨取得費", "一般取得単価（円／株・1万口）", "税務試算状態")
+            .Range("I4:N4").Value = Array("確認商品区分", "税務試算基準日", "一般残高数量", "一般円貨取得費", "一般取得単価（円／指定単位）", "税務試算状態")
             .Range("I4:N4").Interior.Color = RGB(31, 70, 95)
             .Range("I4:N4").Font.Color = vbWhite: .Range("I4:N4").WrapText = True
             .Columns("I:M").ColumnWidth = 18: .Columns("N").ColumnWidth = 40
             .Range("J5:J" & last).NumberFormat = "yyyy/mm/dd"
             .Range("K5:M" & last).NumberFormat = "#,##0.####"
             .Range("I2:N2").Merge: .Range("I2").Value2 = "右欄は受渡日証跡に基づき一般口座履歴を再計算した検証値。"
-            .Range("I3:N3").Merge: .Range("I3").Value2 = "対象期間の末日とは限りません。商品区分に応じ1株・1万口単位。"
+            .Range("I3:N3").Merge: .Range("I3").Value2 = "対象期間の末日とは限りません。商品区分欄の基準単位・端数条件を参照。"
             .Range("I2:N3").WrapText = True
         End If
         .Range("A5").Resize(last - 4, reportWidth).Value2 = data
