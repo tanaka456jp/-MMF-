@@ -41,6 +41,7 @@ Private mSmokeChain As Boolean
 Private mSmokeSource As String
 Private mNewExportFolder As String
 Private mNewExportPath As String
+Private mScopedTrialStage As String
 
 Private Function MMF銘柄_シート(ByVal sheetName As String) As Worksheet
     On Error Resume Next
@@ -3578,12 +3579,14 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
     Dim oldVisibility As XlSheetVisibility, oldAlerts As Boolean, oldScreen As Boolean, captured As Boolean
     Dim message As String, cleanupFailed As Boolean, d As Double, result As Variant
     On Error GoTo Failed
+    mScopedTrialStage = "preflight"
     Call MMF移管_通常処理停止
     oldCount = MMF銘柄_差分既存照合()
     If newProof Is Nothing Then Set newProof = CreateObject("Scripting.Dictionary")
     Set ix = MMF銘柄_一覧取得(): Set template = MMF銘柄_シート("MMF取引台帳")
     Set openingWs = MMF銘柄_シート(OPENING_SHEET)
     If ix Is Nothing Or template Is Nothing Or openingWs Is Nothing Then Err.Raise vbObjectError + 975, , "既存計算・ひな形がありません。"
+    mScopedTrialStage = "source"
     Set additions = CreateObject("Scripting.Dictionary"): Set starts = CreateObject("Scripting.Dictionary")
     Set ledgers = CreateObject("Scripting.Dictionary"): Set appended = CreateObject("Scripting.Dictionary")
     Set ends = CreateObject("Scripting.Dictionary"): Set expected = CreateObject("Scripting.Dictionary")
@@ -3608,6 +3611,7 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
             End If
         End If
     Next item
+    mScopedTrialStage = "history"
     For Each item In history
         code = CStr(item(0)): acct = CStr(item(3))
         If (Not picked.Exists(code) And Not newProof.Exists(code)) Or MMF銘柄_差分日(item(4)) <= endDay Then Err.Raise vbObjectError + 975, , "追加履歴の範囲が不正です。"
@@ -3621,6 +3625,7 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
         added.Add MMF銘柄_限定履歴入力(item)
     Next item
     If additions.Count = 0 Then Err.Raise vbObjectError + 975, , "期間後の追加候補がありません。"
+    mScopedTrialStage = "opening"
     For Each key In picked.Keys
         code = CStr(key)
         If Not sourceStartQty.Exists(code) Or Not expected.Exists(code) Then Err.Raise vbObjectError + 975, , "更新原本に銘柄がありません。"
@@ -3634,6 +3639,7 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
         qty = qty + MMF銘柄_数値(ws.Range("B4").Value2)
         If Abs(qty - CDbl(sourceStartQty(code))) > 0.000001 Then Err.Raise vbObjectError + 975, , "更新原本と既存期首合計数量が不一致：" & code
     Next key
+    mScopedTrialStage = "temps"
     For Each ws In ThisWorkbook.Worksheets
         If ws.Name Like "MMF_TMP_*" Then Err.Raise vbObjectError + 975, , "既存の一時シートが残っています。"
     Next ws
@@ -3643,9 +3649,11 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
     Application.DisplayAlerts = False: Application.ScreenUpdating = False
     If backupFolder <> "" Then
         Application.Calculation = xlCalculationManual
+        mScopedTrialStage = "backup"
         Call MMF銘柄_差分バックアップ(backupFolder, backupPath)
     End If
     ' Capture registered ledger calculation cells before the annual cache can change.
+    mScopedTrialStage = "snapshot"
     Set oldResults = CreateObject("Scripting.Dictionary")
     For r = FIRST_INDEX To ix.Cells(ix.Rows.Count, "A").End(xlUp).Row
         For c = 4 To 5
@@ -3658,15 +3666,19 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
             If oldLast >= 12 Then oldResults.Add ws.Name, Array(oldLast, ws.Range("K12:Y" & oldLast).Value2)
         Next c
     Next r
+    mScopedTrialStage = "fxjournal"
     Call MMF為替_限定保全開始
     fxJournalOwned = True
+    mScopedTrialStage = "fxacquire"
     Call MMF銘柄_限定必要為替(history)
+    mScopedTrialStage = "fxreplay"
     For Each sheetKey In oldResults.Keys
         Set ws = MMF銘柄_シート(CStr(sheetKey))
         record = oldResults(sheetKey)
         ws.Calculate
         Call MMF銘柄_差分保全配列(record(1), ws.Range("K12:Y" & CLng(record(0))).Value2)
     Next sheetKey
+    mScopedTrialStage = "replay"
     n = 0
     template.Visible = xlSheetVisible
     For Each key In picked.Keys
@@ -3695,10 +3707,12 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
                 rows.Add row
             Next row
             n = n + 1
+            mScopedTrialStage = "rebuild"
             Call MMF銘柄_作成台帳(template, "MMF_TMP_D" & Format$(n, "0000"), CStr(ws.Range("B3").Value2), CStr(ws.Range("F3").Value2), rows, created, opening)
             Set trial = MMF銘柄_シート("MMF_TMP_D" & Format$(n, "0000"))
             If trial Is Nothing Then Err.Raise vbObjectError + 975, , "一時台帳がありません。"
             trial.Calculate
+            mScopedTrialStage = "past"
             For r = 12 To oldLast
                 Dim col As Long
                 For col = 11 To 25
@@ -3706,6 +3720,7 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
                         Err.Raise vbObjectError + 975, , "既存計算を再現できません：" & ws.Name & "!" & r
                 Next col
             Next r
+            mScopedTrialStage = "balance"
             current = MMF銘柄_差分試算残高(trial, 11 + rows.Count)
             qty = CDbl(prior(0))
             For Each row In added
@@ -3715,6 +3730,7 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
             ledgers.Add code & Chr$(30) & acct, ws
             If added.Count > 0 Then
                 tempName = "MMF_TMP_A" & Format$(n, "0000")
+                mScopedTrialStage = "append"
                 Call MMF銘柄_差分追記検証(ws, trial, added, oldLast, tempName, created)
                 appended.Add code & Chr$(30) & acct, MMF銘柄_シート(tempName)
             End If
@@ -3723,10 +3739,12 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
             If acct = "一般口座" And CDbl(current(0)) > 0# Then result(8) = CDbl(current(2)) / CDbl(current(0))
             results.Add result
         Next c
+        mScopedTrialStage = "closing"
         stateG = ends(code & Chr$(30) & "一般口座"): stateS = ends(code & Chr$(30) & "特定口座")
         If Abs(CDbl(stateG(0)) + CDbl(stateS(0)) - CDbl(expected(code))) > 0.000001 Then _
             Err.Raise vbObjectError + 975, , "更新原本の期末合計数量が不一致：" & code
     Next key
+    mScopedTrialStage = "new"
     ' Reserve G/S/M suffixes 1..newProof.Count for new registrations.
     n = 0
     For Each key In newProof.Keys
@@ -3776,14 +3794,19 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
         For Each key In newProof.Keys
             proof = newProof(key): allPicked.Add CStr(key), CStr(proof(0))
         Next key
+        mScopedTrialStage = "copyhistory"
         Call MMF銘柄_限定複製履歴(review, history, trades, allPicked, startDay, sourceEnd, created)
+        mScopedTrialStage = "summary"
         If appended.Count > 0 Then summaryCount = MMF銘柄_差分まとめ検証(ix, ledgers, appended, created, newProof.Count)
+        mScopedTrialStage = "scope"
         Set scopeTrial = MMF銘柄_限定複製範囲(scopeWs, sourceScope, picked, startDay, sourceEnd, oldCount + history.Count, created, newProof)
         If newProof.Count = 0 Then
+            mScopedTrialStage = "exportexisting"
             Call MMF銘柄_差分複製出力(ix, review, ledgers, appended, created, backupPath, oldVisibility, exportPath, scopeTrial)
         Else
             Set existingPlan = MMF銘柄_差分反映計画(ix, review, ledgers, appended, newProof.Count)
             existingPlan.Remove review.Name
+            mScopedTrialStage = "exportnew"
             Call MMF銘柄_新規反映複製(ix, review, openingWs, newProof, history.Count, backupPath, oldVisibility, exportPath, existingPlan, scopeTrial)
         End If
     End If
@@ -3813,8 +3836,14 @@ Finish:
         Application.DisplayAlerts = oldAlerts: Application.ScreenUpdating = oldScreen
     End If
     On Error GoTo 0
-    If fxRestoreFailed Then Err.Raise vbObjectError + 975, , "為替・過年度計算の復元確認に失敗しました。元ブックを保存せず閉じてください。"
-    If cleanupFailed Then Err.Raise vbObjectError + 975, , "一時シートの削除に失敗しました。保存せず終了してください。"
+    If fxRestoreFailed Then
+        mScopedTrialStage = "fxrestore"
+        Err.Raise vbObjectError + 975, , "為替・過年度計算の復元確認に失敗しました。元ブックを保存せず閉じてください。"
+    End If
+    If cleanupFailed Then
+        mScopedTrialStage = "cleanup"
+        Err.Raise vbObjectError + 975, , "一時シートの削除に失敗しました。保存せず終了してください。"
+    End If
     If message <> "" Then Err.Raise vbObjectError + 975, , message
     Set MMF銘柄_限定追加試算 = results
     Exit Function
@@ -9955,7 +9984,9 @@ Public Function MMFDeltaSyntheticScopedExportSelfTest(ByVal stepNo As Long) As S
     Set history = MMF銘柄_限定履歴候補(trades, allPicked, endDay)
     If history.Count <> 2 Then Err.Raise vbObjectError + 993, , "合成追加件数が不正です。"
     stage = "export"
+    mScopedTrialStage = ""
     Set results = MMF銘柄_限定追加試算(trades, openings, scope, picked, startDay, endDay, history, sourceEnd, root, outputPath, newProof)
+    mScopedTrialStage = "postexport"
     If Not fs.FileExists(outputPath) Or MMF銘柄_差分既存照合() <> oldCount Then Err.Raise vbObjectError + 993, , "合成保存または元履歴が不正です。"
     For Each item In results
         count = count + CLng(item(3))
@@ -9970,8 +10001,10 @@ Public Function MMFDeltaSyntheticScopedExportSelfTest(ByVal stepNo As Long) As S
     MMFDeltaSyntheticScopedExportSelfTest = outputPath
     GoTo Finish
 Failed:
+    If stage = "export" And mScopedTrialStage <> "" Then stage = stage & mScopedTrialStage
     MMFDeltaSyntheticScopedExportSelfTest = "FAIL_" & stage & "_" & CStr(Err.Number)
 Finish:
+    mScopedTrialStage = ""
     If captured Then
         Application.DisplayAlerts = oldAlerts: Application.EnableEvents = oldEvents
     End If
