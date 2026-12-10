@@ -9808,6 +9808,165 @@ Private Sub MMF銘柄_混在合成期待値(ByVal expectedCount As Long)
     End If
 End Sub
 
+' Isolated regression of the scoped copy/registration engine with parsed-shape
+' synthetic collections. The raw all-security parser is tested separately.
+Private Sub MMF銘柄_限定合成隔離(ByVal stepNo As Long, ByVal readOnlyMode As Boolean)
+    Dim fs As Object, ix As Worksheet, root As String
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    If mBusy Or Application.Workbooks.Count <> 1 Or ThisWorkbook.ReadOnly <> readOnlyMode Then Err.Raise vbObjectError + 993, , "限定合成試験の隔離条件が不正です。"
+    If stepNo < 1 Or stepNo > 2 Then Err.Raise vbObjectError + 993, , "限定合成段階が不正です。"
+    If ThisWorkbook.Name = "smoke-scoped-base.xlsm" And stepNo = 1 And Not readOnlyMode Then
+        root = ThisWorkbook.Path
+    ElseIf ThisWorkbook.Name = "MMF_反映試験_申告不可.xlsm" Then
+        root = fs.GetParentFolderName(ThisWorkbook.Path)
+    Else
+        Err.Raise vbObjectError + 993, , "限定合成ファイル名が不正です。"
+    End If
+    If Not fs.GetFileName(root) Like "mmf-excel-*" Then Err.Raise vbObjectError + 993, , "限定合成フォルダが不正です。"
+    Set ix = MMF銘柄_一覧取得()
+    If ix Is Nothing Then Err.Raise vbObjectError + 993, , "合成一覧がありません。"
+    If CStr(ix.Range("A5").Value2) <> "SyntheticUSD|USD" Then Err.Raise vbObjectError + 993, , "合成銘柄が不正です。"
+    If ix.Cells(ix.Rows.Count, "A").End(xlUp).Row > 6 Then Err.Raise vbObjectError + 993, , "合成銘柄数が不正です。"
+    If ix.Cells(ix.Rows.Count, "A").End(xlUp).Row = 6 And CStr(ix.Range("A6").Value2) <> "SyntheticAUD|AUD" Then Err.Raise vbObjectError + 993, , "合成銘柄が不正です。"
+End Sub
+
+Private Sub MMF銘柄_限定合成期待値(ByVal stepNo As Long)
+    Dim ix As Worksheet, scopeWs As Worksheet, gen As Worksheet, spec As Worksheet, out As Worksheet
+    Dim picked As Object, last As Long, marker As Worksheet, review As Worksheet
+    Set ix = MMF銘柄_一覧取得(): Set scopeWs = MMF銘柄_シート("原本取込範囲")
+    Set marker = MMF銘柄_シート("反映試験・申告不可"): Set review = MMF銘柄_シート(REVIEW_SHEET)
+    If scopeWs Is Nothing Or marker Is Nothing Or review Is Nothing Then Err.Raise vbObjectError + 993, , "限定合成証跡がありません。"
+    If Not marker.ProtectContents Or CStr(marker.Range("A3").Value2) <> "限定取込期間延長 v1" Then Err.Raise vbObjectError + 993, , "限定合成警告が不正です。"
+    Set picked = CreateObject("Scripting.Dictionary")
+    picked.Add "SyntheticUSD|USD", CStr(ix.Range("B5").Value2)
+    picked.Add "SyntheticAUD|AUD", "Synthetic AUD only"
+    Call MMF銘柄_限定連続台帳確認(ix, scopeWs, picked)
+    If MMF銘柄_差分既存照合() <> 4 + 2 * stepNo Then Err.Raise vbObjectError + 993, , "限定合成履歴件数が不正です。"
+    Call MMF銘柄_合成連続期待値(IIf(stepNo = 1, 5, 6))
+    Set gen = MMF銘柄_シート("S0002_一般口座"): Set spec = MMF銘柄_シート("S0002_特定口座")
+    Set out = MMF銘柄_シート("S0002_口座別まとめ")
+    If gen Is Nothing Or spec Is Nothing Or out Is Nothing Then Err.Raise vbObjectError + 993, , "限定合成新規口座がありません。"
+    Call MMF銘柄_差分まとめ数値(gen.Range("V12").Value2, 14000#)
+    Call MMF銘柄_差分まとめ数値(gen.Range("L12").Value2, 100#)
+    If Not IsEmpty(gen.Range("G12").Value2) Then Err.Raise vbObjectError + 993, , "外貨決済の円貨入力が空欄ではありません。"
+    last = out.Cells(out.Rows.Count, "A").End(xlUp).Row
+    Call MMF銘柄_差分まとめ数値(out.Cells(last, "F").Value2, 200#)
+    Call MMF銘柄_差分まとめ数値(out.Cells(last, "G").Value2, IIf(stepNo = 1, 70#, 50#))
+    Call MMF銘柄_差分まとめ数値(out.Cells(last, "H").Value2, IIf(stepNo = 1, 14000#, 10000#))
+    If stepNo = 2 Then
+        Call MMF銘柄_差分まとめ数値(gen.Range("R13").Value2, 4000#)
+        Call MMF銘柄_差分まとめ数値(gen.Range("S13").Value2, 2000#)
+    End If
+    Call MMF銘柄_差分まとめ数値(scopeWs.Range("N2").Value2, CDbl(DateSerial(2025 + stepNo, 3, 31)))
+End Sub
+
+Public Function MMFDeltaSyntheticScopedExportSelfTest(ByVal stepNo As Long) As String
+    Dim fs As Object, ix As Worksheet, review As Worksheet, scopeWs As Worksheet, marker As Worksheet
+    Dim picked As Object, allPicked As Object, newProof As Object, trades As New Collection, prior As New Collection
+    Dim openings As New Collection, scope As New Collection, history As Collection, results As Collection, compared As Collection
+    Dim a As Variant, fields(0 To 22) As Variant, item As Variant, r As Long, c As Long, count As Long, oldCount As Long
+    Dim label As String, root As String, outputPath As String, stage As String
+    Dim startDay As Double, endDay As Double, sourceEnd As Double, d As Double
+    Dim oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean, rejected As Boolean
+    On Error GoTo Failed
+    stage = "guard"
+    Call MMF銘柄_限定合成隔離(stepNo, False)
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    Set ix = MMF銘柄_一覧取得(): Set review = MMF銘柄_シート(REVIEW_SHEET)
+    Set marker = MMF銘柄_シート("反映試験・申告不可")
+    If marker Is Nothing Or review Is Nothing Then Err.Raise vbObjectError + 993, , "合成基準がありません。"
+    oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts: captured = True
+    Application.EnableEvents = False: Application.DisplayAlerts = False
+    Application.CalculateFullRebuild
+    oldCount = MMF銘柄_差分既存照合()
+    label = CStr(ix.Range("B5").Value2)
+    startDay = CDbl(DateSerial(2025, 1, 1)): endDay = CDbl(DateSerial(2024 + stepNo, IIf(stepNo = 1, 12, 3), IIf(stepNo = 1, 31, 31)))
+    sourceEnd = CDbl(DateSerial(2025 + stepNo, 3, 31))
+    Set picked = CreateObject("Scripting.Dictionary"): picked.Add "SyntheticUSD|USD", label
+    Set allPicked = CreateObject("Scripting.Dictionary"): allPicked.Add "SyntheticUSD|USD", label: allPicked.Add "SyntheticAUD|AUD", "Synthetic AUD only"
+    Set newProof = CreateObject("Scripting.Dictionary")
+    stage = "baseline"
+    If stepNo = 1 Then
+        If oldCount <> 4 Or Not MMF銘柄_シート("原本取込範囲") Is Nothing Then Err.Raise vbObjectError + 993, , "限定初回合成基準が不正です。"
+        Call MMF銘柄_合成連続期待値(4)
+        root = ThisWorkbook.Path
+        marker.Delete
+        Set scopeWs = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+        scopeWs.Name = "原本取込範囲"
+        scopeWs.Range("A1").Value2 = "全銘柄原本の取込範囲（残高照合済み・取得費未確定）"
+        scopeWs.Range("A4:I4").Value2 = Array("銘柄コード", "銘柄名", "原本シート", "原本取引数", "通貨", "原本期首総数量", "原本期末総数量", "取込状態", "理由・確認事項")
+        scopeWs.Range("A5:I5").Value2 = Array("SyntheticUSD", label, "SyntheticUSD", 4, "USD", 0#, 210#, "取込対象", "fixture")
+        scopeWs.Range("M1:O1").Value2 = Array("選択開始日", "選択終了日", "対象限定")
+        scopeWs.Range("M2:O2").Value2 = Array(startDay, endDay, "はい")
+        scopeWs.Protect Password:="1234", AllowFiltering:=True
+        newProof.Add "SyntheticAUD|AUD", Array("Synthetic AUD only", "AUD", 70#, 1&)
+    Else
+        root = fs.GetParentFolderName(ThisWorkbook.Path)
+        Call MMF銘柄_限定連続条件(marker)
+        Call MMF銘柄_限定合成期待値(1)
+        Set scopeWs = MMF銘柄_シート("原本取込範囲")
+        picked.Add "SyntheticAUD|AUD", "Synthetic AUD only"
+    End If
+    For r = 5 To review.Cells(review.Rows.Count, "A").End(xlUp).Row
+        a = review.Cells(r, 1).Resize(1, 23).Value2
+        For c = 0 To 22
+            fields(c) = a(1, c + 1)
+        Next c
+        prior.Add fields: trades.Add fields
+    Next r
+    stage = "fixture"
+    d = CDbl(DateSerial(2025 + stepNo, 1, 10))
+    If stepNo = 1 Then
+        trades.Add Array("SyntheticUSD|USD", label, "USD", "一般口座", d, "売", Empty, Empty, 20#, 80#, 10000#, Empty, Empty, "fixture", Empty, Empty, "SyntheticUSD", 10, "scoped.pdf", "1", "一般口座（参考）", d, "fixture")
+        trades.Add Array("SyntheticAUD|AUD", "Synthetic AUD only", "AUD", "一般口座", d, "買", 70#, 2#, Empty, 140#, Empty, Empty, 100#, "fixture", Empty, Empty, "SyntheticAUD", 6, "scoped.pdf", "2", "一般口座（参考）", d, "fixture")
+    Else
+        trades.Add Array("SyntheticUSD|USD", label, "USD", "一般口座", d, "買", 60#, 4#, Empty, 240#, 24000#, Empty, Empty, "fixture", Empty, Empty, "SyntheticUSD", 11, "scoped.pdf", "3", "一般口座（参考）", d, "fixture")
+        trades.Add Array("SyntheticAUD|AUD", "Synthetic AUD only", "AUD", "一般口座", d, "売", Empty, Empty, 20#, 60#, Empty, Empty, 100#, "fixture", Empty, Empty, "SyntheticAUD", 7, "scoped.pdf", "4", "一般口座（参考）", d, "fixture")
+    End If
+    openings.Add Array("SyntheticUSD|USD", label, "USD", "一般口座", Empty, Empty, Empty, Empty, 0#)
+    openings.Add Array("SyntheticAUD|AUD", "Synthetic AUD only", "AUD", "一般口座", Empty, Empty, Empty, Empty, 0#)
+    scope.Add Array("SyntheticUSD", label, "SyntheticUSD", 4 + stepNo, "USD", 0#, IIf(stepNo = 1, 190#, 250#), "取込対象", "fixture")
+    scope.Add Array("SyntheticAUD", "Synthetic AUD only", "SyntheticAUD", stepNo, "AUD", 0#, IIf(stepNo = 1, 70#, 50#), "取込対象", "fixture")
+    Set compared = MMF銘柄_限定比較行(trades, prior, picked, startDay, endDay)
+    For Each item In compared
+        If item(2) <> 0 Or item(3) <> 0 Then Err.Raise vbObjectError + 993, , "合成既存比較が不一致です。"
+    Next item
+    If Not MMF銘柄_限定比較順一致(trades, prior, picked, startDay, endDay) Then Err.Raise vbObjectError + 993, , "合成既存順序が不一致です。"
+    Set history = MMF銘柄_限定履歴候補(trades, allPicked, endDay)
+    If history.Count <> 2 Then Err.Raise vbObjectError + 993, , "合成追加件数が不正です。"
+    stage = "export"
+    Set results = MMF銘柄_限定追加試算(trades, openings, scope, picked, startDay, endDay, history, sourceEnd, root, outputPath, newProof)
+    If Not fs.FileExists(outputPath) Or MMF銘柄_差分既存照合() <> oldCount Then Err.Raise vbObjectError + 993, , "合成保存または元履歴が不正です。"
+    For Each item In results
+        count = count + CLng(item(3))
+    Next item
+    If count <> 2 Then Err.Raise vbObjectError + 993, , "合成試算件数が不正です。"
+    stage = "duplicate"
+    On Error Resume Next
+    Set history = MMF銘柄_限定履歴候補(trades, allPicked, sourceEnd)
+    rejected = (Err.Number <> 0): Err.Clear
+    On Error GoTo Failed
+    If Not rejected Then Err.Raise vbObjectError + 993, , "同一期間の再追加が拒否されません。"
+    MMFDeltaSyntheticScopedExportSelfTest = outputPath
+    GoTo Finish
+Failed:
+    MMFDeltaSyntheticScopedExportSelfTest = "FAIL_" & stage & "_" & CStr(Err.Number)
+Finish:
+    If captured Then
+        Application.DisplayAlerts = oldAlerts: Application.EnableEvents = oldEvents
+    End If
+End Function
+
+Public Function MMFDeltaSyntheticScopedReadSelfTest(ByVal stepNo As Long) As String
+    On Error GoTo Failed
+    Call MMF銘柄_限定合成隔離(stepNo, True)
+    Call MMF銘柄_限定合成期待値(stepNo)
+    MMFDeltaSyntheticScopedReadSelfTest = "PASS"
+    Exit Function
+Failed:
+    MMFDeltaSyntheticScopedReadSelfTest = "FAIL_" & CStr(Err.Number)
+End Function
+
 Public Function MMFDeltaSyntheticMixedExportSelfTest() As String
     Dim fs As Object, candidate As Worksheet, oldCount As Long, expectedMatches As Long, added As Long, matched As Long, r As Long
     Dim oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean, savedNumber As Long, savedMessage As String
