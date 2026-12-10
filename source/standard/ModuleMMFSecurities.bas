@@ -3561,12 +3561,14 @@ End Sub
 ' The source workbook is never saved. Temporary sheets are always removed.
 Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal sourceOpenings As Collection, _
         ByVal sourceScope As Collection, ByVal picked As Object, ByVal startDay As Double, ByVal endDay As Double, _
-        ByVal history As Collection, ByVal sourceEnd As Double, ByVal backupFolder As String, ByRef exportPath As String) As Collection
+        ByVal history As Collection, ByVal sourceEnd As Double, ByVal backupFolder As String, ByRef exportPath As String, _
+        Optional ByVal newProof As Object = Nothing) As Collection
     Dim ix As Worksheet, template As Worksheet, ws As Worksheet, trial As Worksheet, openingWs As Worksheet
     Dim ledgers As Object, appended As Object, review As Worksheet, scopeWs As Worksheet, scopeTrial As Worksheet
     Dim backupPath As String, summaryCount As Long, oldCalculation As XlCalculation, tempName As String
     Dim oldResults As Object, record As Variant, sheetKey As Variant
     Dim fxJournalOwned As Boolean, fxRestoreFailed As Boolean
+    Dim proof As Variant, newGen As Worksheet, newSpec As Worksheet, newSummary As Worksheet, mode As Variant
     Dim created As New Collection, results As New Collection, rows As Collection, added As Collection
     Dim additions As Object, starts As Object, ends As Object, expected As Object, sourceStartQty As Object
     Dim item As Variant, key As Variant, code As String, acct As String, row As Variant, opening As Variant
@@ -3577,6 +3579,8 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
     On Error GoTo Failed
     Call MMF移管_通常処理停止
     oldCount = MMF銘柄_差分既存照合()
+    If newProof Is Nothing Then Set newProof = CreateObject("Scripting.Dictionary")
+    If backupFolder <> "" And newProof.Count > 0 Then Err.Raise vbObjectError + 975, , "新規銘柄の一体複製登録は未対応です。"
     Set ix = MMF銘柄_一覧取得(): Set template = MMF銘柄_シート("MMF取引台帳")
     Set openingWs = MMF銘柄_シート(OPENING_SHEET)
     If ix Is Nothing Or template Is Nothing Or openingWs Is Nothing Then Err.Raise vbObjectError + 975, , "既存計算・ひな形がありません。"
@@ -3606,7 +3610,7 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
     Next item
     For Each item In history
         code = CStr(item(0)): acct = CStr(item(3))
-        If Not picked.Exists(code) Or MMF銘柄_差分日(item(4)) <= endDay Then Err.Raise vbObjectError + 975, , "追加履歴の範囲が不正です。"
+        If (Not picked.Exists(code) And Not newProof.Exists(code)) Or MMF銘柄_差分日(item(4)) <= endDay Then Err.Raise vbObjectError + 975, , "追加履歴の範囲が不正です。"
         If acct <> "一般口座" And acct <> "特定口座" Then Err.Raise vbObjectError + 975, , "追加取引の口座が不正です。"
         key = code & Chr$(30) & acct
         If Not additions.Exists(key) Then
@@ -3722,6 +3726,40 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
         stateG = ends(code & Chr$(30) & "一般口座"): stateS = ends(code & Chr$(30) & "特定口座")
         If Abs(CDbl(stateG(0)) + CDbl(stateS(0)) - CDbl(expected(code))) > 0.000001 Then _
             Err.Raise vbObjectError + 975, , "更新原本の期末合計数量が不一致：" & code
+    Next key
+    ' Trial newly acquired securities in the same FX transaction and result table.
+    For Each key In newProof.Keys
+        code = CStr(key): proof = newProof(key)
+        If picked.Exists(code) Or MMF銘柄_新規識別(ix, code, CStr(proof(0)), CStr(proof(1))) <> "新規候補" Then Err.Raise vbObjectError + 975, , "新規銘柄識別が不正です。"
+        n = n + 1
+        For c = 4 To 5
+            acct = IIf(c = 4, "一般口座", "特定口座")
+            Set added = New Collection
+            If additions.Exists(code & Chr$(30) & acct) Then Set added = additions(code & Chr$(30) & acct)
+            If added.Count > MAX_TRADES Then Err.Raise vbObjectError + 975, , "新規銘柄の明細が上限超過です。"
+            tempName = "MMF_TMP_" & IIf(c = 4, "G", "S") & Format$(n, "0000")
+            Call MMF銘柄_作成台帳(template, tempName, CStr(proof(0)), CStr(proof(1)), added, created, Array(0#, 0#, 0#))
+            Set trial = MMF銘柄_シート(tempName)
+            If trial Is Nothing Then Err.Raise vbObjectError + 975, , "新規口座試算シートがありません。"
+            trial.Calculate
+            current = MMF銘柄_新規口座残高(trial, added.Count)
+            If c = 4 Then
+                Set newGen = trial: stateG = current
+            Else
+                Set newSpec = trial: stateS = current
+            End If
+            result = Array("'" & code, "'" & CStr(proof(0)), acct, added.Count, 0#, 0#, current(0), current(2), Empty)
+            If c = 4 And CDbl(current(0)) > 0# Then result(8) = CDbl(current(2)) / CDbl(current(0))
+            results.Add result
+        Next c
+        Call MMF銘柄_差分まとめ数値(CDbl(stateG(0)) + CDbl(stateS(0)), CDbl(proof(2)))
+        Set newSummary = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+        created.Add newSummary: newSummary.Name = "MMF_TMP_M" & Format$(n, "0000")
+        For Each mode In Array("年次", "月次", "明細")
+            newSummary.Range("K5").Value2 = CStr(mode)
+            If Not MMF口座_まとめ更新(True, Nothing, newGen, newSpec, newSummary) Then Err.Raise vbObjectError + 975, , "新規まとめ試算に失敗しました。"
+            Call MMF銘柄_差分まとめ行照合(newGen, newSpec, newSummary)
+        Next mode
     Next key
     If backupFolder <> "" Then
         Set review = MMF銘柄_シート(REVIEW_SHEET): Set scopeWs = MMF銘柄_シート("原本取込範囲")
@@ -3910,6 +3948,24 @@ Private Function MMF銘柄_限定新規候補(ByVal scope As Collection, ByVal t
     Set MMF銘柄_限定新規候補 = result
 End Function
 
+Private Function MMF銘柄_限定新規試算選択(ByVal candidates As Collection, ByVal ix As Worksheet) As Object
+    Dim result As Object, item As Variant, code As String
+    Set result = CreateObject("Scripting.Dictionary")
+    For Each item In candidates
+        If CStr(item(7)) = "期首ゼロ新規候補・未登録" Then
+            code = MMF銘柄_選択キー(item(0))
+            If MsgBox(MMF銘柄_選択キー(item(1)) & " (" & code & ")" & vbCrLf & _
+                "両口座の期首数量・取得費がゼロで最初の買付から全資料が揃い、移管がないことを確認済みですか？" & vbCrLf & _
+                "はい：既存銘柄と一緒に試算／いいえ：対象外のまま", vbYesNo + vbDefaultButton2 + vbQuestion) = vbYes Then
+                result.Add code, Array(MMF銘柄_選択キー(item(1)), CStr(item(2)), CDbl(item(4)), CLng(item(6)))
+            End If
+        End If
+    Next item
+    If ix.Cells(ix.Rows.Count, "A").End(xlUp).Row - FIRST_INDEX + 1 + result.Count > MAX_SECURITIES Then _
+        Err.Raise vbObjectError + 975, , "新規銘柄を含む試算上限を超過しています。"
+    Set MMF銘柄_限定新規試算選択 = result
+End Function
+
 Public Sub MMF銘柄_限定追加比較()
     Call MMF銘柄_限定追加比較本体(False)
 End Sub
@@ -3933,6 +3989,7 @@ Private Sub MMF銘柄_限定追加比較本体(ByVal calculateTrial As Boolean, 
     Dim history As Collection, historyWs As Worksheet, historyData() As Variant, v As Variant, oldOrder As Boolean
     Dim trialCount As Long, backupFolder As String, exportPath As String
     Dim newCandidates As Collection, newWs As Worksheet, newData() As Variant, ix As Worksheet
+    Dim newProof As Object, historyPicked As Object, selectedCode As Variant
     If mBusy Then Exit Sub
     On Error GoTo Failed
     If calculateTrial Then
@@ -4037,9 +4094,18 @@ Private Sub MMF銘柄_限定追加比較本体(ByVal calculateTrial As Boolean, 
         If exportCopy And newCandidates.Count > 0 Then
             If MsgBox("今回の複製は登録済み銘柄のみ対象です。対象外・新規銘柄 " & newCandidates.Count & " 件は登録せず、別表に表示します。続行しますか？", vbYesNo + vbDefaultButton2 + vbExclamation) <> vbYes Then GoTo Finish
         End If
-        Set history = MMF銘柄_限定履歴候補(trades, picked, endDay)
+        Set newProof = CreateObject("Scripting.Dictionary")
+        If Not exportCopy Then Set newProof = MMF銘柄_限定新規試算選択(newCandidates, ix)
+        Set historyPicked = CreateObject("Scripting.Dictionary")
+        For Each selectedCode In picked.Keys
+            historyPicked.Add CStr(selectedCode), True
+        Next selectedCode
+        For Each selectedCode In newProof.Keys
+            historyPicked.Add CStr(selectedCode), True
+        Next selectedCode
+        Set history = MMF銘柄_限定履歴候補(trades, historyPicked, endDay)
         Set history = MMF銘柄_限定指定確認(history)
-        Set trialResults = MMF銘柄_限定追加試算(trades, openings, scope, picked, startDay, endDay, history, sourceEnd, backupFolder, exportPath)
+        Set trialResults = MMF銘柄_限定追加試算(trades, openings, scope, picked, startDay, endDay, history, sourceEnd, backupFolder, exportPath, newProof)
         For Each item In trialResults
             trialCount = trialCount + CLng(item(3))
         Next item
@@ -4069,6 +4135,9 @@ Private Sub MMF銘柄_限定追加比較本体(ByVal calculateTrial As Boolean, 
             For c = 1 To 8
                 newData(r, c) = item(c - 1)
             Next c
+            If Not newProof Is Nothing Then
+                If newProof.Exists(MMF銘柄_選択キー(item(0))) Then newData(r, 8) = "新規取得費試算済・未登録"
+            End If
         Next item
         With newWs
             .Name = "対象外・新規銘柄候補"
@@ -10128,6 +10197,17 @@ Public Function MMF銘柄_対象選択自己試験() As String
     If MMF銘柄_限定新規状態("新規候補", False, "取込対象", 0#, 1, 1, True) <> "過去保有・取得費確認が必要" Then GoTo Failed
     If MMF銘柄_限定新規状態("新規候補", False, "取込対象", 0#, 0, 1, False) <> "取引・口座・数量要確認" Then GoTo Failed
     If MMF銘柄_限定新規状態("銘柄識別要確認", False, "取込対象", 0#, 0, 1, True) <> "銘柄識別要確認" Then GoTo Failed
+    stage = "scoped_mixed_history"
+    Dim mixPicked As Object, mixSource As New Collection, mixHistory As Collection
+    Set mixPicked = CreateObject("Scripting.Dictionary"): mixPicked.Add "A|USD", True: mixPicked.Add "NEW|USD", True
+    tx(0) = "A|USD": tx(4) = c: tx(21) = c
+    mixSource.Add tx
+    tx(0) = "NEW|USD": tx(1) = "New": tx(10) = Empty
+    mixSource.Add tx
+    Set mixHistory = MMF銘柄_限定履歴候補(mixSource, mixPicked, b)
+    If mixHistory.Count <> 2 Then GoTo Failed
+    item = mixHistory(2)
+    If item(0) <> "NEW|USD" Or Not IsEmpty(item(10)) Or item(11) <> "TTS" Then GoTo Failed
     stage = "scope_general_unit_snapshot"
     ws.Cells.Clear
     ws.Range("K8").Value2 = "更新済み"
