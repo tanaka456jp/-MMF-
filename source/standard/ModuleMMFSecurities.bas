@@ -9710,6 +9710,26 @@ Public Function MMF銘柄_対象選択自己試験() As String
     rejected = (Err.Number <> 0): Err.Clear
     On Error GoTo Failed
     If Not rejected Then GoTo Failed
+    stage = "scoped_delta_reimport"
+    Dim evidenceRows As Collection, sourceRows As New Collection, savedRows As New Collection
+    Set picked = CreateObject("Scripting.Dictionary"): picked.Add "A|USD", True
+    tx(20) = "一般口座（参考）": tx(4) = b: tx(21) = b
+    sourceRows.Add tx
+    savedRows.Add MMF銘柄_限定履歴行(tx)
+    tx(4) = c: tx(21) = c
+    sourceRows.Add tx
+    Set evidenceRows = MMF銘柄_限定履歴候補(sourceRows, picked, b)
+    If evidenceRows.Count <> 1 Then GoTo Failed
+    savedRows.Add evidenceRows(1)
+    Set compared = MMF銘柄_限定比較行(sourceRows, savedRows, picked, b, c)
+    item = compared(1)
+    If item(1) <> 2 Or item(2) <> 0 Or item(3) <> 0 Or item(4) <> 0 Then GoTo Failed
+    If Not MMF銘柄_限定比較順一致(sourceRows, savedRows, picked, b, c) Then GoTo Failed
+    On Error Resume Next
+    Set evidenceRows = MMF銘柄_限定履歴候補(sourceRows, picked, c)
+    rejected = (Err.Number <> 0): Err.Clear
+    On Error GoTo Failed
+    If Not rejected Then GoTo Failed
     stage = "scope_general_unit_snapshot"
     ws.Cells.Clear
     ws.Range("K8").Value2 = "更新済み"
