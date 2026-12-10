@@ -3566,6 +3566,7 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
     Dim ledgers As Object, appended As Object, review As Worksheet, scopeWs As Worksheet, scopeTrial As Worksheet
     Dim backupPath As String, summaryCount As Long, oldCalculation As XlCalculation, tempName As String
     Dim oldResults As Object, record As Variant, sheetKey As Variant
+    Dim fxJournalOwned As Boolean, fxRestoreFailed As Boolean
     Dim created As New Collection, results As New Collection, rows As Collection, added As Collection
     Dim additions As Object, starts As Object, ends As Object, expected As Object, sourceStartQty As Object
     Dim item As Variant, key As Variant, code As String, acct As String, row As Variant, opening As Variant
@@ -3653,6 +3654,8 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
             If oldLast >= 12 Then oldResults.Add ws.Name, Array(oldLast, ws.Range("K12:Y" & oldLast).Value2)
         Next c
     Next r
+    Call MMF為替_限定保全開始
+    fxJournalOwned = True
     Call MMF銘柄_限定必要為替(history)
     For Each sheetKey In oldResults.Keys
         Set ws = MMF銘柄_シート(CStr(sheetKey))
@@ -3734,11 +3737,26 @@ Finish:
             Err.Clear: trial.Delete
             If Err.Number <> 0 Then cleanupFailed = True
         Next trial
+        ' The copy has its own new cache; restore the caller even on success.
+        If fxJournalOwned Then
+            Err.Clear
+            Call MMF為替_限定保全復元
+            If Err.Number <> 0 Then fxRestoreFailed = True
+            For Each sheetKey In oldResults.Keys
+                Err.Clear
+                Set ws = MMF銘柄_シート(CStr(sheetKey))
+                record = oldResults(sheetKey)
+                ws.Calculate
+                Call MMF銘柄_差分保全配列(record(1), ws.Range("K12:Y" & CLng(record(0))).Value2)
+                If Err.Number <> 0 Then fxRestoreFailed = True
+            Next sheetKey
+        End If
         template.Visible = oldVisibility
         Application.Calculation = oldCalculation
         Application.DisplayAlerts = oldAlerts: Application.ScreenUpdating = oldScreen
     End If
     On Error GoTo 0
+    If fxRestoreFailed Then Err.Raise vbObjectError + 975, , "為替・過年度計算の復元確認に失敗しました。元ブックを保存せず閉じてください。"
     If cleanupFailed Then Err.Raise vbObjectError + 975, , "一時シートの削除に失敗しました。保存せず終了してください。"
     If message <> "" Then Err.Raise vbObjectError + 975, , message
     Set MMF銘柄_限定追加試算 = results
