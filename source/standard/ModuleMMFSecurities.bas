@@ -3858,8 +3858,11 @@ Private Sub MMF銘柄_限定複製履歴(ByVal review As Worksheet, ByVal histor
             If r <= oldLast Then
                 Call MMF銘柄_差分セル照合(target.Cells(r, c + 1), review.Cells(r, c + 1).Value2)
             Else
-                item = history(r - oldLast)
-                Call MMF銘柄_差分セル照合(target.Cells(r, c + 1), item(c))
+                item = history(r - oldLast): v = item(c)
+                If VarType(v) = vbString Then
+                    If Len(CStr(v)) = 0 Then v = Empty
+                End If
+                Call MMF銘柄_差分セル照合(target.Cells(r, c + 1), v)
             End If
         Next c
         combined.Add fields
