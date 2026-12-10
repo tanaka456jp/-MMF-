@@ -3382,17 +3382,23 @@ Private Function MMF銘柄_限定比較順一致(ByVal trades As Collection, ByV
 End Function
 
 Private Function MMF銘柄_限定追加入力(ByVal item As Variant) As Variant
-    Dim row As Variant, ccy As String, buy As Double, sell As Double, yen As Double, amount As Double
+    Dim row As Variant, ccy As String, buy As Double, sell As Double, yen As Double, amount As Double, rate As Double
     ccy = CStr(item(2)): buy = MMF銘柄_数値(item(6)): sell = MMF銘柄_数値(item(8))
-    amount = MMF銘柄_数値(item(9)): yen = MMF銘柄_数値(item(10))
-    If (buy > 0#) = (sell > 0#) Or amount <= 0# Then Err.Raise vbObjectError + 975, , "追加取引の数量・金額が不正です。"
+    amount = MMF銘柄_数値(item(9)): yen = MMF銘柄_数値(item(10)): rate = MMF銘柄_数値(item(12))
+    If Not ccy Like "[A-Z][A-Z][A-Z]" Or buy < 0# Or sell < 0# Or (buy > 0#) = (sell > 0#) Or amount <= 0# Or yen < 0# Or rate < 0# Then _
+        Err.Raise vbObjectError + 975, , "追加取引の数量・金額・通貨が不正です。"
     If ccy = "JPY" Then
-        If yen <> 0# And yen <> amount Then Err.Raise vbObjectError + 975, , "円建て取引の金額が不一致です。"
+        If (yen <> 0# And yen <> amount) Or (rate <> 0# And rate <> 1#) Then Err.Raise vbObjectError + 975, , "円建て取引の金額が不一致です。"
         yen = amount
-    ElseIf yen <= 0# Then
-        Err.Raise vbObjectError + 975, , "追加試算には確認済み円貨額が必要です。為替の未確定額を採用しません。"
     End If
-    row = Array(MMF銘柄_差分日(item(4)), CStr(item(5)), Empty, Empty, Empty, amount, yen, Empty, Empty, item(13))
+    row = Array(MMF銘柄_差分日(item(4)), CStr(item(5)), Empty, Empty, Empty, amount, Empty, Empty, Empty, item(13))
+    If yen > 0# Then
+        row(6) = yen
+    ElseIf rate > 0# Then
+        row(8) = rate
+    Else
+        row(7) = IIf(sell > 0#, "TTB", "TTS")
+    End If
     If buy > 0# Then
         row(2) = buy
         If MMF銘柄_数値(item(7)) > 0# Then row(3) = item(7)
@@ -3404,7 +3410,7 @@ Private Function MMF銘柄_限定追加入力(ByVal item As Variant) As Variant
 End Function
 
 ' Prepare the same 23-column evidence record used by the registered review.
-' Caller must first complete the scoped comparison and the confirmed-amount trial.
+' Preserve blank yen for foreign-currency settlement; the ordinary ledger calculates it.
 Private Function MMF銘柄_限定履歴行(ByVal item As Variant) As Variant
     Dim row As Variant, receipt As Double, acct As String, ccy As String
     row = MMF銘柄_限定追加入力(item)
@@ -3414,7 +3420,7 @@ Private Function MMF銘柄_限定履歴行(ByVal item As Variant) As Variant
     If MMF銘柄_選択キー(item(16)) = "" Or MMF銘柄_数値(item(17)) < 6# Then _
         Err.Raise vbObjectError + 975, , "追加明細の原本行が不正です。"
     If CStr(item(20)) <> acct & "（参考）" Then Err.Raise vbObjectError + 975, , "追加明細の原本口座が不一致です。"
-    If MMF銘柄_差分入力状態(ccy, acct, CDbl(row(5)), CDbl(row(6)), CStr(row(7)), MMF銘柄_数値(row(8)), "確認済") <> "入力確認済候補" Then _
+    If MMF銘柄_差分入力状態(ccy, acct, CDbl(row(5)), MMF銘柄_数値(row(6)), CStr(row(7)), MMF銘柄_数値(row(8)), "確認済") <> "入力確認済候補" Then _
         Err.Raise vbObjectError + 975, , "追加明細の金額・為替条件が不正です。"
     MMF銘柄_限定履歴行 = Array(MMF銘柄_選択キー(item(0)), MMF銘柄_選択キー(item(1)), ccy, acct, _
         row(0), row(1), row(2), row(3), row(4), row(5), row(6), row(7), row(8), MMF銘柄_選択キー(row(9)), _
@@ -3432,6 +3438,38 @@ Private Function MMF銘柄_限定履歴候補(ByVal trades As Collection, ByVal 
     If result.Count = 0 Then Err.Raise vbObjectError + 975, , "追加履歴候補がありません。"
     Set MMF銘柄_限定履歴候補 = result
 End Function
+
+' Use the existing annual acquisition routine on a disposable input-only sheet.
+' Public FX data is cached in ThisWorkbook; no customer ledger or source file is saved.
+Private Sub MMF銘柄_限定必要為替(ByVal history As Collection)
+    Dim wb As Workbook, ws As Worksheet, item As Variant, data() As Variant, r As Long, msg As String, no As Long
+    Dim needsFX As Boolean
+    On Error GoTo Failed
+    For Each item In history
+        If CStr(item(2)) <> "JPY" And MMF銘柄_数値(item(10)) = 0# And MMF銘柄_数値(item(12)) = 0# Then needsFX = True
+    Next item
+    If Not needsFX Then Exit Sub
+    ReDim data(1 To history.Count, 1 To 13)
+    For Each item In history
+        r = r + 1
+        data(r, 1) = r
+        data(r, 3) = item(2): data(r, 5) = item(4)
+        data(r, 11) = item(10): data(r, 12) = item(11): data(r, 13) = item(12)
+    Next item
+    Set wb = Application.Workbooks.Add(xlWBATWorksheet)
+    Set ws = wb.Worksheets(1)
+    ws.Name = "追加為替確認（作業用）"
+    ws.Range("A5").Resize(history.Count, 13).Value2 = data
+    Call MMF為替_必要年取得(ws)
+    wb.Close SaveChanges:=False
+    Exit Sub
+Failed:
+    no = Err.Number: msg = Err.Description
+    On Error Resume Next
+    If Not wb Is Nothing Then wb.Close SaveChanges:=False
+    On Error GoTo 0
+    Err.Raise no, , msg
+End Sub
 
 ' Rebuild each account from the confirmed opening and original inputs, then verify a true append.
 ' The source workbook is never saved. Temporary sheets are always removed.
@@ -3513,6 +3551,7 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
         Application.Calculation = xlCalculationManual
         Call MMF銘柄_差分バックアップ(backupFolder, backupPath)
     End If
+    Call MMF銘柄_限定必要為替(history)
     template.Visible = xlSheetVisible
     For Each key In picked.Keys
         code = CStr(key): hit = MMF銘柄_範囲行検索(ix, code)
@@ -3709,8 +3748,8 @@ Private Sub MMF銘柄_限定追加比較本体(ByVal calculateTrial As Boolean, 
     If mBusy Then Exit Sub
     On Error GoTo Failed
     If calculateTrial Then
-        If MsgBox("既存期間を含む更新原本の追加明細について、口座・円貨額（費用反映済み）・取引順を確認しましたか？" & vbCrLf & _
-            "通常売買のみ。元ブックは保存せず、取得費の参考試算を別ブックに表示します。", vbYesNo + vbDefaultButton2 + vbQuestion) <> vbYes Then Exit Sub
+        If MsgBox("既存期間を含む更新原本の追加明細について、口座・原本金額（費用反映済み）・取引順を確認しましたか？" & vbCrLf & _
+            "外貨決済で円貨額が空欄の場合は既存年次為替データのTTS／TTBを使用します。通常売買のみ。元ブックは保存しません。", vbYesNo + vbDefaultButton2 + vbQuestion) <> vbYes Then Exit Sub
     End If
     If exportCopy Then
         If ThisWorkbook.Path = "" Or ThisWorkbook.ReadOnly Or ThisWorkbook.FileFormat <> xlOpenXMLWorkbookMacroEnabled Then _
@@ -3864,7 +3903,7 @@ Private Sub MMF銘柄_限定追加比較本体(ByVal calculateTrial As Boolean, 
         With historyWs
             .Name = "限定追加履歴候補"
             .Range("A1").Value2 = "追加履歴候補（元台帳未反映・申告不可）"
-            .Range("A2").Value2 = "口座・円貨額・取引順の利用者確認と試算結果をもとに生成。正式な追記ではありません。"
+            .Range("A2").Value2 = "口座・原本金額・取引順の確認と試算結果をもとに生成。円貨額空欄は為替区分／指定レートで計算。正式な追記ではありません。"
             .Range("A4:W4").Value2 = review.Range("A4:W4").Value2
             .Range("A5").Resize(history.Count, 23).Value2 = historyData
             .Range("E5:E" & history.Count + 4).NumberFormat = "yyyy/mm/dd"
@@ -9781,14 +9820,22 @@ Public Function MMF銘柄_対象選択自己試験() As String
     item = MMF銘柄_限定追加入力(tx)
     If item(2) <> 10# Or item(6) <> 10# Or item(8) <> 1# Then GoTo Failed
     tx(2) = "USD": tx(10) = Empty
-    On Error Resume Next
     item = MMF銘柄_限定追加入力(tx)
-    rejected = (Err.Number <> 0): Err.Clear
-    On Error GoTo Failed
-    If Not rejected Then GoTo Failed
+    If Not IsEmpty(item(6)) Or item(7) <> "TTS" Or Not IsEmpty(item(8)) Then GoTo Failed
+    tx(5) = "累投"
+    item = MMF銘柄_限定追加入力(tx)
+    If item(7) <> "TTS" Then GoTo Failed
+    tx(5) = "売": tx(6) = Empty: tx(7) = Empty: tx(8) = 10#
+    item = MMF銘柄_限定追加入力(tx)
+    If item(7) <> "TTB" Or item(4) <> 10# Then GoTo Failed
+    tx(12) = 145.5
+    item = MMF銘柄_限定追加入力(tx)
+    If item(8) <> 145.5 Or Not IsEmpty(item(7)) Or Not IsEmpty(item(6)) Then GoTo Failed
+    tx(5) = "買": tx(6) = 10#: tx(7) = 1#: tx(8) = Empty
     tx(10) = 1500#
     item = MMF銘柄_限定追加入力(tx)
-    If item(6) <> 1500# Or Not IsEmpty(item(8)) Then GoTo Failed
+    If item(6) <> 1500# Or Not IsEmpty(item(8)) Or Not IsEmpty(item(7)) Then GoTo Failed
+    tx(12) = Empty
     stage = "scoped_delta_history"
     tx(0) = "A|USD": tx(2) = "USD": tx(3) = "一般口座": tx(4) = c: tx(21) = c
     tx(10) = 1500#: tx(13) = "'=literal": tx(16) = "'synthetic": tx(17) = 6
