@@ -706,21 +706,7 @@ public static class MmfFxPathIdentity {
         $macro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaSyntheticScopedExportSelfTest"
         $result = [string]$excel.Run($macro, [int]$stepNo)
         if ($result -cmatch '^FAIL_[a-z]+_-?[0-9]+
-
-} catch {
-    # Never log worksheet contents, paths from client data, or raw COM messages.
-    throw ('MMF Excel smoke failed at stage: ' + $stage + '; HRESULT: ' + $_.Exception.HResult)
-} finally {
-    if ($null -ne $sourceFixture) { try { $sourceFixture.Close($false) } catch {} }
-    if ($null -ne $book) { try { $book.Close($false) } catch {} }
-    if ($null -ne $excel) {
-        try { $excel.Quit() } catch {}
-        $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($excel)
-    }
-    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
-    if ((Get-FileHash -LiteralPath $template -Algorithm SHA256).Hash -ne $hash) { throw 'Original template hash changed' }
-}
-Write-Output 'MMF_EXCEL_SMOKE=PASS'
+$
 ) {
             $stage = 'scoped ' + $result
             throw 'Scoped export regression failed'
@@ -742,21 +728,7 @@ Write-Output 'MMF_EXCEL_SMOKE=PASS'
         $result = [string]$excel.Run($macro, [int]$stepNo)
         if ($result -cne 'PASS') {
             if ($result -cmatch '^FAIL_-?[0-9]+
-
-} catch {
-    # Never log worksheet contents, paths from client data, or raw COM messages.
-    throw ('MMF Excel smoke failed at stage: ' + $stage + '; HRESULT: ' + $_.Exception.HResult)
-} finally {
-    if ($null -ne $sourceFixture) { try { $sourceFixture.Close($false) } catch {} }
-    if ($null -ne $book) { try { $book.Close($false) } catch {} }
-    if ($null -ne $excel) {
-        try { $excel.Quit() } catch {}
-        $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($excel)
-    }
-    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
-    if ((Get-FileHash -LiteralPath $template -Algorithm SHA256).Hash -ne $hash) { throw 'Original template hash changed' }
-}
-Write-Output 'MMF_EXCEL_SMOKE=PASS'
+$
 ) { $stage += ': ' + $result }
             throw 'Scoped read-only verification failed'
         }
