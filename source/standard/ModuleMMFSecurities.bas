@@ -3565,6 +3565,7 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
     Dim ix As Worksheet, template As Worksheet, ws As Worksheet, trial As Worksheet, openingWs As Worksheet
     Dim ledgers As Object, appended As Object, review As Worksheet, scopeWs As Worksheet, scopeTrial As Worksheet
     Dim backupPath As String, summaryCount As Long, oldCalculation As XlCalculation, tempName As String
+    Dim oldResults As Object, record As Variant, sheetKey As Variant
     Dim created As New Collection, results As New Collection, rows As Collection, added As Collection
     Dim additions As Object, starts As Object, ends As Object, expected As Object, sourceStartQty As Object
     Dim item As Variant, key As Variant, code As String, acct As String, row As Variant, opening As Variant
@@ -3639,7 +3640,27 @@ Private Function MMF銘柄_限定追加試算(ByVal trades As Collection, ByVal 
         Application.Calculation = xlCalculationManual
         Call MMF銘柄_差分バックアップ(backupFolder, backupPath)
     End If
+    ' Capture registered ledger calculation cells before the annual cache can change.
+    Set oldResults = CreateObject("Scripting.Dictionary")
+    For r = FIRST_INDEX To ix.Cells(ix.Rows.Count, "A").End(xlUp).Row
+        For c = 4 To 5
+            Set ws = MMF銘柄_シート(CStr(ix.Cells(r, c).Value2))
+            If ws Is Nothing Then Err.Raise vbObjectError + 975, , "既存口座台帳がありません。"
+            oldLast = 11
+            For n = 1 To 10
+                oldLast = Application.Max(oldLast, ws.Cells(ws.Rows.Count, n).End(xlUp).Row)
+            Next n
+            If oldLast >= 12 Then oldResults.Add ws.Name, Array(oldLast, ws.Range("K12:Y" & oldLast).Value2)
+        Next c
+    Next r
     Call MMF銘柄_限定必要為替(history)
+    For Each sheetKey In oldResults.Keys
+        Set ws = MMF銘柄_シート(CStr(sheetKey))
+        record = oldResults(sheetKey)
+        ws.Calculate
+        Call MMF銘柄_差分保全配列(record(1), ws.Range("K12:Y" & CLng(record(0))).Value2)
+    Next sheetKey
+    n = 0
     template.Visible = xlSheetVisible
     For Each key In picked.Keys
         code = CStr(key): hit = MMF銘柄_範囲行検索(ix, code)
