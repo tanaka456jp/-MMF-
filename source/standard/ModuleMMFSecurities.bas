@@ -3850,6 +3850,66 @@ Private Function MMF銘柄_限定複製範囲(ByVal original As Worksheet, ByVal
     Set MMF銘柄_限定複製範囲 = target
 End Function
 
+' Distinguish genuinely new securities from previously excluded holdings.
+' Zero opening and no old-period trades are necessary, not sufficient, for registration.
+Private Function MMF銘柄_限定新規状態(ByVal identity As String, ByVal priorScope As Boolean, _
+        ByVal sourceStatus As String, ByVal openingQty As Double, ByVal beforeCount As Long, _
+        ByVal laterCount As Long, ByVal validRows As Boolean) As String
+    If priorScope Then
+        MMF銘柄_限定新規状態 = "従前対象外・選択と期首確認が必要"
+    ElseIf identity <> "新規候補" Then
+        MMF銘柄_限定新規状態 = "銘柄識別要確認"
+    ElseIf sourceStatus <> "取込対象" Then
+        MMF銘柄_限定新規状態 = "通常計算対象外・個別確認"
+    ElseIf Abs(openingQty) > 0.000001 Or beforeCount > 0 Then
+        MMF銘柄_限定新規状態 = "過去保有・取得費確認が必要"
+    ElseIf laterCount = 0 Or Not validRows Then
+        MMF銘柄_限定新規状態 = "取引・口座・数量要確認"
+    Else
+        MMF銘柄_限定新規状態 = "期首ゼロ新規候補・未登録"
+    End If
+End Function
+
+Private Function MMF銘柄_限定新規候補(ByVal scope As Collection, ByVal trades As Collection, _
+        ByVal picked As Object, ByVal scopeWs As Worksheet, ByVal ix As Worksheet, ByVal endDay As Double) As Collection
+    Dim result As New Collection, item As Variant, tx As Variant, code As String, label As String, ccy As String
+    Dim beforeCount As Long, laterCount As Long, validRows As Boolean, identity As String, acct As String
+    Dim generalQty As Double, specialQty As Double, delta As Double, status As String, oldScope As Boolean
+    For Each item In scope
+        code = MMF銘柄_範囲行キー(item, True)
+        If Not picked.Exists(code) Then
+            label = MMF銘柄_選択キー(item(1)): ccy = CStr(item(4))
+            oldScope = (MMF銘柄_限定範囲行(scopeWs, code) <> 0)
+            identity = MMF銘柄_新規識別(ix, code, label, ccy)
+            beforeCount = 0: laterCount = 0: validRows = True: generalQty = 0#: specialQty = 0#
+            For Each tx In trades
+                If MMF銘柄_選択キー(tx(0)) = code Then
+                    If MMF銘柄_差分日(tx(4)) <= endDay Then
+                        beforeCount = beforeCount + 1
+                    Else
+                        laterCount = laterCount + 1
+                        acct = CStr(tx(3))
+                        delta = MMF銘柄_数値(tx(6)) - MMF銘柄_数値(tx(8))
+                        If acct = "一般口座" Then
+                            generalQty = generalQty + delta
+                            If generalQty < -0.000001 Then validRows = False
+                        ElseIf acct = "特定口座" Then
+                            specialQty = specialQty + delta
+                            If specialQty < -0.000001 Then validRows = False
+                        Else
+                            validRows = False
+                        End If
+                    End If
+                End If
+            Next tx
+            If Abs(generalQty + specialQty - CDbl(item(6))) > 0.000001 Then validRows = False
+            status = MMF銘柄_限定新規状態(identity, oldScope, CStr(item(7)), CDbl(item(5)), beforeCount, laterCount, validRows)
+            result.Add Array("'" & code, "'" & label, ccy, item(5), item(6), beforeCount, laterCount, status)
+        End If
+    Next item
+    Set MMF銘柄_限定新規候補 = result
+End Function
+
 Public Sub MMF銘柄_限定追加比較()
     Call MMF銘柄_限定追加比較本体(False)
 End Sub
@@ -3872,6 +3932,7 @@ Private Sub MMF銘柄_限定追加比較本体(ByVal calculateTrial As Boolean, 
     Dim trialResults As Collection, trialWs As Worksheet, trialData() As Variant
     Dim history As Collection, historyWs As Worksheet, historyData() As Variant, v As Variant, oldOrder As Boolean
     Dim trialCount As Long, backupFolder As String, exportPath As String
+    Dim newCandidates As Collection, newWs As Worksheet, newData() As Variant, ix As Worksheet
     If mBusy Then Exit Sub
     On Error GoTo Failed
     If calculateTrial Then
@@ -3943,6 +4004,9 @@ Private Sub MMF銘柄_限定追加比較本体(ByVal calculateTrial As Boolean, 
             available.Add code, MMF銘柄_選択キー(item(1))
         End If
     Next item
+    Set ix = MMF銘柄_一覧取得()
+    If ix Is Nothing Then Err.Raise vbObjectError + 975, , "既存銘柄一覧がありません。"
+    Set newCandidates = MMF銘柄_限定新規候補(scope, trades, picked, scopeWs, ix, endDay)
     Set result = MMF銘柄_限定比較行(trades, prior, picked, startDay, endDay)
     oldOrder = MMF銘柄_限定比較順一致(trades, prior, picked, startDay, endDay)
     ReDim data(1 To result.Count, 1 To 7)
@@ -3970,6 +4034,9 @@ Private Sub MMF銘柄_限定追加比較本体(ByVal calculateTrial As Boolean, 
         Next r
         If Not oldOrder Then _
             Err.Raise vbObjectError + 975, , "既存期間の銘柄別取引順が異なるため追加試算を中止します。"
+        If exportCopy And newCandidates.Count > 0 Then
+            If MsgBox("今回の複製は登録済み銘柄のみ対象です。対象外・新規銘柄 " & newCandidates.Count & " 件は登録せず、別表に表示します。続行しますか？", vbYesNo + vbDefaultButton2 + vbExclamation) <> vbYes Then GoTo Finish
+        End If
         Set history = MMF銘柄_限定履歴候補(trades, picked, endDay)
         Set history = MMF銘柄_限定指定確認(history)
         Set trialResults = MMF銘柄_限定追加試算(trades, openings, scope, picked, startDay, endDay, history, sourceEnd, backupFolder, exportPath)
@@ -3993,6 +4060,28 @@ Private Sub MMF銘柄_限定追加比較本体(ByVal calculateTrial As Boolean, 
         .Range("A4:G" & result.Count + 4).AutoFilter
         .Protect Password:="1234", AllowFiltering:=True
     End With
+    If newCandidates.Count > 0 Then
+        Set newWs = report.Worksheets.Add(After:=ws)
+        ReDim newData(1 To newCandidates.Count, 1 To 8)
+        r = 0
+        For Each item In newCandidates
+            r = r + 1
+            For c = 1 To 8
+                newData(r, c) = item(c - 1)
+            Next c
+        Next item
+        With newWs
+            .Name = "対象外・新規銘柄候補"
+            .Range("A1").Value2 = "対象外・新規銘柄の確認（未登録・申告不可）"
+            .Range("A2").Value2 = "期首数量ゼロだけで取得費を確定しません。今回の複製には登録しません。"
+            .Range("A4:H4").Value2 = Array("銘柄コード", "銘柄名", "通貨", "原本期首数量", "原本期末数量", "既存期間以前の件数", "期間後件数", "確認状態")
+            .Range("A5").Resize(newCandidates.Count, 8).Value2 = newData
+            .Range("A4:H4").Interior.Color = RGB(31, 70, 95): .Range("A4:H4").Font.Color = vbWhite
+            .Columns("A:H").ColumnWidth = 20: .Columns("B").ColumnWidth = 35: .Columns("H").ColumnWidth = 48
+            .Range("A4:H" & newCandidates.Count + 4).AutoFilter
+            .Protect Password:="1234", AllowFiltering:=True
+        End With
+    End If
     If calculateTrial Then
         Set trialWs = report.Worksheets.Add(After:=ws)
         ReDim trialData(1 To trialResults.Count, 1 To 9)
@@ -10032,6 +10121,13 @@ Public Function MMF銘柄_対象選択自己試験() As String
     rejected = (Err.Number <> 0): Err.Clear
     On Error GoTo Failed
     If Not rejected Then GoTo Failed
+    stage = "scoped_new_security_policy"
+    If MMF銘柄_限定新規状態("新規候補", False, "取込対象", 0#, 0, 1, True) <> "期首ゼロ新規候補・未登録" Then GoTo Failed
+    If MMF銘柄_限定新規状態("新規候補", True, "取込対象", 0#, 0, 1, True) <> "従前対象外・選択と期首確認が必要" Then GoTo Failed
+    If MMF銘柄_限定新規状態("新規候補", False, "取込対象", 1#, 0, 1, True) <> "過去保有・取得費確認が必要" Then GoTo Failed
+    If MMF銘柄_限定新規状態("新規候補", False, "取込対象", 0#, 1, 1, True) <> "過去保有・取得費確認が必要" Then GoTo Failed
+    If MMF銘柄_限定新規状態("新規候補", False, "取込対象", 0#, 0, 1, False) <> "取引・口座・数量要確認" Then GoTo Failed
+    If MMF銘柄_限定新規状態("銘柄識別要確認", False, "取込対象", 0#, 0, 1, True) <> "銘柄識別要確認" Then GoTo Failed
     stage = "scope_general_unit_snapshot"
     ws.Cells.Clear
     ws.Range("K8").Value2 = "更新済み"
