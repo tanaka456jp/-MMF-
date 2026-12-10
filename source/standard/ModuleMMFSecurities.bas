@@ -3342,6 +3342,43 @@ Private Function MMF銘柄_限定比較行(ByVal trades As Collection, ByVal pri
     Set MMF銘柄_限定比較行 = result
 End Function
 
+' Quantity/count equality alone cannot prove that historical moving-average order is unchanged.
+' Keep the saved review order per security; ignore other securities and out-of-scope dates.
+Private Function MMF銘柄_限定比較順一致(ByVal trades As Collection, ByVal prior As Collection, _
+        ByVal picked As Object, ByVal startDay As Double, ByVal endDay As Double) As Boolean
+    Dim expected As Object, seen As Object, seq As Collection, item As Variant, key As Variant
+    Dim code As String, day As Double, pos As Long
+    Set expected = CreateObject("Scripting.Dictionary"): Set seen = CreateObject("Scripting.Dictionary")
+    For Each key In picked.Keys
+        Set seq = New Collection: expected.Add CStr(key), seq
+        seen.Add CStr(key), 0&
+    Next key
+    For Each item In prior
+        code = MMF銘柄_選択キー(item(0)): day = MMF銘柄_差分日(item(4))
+        If Not expected.Exists(code) Or day < startDay Or day > endDay Then Exit Function
+        Set seq = expected(code)
+        seq.Add MMF銘柄_限定比較鍵(item)
+    Next item
+    For Each item In trades
+        code = MMF銘柄_選択キー(item(0))
+        If expected.Exists(code) Then
+            day = MMF銘柄_差分日(item(4))
+            If day >= startDay And day <= endDay Then
+                Set seq = expected(code)
+                pos = CLng(seen(code)) + 1
+                If pos > seq.Count Then Exit Function
+                If CStr(seq(pos)) <> MMF銘柄_限定比較鍵(item) Then Exit Function
+                seen(code) = pos
+            End If
+        End If
+    Next item
+    For Each key In expected.Keys
+        Set seq = expected(key)
+        If CLng(seen(key)) <> seq.Count Then Exit Function
+    Next key
+    MMF銘柄_限定比較順一致 = True
+End Function
+
 Private Function MMF銘柄_限定追加入力(ByVal item As Variant) As Variant
     Dim row As Variant, ccy As String, buy As Double, sell As Double, yen As Double, amount As Double
     ccy = CStr(item(2)): buy = MMF銘柄_数値(item(6)): sell = MMF銘柄_数値(item(8))
@@ -3601,6 +3638,8 @@ Private Sub MMF銘柄_限定追加比較本体(ByVal calculateTrial As Boolean)
             If CStr(data(r, 7)) <> "件数照合一致・追加反映未承認" Then _
                 Err.Raise vbObjectError + 975, , "既存期間の差異があるため追加試算を中止します。"
         Next r
+        If Not MMF銘柄_限定比較順一致(trades, prior, picked, startDay, endDay) Then _
+            Err.Raise vbObjectError + 975, , "既存期間の銘柄別取引順が異なるため追加試算を中止します。"
         Set trialResults = MMF銘柄_限定追加試算(trades, openings, scope, picked, startDay, endDay)
     End If
     Set report = Workbooks.Add(xlWBATWorksheet): Set ws = report.Worksheets(1)
@@ -9427,6 +9466,25 @@ Public Function MMF銘柄_対象選択自己試験() As String
     Set compared = MMF銘柄_限定比較行(newRows, oldRows, picked, b, b)
     item = compared(1)
     If item(1) <> 2 Or item(2) <> 0 Or item(3) <> 1 Or item(4) <> 1 Then GoTo Failed
+    stage = "scoped_delta_order"
+    Set oldRows = New Collection: Set newRows = New Collection
+    tx(0) = "A|JPY": tx(4) = b: tx(21) = b: tx(6) = 10#
+    oldRows.Add tx
+    tx(6) = 20#: oldRows.Add tx: newRows.Add tx
+    tx(6) = 10#: newRows.Add tx
+    Set compared = MMF銘柄_限定比較行(newRows, oldRows, picked, b, b)
+    item = compared(1)
+    If item(1) <> 2 Or item(2) <> 0 Or item(3) <> 0 Then GoTo Failed
+    If MMF銘柄_限定比較順一致(newRows, oldRows, picked, b, b) Then GoTo Failed
+    Set newRows = New Collection
+    newRows.Add tx
+    tx(0) = "B|JPY": newRows.Add tx
+    tx(0) = "A|JPY": tx(6) = 20#: newRows.Add tx
+    tx(4) = c: tx(21) = c: newRows.Add tx
+    If Not MMF銘柄_限定比較順一致(newRows, oldRows, picked, b, b) Then GoTo Failed
+    Set newRows = New Collection
+    tx(4) = b: tx(21) = b: tx(6) = 10#: newRows.Add tx
+    If MMF銘柄_限定比較順一致(newRows, oldRows, picked, b, b) Then GoTo Failed
     stage = "scoped_delta_input"
     tx(0) = "A|JPY": tx(2) = "JPY"
     item = MMF銘柄_限定追加入力(tx)
