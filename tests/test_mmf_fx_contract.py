@@ -152,7 +152,7 @@ class FXContractTests(unittest.TestCase):
         self.assertIn('If Not existing.Exists(CStr(dayNo)) Then', loader)
         self.assertIn('Set sourceView = MMF原本_保護ビューで開く(tempPath, True)', loader)
         self.assertIn('If Not downloaded.ReadOnly Then', loader)
-        self.assertLess(loader.index('Call MMF原本_保護ビューを閉じる(sourceView)'), loader.index('If emptyHeader Then\n        wroteHeader = True'))
+        self.assertLess(loader.index('Call MMF原本_保護ビューを閉じる(sourceView)'), loader.index('Call MMF為替_限定保全記録(fx.Range(fx.Cells(3, 1), fx.Cells(4, lastCol)))'))
         self.assertNotIn('Application.Workbooks.Open(', loader)
         protected = (ROOT / "source/standard/ModuleMMFInput.bas").read_text(encoding="utf-8")
         self.assertIn('Optional ByVal allowProviderXls As Boolean = False', protected)
@@ -167,6 +167,29 @@ class FXContractTests(unittest.TestCase):
         transport = CODE.split("Private Function MMF為替_HTTP取得(", 1)[1].split("End Function", 1)[0]
         self.assertIn('murc-kawasesouba.jp/fx/xls/murc_', transport)
         self.assertIn('If errorNo = 0 And status = 200 Then', transport)
+
+    def test_scoped_fx_transaction_records_all_writes_before_mutation(self):
+        loader = CODE.split("Private Sub MMF為替_年データ追記(", 1)[1].split("End Sub", 1)[0]
+        for recorded, mutation in (
+            ("Call MMF為替_限定保全記録(fx.Range(fx.Cells(3, 1), fx.Cells(4, lastCol)))", "wroteHeader = True"),
+            ("Call MMF為替_限定保全記録(fx.Cells(destStart, 1).Resize(n, lastCol), True)", "wroteRows = True"),
+            ("Call MMF為替_限定保全記録(fx.Cells(CLng(fill(0)), CLng(fill(1))))", "wroteFill = wroteFill + 1"),
+        ):
+            self.assertLess(loader.index(recorded), loader.index(mutation))
+        master = CODE.split("Private Sub MMF為替_通貨マスタ追記(", 1)[1].split("End Sub", 1)[0]
+        self.assertLess(master.index("Call MMF為替_限定保全記録("), master.index("wrote = True"))
+        rollback = CODE.split("Public Sub MMF為替_限定保全復元()", 1)[1].split("End Sub", 1)[0]
+        self.assertIn("For i = mFXScopedJournal.Count To 1 Step -1", rollback)
+        self.assertIn("area.ClearContents", rollback)
+        self.assertIn("area.Cells(r, 1).NumberFormat = formats(r)", rollback)
+        self.assertIn("Application.CountA(area) <> 0", rollback)
+        record = CODE.split("Private Sub MMF為替_限定保全記録(", 1)[1].split("End Sub", 1)[0]
+        self.assertLess(record.index("Application.CountA(area) <> 0"), record.index("mFXScopedJournal.Add"))
+        securities = (ROOT / "source/standard/ModuleMMFSecurities.bas").read_text(encoding="utf-8")
+        scoped = securities.split("Private Function MMF銘柄_限定追加試算(", 1)[1].split("End Function", 1)[0]
+        self.assertLess(scoped.index("Call MMF為替_限定保全開始"), scoped.index("Call MMF銘柄_限定必要為替(history)"))
+        self.assertLess(scoped.index("Call MMF銘柄_差分複製出力("), scoped.index("Call MMF為替_限定保全復元"))
+        self.assertIn("If fxRestoreFailed Then Err.Raise", scoped)
 
     def test_ado_stream_closes_once_and_preserves_failure_stage(self):
         loader = CODE.split("Private Sub MMF為替_年データ追記(", 1)[1].split("End Sub", 1)[0]
