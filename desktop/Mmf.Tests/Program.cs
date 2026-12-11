@@ -486,3 +486,27 @@ Reject(()=>VbaBasis.Run(parityKey,new(0,0,0),new(BasisProfile.GeneralMmf,10,2),p
 Reject(()=>VbaBasis.Run(parityKey,new(0,0,0),new(BasisProfile.NomuraSpecificMmf,100,2),parityRows),"VBA account mismatch rejected");
 Reject(()=>VbaBasis.Run(paritySpecific,new(300,3,400),new(BasisProfile.NomuraSpecificMmf,100,2),
     [ParityFx(paritySpecific,Kind.Buy,200,331,1,parityDay,sameDate),ParityFx(paritySpecific,Kind.Sell,100,150,2,parityDay.AddDays(1),sameDate)]),"VBA conflicting same-day receipt rejected");
+
+var reportDir=Path.Combine(Path.GetTempPath(),"mmf-report-"+Guid.NewGuid());
+Directory.CreateDirectory(reportDir);
+try
+{
+    var reportBook=ReferenceReports.Build("report-customer",refSelection.Start,refSelection.End,referenceResult);
+    Check(reportBook.Pages.Count==2 && reportBook.Pages[0].Headers.SequenceEqual(new[]{"項目","一般口座","特定口座"}),"report summary separates general and specific");
+    Check(reportBook.Pages[0].Rows.Single(x=>x[0]=="1数量単位あたり参考単価（円）").SequenceEqual(new[]{"1数量単位あたり参考単価（円）","150","140"}),"report separate unit costs");
+    Check(reportBook.Pages[1].Rows.Length==2 && reportBook.Pages[1].Rows[0][3].Contains("原本行 1"),"report trade source preserved");
+    var reportFile=Path.Combine(reportDir,"report.xlsx");ReferenceReports.SaveExcel(reportBook,reportFile);
+    using(var wb=new XLWorkbook(reportFile))
+    {
+        Check(wb.Worksheets.Count==2 && wb.Worksheet("P001").Cell("A1").GetString().Contains("申告不可"),"report workbook warning every page");
+        Check(wb.Worksheet("P001").PageSetup.PaperSize==XLPaperSize.A4Paper && wb.Worksheet("P001").PageSetup.PageOrientation==XLPageOrientation.Portrait,"report workbook A4 portrait");
+        Check(wb.Worksheet("P001").Cell("B12").GetString()=="150" && !wb.Worksheet("P001").Cell("B12").HasFormula,"report literal exact decimal");
+    }
+    bool reportExistsRejected=false;
+    try{ReferenceReports.SaveExcel(reportBook,reportFile);}catch(IOException){reportExistsRejected=true;}
+    Check(reportExistsRejected,"report no overwrite");
+    var comparisonBook=ReferenceReports.BuildComparison("report-customer",parityDay,parityDay.AddDays(1),
+        new AccountSummary(parityKey,new(0,0,0),200,2,266.666m,133.333m,16.667m),parity);
+    Check(comparisonBook.Mode.Contains("丸め比較") && comparisonBook.Pages[0].Rows.Any(x=>x[1]=="133.34"),"report comparison isolated");
+    Reject(()=>ReferenceReports.Build("",refSelection.Start,refSelection.End,referenceResult),"report customer required");
+}finally{Directory.Delete(reportDir,true);}

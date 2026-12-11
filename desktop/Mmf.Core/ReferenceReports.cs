@@ -1,0 +1,142 @@
+using System.Globalization;
+using ClosedXML.Excel;
+namespace Mmf.Core;
+
+public record ReportPage(string Heading,string Security,string Currency,string Scope,string[] Headers,string[][] Rows);
+public record ReportBook(string Customer,string Period,string Mode,IReadOnlyList<ReportPage> Pages)
+{
+    public const string Warning="検証用・申告不可";
+}
+public static class ReferenceReports
+{
+    public static string N(decimal? x)=>x?.ToString("0.############################",CultureInfo.InvariantCulture)??"—";
+    static string Day(DateOnly? d)=>d?.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)??"—";
+    static string AccountName(Account a)=>a==Account.General?"一般口座":"特定口座";
+    static string Period(DateOnly start,DateOnly end)
+    {
+        if(start>end)throw new InvalidDataException("対象期間が不正です。");
+        return Day(start)+" ～ "+Day(end);
+    }
+    static ReportBook Book(string customer,string period,string mode,List<ReportPage> pages)
+    {
+        if(pages.Count is <1 or >500)throw new InvalidDataException("帳票は1～500ページの範囲で銘柄を選択してください。");
+        return new(WorkSnapshot.Customer(customer),period,mode,pages);
+    }
+    public static ReportBook Build(string customer,DateOnly start,DateOnly end,ReferenceResult result,SecurityKey? selected=null)
+    {
+        var accounts=result.Accounts.Where(a=>selected==null||a.Key.Security==selected).ToArray();
+        var pages=new List<ReportPage>();
+        foreach(var group in accounts.GroupBy(a=>a.Key.Security))
+        {
+            var g=group.Single(a=>a.Key.Account==Account.General);
+            var s=group.Single(a=>a.Key.Account==Account.Specific);
+            var key=group.Key;
+            string[] Line(string label,decimal? left,decimal? right)=>[label,N(left),N(right)];
+            pages.Add(new("銘柄別・口座別まとめ表",key.Name,key.Currency,"口座合算単価は表示しません。",
+                ["項目","一般口座","特定口座"],[
+                    Line("期首数量",g.Opening.Quantity,s.Opening.Quantity),
+                    Line("期首外貨取得費",g.Opening.ForeignCost,s.Opening.ForeignCost),
+                    Line("期首円貨取得費",g.Opening.YenCost,s.Opening.YenCost),
+                    Line("期末数量",g.Quantity,s.Quantity),
+                    Line("期末外貨取得費",g.ForeignCost,s.ForeignCost),
+                    Line("期末円貨取得費",g.YenCost,s.YenCost),
+                    Line("1数量単位あたり参考単価（円）",g.UnitCost,s.UnitCost),
+                    Line("期間内売却取得費（円）",g.SaleCost,s.SaleCost),
+                    Line("期間内参考損益（円）",g.Gain,s.Gain)]));
+            foreach(var account in group)
+            {
+                var rows=result.Details.Where(x=>x.Security==key.Name&&x.Currency==key.Currency&&x.Fx.Trade.Account==account.Key.Account).ToArray();
+                if(rows.Length==0)continue;
+                foreach(var chunk in rows.Chunk(5))
+                {
+                    var items=chunk.Select(x=>new[]{
+                        Day(x.Date)+"\n"+x.KindName+"\n数量 "+N(x.Fx.Trade.Quantity)+"\n受渡 "+Day(x.Fx.Trade.Receipt),
+                        "外貨 "+N(x.Fx.Trade.ForeignAmount)+"\n円貨 "+N(x.Yen)+"\n"+x.Fx.Type+" "+N(x.Rate)+"\n"+x.FxSource,
+                        "残高 "+N(x.Quantity)+"\n円簿価 "+N(x.YenCost)+"\n売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain),
+                        x.Fx.Trade.Source+"\n原本行 "+x.Fx.Trade.Row
+                    }).ToArray();
+                    pages.Add(new("取引明細",key.Name,key.Currency,account.AccountName,["約定日・取引","約定額・為替","残高・取得費（円）","原本出典"],items));
+                }
+            }
+        }
+        return Book(customer,Period(start,end),"丸め前参考計算",pages);
+    }
+    public static ReportBook BuildComparison(string customer,DateOnly start,DateOnly end,AccountSummary account,BasisResult result)
+    {
+        var key=account.Key.Security;var rule=result.Rule;
+        var scope=account.AccountName+" / "+rule.Profile+" / 基準数量 "+rule.Quote+" / 小数 "+rule.Decimals+" 桁";
+        var pages=new List<ReportPage>{
+            new("商品別取得費・比較表",key.Name,key.Currency,scope,["項目","既存VBA方式の参考値"],[
+                ["期首数量",N(account.Opening.Quantity)],["期首円貨取得費",N(account.Opening.YenCost)],["期末数量",N(result.Quantity)],
+                ["期末円貨取得費",N(result.YenCost)],["基準数量あたり参考単価（円）",N(result.ClosingUnit)],
+                ["期間内売却取得費（円）",N(result.Rows.Sum(x=>x.SaleCost??0))],["期間内参考損益（円）",N(result.Rows.Sum(x=>x.Gain??0))]])};
+        foreach(var chunk in result.Rows.Chunk(5))
+        {
+            pages.Add(new("商品別取得費・比較明細",key.Name,key.Currency,scope,["約定・受渡日","取引・円貨額","参考取得費・損益","原本出典"],
+                chunk.Select(x=>new[]{Day(x.Date)+"\n受渡 "+Day(x.Receipt),x.Kind+"\n数量 "+N(x.Trade.Quantity)+"\n円貨 "+N(x.YenAmount),
+                    "単価 "+N(x.SaleUnit)+"\n売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain)+"\n残高 "+N(x.Quantity)+"\n円簿価 "+N(x.YenCost),
+                    x.Trade.Source+"\n原本行 "+x.Trade.Row}).ToArray()));
+        }
+        return Book(customer,Period(start,end),"既存VBA商品別丸め比較・通常参考計算とは別",pages);
+    }
+    public static void SaveExcel(ReportBook book,string path)
+    {
+        if(!string.Equals(Path.GetExtension(path),".xlsx",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException(".xlsxを指定してください。");
+        if(File.Exists(path))throw new IOException("既存ファイルは上書きしません。");
+        var full=Path.GetFullPath(path);var temp=Path.Combine(Path.GetDirectoryName(full)!,Guid.NewGuid().ToString("N")+".xlsx");
+        try
+        {
+            using(var wb=new XLWorkbook())
+            {
+                int pageNumber=0;
+                foreach(var page in book.Pages)
+                {
+                    pageNumber++;
+                    var ws=wb.AddWorksheet("P"+pageNumber.ToString("000",CultureInfo.InvariantCulture));
+                    int cols=page.Headers.Length;
+                    void Banner(int row,string value,double height)
+                    {
+                        var range=ws.Range(row,1,row,cols);range.Merge();
+                        ws.Cell(row,1).Value=value;ws.Row(row).Height=height;
+                        range.Style.Alignment.WrapText=true;
+                    }
+                    Banner(1,ReportBook.Warning+" | "+page.Heading,30);
+                    Banner(2,"顧客："+book.Customer+" / "+book.Period,34);
+                    Banner(3,page.Security+" / "+page.Currency,40);
+                    Banner(4,book.Mode+" / "+page.Scope,40);
+                    for(int i=0;i<cols;i++)
+                    {
+                        ws.Column(i+1).Width=cols==4?24:cols==3?32:48;
+                        ws.Cell(5,i+1).Value=page.Headers[i];
+                    }
+                    var header=ws.Range(5,1,5,cols);header.Style.Fill.BackgroundColor=XLColor.FromHtml("#18334E");header.Style.Font.FontColor=XLColor.White;header.Style.Font.Bold=true;
+                    for(int row=0;row<page.Rows.Length;row++)
+                    {
+                        if(page.Rows[row].Length!=cols)throw new InvalidDataException("帳票列数が不正です。");
+                        for(int c=0;c<cols;c++)
+                        {
+                            // Literal strings: preserve decimal precision, never interpret formula-like sources.
+                            ws.Cell(row+6,c+1).Value=page.Rows[row][c];
+                        }
+                        ws.Row(row+6).Height=cols==4?105:34;
+                    }
+                    int last=5+page.Rows.Length;
+                    var data=ws.Range(1,1,last,cols);data.Style.Font.FontName="Yu Gothic UI";data.Style.Font.FontSize=10;
+                    data.Style.Alignment.WrapText=true;data.Style.Alignment.Vertical=XLAlignmentVerticalValues.Center;
+                    ws.Range(1,1,1,cols).Style.Font.Bold=true;ws.Range(1,1,1,cols).Style.Font.FontSize=15;
+                    ws.Range(6,1,last,cols).Style.Border.InsideBorder=XLBorderStyleValues.Thin;
+                    ws.Range(6,1,last,cols).Style.Border.OutsideBorder=XLBorderStyleValues.Thin;
+                    Banner(last+1,"検証用・申告不可 / 数値は精度保持の文字列 / "+pageNumber+" / "+book.Pages.Count,28);
+                    ws.PageSetup.PaperSize=XLPaperSize.A4Paper;
+                    ws.PageSetup.PageOrientation=XLPageOrientation.Portrait;
+                    ws.PageSetup.FitToPages(1,1);
+                    ws.PageSetup.PrintAreas.Add(ws.Range(1,1,last+1,cols).RangeAddress.ToString());
+                    ws.SheetView.FreezeRows(5);
+                }
+                wb.SaveAs(temp);
+            }
+            File.Move(temp,full,false);
+        }
+        finally{if(File.Exists(temp))File.Delete(temp);}
+    }
+}

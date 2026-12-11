@@ -591,6 +591,32 @@ public sealed class MainWindow : Window
     }
 
 
+
+    void ReportPreview(ReportBook book,Action back)
+    {
+        Frame(5,"A4縦の帳票プレビュー","検証用・申告不可。印刷／PDFはWindowsの印刷ダイアログからプリンターを選択します。Excelは別ファイルとして出力します。");
+        var panel=new StackPanel();content.Content=panel;
+        var status=new TextBlock{Text=book.Pages.Count+"ページ / "+book.Mode,TextWrapping=TextWrapping.Wrap};panel.Children.Add(status);
+        System.Windows.Documents.FixedDocument? doc=null;
+        try
+        {
+            doc=ReportPrint.Create(book);
+            panel.Children.Add(new System.Windows.Controls.DocumentViewer{Document=doc,Height=540});
+        }
+        catch(System.IO.InvalidDataException ex){status.Text=ex.Message;}
+        Action("印刷／PDF（Windows）",()=>{
+            try{if(doc!=null)ReportPrint.Print(doc);}
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or System.Printing.PrintSystemException or InvalidOperationException){status.Text="印刷できません："+ex.Message;}
+        },true).IsEnabled=doc!=null;
+        Action("Excel出力",()=>{
+            var file=new SaveFileDialog{Title="参考帳票の保存先",Filter="Excel (*.xlsx)|*.xlsx",FileName="取得費_検証用.xlsx",AddExtension=true,OverwritePrompt=true};
+            if(file.ShowDialog(this)!=true)return;
+            try{ReferenceReports.SaveExcel(book,file.FileName);status.Text="Excelを保存しました。";}
+            catch(Exception ex) when(ex is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or ArgumentException){status.Text="Excelを保存できませんでした。別のファイル名・保存先を確認してください。";}
+        });
+        Action("計算結果へ戻る",back);
+    }
+
     void BasisComparison(ReferenceResult result,AccountSummary account)
     {
         Frame(5,"既存VBAの商品別取得費との比較",account.Security+" / "+account.AccountName+"。既存VBA規則の再現試験です。申告不可。商品・証券会社・口数単位を原本で確認してください。");
@@ -618,14 +644,17 @@ public sealed class MainWindow : Window
         var info=new TextBlock{Text="既存VBAと同じ整数円の取引額が必要です。小数円の金額を自動で丸めません。必要な受渡日が保存されていない履歴は再取込してください。",TextWrapping=TextWrapping.Wrap};panel.Children.Add(info);
         var output=new StackPanel();panel.Children.Add(output);
         var error=new TextBlock{Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap};panel.Children.Add(error);
+        BasisResult? reportResult=null;
+        var reportButton=Action("比較帳票の印刷・Excel",()=>{if(reportResult!=null && selection!=null)ReportPreview(ReferenceReports.BuildComparison(customerCode,selection.Start,selection.End,account,reportResult),()=>BasisComparison(result,account));});reportButton.IsEnabled=false;
         Action("商品別参考計算を実行",()=>{
-            output.Children.Clear();error.Text="";
+            output.Children.Clear();error.Text="";reportResult=null;reportButton.IsEnabled=false;
             try
             {
                 if(confirm.IsChecked!=true||profile.SelectedIndex<0||quote.SelectedItem is not int q||digits.SelectedItem is not int d)
                     throw new System.IO.InvalidDataException("規則・単価単位・確認欄を入力してください。");
                 var input=result.Details.Where(x=>x.Security==account.Security&&x.Currency==account.Currency&&x.Fx.Trade.Account==account.Key.Account).Select(x=>x.Fx);
                 var calculated=VbaBasis.Run(account.Key,account.Opening,new(profiles[profile.SelectedIndex],q,d),input);
+                reportResult=calculated;reportButton.IsEnabled=customerCode.Length>0 && selection!=null;
                 output.Children.Add(new TextBlock{Text=$"基準数量 {q} あたりの期末参考単価：{calculated.ClosingUnit?.ToString()??"残高なし"} 円 / 円貨取得費 {calculated.YenCost} 円",FontWeight=FontWeights.Bold,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,6)});
                 output.Children.Add(Grid(calculated.Rows,("約定日","Date"),("受渡日","Receipt"),("取引","Kind"),("円貨額","YenAmount"),("譲渡単価","SaleUnit"),("譲渡取得費","SaleCost"),("参考損益","Gain"),("残高数量","Quantity"),("円貨簿価","YenCost")));
             }
@@ -636,7 +665,7 @@ public sealed class MainWindow : Window
 
     void ReferenceResults(ReferenceResult result)
     {
-        Frame(5,"参考取得費の計算結果","申告不可：移動平均法の丸め前参考値です。一般・特定を別表示します。税務丸め、特殊取引、印刷は未完成です。参考計算結果は保存できます。");
+        Frame(5,"参考取得費の計算結果","申告不可：移動平均法の丸め前参考値です。一般・特定を別表示します。税務丸め・特殊取引は限定対応です。参考計算結果の保存・A4帳票出力ができます。銘柄を選ぶとその銘柄のみ出力します。");
         var panel=new StackPanel();
         panel.Children.Add(new TextBlock{Text="口座別の期末取得費・単価（円）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,0,0,6)});
         var accounts=Grid(result.Accounts,("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("残高数量","Quantity"),("外貨簿価","ForeignCost"),("円貨簿価","YenCost"),("参考単価 円","UnitCost"),("売却取得費","SaleCost"),("参考損益","Gain"));
@@ -659,6 +688,14 @@ public sealed class MainWindow : Window
         panel.Children.Add(saveButton);
         var compare=Action("選択口座の商品別丸めを比較",()=>{if(accounts.SelectedItem is AccountSummary a)BasisComparison(result,a);});compare.IsEnabled=false;
         accounts.SelectionChanged+=(_,_)=>compare.IsEnabled=accounts.SelectedItem is AccountSummary && preview?.Bond==null && continuationParent==null;
+        Action("A4まとめ表・明細／Excel",()=>{
+            try
+            {
+                var chosen=(accounts.SelectedItem as AccountSummary)?.Key.Security;
+                ReportPreview(ReferenceReports.Build(code.Text,selection!.Start,selection.End,result,chosen),()=>ReferenceResults(result));
+            }
+            catch(System.IO.InvalidDataException ex){saveStatus.Text=ex.Message;}
+        });
         var append=Action("翌年の台帳を追加する",BeginAnnual);append.IsEnabled=savedWorkId!=null && preview?.IsNativeSubset!=true;
         saveButton.Click+=async (_,_)=>{
             saveButton.IsEnabled=false;actions.IsEnabled=false;code.IsReadOnly=true;
