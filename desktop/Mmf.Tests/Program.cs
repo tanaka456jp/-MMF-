@@ -267,3 +267,32 @@ try
     Reject(()=>reopened.Load(first.Id,"customer-A"),"sqlite corrupted digest rejected");
     Check(reopened.Load(third.Id,"customer-A").Replay().Accounts.Count==2,"sqlite other history preserved");
 }finally{if(Directory.Exists(storeDir))Directory.Delete(storeDir,true);}
+
+var carryDir=Path.Combine(Path.GetTempPath(),"mmf-carry-"+Guid.NewGuid());
+try
+{
+    var oldPreview=refPreview with {References=[Scope.Reconcile(refKey,refTrades,[refPoint with {Day=new DateOnly(2025,12,31)}])]};
+    var oldSelection=Scope.Select(oldPreview,new(2025,1,6),new(2025,1,7),[refKey]);
+    var oldSnapshot=WorkSnapshot.Capture("customer-A",oldPreview,oldSelection,refOpen,
+        [new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)],refOverrides);
+    var nextTrades=new[]{new Trade(refKey.Name,"USD",Account.General,new(2026,1,5),Kind.Sell,10,10,1600,null,"next",1)};
+    var nextPoint=new Checkpoint(refKey,new(2026,12,31),70,80,0,10);
+    var nextPreview=new Preview(nextTrades,[]){References=[Scope.Reconcile(refKey,nextTrades,[nextPoint])]};
+    var plan=AnnualContinuation.Prepare(oldSnapshot,nextPreview);
+    Check(plan.Openings[new(refKey,Account.General)]==new Opening(60,60,9000) && plan.Openings[new(refKey,Account.Specific)]==new Opening(20,20,2800),"carry both account opening values");
+    var carryStore=new WorkStore(Path.Combine(carryDir,"fixture.sqlite"));
+    var parent=carryStore.Save(oldSnapshot);
+    var child=WorkSnapshot.Capture("customer-A",nextPreview,plan.Selection,plan.Openings,[],new Dictionary<(string,int),FxOverride>()) with {PreviousWorkId=parent.Id};
+    Check(child.Result.Accounts[0].Quantity==50 && child.Result.Accounts[0].YenCost==7500 && child.Result.Accounts[0].Gain==100,"carry exact next year gain");
+    var savedChild=carryStore.Save(child);
+    Check(carryStore.Load(savedChild.Id,"customer-A").PreviousWorkId==parent.Id && carryStore.List().Count==2,"carry lineage and original history");
+    Reject(()=>AnnualContinuation.Prepare(oldSnapshot,oldPreview),"carry duplicate year rejected");
+    Reject(()=>AnnualContinuation.Prepare(oldSnapshot,nextPreview with {References=[nextPreview.References[0] with {BeforeFirstTrade=81}]}),"carry quantity mismatch rejected");
+    Reject(()=>AnnualContinuation.Prepare(oldSnapshot,nextPreview with {References=[nextPreview.References[0] with {LastCheckpoint=new DateOnly(2026,9,30)}]}),"carry partial year rejected");
+    Reject(()=>carryStore.Save(child with {CustomerCode="customer-B"}),"carry different customer rejected");
+    var altered=plan.Openings.ToDictionary(x=>x.Key,x=>x.Value);
+    altered[new(refKey,Account.General)]=new(60,60,9100);
+    var changed=WorkSnapshot.Capture("customer-A",nextPreview,plan.Selection,altered,[],new Dictionary<(string,int),FxOverride>()) with {PreviousWorkId=parent.Id};
+    Reject(()=>carryStore.Save(changed),"carry opening cost alteration rejected");
+    Check(carryStore.List().Count==2,"carry failed save leaves history unchanged");
+}finally{if(Directory.Exists(carryDir))Directory.Delete(carryDir,true);}

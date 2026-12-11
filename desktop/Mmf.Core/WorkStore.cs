@@ -10,6 +10,7 @@ public record WorkSnapshot(int Version,string CustomerCode,Preview Preview,DateO
     SecurityKey[] Keys,StoredOpening[] Openings,FxQuote[] Quotes,StoredOverride[] Overrides,ReferenceResult Result)
 {
     public const int CurrentVersion=1;
+    public Guid? PreviousWorkId {get;init;}
     public static WorkSnapshot Capture(string customer,Preview preview,Selection selection,IReadOnlyDictionary<AccountKey,Opening> openings,
         IEnumerable<FxQuote> quotes,IReadOnlyDictionary<(string Source,int Row),FxOverride> overrides)
     {
@@ -76,6 +77,8 @@ public sealed class WorkStore
     public SavedWork Save(WorkSnapshot snapshot)
     {
         _=snapshot.Replay();
+        if(snapshot.PreviousWorkId is Guid parent)
+            AnnualContinuation.Verify(Load(parent,snapshot.CustomerCode),snapshot);
         var payload=JsonSerializer.SerializeToUtf8Bytes(snapshot);
         if(payload.Length>MaxPayload)throw new InvalidDataException("保存データが容量上限を超えています。");
         var item=new SavedWork(Guid.NewGuid(),snapshot.CustomerCode,DateTimeOffset.UtcNow.ToString("O",CultureInfo.InvariantCulture),

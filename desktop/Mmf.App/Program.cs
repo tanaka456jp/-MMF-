@@ -35,6 +35,8 @@ public sealed class MainWindow : Window
     string customerCode="";
     FxQuote[] savedQuotes=[];
     readonly WorkStore workStore=new(WorkStore.DefaultPath);
+    Guid? savedWorkId,continuationParent;
+    WorkSnapshot? savedWork;
     public MainWindow()
     {
         Title="有価証券取得費計算 — 開発試験版"; Width=1100; Height=760; MinWidth=760; MinHeight=560;
@@ -59,7 +61,7 @@ public sealed class MainWindow : Window
     }
     void Home()
     {
-        preview=null; demo=false; selection=null; openings.Clear(); requestZip=null; fxOverrides.Clear(); currentFx=null; fxNotice=""; customerCode=""; savedQuotes=[];
+        preview=null; demo=false; selection=null; openings.Clear(); requestZip=null; fxOverrides.Clear(); currentFx=null; fxNotice=""; customerCode=""; savedQuotes=[]; savedWorkId=null; continuationParent=null; savedWork=null;
         Frame(1,"まず、取引台帳を選択してください","Excel原本は変更しません。読み込んだ銘柄・口座・明細を次の画面で確認できます。");
         content.Content=new TextBlock { Text="対応：共通台帳規格1.0、旧MMF形式 .xlsx、全銘柄形式（参照専用）\n特殊取引・申告用計算・印刷は開発中。参考計算結果はローカル保存できます。原本照合済みMMFの丸め前参考計算に対応。全銘柄形式は参照専用です。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
         Action("取引台帳を選ぶ",Choose,true); Action("ChatGPTで取引台帳を作成する",RequestPack); Action("サンプルで操作を試す",()=>{ demo=true; preview=new(Demo.Trades(),[]); ScopeStep(); });
@@ -125,7 +127,7 @@ public sealed class MainWindow : Window
                 localZip=zipDialog.FileName;
                 p=await Task.Run(()=>LedgerReader.Read(dialog.FileName,RequestReference.Read(localZip)));
             }
-            preview=p; demo=false; selection=null; openings.Clear(); fxOverrides.Clear(); currentFx=null; fxNotice=""; if(p.Native is NativePreview native) NativeStep(native); else ScopeStep();
+            preview=p; demo=false; selection=null; openings.Clear(); fxOverrides.Clear(); currentFx=null; fxNotice=""; customerCode=""; savedQuotes=[]; savedWorkId=null; continuationParent=null; savedWork=null; if(p.Native is NativePreview native) NativeStep(native); else ScopeStep();
         }
         catch { Frame(1,"取引台帳を読み込めませんでした","対応形式やファイルの状態を確認して、再度選択してください。原本は変更していません。"); Action("取引台帳を選び直す",Home,true); }
     }
@@ -206,6 +208,7 @@ public sealed class MainWindow : Window
     }
     void OpeningStep()
     {
+        if(continuationParent!=null){CarryConfirmation();return;}
         Frame(4,"開始時点の口座別残高を入力してください","対象開始日の直前の数量・外貨簿価・円貨簿価を入力します。ゼロも明記してください。原本参考数量は口座合計であり、簿価・口座配分を確定するものではありません。");
         var reqs=Scope.Requirements(preview!,selection!);
         var panel=new StackPanel();
@@ -336,6 +339,48 @@ public sealed class MainWindow : Window
 
 
 
+
+    async void BeginAnnual()
+    {
+        if(savedWorkId is not Guid parent || savedWork==null)return;
+        var previous=savedWork;
+        var dialog=new OpenFileDialog{Title="翌年1年分の取引台帳を選択",Filter="Excel取引台帳 (*.xlsx)|*.xlsx",CheckFileExists=true};
+        if(dialog.ShowDialog(this)!=true)return;
+        if(MessageBox.Show(this,"顧客："+previous.CustomerCode+"\n対象年："+(previous.End.Year+1)+"年\n同一顧客・全対象銘柄の翌年分原本であることを確認しましたか？","翌年追加",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+        Frame(1,"翌年台帳を照合しています","前回履歴と新台帳の銘柄、年末・期首数量、対象年を照合します。");
+        try
+        {
+            var p=await Task.Run(()=>LedgerReader.Read(dialog.FileName));
+            if(p.RequestId!=null&&!p.RequestVerified)
+            {
+                var zip=new OpenFileDialog{Title="翌年台帳の依頼ZIPを選択",Filter="依頼ZIP (*.zip)|*.zip",CheckFileExists=true};
+                if(zip.ShowDialog(this)!=true){ReferenceResults(previous.Result);return;}
+                p=await Task.Run(()=>LedgerReader.Read(dialog.FileName,RequestReference.Read(zip.FileName)));
+            }
+            var plan=AnnualContinuation.Prepare(previous,p);
+            preview=p;selection=plan.Selection;openings=plan.Openings;customerCode=previous.CustomerCode;continuationParent=parent;
+            savedWork=null;savedWorkId=null;requestZip=null;fxOverrides.Clear();savedQuotes=[];currentFx=null;fxNotice="";demo=false;
+            CarryConfirmation();
+        }
+        catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or UnauthorizedAccessException or ArgumentException or OverflowException or InvalidOperationException or System.Text.Json.JsonException)
+        {
+            ReferenceResults(previous.Result);
+            MessageBox.Show(this,"翌年追加を中止しました。\n"+(ex is System.IO.InvalidDataException?ex.Message:"台帳・依頼ZIPを確認してください。"),"翌年追加",MessageBoxButton.OK,MessageBoxImage.Warning);
+        }
+    }
+    void CarryConfirmation()
+    {
+        Frame(4,"前年の口座別残高を引き継ぎます","顧客："+customerCode+"。前回保存の丸め前参考残高です。新台帳の原本合計数量と照合済みですが、口座別の原本証明ではありません。");
+        var panel=new StackPanel();
+        panel.Children.Add(Grid(openings.Select(x=>new {Security=x.Key.Security.Name,Currency=x.Key.Security.Currency,Account=x.Key.Account==Account.General?"一般口座":"特定口座",x.Value.Quantity,x.Value.ForeignCost,x.Value.YenCost}).ToArray(),
+            ("銘柄","Security"),("通貨","Currency"),("口座","Account"),("期首数量","Quantity"),("外貨簿価","ForeignCost"),("円貨簿価","YenCost")));
+        var confirm=new CheckBox{Content="同一顧客の前年残高と翌年の全収録取引・口座配分を確認しました",Margin=new Thickness(0,10,0,0)};
+        panel.Children.Add(confirm);content.Content=panel;
+        var next=Action("為替確認へ進む",PendingFx,true);next.IsEnabled=false;
+        confirm.Checked+=(_,_)=>next.IsEnabled=true;confirm.Unchecked+=(_,_)=>next.IsEnabled=false;
+        Action("保存履歴に戻る",Home);
+    }
+
     async void SavedList()
     {
         Frame(1,"保存履歴を開く","顧客識別コードと対象期間を確認し、復元する履歴を選んでください。保存時点の入力・為替で再計算します。");
@@ -357,6 +402,7 @@ public sealed class MainWindow : Window
                 {
                     var snapshot=await Task.Run(()=>workStore.Load(item.Id,item.CustomerCode));
                     var result=snapshot.Replay();
+                    savedWork=snapshot;savedWorkId=item.Id;continuationParent=snapshot.PreviousWorkId;
                     preview=snapshot.Preview;selection=snapshot.Selection();openings=snapshot.OpeningMap();
                     fxOverrides.Clear();foreach(var pair in snapshot.OverrideMap())fxOverrides.Add(pair.Key,pair.Value);
                     savedQuotes=snapshot.Quotes;currentFx=new FxTable(savedQuotes);customerCode=snapshot.CustomerCode;demo=false;requestZip=null;
@@ -393,23 +439,25 @@ public sealed class MainWindow : Window
         content.Content=panel;
 
         panel.Children.Add(new TextBlock{Text="顧客識別コード（氏名等ではなく事務所内の管理番号を推奨）",Margin=new Thickness(0,12,0,4)});
-        var code=new TextBox{Text=customerCode,MaxLength=80,Width=250,HorizontalAlignment=HorizontalAlignment.Left};panel.Children.Add(code);
+        var code=new TextBox{Text=customerCode,MaxLength=80,Width=250,HorizontalAlignment=HorizontalAlignment.Left,IsReadOnly=continuationParent!=null || savedWorkId!=null};panel.Children.Add(code);
         var saveStatus=new TextBlock{Text="保存先：このPCのローカルデータベース。暗号化なし。保存ごとに新しい履歴を作成します。",TextWrapping=TextWrapping.Wrap};panel.Children.Add(saveStatus);
         var saveButton=new Button{Content="顧客別に保存する",HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(12,8,12,8),Margin=new Thickness(0,6,0,0)};
         panel.Children.Add(saveButton);
+        var append=Action("翌年の台帳を追加する",BeginAnnual);append.IsEnabled=savedWorkId!=null;
         saveButton.Click+=async (_,_)=>{
             saveButton.IsEnabled=false;actions.IsEnabled=false;code.IsReadOnly=true;
             try
             {
                 var codeValue=code.Text;
-                var snapshot=WorkSnapshot.Capture(codeValue,preview!,selection!,openings,savedQuotes,fxOverrides);
+                var snapshot=WorkSnapshot.Capture(codeValue,preview!,selection!,openings,savedQuotes,fxOverrides) with {PreviousWorkId=continuationParent};
                 var saved=await Task.Run(()=>workStore.Save(snapshot));
-                customerCode=saved.CustomerCode;code.Text=customerCode;
+                customerCode=saved.CustomerCode;code.Text=customerCode; savedWorkId=saved.Id;savedWork=snapshot;
+                append.IsEnabled=true;
                 saveStatus.Text="保存しました："+customerCode+" / "+saved.Id.ToString("D");
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or UnauthorizedAccessException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException)
             {saveStatus.Text="保存できませんでした。顧客コード・保存先・計算内容を確認してください。";}
-            finally{saveButton.IsEnabled=true;actions.IsEnabled=true;code.IsReadOnly=false;}
+            finally{saveButton.IsEnabled=true;actions.IsEnabled=true;code.IsReadOnly=continuationParent!=null || savedWorkId!=null;}
         };
         Action("為替確認に戻る",FxReview,true);Action("期首入力に戻る",OpeningStep);Action("最初に戻る",Home);
     }
