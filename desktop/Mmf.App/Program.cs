@@ -150,7 +150,7 @@ public sealed class MainWindow : Window
         var legs=Grid(transferReview.Legs,("銘柄コード","Code"),("行","Row"),("受渡日","Settlement"),("区分","Kind"),("口座","Account"),("数量","Quantity"),("判定","Status"),("出典","Source"),("頁","Page"));
         var pairs=Grid(transferReview.Pairs,("銘柄コード","Code"),("受渡日","Settlement"),("移管元","From"),("移管先","To"),("数量","Quantity"),("出庫行","OutRow"),("入庫行","InRow"),("判定","Status"));
         var transferPanel=new StackPanel();
-        transferPanel.Children.Add(new TextBlock{Text=$"入出庫 {transferReview.Legs.Count} 明細 / 一意の反対口座候補 {transferReview.Pairs.Count} 組。候補は未確定です。原本・引継取得費の確認が必要です。自動計算には反映しません。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)});
+        transferPanel.Children.Add(new TextBlock{Text=$"入出庫 {transferReview.Legs.Count} 明細 / 一意の反対口座候補 {transferReview.Pairs.Count} 組。候補は未確定です。片側だけの入出庫は相手先資料と取得費の確認が必要です。自動計算には反映しません。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)});
         transferPanel.Children.Add(legs);transferPanel.Children.Add(pairs);
         var tabs=new TabControl{Margin=new Thickness(0,12,0,0)};
         tabs.Items.Add(new TabItem{Header="統合取引明細",Content=tx});

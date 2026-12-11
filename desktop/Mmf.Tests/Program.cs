@@ -376,3 +376,28 @@ var confirmedTransfer=TransferReviewService.Confirm(transferFixture,100,101,tran
 var confirmedResult=SpecialCalculation.Run(eventKey,g0,s0,[confirmedTransfer]);
 Check(confirmedResult.General==new Opening(60,6800,6800) && confirmedResult.Specific==new Opening(60,7200,7200) &&
     confirmedResult.Details[0].Gain==null,"transfer confirmed candidate connects to special calculation");
+
+var singleLeg=transferFixture with {Rows=[inLeg]};
+var externalIn=TransferReviewService.ConfirmExternal(singleLeg,101,transferDate,101,4800,4800,"basis record","outside custody statement",true);
+var extInResult=SpecialCalculation.Run(eventKey,g0,s0,[externalIn]);
+Check(extInResult.General==new Opening(60,6800,6800) && extInResult.Specific==s0 && extInResult.Details[0].Gain==null,"external incoming confirmed basis");
+var externalOut=TransferReviewService.ConfirmExternal(transferFixture with {Rows=[outLeg]},100,transferDate,100,4800,4800,"out basis","outside incoming record",true);
+var extOutResult=SpecialCalculation.Run(eventKey,g0,s0,[externalOut]);
+Check(extOutResult.Specific==new Opening(60,7200,7200) && extOutResult.General==g0 && extOutResult.Details[0].Gain==null,"external outgoing confirmed basis");
+Reject(()=>TransferReviewService.ConfirmExternal(transferFixture,101,transferDate,101,4800,4800,"basis record","outside custody statement",true),"external cannot bypass internal candidate");
+Reject(()=>TransferReviewService.ConfirmExternal(singleLeg,101,transferDate,101,4800,4800,"basis record","",true),"external counterparty evidence required");
+Reject(()=>TransferReviewService.ConfirmExternal(singleLeg,101,transferDate,101,4800,4800,"basis record","outside custody statement",false),"external confirmation required");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[externalOut with {Quantity=101}]),"external excessive withdrawal rejected");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[externalOut with {Quantity=100}]),"external full withdrawal residual basis rejected");
+var externalRows=new NativeTrade[]{inLeg with {Buy=40,Row=101},new("X","Synthetic fund","一般口座","JPY",transferDate.AddDays(1),transferDate.AddDays(2),"売",null,null,10,null,1500,"","","synthetic.pdf","3",102)};
+var externalPreview=new NativePreview([new("X","Synthetic fund","X",2,20,50)],externalRows,
+    [new(new(2025,1,1),"X","Synthetic fund",20,"","","","synthetic.pdf","1"),new(new(2025,12,31),"X","Synthetic fund",50,"","","","synthetic.pdf","4")])
+    {CheckComplete=true,Checks=[new(new(2025,12,31),"X",20,30,50,20,30,50)]};
+var externalInputs=new ExternalBasis[]{new(101,transferDate,4000,"confirmed basis record","confirmed external record")};
+var fullExternal=ExternalHistory.Run(externalPreview,"X",g0,new(0,0,0),externalInputs,true);
+Check(fullExternal.Result.General==new Opening(50,5000,5000) && fullExternal.Result.Details.Count==2 && fullExternal.Result.Details[1].Gain==500,"external full native history ordinary sale");
+Reject(()=>ExternalHistory.Run(externalPreview,"X",g0,new(0,0,0),[],true),"external full history missing basis rejected");
+Reject(()=>ExternalHistory.Run(externalPreview,"X",g0,new(0,0,0),[externalInputs[0],externalInputs[0]],true),"external full history duplicate basis rejected");
+Reject(()=>ExternalHistory.Run(externalPreview,"X",new(19,1900,1900),new(0,0,0),externalInputs,true),"external full history opening mismatch");
+Reject(()=>ExternalHistory.Run(externalPreview with {Securities=[externalPreview.Securities[0] with {Closing=51}]}, "X",g0,new(0,0,0),externalInputs,true),"external full history closing mismatch");
+Reject(()=>ExternalHistory.Run(externalPreview with {Rows=[externalRows[0],externalRows[1] with {Kind="償還"}]},"X",g0,new(0,0,0),externalInputs,true),"external full history unsupported transaction not skipped");

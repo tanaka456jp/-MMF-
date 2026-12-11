@@ -8,6 +8,9 @@ public sealed record OrdinaryEvent(DateOnly Date,int Sequence,string Evidence,Tr
 public sealed record TransferEvent(DateOnly Date,int Sequence,string Evidence,Account From,Account To,
     decimal Quantity,decimal ForeignCost,decimal YenCost,string OutEvidence,string InEvidence)
     :SecurityEvent(Date,Sequence,Evidence);
+public sealed record ExternalTransferEvent(DateOnly Date,int Sequence,string Evidence,Account Account,bool Incoming,
+    decimal Quantity,decimal ForeignCost,decimal YenCost,string LegEvidence,string CounterpartyEvidence)
+    :SecurityEvent(Date,Sequence,Evidence);
 public sealed record SplitEvent(DateOnly Date,int Sequence,string Evidence,decimal Numerator,decimal Denominator,
     decimal GeneralAfter,decimal SpecificAfter):SecurityEvent(Date,Sequence,Evidence);
 public sealed record RedemptionEvent(DateOnly Date,int Sequence,string Evidence,Account Account,
@@ -72,6 +75,18 @@ public static class SpecialCalculation
                          outAfter.ForeignCost+inAfter.ForeignCost==from.ForeignCost+to.ForeignCost &&
                          outAfter.YenCost+inAfter.YenCost==from.YenCost+to.YenCost,"移管後の数量・簿価が保存されていません。");
                     holdings[transfer.From]=outAfter;holdings[transfer.To]=inAfter;
+                    break;
+                }
+                case ExternalTransferEvent external:
+                {
+                    Need(Enum.IsDefined(external.Account) && external.Quantity>0 && external.ForeignCost>0 && external.YenCost>0 &&
+                        (key.Currency!="JPY" || external.ForeignCost==external.YenCost),"外部入出庫の数量・確認済み簿価が不正です。");
+                    Evidence(external.LegEvidence);Evidence(external.CounterpartyEvidence);
+                    var before=holdings[external.Account];
+                    decimal sign=external.Incoming?1:-1;
+                    var after=new Opening(before.Quantity+sign*external.Quantity,before.ForeignCost+sign*external.ForeignCost,before.YenCost+sign*external.YenCost);
+                    Validate(after,key.Currency);
+                    holdings[external.Account]=after;
                     break;
                 }
                 case SplitEvent split:

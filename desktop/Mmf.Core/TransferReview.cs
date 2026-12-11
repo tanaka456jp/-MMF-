@@ -58,6 +58,26 @@ public static class TransferReviewService
         }
         return new(pairs,legs.Select(t=>new TransferReviewRow(t,duplicateRows.Contains(t.Row)?"行識別重複":!Valid(t)?"数量・口座・日付・金額・出典を確認":statuses.GetValueOrDefault(t.Row,"未照合"))).ToArray());
     }
+    public static ExternalTransferEvent ConfirmExternal(NativePreview p,int row,DateOnly confirmedDate,int sequence,
+        decimal foreignCost,decimal yenCost,string basisEvidence,string counterpartyEvidence,bool confirmed)
+    {
+        if(!confirmed || !p.CheckComplete || p.CheckIssues.Count!=0 || p.Checks.Any(x=>!x.Matches))
+            throw new InvalidDataException("原本残高・同一所有者の外部移管根拠を確認してください。");
+        var all=p.Rows.Where(t=>t.Row==row).ToArray();
+        if(all.Length!=1 || !Valid(all[0]))throw new InvalidDataException("入出庫明細が一意でないか未対応です。");
+        var t=all[0];
+        var status=Assess(p).Legs.Single(x=>x.Row==row).Status;
+        if(status!="反対口座の対応明細なし")throw new InvalidDataException("内部移管候補・複数候補を先に確認してください。");
+        if(confirmedDate!=t.SettlementDate || (t.TradeDate!=null && t.TradeDate!=confirmedDate) ||
+            sequence<=0 || foreignCost<=0 || yenCost<=0 || (t.Currency=="JPY"&&foreignCost!=yenCost) ||
+            string.IsNullOrWhiteSpace(basisEvidence) || string.IsNullOrWhiteSpace(counterpartyEvidence) ||
+            basisEvidence!=basisEvidence.Trim() || counterpartyEvidence!=counterpartyEvidence.Trim())
+            throw new InvalidDataException("移管日・順序・引継簿価・相手側資料を確認してください。");
+        string leg=$"{NativeLedger.Integrated} / {t.Source} / p.{t.Page} / row {t.Row}";
+        if(new[]{leg,basisEvidence,counterpartyEvidence}.Distinct(StringComparer.Ordinal).Count()!=3)
+            throw new InvalidDataException("入出庫・取得費・相手側の証跡を区別してください。");
+        return new(confirmedDate,sequence,basisEvidence,ParseAccount(t.Account)!.Value,t.Kind=="お預り",Quantity(t)!.Value,foreignCost,yenCost,leg,counterpartyEvidence);
+    }
     // Only explicitly confirmed internal pairs; no inferred tax basis or event date.
     public static TransferEvent Confirm(NativePreview p,int outRow,int inRow,DateOnly confirmedDate,int sequence,
         decimal foreignCost,decimal yenCost,string basisEvidence,bool confirmed)
