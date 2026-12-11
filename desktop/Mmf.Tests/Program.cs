@@ -2,6 +2,19 @@ using Mmf.Core;
 using ClosedXML.Excel;
 static void Check(bool value,string name) { if(!value) throw new Exception(name); Console.WriteLine("PASS "+name); }
 static void Reject(Action a,string name) { try { a(); } catch(InvalidDataException) { Check(true,name); return; } throw new Exception(name); }
+if(args.Length==3 && args[0]=="--make-exchange-fixture")
+{
+    File.WriteAllText(args[1],"synthetic source only\n");
+    LedgerExchange.CreatePackage(args[2],[args[1]]);
+    return;
+}
+if(args.Length==2 && args[0]=="--verify-exchange-fixture")
+{
+    var p=LedgerReader.Read(args[1]);
+    Check(p.Issues.Count==0 && p.Trades.Count==1 && p.References.Count==1 && p.Trades[0].Quantity==100 && p.Trades[0].Yen==null,"Python generated workbook imported by C#");
+    return;
+}
+
 var trades=Demo.Trades();
 var general=Calculator.Calculate(new(0,0,0),trades.Take(3));
 Check(general[0].YenCost==15000 && general[1].YenCost==16510,"buy reinvest");
