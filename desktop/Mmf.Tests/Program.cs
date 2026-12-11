@@ -420,3 +420,36 @@ try
     {db.Open();using var cmd=db.CreateCommand();cmd.CommandText="UPDATE external_work SET digest='bad'";cmd.ExecuteNonQuery();}
     Reject(()=>extReopen.LoadExternal(extSaved.Id,"customer-A"),"external corrupted digest rejected");
 }finally{if(Directory.Exists(externalStoreDir))Directory.Delete(externalStoreDir,true);}
+
+var bondRows=new NativeTrade[]{
+    new("B","Synthetic foreign bond","一般口座","USD",new(2025,1,6),new(2025,1,8),"募集",1000,98,null,985,null,"","","synthetic.pdf","1",201),
+    new("B","Synthetic foreign bond","一般口座","USD",null,new(2025,12,15),"償還",null,null,1000,1000,null,"","","synthetic.pdf","2",202)
+};
+var bondNative=new NativePreview([new("B","Synthetic foreign bond","B",2,0,0)],bondRows,
+    [new(new(2025,1,1),"B","Synthetic foreign bond",0,"","","","synthetic.pdf","1"),new(new(2025,12,31),"B","Synthetic foreign bond",0,"","","","synthetic.pdf","3")])
+    {CheckComplete=true,Checks=[new(new(2025,12,31),"B",0,0,0,0,0,0)]};
+var bondAmounts=new BondAmount[]{new(201,new(2025,1,6),980,null,"confirmed purchase consideration"),new(202,new(2025,12,15),1000,null,"confirmed redemption")};
+var bondPreview=BondPreparation.Prepare(bondNative,"B",bondAmounts,true);
+var bondKey=new SecurityKey("Synthetic foreign bond [B]","USD");
+var bondSelection=Scope.Select(bondPreview,new(2025,1,6),new(2025,12,15),[bondKey]);
+var bondOpen=new Dictionary<AccountKey,Opening>{{new(bondKey,Account.General),new(0,0,0)},{new(bondKey,Account.Specific),new(0,0,0)}};
+var bondQuotes=new FxQuote[]{new(new(2025,1,6),"USD",150,148,149),new(new(2025,12,15),"USD",152,150,151)};
+var bondOverrides=new Dictionary<(string,int),FxOverride>();
+var bondResult=ReferenceCalculation.Run(bondPreview,bondSelection,bondOpen,new FxTable(bondQuotes),bondOverrides);
+Check(bondResult.Accounts[0].Quantity==0 && bondResult.Accounts[0].YenCost==0 && bondResult.Accounts[0].SaleCost==147000 && bondResult.Accounts[0].Gain==3000,"bond confirmed consideration and redemption");
+Check(bondPreview.Trades[0].Quantity==1000 && bondPreview.Trades[0].ForeignAmount==980 && bondPreview.Bond!.Source.Rows[0].ForeignAmount==985,"bond nominal and consideration kept separate");
+Reject(()=>BondPreparation.Prepare(bondNative,"B",bondAmounts,false),"bond confirmation required");
+Reject(()=>BondPreparation.Prepare(bondNative,"B",[bondAmounts[0]],true),"bond all rows required");
+Reject(()=>BondPreparation.Prepare(bondNative,"B",[bondAmounts[0],bondAmounts[1] with {Date=new(2025,12,14)}],true),"bond unknown redemption date rejected");
+Reject(()=>BondPreparation.Prepare(bondNative,"B",[bondAmounts[0] with {Evidence=""},bondAmounts[1]],true),"bond basis evidence required");
+Reject(()=>BondPreparation.Prepare(bondNative with {Rows=[bondRows[0] with {YenAmount=147000},bondRows[1]]},"B",bondAmounts,true),"bond original yen requires confirmation");
+Reject(()=>BondPreparation.Prepare(bondNative with {Rows=[bondRows[0] with {Kind="利金"},bondRows[1]]},"B",bondAmounts,true),"bond coupon not acquisition");
+Reject(()=>ReferenceCalculation.Run(bondPreview with {Trades=[bondPreview.Trades[0] with {ForeignAmount=985},bondPreview.Trades[1]]},bondSelection,bondOpen,new FxTable(bondQuotes),bondOverrides),"bond edited consideration rejected");
+var bondStoreDir=Path.Combine(Path.GetTempPath(),"mmf-bond-"+Guid.NewGuid());
+try
+{
+    var bondSnapshot=WorkSnapshot.Capture("customer-bond",bondPreview,bondSelection,bondOpen,bondQuotes,bondOverrides);
+    var bondStore=new WorkStore(Path.Combine(bondStoreDir,"fixture.sqlite"));var bondSaved=bondStore.Save(bondSnapshot);
+    var bondRestored=bondStore.Load(bondSaved.Id,"customer-bond");
+    Check(bondRestored.Preview.Bond!.Amounts.SequenceEqual(bondAmounts) && bondRestored.Replay().Accounts[0].Gain==3000,"bond source and confirmation persisted and replayed");
+}finally{if(Directory.Exists(bondStoreDir))Directory.Delete(bondStoreDir,true);}

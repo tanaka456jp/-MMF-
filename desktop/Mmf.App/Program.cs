@@ -172,10 +172,58 @@ public sealed class MainWindow : Window
         Action("参考計算できる銘柄を選ぶ",()=>NativeCandidates(p),true);
         var external=Action("選択銘柄の外部入出庫を確認する",()=>{if(list.SelectedItem is NativeSecurity s)ExternalInput(p,s.Code);});external.IsEnabled=false;
         list.SelectionChanged+=(_,_)=>external.IsEnabled=list.SelectedItem is NativeSecurity s && p.CheckComplete && p.Rows.Any(t=>t.Code==s.Code&&(t.Kind is "お預り" or "お引出し")) && p.Rows.Where(t=>t.Code==s.Code).All(t=>t.Currency=="JPY");
+        var bond=Action("選択銘柄の外国債券を確認する",()=>{if(list.SelectedItem is NativeSecurity s)BondInput(p,s.Code);});bond.IsEnabled=false;
+        list.SelectionChanged+=(_,_)=>bond.IsEnabled=list.SelectedItem is NativeSecurity s && p.CheckComplete && !s.Name.Contains("MMF",StringComparison.OrdinalIgnoreCase) && p.Rows.Any(t=>t.Code==s.Code) && p.Rows.Where(t=>t.Code==s.Code).All(t=>MurcAnnual.SupportedCurrencies.Contains(t.Currency));
         Action("別の台帳を選ぶ",Choose);Action("最初に戻る",Home);
     }
 
 
+
+
+    void BondInput(NativePreview p,string code,BondBasis? previous=null)
+    {
+        var s=p.Securities.Single(x=>x.Code==code);
+        Frame(3,"外国債券の取得・償還金額を確認する",s.Name+" ["+code+"]。額面数量と実際の支払・受取額は別です。利金・経過利息等を区分し、取得費に含める金額・売却償還対価を根拠資料で確認してください。申告用税務判定は未完成です。");
+        var panel=new StackPanel();content.Content=panel;
+        var rows=p.Rows.Where(t=>t.Code==code).ToArray();
+        panel.Children.Add(Grid(rows,("行","Row"),("約定日","TradeDate"),("受渡日","SettlementDate"),("取引","Kind"),("口座","Account"),("通貨","Currency"),("買付額面","Buy"),("売付額面","Sell"),("原本外貨額","ForeignAmount"),("原本円貨額","YenAmount"),("出典","Source"),("頁","Page")));
+        TextBox Field(string label,string value="")
+        {
+            panel.Children.Add(new TextBlock{Text=label,Margin=new Thickness(0,6,0,2),TextWrapping=TextWrapping.Wrap});
+            var box=new TextBox{Text=value,MaxLength=500};panel.Children.Add(box);return box;
+        }
+        string F(decimal? value)=>value?.ToString(System.Globalization.CultureInfo.InvariantCulture)??"";
+        decimal? Num(TextBox b,bool optional=false)
+        {
+            if(optional && string.IsNullOrWhiteSpace(b.Text))return null;
+            if(!decimal.TryParse(b.Text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var n)||n<=0)
+                throw new System.IO.InvalidDataException("確認金額を正の数値で入力してください。");
+            return n;
+        }
+        var fields=rows.Select(t=>{
+            var old=previous?.Amounts.SingleOrDefault(x=>x.Row==t.Row);
+            panel.Children.Add(new TextBlock{Text=t.Row+"行 "+t.Kind+" "+t.Account+" "+t.Currency,FontWeight=FontWeights.Bold,Margin=new Thickness(0,14,0,0)});
+            var date=new DatePicker{SelectedDate=(old?.Date??t.TradeDate??(t.Kind=="償還"?t.SettlementDate:null))?.ToDateTime(TimeOnly.MinValue),IsEnabled=t.TradeDate==null};
+            panel.Children.Add(new TextBlock{Text="確認済み取引日（約定日なしの償還は受渡日と一致する場合のみ）"});panel.Children.Add(date);
+            return (Row:t,Date:date,Foreign:Field("確認済み取得・売却償還金額（外貨）",F(old?.ForeignAmount)),
+                Yen:Field("確認済み円貨額（原本円貨記載ありなら必須、なしなら為替確認へ）",F(old?.YenAmount)),
+                Evidence:Field("金額・利息等の区分の根拠資料",old?.Evidence??""));
+        }).ToArray();
+        var confirm=new CheckBox{Content="外国債券であること、全明細の額面単位、取得・売却償還金額、手数料・利息等の区分、日付・取引順を根拠資料で確認しました",Margin=new Thickness(0,12,0,0)};
+        panel.Children.Add(confirm);
+        var error=new TextBlock{Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap};panel.Children.Add(error);
+        Action("確認済み債券を参考計算へ",()=>{
+            try
+            {
+                var amounts=fields.Select(x=>new BondAmount(x.Row.Row,DateOnly.FromDateTime(x.Date.SelectedDate??throw new System.IO.InvalidDataException("取引日を確認してください。")),Num(x.Foreign)!.Value,Num(x.Yen,true),x.Evidence.Text.Trim())).ToArray();
+                preview=BondPreparation.Prepare(p,code,amounts,confirm.IsChecked==true);
+                selection=null;openings.Clear();fxOverrides.Clear();savedQuotes=[];currentFx=null;fxNotice="";customerCode="";savedWorkId=null;savedWork=null;continuationParent=null;
+                ScopeStep();
+            }
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or ArgumentException or OverflowException){error.Text=ex.Message;}
+        },true);
+        Action("原本確認へ戻る",()=>NativeStep(p));Action("最初に戻る",Home);
+    }
 
     void ExternalInput(NativePreview p,string code,ExternalSnapshot? previous=null)
     {
