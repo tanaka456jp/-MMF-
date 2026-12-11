@@ -74,7 +74,7 @@ public static class NativeCalculation
                 (currency=="JPY" && t.ForeignAmount!=null && t.ForeignAmount!=amount))
                 throw Error("約定金額不明・不一致");
             trades.Add(new(key.Name,currency,account,day,kind,kind==Kind.Sell?sell:buy,amount.Value,t.YenAmount,null,
-                NativeLedger.Integrated+" / "+t.Source+" / p."+t.Page,t.Row));
+                NativeLedger.Integrated+" / "+t.Source+" / p."+t.Page,t.Row){Receipt=t.SettlementDate});
         }
         if(trades.Select(t=>(t.Source,t.Row)).Distinct().Count()!=trades.Count)
             throw new InvalidDataException("取引位置の重複");

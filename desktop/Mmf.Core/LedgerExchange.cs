@@ -163,14 +163,14 @@ public static class LedgerExchange
             Need(sid!="" && key.Name!="" && Regex.IsMatch(key.Currency,"^[A-Z]{3}$"),"銘柄情報が不正です。");
             if(!securities.TryAdd(sid,(key,type))) Need(securities[sid]==(key,type),"銘柄IDが競合しています。");
             if(!reverse.TryAdd(key,sid)) Need(reverse[key]==sid,"同名・同通貨の別銘柄は未対応です。");
-            var day=Day(row["trade_date"]); if(row["settlement_date"]!="") _=Day(row["settlement_date"]);
+            var day=Day(row["trade_date"]); DateOnly? receipt=row["settlement_date"]==""?null:Day(row["settlement_date"]);
             var qty=Number(row["quantity"]); var amount=Number(row["foreign_amount"]); var yen=Number(row["yen_amount"]);
             var ff=Number(row["fee_foreign"]); var fy=Number(row["fee_yen"]);
             if(type!="MMF" || key.Currency is not ("USD" or "AUD") || account is not ("GENERAL" or "SPECIFIC") ||
                kind is not ("BUY" or "SELL" or "REINVEST") || qty is null or <=0 || amount is null or <=0 || yen is <=0 || ff!=0 || fy!=0)
             { issues.Add($"共通取引 {line}行：未対応商品・特殊取引・口座・数量・手数料等を確認してください。"); continue; }
             trades.Add(new(key.Name,key.Currency,account=="GENERAL"?Account.General:Account.Specific,day,
-                kind=="BUY"?Kind.Buy:kind=="SELL"?Kind.Sell:Kind.Reinvest,qty.Value,amount.Value,yen,null,source,line));
+                kind=="BUY"?Kind.Buy:kind=="SELL"?Kind.Sell:Kind.Reinvest,qty.Value,amount.Value,yen,null,source,line){Receipt=receipt});
         }
         var points=new List<Checkpoint>(); var balanceIds=new HashSet<(string,DateOnly,string)>();
         foreach(var row in data[Balances])

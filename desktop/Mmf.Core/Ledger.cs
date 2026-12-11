@@ -5,6 +5,7 @@ public enum Kind { Buy, Reinvest, Sell }
 public record Trade(string Security, string Currency, Account Account, DateOnly Date, Kind Kind,
     decimal Quantity, decimal ForeignAmount, decimal? Yen, decimal? Rate, string Source, int Row)
 {
+    public DateOnly? Receipt { get; init; }
     public string RateType => Kind == Kind.Sell ? "TTB" : "TTS";
     public string AccountName => Account == Account.General ? "一般口座" : "特定口座";
     public string KindName => Kind switch { Kind.Buy => "買付", Kind.Reinvest => "再投資", _ => "売付" };
@@ -105,7 +106,14 @@ public static class LedgerReader
                     if (classification.Contains("移管") || classification.Contains("振替") || classification.Contains("NISA",StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException();
                     var account = note.StartsWith("一般口座",StringComparison.Ordinal) || note.Contains("特定対象記載なし") || !note.Contains("特定")
                         ? Account.General : Account.Specific;
-                    trades.Add(new(ws.Name,meta[1].Trim(),account,day,kind,kind==Kind.Sell?sell:buy,amount,yen==0?null:yen,null,ws.Name,r));
+                    DateOnly? receipt=null;
+                    if(!ws.Cell(r,8).IsEmpty())
+                    {
+                        if(!ws.Cell(r,8).TryGetValue<DateTime>(out var received))throw new InvalidDataException();
+                        receipt=DateOnly.FromDateTime(received);
+                        if(receipt<day)throw new InvalidDataException();
+                    }
+                    trades.Add(new(ws.Name,meta[1].Trim(),account,day,kind,kind==Kind.Sell?sell:buy,amount,yen==0?null:yen,null,ws.Name,r){Receipt=receipt});
                 }
                 catch (Exception ex) when (ex is InvalidDataException or FormatException or OverflowException or InvalidCastException)
                 { issues.Add(ws.Name + " " + r + "行：取引形式・口座・金額の確認が必要です。"); }

@@ -453,3 +453,36 @@ try
     var bondRestored=bondStore.Load(bondSaved.Id,"customer-bond");
     Check(bondRestored.Preview.Bond!.Amounts.SequenceEqual(bondAmounts) && bondRestored.Replay().Accounts[0].Gain==3000,"bond source and confirmation persisted and replayed");
 }finally{if(Directory.Exists(bondStoreDir))Directory.Delete(bondStoreDir,true);}
+
+var parityDay=new DateOnly(2025,1,6);
+FxResolution ParityFx(AccountKey k,Kind kind,decimal qty,decimal yen,int row,DateOnly day,DateOnly? receipt=null)
+{
+    var t=new Trade(k.Security.Name,k.Security.Currency,k.Account,day,kind,qty,qty,yen,null,"parity",row){Receipt=receipt};
+    return new FxTable([]).Resolve(t);
+}
+var parityKey=new AccountKey(new("synthetic MMF parity","USD"),Account.General);
+var parityRule=new BasisRule(BasisProfile.GeneralMmf,100,2);
+var parityRows=new[]{ParityFx(parityKey,Kind.Buy,300,400,1,parityDay,parityDay.AddDays(1)),ParityFx(parityKey,Kind.Sell,100,150,2,parityDay.AddDays(1),parityDay.AddDays(2))};
+var parity=VbaBasis.Run(parityKey,new(0,0,0),parityRule,parityRows);
+Check(parity.Rows[1].SaleUnit==133.34m&&parity.Rows[1].SaleCost==133.34m&&parity.Rows[1].Gain==16.66m&&parity.YenCost==266.68m&&parity.ClosingUnit==133.34m,"VBA general MMF parity");
+var parityFund=new AccountKey(new("synthetic fund parity","JPY"),Account.General);
+var parityFundResult=VbaBasis.Run(parityFund,new(0,0,0),new(BasisProfile.GeneralFund10000,10000,0),[ParityFx(parityFund,Kind.Buy,10003,10000,1,parityDay),ParityFx(parityFund,Kind.Sell,3,4,2,parityDay.AddDays(1))]);
+Check(parityFundResult.Rows[1].SaleUnit==9998&&parityFundResult.Rows[1].SaleCost==2.9994m&&parityFundResult.YenCost==9998,"VBA domestic fund parity");
+var paritySpecific=parityKey with {Account=Account.Specific};
+var sameDate=parityDay.AddDays(2);
+var parityNomura=VbaBasis.Run(paritySpecific,new(300,3,400),new(BasisProfile.NomuraSpecificMmf,100,2),
+    [ParityFx(paritySpecific,Kind.Buy,200,331,1,parityDay,sameDate),ParityFx(paritySpecific,Kind.Sell,100,150,2,parityDay,sameDate)]);
+Check(parityNomura.Rows[0].Trade.Kind==Kind.Sell&&parityNomura.Rows[0].SaleCost==133.34m&&parityNomura.YenCost==597.68m,"VBA Nomura MMF sell first parity");
+var paritySbi=VbaBasis.Run(paritySpecific,new(0,0,0),new(BasisProfile.SbiSpecificMmf,1,4),
+    [ParityFx(paritySpecific,Kind.Buy,9999,15000,1,parityDay),ParityFx(paritySpecific,Kind.Sell,5000,7600,2,parityDay.AddDays(1))]);
+Check(paritySbi.Rows[1].SaleUnit==1.5002m&&paritySbi.YenCost==7499.4998m&&paritySbi.Rows[1].Gain==99,"VBA SBI MMF parity");
+var parityShares=new AccountKey(new("synthetic shares parity","JPY"),Account.Specific);
+var shareResult=VbaBasis.Run(parityShares,new(100,1000,1000),new(BasisProfile.NomuraSpecificShares,1,0),
+    [ParityFx(parityShares,Kind.Sell,50,1200,1,parityDay,sameDate),ParityFx(parityShares,Kind.Buy,100,3000,2,parityDay,sameDate)]);
+Check(shareResult.Rows[0].Trade.Kind==Kind.Buy&&shareResult.Rows[1].SaleUnit==20&&shareResult.YenCost==3000,"VBA Nomura shares buy first parity");
+Reject(()=>VbaBasis.Run(parityKey,new(0,0,0),parityRule,[parityRows[0] with {Trade=parityRows[0].Trade with {Receipt=null}}]),"VBA profile missing receipt rejected");
+Reject(()=>VbaBasis.Run(parityKey,new(0,0,0),parityRule,[parityRows[0] with {Yen=400.01m}]),"VBA profile fractional confirmed yen rejected");
+Reject(()=>VbaBasis.Run(parityKey,new(0,0,0),new(BasisProfile.GeneralMmf,10,2),parityRows),"VBA unsupported quote rejected");
+Reject(()=>VbaBasis.Run(parityKey,new(0,0,0),new(BasisProfile.NomuraSpecificMmf,100,2),parityRows),"VBA account mismatch rejected");
+Reject(()=>VbaBasis.Run(paritySpecific,new(300,3,400),new(BasisProfile.NomuraSpecificMmf,100,2),
+    [ParityFx(paritySpecific,Kind.Buy,200,331,1,parityDay,sameDate),ParityFx(paritySpecific,Kind.Sell,100,150,2,parityDay.AddDays(1),sameDate)]),"VBA conflicting same-day receipt rejected");

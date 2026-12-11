@@ -590,6 +590,50 @@ public sealed class MainWindow : Window
         {Frame(1,"保存履歴を読み込めませんでした","ローカル保存先を確認してください。");Action("最初に戻る",Home,true);}
     }
 
+
+    void BasisComparison(ReferenceResult result,AccountSummary account)
+    {
+        Frame(5,"既存VBAの商品別取得費との比較",account.Security+" / "+account.AccountName+"。既存VBA規則の再現試験です。申告不可。商品・証券会社・口数単位を原本で確認してください。");
+        var panel=new StackPanel();content.Content=panel;
+        var profiles=account.Key.Account==Account.General
+            ?new[]{BasisProfile.GeneralShares,BasisProfile.GeneralFund10000,BasisProfile.GeneralMmf}
+            :new[]{BasisProfile.NomuraSpecificShares,BasisProfile.NomuraSpecificMmf,BasisProfile.SbiSpecificMmf};
+        string Name(BasisProfile p)=>p switch {
+            BasisProfile.GeneralShares=>"株式・一般口座",BasisProfile.GeneralFund10000=>"投資信託・1万口・一般口座",
+            BasisProfile.GeneralMmf=>"外貨MMF・一般口座",BasisProfile.NomuraSpecificShares=>"野村上場株式・特定口座",
+            BasisProfile.NomuraSpecificMmf=>"野村外貨MMF・特定口座",_=>"SBI外貨MMF・特定口座"};
+        var profile=new ComboBox{ItemsSource=profiles.Select(p=>Name(p)).ToArray(),SelectedIndex=-1};
+        panel.Children.Add(new TextBlock{Text="商品別規則を選択"});panel.Children.Add(profile);
+        var quote=new ComboBox{ItemsSource=new[]{1,100,10000},SelectedIndex=-1};panel.Children.Add(new TextBlock{Text="単価の基準数量（1・100・10000）"});panel.Children.Add(quote);
+        var digits=new ComboBox{ItemsSource=new[]{0,1,2,3,4},SelectedIndex=-1};panel.Children.Add(new TextBlock{Text="単価の小数桁（0～4）"});panel.Children.Add(digits);
+        profile.SelectionChanged+=(_,_)=>{
+            if(profile.SelectedIndex<0)return;
+            var selected=profiles[profile.SelectedIndex];
+            bool flexible=selected is BasisProfile.GeneralMmf or BasisProfile.NomuraSpecificMmf;
+            quote.IsEnabled=flexible;digits.IsEnabled=flexible;
+            quote.SelectedItem=flexible?null:(object)(selected==BasisProfile.GeneralFund10000?10000:1);
+            digits.SelectedItem=flexible?null:(object)(selected==BasisProfile.SbiSpecificMmf?4:0);
+        };
+        var confirm=new CheckBox{Content="商品・口座・口数単位・証券会社・確定円貨額・期首取得費・原本順を確認しました",Margin=new Thickness(0,12,0,0)};panel.Children.Add(confirm);
+        var info=new TextBlock{Text="既存VBAと同じ整数円の取引額が必要です。小数円の金額を自動で丸めません。必要な受渡日が保存されていない履歴は再取込してください。",TextWrapping=TextWrapping.Wrap};panel.Children.Add(info);
+        var output=new StackPanel();panel.Children.Add(output);
+        var error=new TextBlock{Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap};panel.Children.Add(error);
+        Action("商品別参考計算を実行",()=>{
+            output.Children.Clear();error.Text="";
+            try
+            {
+                if(confirm.IsChecked!=true||profile.SelectedIndex<0||quote.SelectedItem is not int q||digits.SelectedItem is not int d)
+                    throw new System.IO.InvalidDataException("規則・単価単位・確認欄を入力してください。");
+                var input=result.Details.Where(x=>x.Security==account.Security&&x.Currency==account.Currency&&x.Fx.Trade.Account==account.Key.Account).Select(x=>x.Fx);
+                var calculated=VbaBasis.Run(account.Key,account.Opening,new(profiles[profile.SelectedIndex],q,d),input);
+                output.Children.Add(new TextBlock{Text=$"基準数量 {q} あたりの期末参考単価：{calculated.ClosingUnit?.ToString()??"残高なし"} 円 / 円貨取得費 {calculated.YenCost} 円",FontWeight=FontWeights.Bold,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,6)});
+                output.Children.Add(Grid(calculated.Rows,("約定日","Date"),("受渡日","Receipt"),("取引","Kind"),("円貨額","YenAmount"),("譲渡単価","SaleUnit"),("譲渡取得費","SaleCost"),("参考損益","Gain"),("残高数量","Quantity"),("円貨簿価","YenCost")));
+            }
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException){error.Text=ex.Message;}
+        },true);
+        Action("参考計算結果へ戻る",()=>ReferenceResults(result));
+    }
+
     void ReferenceResults(ReferenceResult result)
     {
         Frame(5,"参考取得費の計算結果","申告不可：移動平均法の丸め前参考値です。一般・特定を別表示します。税務丸め、特殊取引、印刷は未完成です。参考計算結果は保存できます。");
@@ -613,6 +657,8 @@ public sealed class MainWindow : Window
         var saveStatus=new TextBlock{Text="保存先：このPCのローカルデータベース。暗号化なし。保存ごとに新しい履歴を作成します。",TextWrapping=TextWrapping.Wrap};panel.Children.Add(saveStatus);
         var saveButton=new Button{Content="顧客別に保存する",HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(12,8,12,8),Margin=new Thickness(0,6,0,0)};
         panel.Children.Add(saveButton);
+        var compare=Action("選択口座の商品別丸めを比較",()=>{if(accounts.SelectedItem is AccountSummary a)BasisComparison(result,a);});compare.IsEnabled=false;
+        accounts.SelectionChanged+=(_,_)=>compare.IsEnabled=accounts.SelectedItem is AccountSummary && preview?.Bond==null && continuationParent==null;
         var append=Action("翌年の台帳を追加する",BeginAnnual);append.IsEnabled=savedWorkId!=null && preview?.IsNativeSubset!=true;
         saveButton.Click+=async (_,_)=>{
             saveButton.IsEnabled=false;actions.IsEnabled=false;code.IsReadOnly=true;
