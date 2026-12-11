@@ -51,7 +51,10 @@ public static class Calculator
         return rows;
     }
 }
-public record Preview(IReadOnlyList<Trade> Trades, IReadOnlyList<string> Issues);
+public record Preview(IReadOnlyList<Trade> Trades, IReadOnlyList<string> Issues)
+{
+    public IReadOnlyList<QuantityReference> References { get; init; } = [];
+}
 public static class LedgerReader
 {
     static readonly string[] Headers = ["約定日","取引区分","買付数量","買付単価","売付数量","外貨約定額","円貨約定額","受渡日","原本の金額欄","備考","出典PDF","PDF頁"];
@@ -67,7 +70,7 @@ public static class LedgerReader
         foreach(var ws in wb.Worksheets)
         {
             if (Skip.Contains(ws.Name)) continue;
-            if (ws.Name.StartsWith("今回追加（",StringComparison.Ordinal)) { issues.Add("追加専用シートは未対応です。"); continue; }
+            if (ws.Name.StartsWith("今回追加（",StringComparison.Ordinal) && ws.Name.EndsWith("）",StringComparison.Ordinal)) continue; // supplemental listing, never append
             if (Headers.Where((h,i) => ws.Cell(5,i+1).HasFormula || ws.Cell(5,i+1).GetString() != h).Any())
             { issues.Add("未対応のシート形式: " + ws.Name); continue; }
             var meta = ws.Cell("A2").GetString().Split('｜');
@@ -90,7 +93,8 @@ public static class LedgerReader
                     var buy=Num(3); var sell=Num(5); var amount=Num(6); var yen=Num(7);
                     if (buy<0 || sell<0 || amount<=0 || yen<0 || (kind==Kind.Sell ? sell<=0 || buy!=0 : buy<=0 || sell!=0)) throw new InvalidDataException();
                     var note=ws.Cell(r,10).GetString();
-                    if (note.Contains("移管") || note.Contains("振替") || note.Contains("NISA",StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException();
+                    var classification = note.Replace("利金・分配金等からの振替","",StringComparison.Ordinal);
+                    if (classification.Contains("移管") || classification.Contains("振替") || classification.Contains("NISA",StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException();
                     var account = note.StartsWith("一般口座",StringComparison.Ordinal) || note.Contains("特定対象記載なし") || !note.Contains("特定")
                         ? Account.General : Account.Specific;
                     trades.Add(new(ws.Name,meta[1].Trim(),account,day,kind,kind==Kind.Sell?sell:buy,amount,yen==0?null:yen,null,ws.Name,r));
@@ -100,7 +104,46 @@ public static class LedgerReader
             }
         }
         if(trades.Count==0) issues.Add("読み込める取引がありません。");
-        return new(trades,issues);
+        var references = new List<QuantityReference>();
+        if (wb.TryGetWorksheet("残高照合",out var balance))
+        {
+            string[] heads = ["基準日","銘柄","通貨","期末数量（原本）","前期末数量","当期買付数量","当期売付数量"];
+            if (heads.Where((h,i)=>balance.Cell(5,i+1).HasFormula || balance.Cell(5,i+1).GetString()!=h).Any())
+                issues.Add("残高照合表の形式が未対応です。");
+            else
+            {
+                var checkpoints = new List<Checkpoint>();
+                int last = balance.LastRowUsed()?.RowNumber() ?? 5;
+                if(last>100005) throw new InvalidDataException("残高照合表が上限を超えています。");
+                for(int row=6;row<=last;row++)
+                {
+                    if(Enumerable.Range(1,7).All(c=>balance.Cell(row,c).IsEmpty())) continue;
+                    if(Enumerable.Range(1,7).Any(c=>balance.Cell(row,c).HasFormula) ||
+                        !balance.Cell(row,1).TryGetValue<DateTime>(out var day) ||
+                        !balance.Cell(row,4).TryGetValue<decimal>(out var closing) ||
+                        !balance.Cell(row,6).TryGetValue<decimal>(out var buys) ||
+                        !balance.Cell(row,7).TryGetValue<decimal>(out var sells))
+                    { issues.Add("残高照合表 "+row+"行：原本の数値を確認してください。"); continue; }
+                    var key = new SecurityKey(balance.Cell(row,2).GetString(),balance.Cell(row,3).GetString());
+                    decimal? prior = null;
+                    if(!balance.Cell(row,5).IsEmpty())
+                    {
+                        if(!balance.Cell(row,5).TryGetValue<decimal>(out var n)) { issues.Add("残高照合表 "+row+"行：前期残高を確認してください。"); continue; }
+                        prior=n;
+                    }
+                    checkpoints.Add(new(key,DateOnly.FromDateTime(day),closing,prior,buys,sells));
+                }
+                if(issues.Count==0)
+                    foreach(var key in trades.Select(x=>new SecurityKey(x.Security,x.Currency)).Distinct())
+                    {
+                        var points=checkpoints.Where(x=>x.Key==key).ToArray();
+                        if(points.Length==0) continue;
+                        try { references.Add(Scope.Reconcile(key,trades,points)); }
+                        catch(InvalidDataException) { issues.Add(key.Name+"：原本残高と売買数量の照合が不一致です。"); }
+                    }
+            }
+        }
+        return new(trades,issues) { References=issues.Count==0?references:[] };
     }
 }
 public static class Demo

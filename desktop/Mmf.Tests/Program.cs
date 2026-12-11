@@ -19,7 +19,7 @@ try {
         string[] headers=["約定日","取引区分","買付数量","買付単価","売付数量","外貨約定額","円貨約定額","受渡日","原本の金額欄","備考","出典PDF","PDF頁"];
         for(int i=0;i<headers.Length;i++) ws.Cell(5,i+1).Value=headers[i];
         ws.Cell("A6").Value=new DateTime(2025,1,6); ws.Cell("B6").Value="買付"; ws.Cell("C6").Value=100; ws.Cell("F6").Value=100;
-        ws.Cell("J6").Value="一般口座（特定対象記載なし）";
+        ws.Cell("J6").Value="一般口座（特定対象記載なし）／利金・分配金等からの振替";
         ws.Cell("A7").Value=new DateTime(2025,1,7); ws.Cell("B7").Value="売付"; ws.Cell("E7").Value=10; ws.Cell("F7").Value=10; ws.Cell("J7").Value="特定口座";
         ws.Cell("A8").Value=new DateTime(2025,1,8); ws.Cell("B8").Value="移管";
         ws.Cell("A9").FormulaA1="1+1";
@@ -31,3 +31,20 @@ try {
     Check(p.Trades[0].Account==Account.General && p.Trades[1].Account==Account.Specific && p.Trades[0].Yen==null,"account and blank yen");
     Check(before.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))),"source unchanged");
 } finally { File.Delete(path); }
+
+var key=new SecurityKey(trades[0].Security,"USD");
+var checkpoints=new[]{new Checkpoint(key,new(2025,1,31),180,30,150,0),new Checkpoint(key,new(2025,3,31),170,180,10,20)};
+var reference=Scope.Reconcile(key,trades,checkpoints);
+Check(reference.BeforeFirstTrade==30,"quarter reference");
+Reject(()=>Scope.Reconcile(key,trades,[checkpoints[0],checkpoints[1] with {Closing=171}]),"quarter mismatch");
+var full=new Preview(trades,[]){References=[reference]};
+var sel=Scope.Select(full,new(2025,2,1),new(2025,3,3),[key]);
+var req=Scope.Requirements(full,sel);
+Check(sel.Trades.Count==2 && req.Count==2 && req.All(x=>x.ReferenceTotal==180) && req[0].MinimumQuantity==10,"scope and nonzero opening reference");
+var entries=new Dictionary<AccountKey,Opening>{{req[0].Key,new(130,130,19500)},{req[1].Key,new(50,50,7500)}};
+Scope.ValidateOpenings(req,entries); Check(true,"both account opening validated");
+Reject(()=>Scope.ValidateOpenings(req,new Dictionary<AccountKey,Opening>()),"missing openings");
+entries[req[1].Key]=new(40,40,6000);
+Reject(()=>Scope.ValidateOpenings(req,entries),"opening sum mismatch");
+Reject(()=>Scope.Select(full,new(2025,3,4),new(2025,3,3),[key]),"inverted date");
+Reject(()=>Scope.Select(full,new(2025,1,6),new(2025,3,3),[]),"no selected security");

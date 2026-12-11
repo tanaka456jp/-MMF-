@@ -24,6 +24,8 @@ public sealed class MainWindow : Window
     readonly StackPanel actions = new() { Orientation=Orientation.Horizontal, Margin=new Thickness(0,18,0,0) };
     readonly ContentControl content = new();
     Preview? preview; bool demo;
+    Selection? selection;
+    Dictionary<AccountKey,Opening> openings=new();
     int step;
     public MainWindow()
     {
@@ -38,7 +40,7 @@ public sealed class MainWindow : Window
     }
     void Frame(int stage,string heading,string help)
     {
-        step=stage; progress.Text="検証専用・申告不可    |    1 取込    →    2 明細確認    →    3 期首確認    →    4 計算結果     / 現在 "+stage;
+        step=stage; progress.Text="検証専用・申告不可    |    1 取込  →  2 対象選択  →  3 明細確認  →  4 期首確認  →  5 計算結果     / 現在 "+stage;
         title.Text=heading; guide.Text=help; actions.Children.Clear(); content.Content=null;
     }
     Button Action(string label, Action run, bool primary=false)
@@ -49,17 +51,17 @@ public sealed class MainWindow : Window
     }
     void Home()
     {
-        preview=null; demo=false;
+        preview=null; demo=false; selection=null; openings.Clear();
         Frame(1,"まず、取引台帳を選択してください","Excel原本は変更しません。読み込んだ銘柄・口座・明細を次の画面で確認できます。");
-        content.Content=new TextBlock { Text="対応：旧MMF形式の .xlsx（米ドル・豪ドル）\n新形式・特殊取引・自動為替取得・保存・印刷は開発中。実原本は現在確認のみです。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
-        Action("取引台帳を選ぶ",Choose,true); Action("サンプルで操作を試す",()=>{ demo=true; preview=new(Demo.Trades(),[]); Review(); });
+        content.Content=new TextBlock { Text="対応：旧MMF形式の .xlsx（米ドル・豪ドル）\n新形式・特殊取引・自動為替取得・保存・印刷は開発中。実原本は期首確認までです。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
+        Action("取引台帳を選ぶ",Choose,true); Action("サンプルで操作を試す",()=>{ demo=true; preview=new(Demo.Trades(),[]); ScopeStep(); });
     }
     async void Choose()
     {
         var dialog=new OpenFileDialog { Filter="Excel取引台帳 (*.xlsx)|*.xlsx", CheckFileExists=true, Multiselect=false };
         if(dialog.ShowDialog(this)!=true) return;
         Frame(1,"取引台帳を読み込んでいます","原本は読取専用で開いています。");
-        try { preview=await Task.Run(()=>LedgerReader.Read(dialog.FileName)); demo=false; Review(); }
+        try { preview=await Task.Run(()=>LedgerReader.Read(dialog.FileName)); demo=false; ScopeStep(); }
         catch { Frame(1,"取引台帳を読み込めませんでした","対応形式やファイルの状態を確認して、再度選択してください。原本は変更していません。"); Action("取引台帳を選び直す",Home,true); }
     }
     DataGrid Grid(object items, params (string Header,string Property)[] columns)
@@ -69,39 +71,107 @@ public sealed class MainWindow : Window
         foreach(var c in columns) grid.Columns.Add(new DataGridTextColumn { Header=c.Header, Binding=new Binding(c.Property), Width=new DataGridLength(1,DataGridLengthUnitType.Star) });
         return grid;
     }
-    void Review()
+    void ScopeStep()
     {
         var p=preview!;
-        Frame(2,"取込内容を確認してください",$"銘柄 {p.Trades.Select(t=>t.Security).Distinct().Count()} 件、取引 {p.Trades.Count} 件、要確認 {p.Issues.Count} 件。");
-        var stack=new StackPanel();
-        stack.Children.Add(Grid(p.Trades,("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("日付","Date"),("取引","KindName"),("数量","Quantity"),("外貨額","ForeignAmount"),("為替区分","RateType")));
-        if(p.Issues.Count>0) stack.Children.Add(new ListBox { ItemsSource=p.Issues, MaxHeight=140, Margin=new Thickness(0,12,0,0) });
-        if(!demo) stack.Children.Add(new TextBlock { Text="この版は原本確認までです。口座別期首・為替・税務計算の確認機能が完成するまで計算はできません。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,0) });
-        content.Content=stack;
-        if(demo) Action("期首残高の確認へ",OpeningStep,true);
+        Frame(2,"計算対象を選んでください","初期状態は全銘柄・全収録取引日です。必要に応じて期間と銘柄を絞り込みます。");
+        if(p.Trades.Count==0) { content.Content=new ListBox { ItemsSource=p.Issues }; Action("取引台帳を選び直す",Home,true); return; }
+        var start=new DatePicker { SelectedDate=selection?.Start.ToDateTime(TimeOnly.MinValue) ?? p.Trades.Min(t=>t.Date).ToDateTime(TimeOnly.MinValue), Width=170, HorizontalAlignment=HorizontalAlignment.Left };
+        var end=new DatePicker { SelectedDate=selection?.End.ToDateTime(TimeOnly.MinValue) ?? p.Trades.Max(t=>t.Date).ToDateTime(TimeOnly.MinValue), Width=170, HorizontalAlignment=HorizontalAlignment.Left };
+        var panel=new StackPanel();
+        panel.Children.Add(new TextBlock { Text="開始日（この日の取引を含む）" }); panel.Children.Add(start);
+        panel.Children.Add(new TextBlock { Text="終了日（この日の取引を含む）",Margin=new Thickness(0,12,0,0) }); panel.Children.Add(end);
+        panel.Children.Add(new TextBlock { Text="対象銘柄",FontWeight=FontWeights.Bold,Margin=new Thickness(0,18,0,8) });
+        var boxes=p.Trades.GroupBy(t=>new SecurityKey(t.Security,t.Currency)).Select(g=>(g.Key, Box:new CheckBox { Content=g.Key.Name+"（"+g.Key.Currency+"）  "+g.Count()+"件",IsChecked=selection==null || selection.Keys.Contains(g.Key),Margin=new Thickness(0,5,0,5) })).ToArray();
+        foreach(var b in boxes) panel.Children.Add(b.Box);
+        var error=new TextBlock { Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,10,0,0) }; panel.Children.Add(error);
+        content.Content=panel;
+        Action("選択した明細を確認する",()=>{
+            try {
+                if(start.SelectedDate==null || end.SelectedDate==null) throw new System.IO.InvalidDataException("開始日・終了日を入力してください。");
+                var next=Scope.Select(p,DateOnly.FromDateTime(start.SelectedDate.Value),DateOnly.FromDateTime(end.SelectedDate.Value),boxes.Where(b=>b.Box.IsChecked==true).Select(b=>b.Key));
+                if(selection==null || selection.Start!=next.Start || selection.End!=next.End || !selection.Keys.SequenceEqual(next.Keys)) openings.Clear();
+                selection=next; Review();
+            } catch(System.IO.InvalidDataException ex) { error.Text=ex.Message; }
+        },true);
         Action("最初に戻る",Home);
+    }
+    void Review()
+    {
+        var p=preview!; var selected=selection!;
+        Frame(3,"取込内容を確認してください",$"対象銘柄 {selected.Keys.Count} 件、対象取引 {selected.Trades.Count} 件、原本全体の要確認 {p.Issues.Count} 件。");
+        var stack=new StackPanel();
+        stack.Children.Add(Grid(selected.Trades,("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("日付","Date"),("取引","KindName"),("数量","Quantity"),("外貨額","ForeignAmount"),("為替区分","RateType")));
+        if(p.Issues.Count>0) { stack.Children.Add(new ListBox { ItemsSource=p.Issues, MaxHeight=140, Margin=new Thickness(0,12,0,0) }); stack.Children.Add(new TextBlock {Text="未対応の明細があるため期首確認へ進めません。元の台帳を確認してください。",Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap}); }
+        content.Content=stack;
+        if(p.Issues.Count==0) Action("期首残高の入力へ",OpeningStep,true);
+        Action("対象選択に戻る",ScopeStep);
     }
     void OpeningStep()
     {
-        Frame(3,"期首残高を確認してください","サンプルのみ：一般口座・特定口座の期首数量と簿価は0です。為替は説明用の固定値で、公表値ではありません。");
-        content.Content=new TextBlock { Text="一般口座　数量 0 ／ 外貨簿価 0 ／ 円貨簿価 0\n特定口座　数量 0 ／ 外貨簿価 0 ／ 円貨簿価 0", FontSize=18 };
-        Action("サンプルを計算する",Results,true); Action("明細に戻る",Review);
+        Frame(4,"開始時点の口座別残高を入力してください","対象開始日の直前の数量・外貨簿価・円貨簿価を入力します。ゼロも明記してください。原本参考数量は口座合計であり、簿価・口座配分を確定するものではありません。");
+        var reqs=Scope.Requirements(preview!,selection!);
+        var panel=new StackPanel();
+        var inputs=new List<(OpeningRequirement Req,TextBox Qty,TextBox Fx,TextBox Yen)>();
+        TextBox Field(StackPanel container,string label,decimal? value) {
+            var col=new StackPanel { Margin=new Thickness(0,0,12,0) };
+            col.Children.Add(new TextBlock { Text=label });
+            var box=new TextBox { Width=155,Padding=new Thickness(6),Text=value?.ToString(System.Globalization.CultureInfo.InvariantCulture)??"" };
+            col.Children.Add(box); container.Children.Add(col); return box;
+        }
+        foreach(var req in reqs)
+        {
+            var key=req.Key;
+            var old=openings.GetValueOrDefault(key);
+            if(demo && old==null) old=new(0,0,0);
+            panel.Children.Add(new TextBlock { Text=key.Security.Name+" / "+(key.Account==Account.General?"一般口座":"特定口座"),FontWeight=FontWeights.Bold,Margin=new Thickness(0,14,0,4) });
+            panel.Children.Add(new TextBlock { Text="原本合計参考数量："+(req.ReferenceTotal?.ToString()??"未確認")+"　売却に必要な最小数量（未記録移管なしの場合）："+req.MinimumQuantity,TextWrapping=TextWrapping.Wrap });
+            var row=new StackPanel { Orientation=Orientation.Horizontal,Margin=new Thickness(0,5,0,0) };
+            var q=Field(row,"数量",old?.Quantity); var f=Field(row,"外貨簿価",old?.ForeignCost); var y=Field(row,"円貨簿価",old?.YenCost);
+            panel.Children.Add(row); inputs.Add((req,q,f,y));
+        }
+        var confirm=new CheckBox { Content="期首の数量・簿価・口座配分を確認しました",Margin=new Thickness(0,18,0,0),IsChecked=demo || openings.Count==reqs.Count };
+        panel.Children.Add(confirm);
+        var error=new TextBlock { Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,10,0,0) };panel.Children.Add(error);
+        content.Content=panel;
+        Action(demo?"サンプルを計算する":"入力内容を確認する",()=>{
+            try {
+                if(confirm.IsChecked!=true) throw new System.IO.InvalidDataException("確認チェックを入れてください。");
+                decimal Read(TextBox box) => decimal.TryParse(box.Text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var n)?n:throw new System.IO.InvalidDataException("全項目に数値を入力してください。");
+                var next=inputs.ToDictionary(x=>x.Req.Key,x=>new Opening(Read(x.Qty),Read(x.Fx),Read(x.Yen)));
+                Scope.ValidateOpenings(reqs,next);
+                openings=next;
+                if(demo) Results(); else PendingFx();
+            } catch(System.IO.InvalidDataException ex) { error.Text=ex.Message; }
+        },true);
+        Action("明細に戻る",Review);
+    }
+    void PendingFx()
+    {
+        Frame(5,"期首入力の確認が完了しました","この版では実原本の計算はまだ有効にしていません。年次為替取得・税務計算・保存の完成後に計算へ進めます。");
+        content.Content=new TextBlock { Text="入力は現在の画面内だけで保持しています。終了すると失われます。",TextWrapping=TextWrapping.Wrap };
+        Action("期首入力に戻る",OpeningStep,true); Action("最初に戻る",Home);
     }
     void Results()
     {
         if(!demo) throw new InvalidOperationException("sample only");
-        var balances=preview!.Trades.GroupBy(t=>(t.Security,t.Currency,t.Account)).SelectMany(g=>Calculator.Calculate(new(0,0,0),g)).ToArray();
+        var balances=selection!.Trades.GroupBy(t=>new AccountKey(new(t.Security,t.Currency),t.Account)).SelectMany(g=>Calculator.Calculate(openings[g.Key],g.OrderBy(t=>t.Date).ThenBy(t=>t.Row))).ToArray();
         var items=balances.Select(b=>new { b.Trade.AccountName,b.Trade.KindName,b.Trade.Date,b.Quantity,b.YenCost,b.UnitCost,b.SaleCost,b.Gain }).ToArray();
-        Frame(4,"サンプル計算が完了しました","一般・特定を分けて表示します。取得費は丸め前の参考値です。申告・印刷への使用はできません。");
+        Frame(5,"サンプル計算が完了しました","一般・特定を分けて表示します。取得費は丸め前の参考値です。為替は説明用固定値で、公表値ではありません。申告・印刷への使用はできません。");
         content.Content=Grid(items,("口座","AccountName"),("取引","KindName"),("日付","Date"),("残高数量","Quantity"),("取得費 円","YenCost"),("単価 円","UnitCost"),("売却取得費","SaleCost"),("損益","Gain"));
         Action("最初に戻る",Home,true); Action("期首確認に戻る",OpeningStep);
     }
     public void RunSmoke()
     {
+        void Click(int index=0) => ((Button)actions.Children[index]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if(step!=1) throw new InvalidOperationException();
-        demo=true; preview=new(Demo.Trades(),[]); Review(); if(step!=2) throw new InvalidOperationException();
-        OpeningStep(); if(step!=3) throw new InvalidOperationException();
-        Results(); if(step!=4 || content.Content is not DataGrid) throw new InvalidOperationException();
-        Home(); if(step!=1) throw new InvalidOperationException();
+        Click(1); if(step!=2) throw new InvalidOperationException();
+        Click(); if(step!=3) throw new InvalidOperationException();
+        Click(); if(step!=4) throw new InvalidOperationException();
+        Click(); if(step!=5 || content.Content is not DataGrid) throw new InvalidOperationException();
+        Click(1); if(step!=4) throw new InvalidOperationException();
+        Click(1); if(step!=3) throw new InvalidOperationException();
+        Click(1); if(step!=2) throw new InvalidOperationException();
+        Click(1); if(step!=1) throw new InvalidOperationException();
     }
 }
