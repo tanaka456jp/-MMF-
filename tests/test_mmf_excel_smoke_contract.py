@@ -24,6 +24,17 @@ class ExcelSmokeContracts(unittest.TestCase):
         self.assertIn("if ($compile.Enabled) { throw", SCRIPT)
         self.assertEqual(2, SCRIPT.count("$excel.Run($macro)"))
 
+    def test_transfer_failure_diagnostic_is_bounded(self):
+        code = (ROOT / "source/standard/ModuleMMFTransfer.bas").read_text(encoding="utf-8-sig")
+        probe = code.split("Public Function MMF移管_時系列自己試験()", 1)[1].split("End Function", 1)[0]
+        for phase in ("arithmetic", "summary", "history", "append", "boundary", "save", "carry", "projection", "chain", "integratedsummary", "readback", "copyroute", "liquidation", "accountseparation", "reject"):
+            self.assertIn(f'phase = "{phase}"', probe)
+            self.assertIn(phase, SCRIPT.split("$transferResult -cmatch", 1)[1].splitlines()[0])
+        self.assertIn('"FAIL|" & phase & "|" & CStr(Err.Number)', probe)
+        self.assertNotIn("Err.Description", probe)
+        self.assertIn("if ($transferResult -cne 'PASS')", SCRIPT)
+        self.assertIn("throw 'Synthetic chronology self-test failed'", SCRIPT)
+
     def test_no_untrusted_pr_trigger_or_generic_runner(self):
         self.assertNotIn("pull_request", WORKFLOW)
         self.assertIn("runs-on: [self-hosted, Windows, mmf-excel]", WORKFLOW)
