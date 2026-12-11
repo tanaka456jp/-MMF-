@@ -146,16 +146,25 @@ public sealed class MainWindow : Window
         var tx=Grid(p.Rows,("銘柄コード","Code"),("約定日","TradeDate"),("受渡日","SettlementDate"),("口座","Account"),("取引","Kind"),("通貨","Currency"),("買付数量","Buy"),("売付数量","Sell"),("外貨金額","ForeignAmount"),("円貨金額","YenAmount"),("備考","Note"),("出典","Source"),("頁","Page"));
         var balances=Grid(p.Holdings,("銘柄コード","Code"),("基準日","Date"),("原本数量","OriginalQuantity"),("保有数量","Quantity"),("出典","Source"),("頁","Page"));
         var checks=Grid(p.Checks,("銘柄コード","Code"),("基準日","Date"),("前期残高","Prior"),("増減","Delta"),("原本残高","Closing"),("差異","Difference"),("判定","Status"));
+        var transferReview=TransferReviewService.Assess(p);
+        var legs=Grid(transferReview.Legs,("銘柄コード","Code"),("行","Row"),("受渡日","Settlement"),("区分","Kind"),("口座","Account"),("数量","Quantity"),("判定","Status"),("出典","Source"),("頁","Page"));
+        var pairs=Grid(transferReview.Pairs,("銘柄コード","Code"),("受渡日","Settlement"),("移管元","From"),("移管先","To"),("数量","Quantity"),("出庫行","OutRow"),("入庫行","InRow"),("判定","Status"));
+        var transferPanel=new StackPanel();
+        transferPanel.Children.Add(new TextBlock{Text=$"入出庫 {transferReview.Legs.Count} 明細 / 一意の反対口座候補 {transferReview.Pairs.Count} 組。候補は未確定です。原本・引継取得費の確認が必要です。自動計算には反映しません。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)});
+        transferPanel.Children.Add(legs);transferPanel.Children.Add(pairs);
         var tabs=new TabControl{Margin=new Thickness(0,12,0,0)};
         tabs.Items.Add(new TabItem{Header="統合取引明細",Content=tx});
         tabs.Items.Add(new TabItem{Header="原本残高",Content=balances});
         tabs.Items.Add(new TabItem{Header="独立数量照合",Content=checks});
+        tabs.Items.Add(new TabItem{Header="入出庫・移管確認",Content=transferPanel});
         panel.Children.Add(tabs);
         list.SelectionChanged+=(_,_)=>{
             var selected=list.SelectedItem as NativeSecurity;
             tx.ItemsSource=selected==null?p.Rows:p.Rows.Where(t=>t.Code==selected.Code).ToArray();
             balances.ItemsSource=selected==null?p.Holdings:p.Holdings.Where(t=>t.Code==selected.Code).ToArray();
             checks.ItemsSource=selected==null?p.Checks:p.Checks.Where(t=>t.Code==selected.Code).ToArray();
+            legs.ItemsSource=selected==null?transferReview.Legs:transferReview.Legs.Where(t=>t.Code==selected.Code).ToArray();
+            pairs.ItemsSource=selected==null?transferReview.Pairs:transferReview.Pairs.Where(t=>t.Code==selected.Code).ToArray();
         };
         var reset=new Button{Content="全銘柄を表示",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,6,0,0)};
         reset.Click+=(_,_)=>list.SelectedItem=null;panel.Children.Add(reset);

@@ -355,3 +355,24 @@ Check(foreignMoved.General==new Opening(60,60,9100) && foreignMoved.Specific==ne
 var ordinary=new OrdinaryEvent(evDay,1,"ordinary evidence",new Trade(eventKey.Name,"JPY",Account.Specific,evDay,Kind.Buy,10,1300,1300,null,"synthetic",1));
 var chronological=SpecialCalculation.Run(eventKey,g0,s0,[ordinary,move with {Sequence=2}]);
 Check(chronological.Specific==new Opening(70,8500,8500),"special ordinary and transfer sequence");
+
+var transferDate=new DateOnly(2025,7,1);
+var outLeg=new NativeTrade("X","Synthetic fund","特定口座","JPY",null,transferDate,"お引出し",null,null,40,null,null,"","","synthetic.pdf","1",100);
+var inLeg=new NativeTrade("X","Synthetic fund","一般口座","JPY",null,transferDate,"お預り",40,null,null,null,null,"","","synthetic.pdf","2",101);
+var transferFixture=candidatePreview with {Rows=[outLeg,inLeg]};
+var reviewed=TransferReviewService.Assess(transferFixture);
+Check(reviewed.Pairs.Count==1 && reviewed.Legs.All(x=>x.Status=="候補あり・未確定"),"transfer unique candidate remains unconfirmed");
+Check(TransferReviewService.Assess(transferFixture with {Rows=[outLeg,inLeg with {Account="特定口座"}]}).Pairs.Count==0,"transfer same account not paired");
+Check(TransferReviewService.Assess(transferFixture with {Rows=[outLeg,inLeg with {SettlementDate=transferDate.AddDays(1)}]}).Pairs.Count==0,"transfer different date not paired");
+Check(TransferReviewService.Assess(transferFixture with {Rows=[outLeg,inLeg with {Buy=41}]}).Pairs.Count==0,"transfer quantity mismatch not paired");
+Check(TransferReviewService.Assess(transferFixture with {Rows=[outLeg,inLeg,inLeg with {Row=102}]}).Pairs.Count==0,"transfer ambiguous multiple legs not paired");
+Check(TransferReviewService.Assess(transferFixture with {Rows=[outLeg,inLeg with {YenAmount=4800}]}).Pairs.Count==0,"transfer amount-bearing leg not paired");
+Check(TransferReviewService.Assess(transferFixture with {Rows=[outLeg,inLeg with {Row=100}]}).Pairs.Count==0,"transfer duplicate row blocked");
+Reject(()=>TransferReviewService.Confirm(transferFixture,100,101,transferDate,1,4800,4800,"basis document",false),"transfer confirmation required");
+Reject(()=>TransferReviewService.Confirm(transferFixture,100,101,transferDate,1,0,0,"basis document",true),"transfer unknown cost rejected");
+Reject(()=>TransferReviewService.Confirm(transferFixture,100,101,transferDate.AddDays(1),1,4800,4800,"basis document",true),"transfer mismatched date rejected");
+Reject(()=>TransferReviewService.Confirm(transferFixture with {CheckComplete=false},100,101,transferDate,1,4800,4800,"basis document",true),"transfer reconciliation required");
+var confirmedTransfer=TransferReviewService.Confirm(transferFixture,100,101,transferDate,1,4800,4800,"basis document",true);
+var confirmedResult=SpecialCalculation.Run(eventKey,g0,s0,[confirmedTransfer]);
+Check(confirmedResult.General==new Opening(60,6800,6800) && confirmedResult.Specific==new Opening(60,7200,7200) &&
+    confirmedResult.Details[0].Gain==null,"transfer confirmed candidate connects to special calculation");
