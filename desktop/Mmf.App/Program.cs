@@ -53,9 +53,52 @@ public sealed class MainWindow : Window
     {
         preview=null; demo=false; selection=null; openings.Clear();
         Frame(1,"まず、取引台帳を選択してください","Excel原本は変更しません。読み込んだ銘柄・口座・明細を次の画面で確認できます。");
-        content.Content=new TextBlock { Text="対応：旧MMF形式の .xlsx（米ドル・豪ドル）\n新形式・特殊取引・自動為替取得・保存・印刷は開発中。実原本は期首確認までです。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
-        Action("取引台帳を選ぶ",Choose,true); Action("サンプルで操作を試す",()=>{ demo=true; preview=new(Demo.Trades(),[]); ScopeStep(); });
+        content.Content=new TextBlock { Text="対応：共通台帳規格1.0、旧MMF形式の .xlsx（米ドル・豪ドル）\n新形式・特殊取引・自動為替取得・保存・印刷は開発中。実原本は期首確認までです。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
+        Action("取引台帳を選ぶ",Choose,true); Action("ChatGPTで取引台帳を作成する",RequestPack); Action("サンプルで操作を試す",()=>{ demo=true; preview=new(Demo.Trades(),[]); ScopeStep(); });
     }
+
+    void RequestPack()
+    {
+        Frame(1,"ChatGPTで取引台帳を作成する","証券会社の原本を選び、依頼ZIPを作成します。APIキー・追加API課金は不要です。");
+        var panel=new StackPanel();
+        panel.Children.Add(new TextBlock {Text="1. 原本を選択　→　2. ZIPを保存　→　3. ChatGPTに添付",FontWeight=FontWeights.Bold,TextWrapping=TextWrapping.Wrap});
+        panel.Children.Add(new TextBlock {Text="原本・ファイル名に顧客情報が含まれる場合があります。必要なマスキングを先に行ってください。ZIPは暗号化されません。ソフトは自動送信しません。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,12)});
+        var confirm=new CheckBox {Content="外部サービスへの送信可否を確認した原本のみ選びます",Margin=new Thickness(0,8,0,8)};
+        panel.Children.Add(confirm);
+        var status=new TextBlock {TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DarkRed};
+        panel.Children.Add(status); content.Content=panel;
+        Action("原本を選んで依頼ZIPを作る",async ()=>{
+            if(confirm.IsChecked!=true){status.Text="送信可否の確認欄をチェックしてください。";return;}
+            var open=new OpenFileDialog {Multiselect=true,CheckFileExists=true,Filter="取引残高明細書|*.pdf;*.xlsx;*.xls;*.csv;*.png;*.jpg;*.jpeg"};
+            if(open.ShowDialog(this)!=true)return;
+            var save=new SaveFileDialog {Filter="依頼ZIP (*.zip)|*.zip",FileName="有価証券取引台帳作成依頼_"+DateTime.Now.ToString("yyyyMMdd_HHmmss")+".zip",AddExtension=true,OverwritePrompt=true};
+            if(save.ShowDialog(this)!=true)return;
+            Frame(1,"依頼ZIPを作成しています","原本を変更せず、規格・指示文・検証プログラムと一緒に保存します。");
+            try
+            {
+                await Task.Run(()=>LedgerExchange.CreatePackage(save.FileName,open.FileNames));
+                PackReady(save.FileName);
+            }
+            catch(Exception ex) when(ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException or System.IO.InvalidDataException)
+            { RequestPack(); MessageBox.Show(this,"ZIPを作成できませんでした。保存先・原本・容量を確認してください。","依頼ZIP",MessageBoxButton.OK,MessageBoxImage.Warning); }
+        },true);
+        Action("最初に戻る",Home);
+    }
+    void PackReady(string path)
+    {
+        Frame(1,"依頼ZIPができました","ChatGPTを開き、ZIPを添付して依頼文を貼り付けて送信してください。完成したExcelはこのソフトで取り込めます。");
+        content.Content=new TextBlock {Text=path+"\n\n"+LedgerExchange.Prompt,TextWrapping=TextWrapping.Wrap};
+        Action("依頼文をコピーしてChatGPTを開く",()=>{
+            try { Clipboard.SetText(LedgerExchange.Prompt); System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://chatgpt.com/"){UseShellExecute=true}); }
+            catch(Exception) { MessageBox.Show(this,"ChatGPTを手動で開き、画面の依頼文を使用してください。"); }
+        },true);
+        Action("保存フォルダを開く",()=>{
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(System.IO.Path.GetDirectoryName(path)!){UseShellExecute=true}); }
+            catch(Exception) { MessageBox.Show(this,"表示された保存先をエクスプローラーで開いてください。"); }
+        });
+        Action("完成台帳を取り込む",Choose); Action("最初に戻る",Home);
+    }
+
     async void Choose()
     {
         var dialog=new OpenFileDialog { Filter="Excel取引台帳 (*.xlsx)|*.xlsx", CheckFileExists=true, Multiselect=false };
@@ -191,7 +234,9 @@ public sealed class MainWindow : Window
     {
         void Click(int index=0) => ((Button)actions.Children[index]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if(step!=1) throw new InvalidOperationException();
-        Click(1); if(step!=2) throw new InvalidOperationException();
+        Click(1); if(step!=1 || actions.Children.Count!=2) throw new InvalidOperationException();
+        Click(1); if(step!=1) throw new InvalidOperationException();
+        Click(2); if(step!=2) throw new InvalidOperationException();
         Click(); if(step!=3) throw new InvalidOperationException();
         Click(); if(step!=4) throw new InvalidOperationException();
         Click(); if(step!=5 || content.Content is not DataGrid) throw new InvalidOperationException();

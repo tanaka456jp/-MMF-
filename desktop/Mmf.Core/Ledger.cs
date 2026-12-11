@@ -66,6 +66,7 @@ public static class LedgerReader
         using var stream = File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
         if (stream.Length > 30_000_000) throw new InvalidDataException("30MBを超える原本は未対応です。");
         using var wb = new XLWorkbook(stream);
+        if(LedgerExchange.HasReservedSheets(wb)) return LedgerExchange.Read(wb);
         var trades = new List<Trade>(); var issues = new List<string>();
         foreach(var ws in wb.Worksheets)
         {

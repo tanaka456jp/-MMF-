@@ -70,3 +70,50 @@ Reject(()=>MurcAnnual.Parse([CurrencyHeader(),RateHeader(),Daily(new(2024,1,6))]
 var appendix=MurcAnnual.Parse([CurrencyHeader(),RateHeader(),Daily(new(2024,8,7)),Daily(new(2024,12,30)),["年末集計"],Daily(new(2024,8,7),148.04m,98.12m)],2024);
 Check(appendix.First().Tts==148.04m && appendix[1].Ttb==94.12m,"2024 published appendix");
 Reject(()=>MurcAnnual.Parse([CurrencyHeader(),RateHeader(),Daily(new(2024,8,7)),Daily(new(2024,12,30)),["年末集計"],Daily(new(2024,8,7),148m,98m)],2024),"unverified appendix rejected");
+
+var exchangePath=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xlsx");
+var packPath=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".zip");
+try
+{
+    using(var book=LedgerExchange.Template(Guid.NewGuid()))
+    {
+        var ws=book.Worksheet(LedgerExchange.Transactions);
+        string[] values=["t1","s1","Synthetic MMF","MMF","GENERAL","2025-01-06","","BUY","USD","100","100","","0","0","sources/0001.pdf","1","1",""];
+        for(int i=0;i<values.Length;i++)ws.Cell(2,i+1).Value=values[i];
+        var b=book.Worksheet(LedgerExchange.Balances);
+        string[] balance=["s1","2025-03-31","ALL","100","0","100","0","sources/0001.pdf","1","2"];
+        for(int i=0;i<balance.Length;i++)b.Cell(2,i+1).Value=balance[i];
+        book.AddWorksheet("自由な表示様式");
+        book.SaveAs(exchangePath);
+        var p=LedgerReader.Read(exchangePath);
+        Check(p.Issues.Count==0 && p.Trades.Count==1 && p.References.Count==1 && p.Trades[0].Yen==null,"exchange standard and arbitrary display sheets");
+        ws.Cell(2,13).Clear();
+        Check(LedgerExchange.Read(book).Issues.Count>0,"exchange unknown fee blocks");
+        ws.Cell(2,13).Value="0";
+        ws.Cell(2,8).Value="TRANSFER_IN";
+        Check(LedgerExchange.Read(book).Issues.Count>0,"exchange unsupported transfer blocks");
+        ws.Cell(2,8).Value="BUY";
+        b.Cell(2,4).Value="101";
+        Check(LedgerExchange.Read(book).Issues.Count>0,"exchange balance mismatch");
+        b.Cell(2,4).Value="100";
+        ws.Cell(2,10).FormulaA1="50+50";
+        Check(LedgerExchange.Read(book).Issues.Count>0,"exchange formula rejected");
+        ws.Cell(2,10).Value="100";
+        for(int i=0;i<values.Length;i++)ws.Cell(3,i+1).Value=values[i];
+        Check(LedgerExchange.Read(book).Issues.Count>0,"exchange duplicate rejected");
+        ws.Row(3).Clear();
+        book.Worksheet(LedgerExchange.Meta).Cell(3,2).Value="9.0";
+        Check(LedgerExchange.Read(book).Issues.Count>0,"exchange unknown version rejected");
+    }
+    var hash=System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(exchangePath));
+    LedgerExchange.CreatePackage(packPath,[exchangePath]);
+    using(var zip=System.IO.Compression.ZipFile.OpenRead(packPath))
+    {
+        Check(new[]{"LedgerSchema_v1.json","LedgerGenerationRules.md","LedgerGenerator.py","LedgerValidator.py","LedgerTemplate_v1.xlsx","prompt.txt","request.json","sources/0001.xlsx"}.All(n=>zip.GetEntry(n)!=null),"exchange package entries");
+        using var source=zip.GetEntry("sources/0001.xlsx")!.Open();
+        Check(hash.SequenceEqual(System.Security.Cryptography.SHA256.HashData(source)),"exchange source exact bytes");
+    }
+    Check(hash.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(exchangePath))),"exchange original unchanged");
+    Reject(()=>LedgerExchange.CreatePackage(packPath,[exchangePath]),"exchange refuses overwrite");
+}
+finally { File.Delete(exchangePath); File.Delete(packPath); }

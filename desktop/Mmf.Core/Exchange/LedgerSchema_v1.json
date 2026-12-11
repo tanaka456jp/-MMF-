@@ -1,0 +1,92 @@
+{
+  "schema_id": "securities-ledger",
+  "version": "1.0",
+  "encoding": "All machine cells are literal text; ISO yyyy-MM-dd; decimal ASCII plain notation; empty string means unknown or not applicable, never zero. No formulas.",
+  "sheets": {
+    "_MMF_SCHEMA": [
+      "key",
+      "value"
+    ],
+    "_MMF_TRANSACTIONS": [
+      "trade_id",
+      "security_id",
+      "security_name",
+      "security_type",
+      "account_type",
+      "trade_date",
+      "settlement_date",
+      "transaction_type",
+      "currency",
+      "quantity",
+      "foreign_amount",
+      "yen_amount",
+      "fee_foreign",
+      "fee_yen",
+      "source_file",
+      "source_page",
+      "source_row",
+      "note"
+    ],
+    "_MMF_BALANCES": [
+      "security_id",
+      "as_of",
+      "account_type",
+      "closing_quantity",
+      "prior_quantity",
+      "buy_quantity",
+      "sell_quantity",
+      "source_file",
+      "source_page",
+      "source_row"
+    ],
+    "_MMF_ISSUES": [
+      "source_file",
+      "source_page",
+      "source_row",
+      "description"
+    ]
+  },
+  "metadata": [
+    "schema_id",
+    "schema_version",
+    "request_id"
+  ],
+  "enums": {
+    "security_type": [
+      "MMF",
+      "STOCK",
+      "FUND",
+      "BOND",
+      "OTHER",
+      "UNKNOWN"
+    ],
+    "account_type": [
+      "GENERAL",
+      "SPECIFIC",
+      "NISA",
+      "UNKNOWN"
+    ],
+    "transaction_type": [
+      "BUY",
+      "SELL",
+      "REINVEST",
+      "TRANSFER_IN",
+      "TRANSFER_OUT",
+      "SPLIT",
+      "MERGE",
+      "REDEMPTION",
+      "DIVIDEND",
+      "INTEREST",
+      "OTHER",
+      "UNKNOWN"
+    ]
+  },
+  "balance_account_type": [
+    "ALL",
+    "GENERAL",
+    "SPECIFIC",
+    "NISA",
+    "UNKNOWN"
+  ],
+  "supported_preview": "Only USD/AUD MMF BUY/SELL/REINVEST, GENERAL/SPECIFIC, explicit zero fees or separately verified no fee. Other records are retained in workbook but block calculation. ALL balance rows only; must reconcile each security. Not tax-ready."
+}
