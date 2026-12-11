@@ -7,6 +7,7 @@ public static class AnnualContinuation
     // explicit calendar year-end checkpoints, no overlapping transactions.
     public static AnnualPlan Prepare(WorkSnapshot previous,Preview next)
     {
+        if(previous.Preview.IsNativeSubset || next.IsNativeSubset)throw new InvalidDataException("全銘柄形式からの部分計算は翌年自動引継ぎ未対応です。");
         var previousResult=previous.Replay();
         int year=previous.End.Year;
         if(year>=9999)throw new InvalidDataException("翌年の範囲が不正です。");

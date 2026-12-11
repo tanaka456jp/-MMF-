@@ -63,7 +63,7 @@ public sealed class MainWindow : Window
     {
         preview=null; demo=false; selection=null; openings.Clear(); requestZip=null; fxOverrides.Clear(); currentFx=null; fxNotice=""; customerCode=""; savedQuotes=[]; savedWorkId=null; continuationParent=null; savedWork=null;
         Frame(1,"まず、取引台帳を選択してください","Excel原本は変更しません。読み込んだ銘柄・口座・明細を次の画面で確認できます。");
-        content.Content=new TextBlock { Text="対応：共通台帳規格1.0、旧MMF形式 .xlsx、全銘柄形式（参照専用）\n特殊取引・申告用計算・印刷は開発中。参考計算結果はローカル保存できます。原本照合済みMMFの丸め前参考計算に対応。全銘柄形式は参照専用です。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
+        content.Content=new TextBlock { Text="対応：共通台帳規格1.0、旧MMF形式 .xlsx、全銘柄形式（通常取引の参考計算候補）\n特殊取引・申告用計算・印刷は開発中。参考計算結果はローカル保存できます。原本照合済みMMFの丸め前参考計算に対応。全銘柄形式は一部の通常取引のみ参考計算に対応します。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
         Action("取引台帳を選ぶ",Choose,true); Action("ChatGPTで取引台帳を作成する",RequestPack); Action("サンプルで操作を試す",()=>{ demo=true; preview=new(Demo.Trades(),[]); ScopeStep(); });
         Action("保存履歴を開く",SavedList);
     }
@@ -138,7 +138,7 @@ public sealed class MainWindow : Window
         var panel=new StackPanel();
         panel.Children.Add(new TextBlock {Text=p.CheckComplete?$"独立数量照合：{p.Checks.Count} 件一致（受渡日・銘柄合計、残高記載なしはゼロ）":$"独立数量照合：要確認 {p.CheckIssues.Count} 件。",Foreground=p.CheckComplete?Brushes.DarkGreen:Brushes.DarkRed,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)});
         if(p.CheckIssues.Count>0)panel.Children.Add(new ListBox{ItemsSource=p.CheckIssues,MaxHeight=120});
-        panel.Children.Add(new TextBlock {Text="原本の情報を表示しています。特殊取引・国内株式・口座移管等の計算は未完成のため、この形式は参照専用です。約定日が空欄の場合も推定しません。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)});
+        panel.Children.Add(new TextBlock {Text="原本の情報を表示しています。通常取引のみの対象銘柄は参考計算候補にできます。特殊取引・NISA・未対応外貨商品を含む銘柄は全明細を計算対象外とします。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)});
         var list=Grid(p.Securities,("銘柄コード","Code"),("銘柄名","Name"),("取引件数","TradeCount"),("期首数量","Opening"),("期末数量","Closing"));
         list.SelectionMode=DataGridSelectionMode.Single;
         panel.Children.Add(new TextBlock{Text="銘柄を選択すると明細を絞り込めます。",Margin=new Thickness(0,0,0,6)});
@@ -160,7 +160,31 @@ public sealed class MainWindow : Window
         var reset=new Button{Content="全銘柄を表示",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,6,0,0)};
         reset.Click+=(_,_)=>list.SelectedItem=null;panel.Children.Add(reset);
         content.Content=panel;
-        Action("別の台帳を選ぶ",Choose,true);Action("最初に戻る",Home);
+        Action("参考計算できる銘柄を選ぶ",()=>NativeCandidates(p),true);Action("別の台帳を選ぶ",Choose);Action("最初に戻る",Home);
+    }
+
+
+    void NativeCandidates(NativePreview p)
+    {
+        var candidates=NativeCalculation.Assess(p);
+        Frame(2,"参考計算する銘柄を選ぶ",$"全 {candidates.Count} 銘柄のうち候補 {candidates.Count(c=>c.Eligible)} 銘柄。税務分類・手数料は原本で確認が必要です。");
+        var panel=new StackPanel();
+        panel.Children.Add(Grid(candidates,("コード","Code"),("銘柄","Name"),("取引件数","Count"),("判定","Status")));
+        var selected=candidates.Where(c=>c.Eligible).Select(c=>(c.Code,Box:new CheckBox{Content=c.Name+" ["+c.Code+"]",IsChecked=true,Margin=new Thickness(0,4,0,4)})).ToArray();
+        foreach(var item in selected)panel.Children.Add(item.Box);
+        var confirmation=new CheckBox{Content="全選択銘柄の数量単位、実際の支払・受取金額、手数料の反映状況を原本で確認しました",Margin=new Thickness(0,12,0,0)};
+        panel.Children.Add(confirmation);
+        var error=new TextBlock{Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap};panel.Children.Add(error);content.Content=panel;
+        Action("選択銘柄の参考計算へ",()=>{
+            try
+            {
+                preview=NativeCalculation.Prepare(p,selected.Where(x=>x.Box.IsChecked==true).Select(x=>x.Code),confirmation.IsChecked==true);
+                selection=null;openings.Clear();fxOverrides.Clear();savedQuotes=[];currentFx=null;fxNotice="";customerCode="";savedWorkId=null;savedWork=null;continuationParent=null;
+                ScopeStep();
+            }
+            catch(System.IO.InvalidDataException ex){error.Text=ex.Message;}
+        },true).IsEnabled=selected.Length>0;
+        Action("全銘柄の確認に戻る",()=>NativeStep(p));
     }
 
     DataGrid Grid(object items, params (string Header,string Property)[] columns)
@@ -210,7 +234,7 @@ public sealed class MainWindow : Window
     {
         savedWorkId=null;savedWork=null;
         if(continuationParent!=null){CarryConfirmation();return;}
-        Frame(4,"開始時点の口座別残高を入力してください","対象開始日の直前の数量・外貨簿価・円貨簿価を入力します。ゼロも明記してください。原本参考数量は口座合計であり、簿価・口座配分を確定するものではありません。");
+        Frame(4,"開始時点の口座別残高を入力してください","対象開始日の直前の数量・外貨簿価・円貨簿価を入力します。日本円取引の外貨簿価欄には円貨簿価と同額を入力してください。ゼロも明記。原本参考数量は口座合計です。");
         var reqs=Scope.Requirements(preview!,selection!);
         var panel=new StackPanel();
         var inputs=new List<(OpeningRequirement Req,TextBox Qty,TextBox Fx,TextBox Yen)>();
@@ -445,7 +469,7 @@ public sealed class MainWindow : Window
         var saveStatus=new TextBlock{Text="保存先：このPCのローカルデータベース。暗号化なし。保存ごとに新しい履歴を作成します。",TextWrapping=TextWrapping.Wrap};panel.Children.Add(saveStatus);
         var saveButton=new Button{Content="顧客別に保存する",HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(12,8,12,8),Margin=new Thickness(0,6,0,0)};
         panel.Children.Add(saveButton);
-        var append=Action("翌年の台帳を追加する",BeginAnnual);append.IsEnabled=savedWorkId!=null;
+        var append=Action("翌年の台帳を追加する",BeginAnnual);append.IsEnabled=savedWorkId!=null && preview?.IsNativeSubset!=true;
         saveButton.Click+=async (_,_)=>{
             saveButton.IsEnabled=false;actions.IsEnabled=false;code.IsReadOnly=true;
             try
@@ -454,7 +478,7 @@ public sealed class MainWindow : Window
                 var snapshot=WorkSnapshot.Capture(codeValue,preview!,selection!,openings,savedQuotes,fxOverrides) with {PreviousWorkId=continuationParent};
                 var saved=await Task.Run(()=>workStore.Save(snapshot));
                 customerCode=saved.CustomerCode;code.Text=customerCode; savedWorkId=saved.Id;savedWork=snapshot;
-                append.IsEnabled=true;
+                append.IsEnabled=preview?.IsNativeSubset!=true;
                 saveStatus.Text="保存しました："+customerCode+" / "+saved.Id.ToString("D");
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or UnauthorizedAccessException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException)

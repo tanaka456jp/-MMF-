@@ -296,3 +296,27 @@ try
     Reject(()=>carryStore.Save(changed),"carry opening cost alteration rejected");
     Check(carryStore.List().Count==2,"carry failed save leaves history unchanged");
 }finally{if(Directory.Exists(carryDir))Directory.Delete(carryDir,true);}
+
+var nativeStart=new DateOnly(2025,1,1);var nativeEnd=new DateOnly(2025,12,31);
+var candidateSecurities=new NativeSecurity[]{new("X","Synthetic fund","X",2,0,6),new("Y","Synthetic transfer","Y",1,0,1)};
+var candidateRows=new NativeTrade[]{
+    new("X","Synthetic fund","一般口座","JPY",new(2025,1,6),new(2025,1,8),"自動買付",10,100,null,null,1000,"","","synthetic.pdf","1",6),
+    new("X","Synthetic fund","一般口座","JPY",new(2025,2,3),new(2025,2,5),"自動解約",null,null,4,null,600,"","","synthetic.pdf","2",7),
+    new("Y","Synthetic transfer","一般口座","JPY",null,new(2025,2,5),"お預り",1,null,null,null,null,"","","synthetic.pdf","2",8)
+};
+var candidateHoldings=new NativeHolding[]{new(nativeStart,"X","Synthetic fund",0,"","","","synthetic.pdf","1"),new(nativeEnd,"X","Synthetic fund",6,"","","","synthetic.pdf","3")};
+var candidatePreview=new NativePreview(candidateSecurities,candidateRows,candidateHoldings){CheckComplete=true,Checks=[new(nativeEnd,"X",0,6,6,0,6,6),new(nativeEnd,"Y",0,1,1,0,1,1)]};
+var assessment=NativeCalculation.Assess(candidatePreview);
+Check(assessment[0].Eligible && !assessment[1].Eligible,"native candidate segregates whole unsupported security");
+Reject(()=>NativeCalculation.Prepare(candidatePreview,["X","Y"],true),"native special security never partially converted");
+Reject(()=>NativeCalculation.Prepare(candidatePreview,["X"],false),"native amount confirmation required");
+var candidate=NativeCalculation.Prepare(candidatePreview,["X"],true);
+var candidateKey=new SecurityKey("Synthetic fund [X]","JPY");
+var candidateSelection=Scope.Select(candidate,new(2025,1,6),new(2025,2,3),[candidateKey]);
+var candidateOpening=new Dictionary<AccountKey,Opening>{{new(candidateKey,Account.General),new(0,0,0)},{new(candidateKey,Account.Specific),new(0,0,0)}};
+var candidateResult=ReferenceCalculation.Run(candidate,candidateSelection,candidateOpening,new FxTable([]),new Dictionary<(string,int),FxOverride>());
+Check(candidate.IsNativeSubset && candidateResult.Accounts[0].Quantity==6 && candidateResult.Accounts[0].YenCost==600 && candidateResult.Accounts[0].Gain==200,"native JPY reference calculation");
+Reject(()=>NativeCalculation.Prepare(candidatePreview with {CheckComplete=false},["X"],true),"native unreconciled rejected");
+Reject(()=>NativeCalculation.Prepare(candidatePreview with {Rows=[candidateRows[0] with {Account="NISA（成長）"},candidateRows[1],candidateRows[2]]},["X"],true),"native NISA security rejected");
+Reject(()=>NativeCalculation.Prepare(candidatePreview with {Rows=[candidateRows[0] with {Note="移管"},candidateRows[1],candidateRows[2]]},["X"],true),"native transfer note rejected");
+Reject(()=>NativeCalculation.Prepare(candidatePreview with {Rows=[candidateRows[0] with {ForeignAmount=999},candidateRows[1],candidateRows[2]]},["X"],true),"native conflicting JPY amount rejected");

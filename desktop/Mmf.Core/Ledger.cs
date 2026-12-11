@@ -57,6 +57,7 @@ public record Preview(IReadOnlyList<Trade> Trades, IReadOnlyList<string> Issues)
     public Guid? RequestId { get; init; }
     public bool RequestVerified { get; init; }
     public NativePreview? Native { get; init; }
+    public bool IsNativeSubset { get; init; }
 }
 public static class LedgerReader
 {
