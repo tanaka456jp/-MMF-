@@ -58,7 +58,7 @@ public sealed class MainWindow : Window
     {
         preview=null; demo=false; selection=null; openings.Clear(); requestZip=null; fxOverrides.Clear(); currentFx=null; fxNotice="";
         Frame(1,"まず、取引台帳を選択してください","Excel原本は変更しません。読み込んだ銘柄・口座・明細を次の画面で確認できます。");
-        content.Content=new TextBlock { Text="対応：共通台帳規格1.0、旧MMF形式 .xlsx、全銘柄形式（参照専用）\n新形式・特殊取引・自動為替取得・保存・印刷は開発中。実原本は期首確認までです。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
+        content.Content=new TextBlock { Text="対応：共通台帳規格1.0、旧MMF形式 .xlsx、全銘柄形式（参照専用）\n新形式・特殊取引・自動為替取得・保存・印刷は開発中。原本照合済みMMFの丸め前参考計算に対応。全銘柄形式は参照専用です。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
         Action("取引台帳を選ぶ",Choose,true); Action("ChatGPTで取引台帳を作成する",RequestPack); Action("サンプルで操作を試す",()=>{ demo=true; preview=new(Demo.Trades(),[]); ScopeStep(); });
     }
 
@@ -121,7 +121,7 @@ public sealed class MainWindow : Window
                 localZip=zipDialog.FileName;
                 p=await Task.Run(()=>LedgerReader.Read(dialog.FileName,RequestReference.Read(localZip)));
             }
-            preview=p; demo=false; if(p.Native is NativePreview native) NativeStep(native); else ScopeStep();
+            preview=p; demo=false; selection=null; openings.Clear(); fxOverrides.Clear(); currentFx=null; fxNotice=""; if(p.Native is NativePreview native) NativeStep(native); else ScopeStep();
         }
         catch { Frame(1,"取引台帳を読み込めませんでした","対応形式やファイルの状態を確認して、再度選択してください。原本は変更していません。"); Action("取引台帳を選び直す",Home,true); }
     }
@@ -241,7 +241,7 @@ public sealed class MainWindow : Window
     }
     void PendingFx()
     {
-        Frame(5,"期首入力の確認が完了しました","この版では実原本の計算はまだ有効にしていません。年次為替の取得・参考円貨額を確認できます。税務計算・保存は未完成です。");
+        Frame(5,"期首入力の確認が完了しました","年次為替を確認し、原本照合済みMMFの丸め前参考計算へ進みます。申告用税務計算・保存は未完成です。");
         content.Content=new TextBlock { Text="入力は現在の画面内だけで保持しています。終了すると失われます。",TextWrapping=TextWrapping.Wrap };
         Action("年次為替を取得・確認する",()=>AcquireFx(),true); Action("期首入力に戻る",OpeningStep); Action("最初に戻る",Home);
     }
@@ -314,7 +314,40 @@ public sealed class MainWindow : Window
         reset.Click+=(_,_)=>{
             if(grid.SelectedItem is FxResolution chosen){fxOverrides.Remove((chosen.Trade.Source,chosen.Trade.Row));FxReview();}
         };
+        var confirmed=new CheckBox {Content="表示された為替区分・適用レート・円貨額を確認しました",Margin=new Thickness(0,12,0,0)};
+        panel.Children.Add(confirmed);
+        var error=new TextBlock{Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap};panel.Children.Add(error);
+        var calculate=Action("参考取得費を計算する",()=>{
+            try
+            {
+                if(confirmed.IsChecked!=true)throw new System.IO.InvalidDataException("為替確認欄をチェックしてください。");
+                ReferenceResults(ReferenceCalculation.Run(preview!,selection!,openings,table,fxOverrides));
+            }
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException){error.Text=ex.Message;}
+        },true);
+        calculate.IsEnabled=missing==0;
         Action("公表値を再取得する",()=>AcquireFx(true)); Action("期首入力に戻る",OpeningStep);
+    }
+
+
+    void ReferenceResults(ReferenceResult result)
+    {
+        Frame(5,"参考取得費の計算結果","申告不可：移動平均法の丸め前参考値です。一般・特定を別表示します。税務丸め、特殊取引、保存・印刷は未完成です。");
+        var panel=new StackPanel();
+        panel.Children.Add(new TextBlock{Text="口座別の期末取得費・単価（円）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,0,0,6)});
+        var accounts=Grid(result.Accounts,("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("残高数量","Quantity"),("外貨簿価","ForeignCost"),("円貨簿価","YenCost"),("参考単価 円","UnitCost"),("売却取得費","SaleCost"),("参考損益","Gain"));
+        accounts.SelectionMode=DataGridSelectionMode.Single;panel.Children.Add(accounts);
+        panel.Children.Add(new TextBlock{Text="取引別明細（銘柄・口座を選択すると絞り込み）",Margin=new Thickness(0,12,0,6)});
+        var detail=Grid(result.Details,("日付","Date"),("取引","KindName"),("銘柄","Security"),("口座","AccountName"),("為替","Rate"),("換算額","Yen"),("残高数量","Quantity"),("円貨簿価","YenCost"),("参考単価","UnitCost"),("売却取得費","SaleCost"),("参考損益","Gain"),("為替出典","FxSource"));
+        panel.Children.Add(detail);
+        accounts.SelectionChanged+=(_,_)=>{
+            var account=accounts.SelectedItem as AccountSummary;
+            detail.ItemsSource=account==null?result.Details:result.Details.Where(x=>x.Security==account.Security&&x.Currency==account.Currency&&x.Fx.Trade.Account==account.Key.Account).ToArray();
+        };
+        var reset=new Button{Content="全明細を表示",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,6,0,0)};
+        reset.Click+=(_,_)=>accounts.SelectedItem=null;panel.Children.Add(reset);
+        content.Content=panel;
+        Action("為替確認に戻る",FxReview,true);Action("期首入力に戻る",OpeningStep);Action("最初に戻る",Home);
     }
 
     void Results()

@@ -214,3 +214,28 @@ var corrected=MurcAnnual.Parse([extendedHeader,extendedRates,ExtendedDaily(new(2
 Check(corrected.Single(q=>q.Date==new DateOnly(2024,8,7)&&q.Currency=="CAD").Tts==108.31m,"five-currency appendix correction");
 Reject(()=>MurcAnnual.Parse([extendedHeader,extendedRates,ExtendedDaily(new(2024,8,7),109m),ExtendedDaily(new(2024,12,30)),["年末集計"],ExtendedDaily(new(2024,8,7),110m)],2024),"nonmatching CAD appendix rejected");
 Check(new FxTable(annual).Resolve(fxTrade with {Currency="CAD",Yen=null,Rate=null}).Issue!=null,"missing CAD never inferred");
+
+var refTrades=new[]{
+    new Trade("Synthetic reference","USD",Account.General,new(2025,1,6),Kind.Buy,100,100,null,null,"ref",1),
+    new Trade("Synthetic reference","USD",Account.General,new(2025,1,7),Kind.Sell,40,40,null,null,"ref",2),
+};
+var refKey=new SecurityKey("Synthetic reference","USD");
+var refPoint=new Checkpoint(refKey,new(2025,1,31),80,20,100,40);
+var refPreview=new Preview(refTrades,[]){References=[Scope.Reconcile(refKey,refTrades,[refPoint])]};
+var refSelection=Scope.Select(refPreview,new(2025,1,6),new(2025,1,7),[refKey]);
+var refOpen=new Dictionary<AccountKey,Opening>{{new(refKey,Account.General),new(0,0,0)},{new(refKey,Account.Specific),new(20,20,2800)}};
+var refFx=new FxTable([new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)]);
+var refOverrides=new Dictionary<(string,int),FxOverride>();
+var referenceResult=ReferenceCalculation.Run(refPreview,refSelection,refOpen,refFx,refOverrides);
+Check(referenceResult.Accounts.Count==2 && referenceResult.Accounts[0].Quantity==60 && referenceResult.Accounts[0].YenCost==9000 && referenceResult.Accounts[0].SaleCost==6000 && referenceResult.Accounts[0].Gain==0 && referenceResult.Accounts[0].UnitCost==150,"reference complete calculation");
+Check(referenceResult.Accounts[1].Quantity==20 && referenceResult.Accounts[1].YenCost==2800 && referenceResult.Accounts[1].UnitCost==140 && referenceResult.Details.Count==2,"no-trade specific account retained");
+refOverrides[("ref",2)]=new(FxType.TTM,155);
+var overrideResult=ReferenceCalculation.Run(refPreview,refSelection,refOpen,refFx,refOverrides);
+Check(overrideResult.Accounts[0].Gain==200 && overrideResult.Details[1].FxSource=="指定レート" && refTrades[1].Yen==null,"manual fx reflected without source mutation");
+Reject(()=>ReferenceCalculation.Run(refPreview,refSelection,refOpen,new FxTable([]),refOverrides),"reference missing fx blocks all");
+Reject(()=>ReferenceCalculation.Run(refPreview with {References=[]},refSelection,refOpen,refFx,refOverrides),"reference no quantity evidence blocks");
+Reject(()=>ReferenceCalculation.Run(refPreview with {Issues=["synthetic issue"]},refSelection,refOpen,refFx,refOverrides),"reference unresolved input blocks");
+Reject(()=>ReferenceCalculation.Run(refPreview,refSelection with {Trades=[refTrades[0]]},refOpen,refFx,refOverrides),"reference edited selection rejected");
+Reject(()=>ReferenceCalculation.Run(refPreview with {RequestId=Guid.NewGuid()},refSelection,refOpen,refFx,refOverrides),"reference unverified request rejected");
+refOpen[new(refKey,Account.Specific)]=new(19,19,2660);
+Reject(()=>ReferenceCalculation.Run(refPreview,refSelection,refOpen,refFx,refOverrides),"reference opening mismatch rejected");
