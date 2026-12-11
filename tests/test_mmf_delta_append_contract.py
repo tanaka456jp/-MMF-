@@ -95,7 +95,10 @@ class DeltaAppendContracts(unittest.TestCase):
         helper = SRC.split("Private Function MMF銘柄_複製新規特定(", 1)[1].split("End Function", 1)[0]
         self.assertIn("before.Add sh.Name, sh", helper)
         self.assertIn("If sh.Visible = xlSheetVisible Then Set anchor = sh", helper)
-        self.assertIn("sourceWs.Copy After:=anchor", helper)
+        self.assertIn("sourceWs.Copy Before:=anchor", helper)
+        self.assertIn("If savedVisibility <> xlSheetVisible Then sourceWs.Visible = xlSheetVisible", helper)
+        self.assertIn("If sourceWs.Visible <> savedVisibility Then sourceWs.Visible = savedVisibility", helper)
+        self.assertIn("If Not before.Exists(sh.Name) Then sh.Delete", helper)
         self.assertIn("ThisWorkbook.Worksheets.Count <> n + 1", helper)
         self.assertIn("If Not (prior Is sh)", helper)
         self.assertIn("If added <> 1 Or found Is Nothing", helper)

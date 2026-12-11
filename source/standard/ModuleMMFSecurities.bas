@@ -1222,7 +1222,9 @@ End Function
 ' new worksheet by its absence from the pre-copy roster, not by index/ActiveSheet.
 Private Function MMF銘柄_複製新規特定(ByVal sourceWs As Worksheet) As Worksheet
     Dim before As Object, sh As Worksheet, anchor As Worksheet, found As Worksheet, prior As Worksheet
-    Dim n As Long, added As Long, key As Variant
+    Dim n As Long, added As Long, savedError As Long, savedVisibility As XlSheetVisibility
+    Dim oldEvents As Boolean, captured As Boolean, restoreFailed As Boolean
+    Dim copyStarted As Boolean, oldAlerts As Boolean, stage As String
     If sourceWs Is Nothing Then Err.Raise vbObjectError + 977, , "複製元がありません。"
     If Not (sourceWs.Parent Is ThisWorkbook) Then Err.Raise vbObjectError + 977, , "複製元のブックが不正です。"
     Set before = CreateObject("Scripting.Dictionary")
@@ -1233,8 +1235,19 @@ Private Function MMF銘柄_複製新規特定(ByVal sourceWs As Worksheet) As Wo
     Next sh
     n = before.Count
     If anchor Is Nothing Then Err.Raise vbObjectError + 977, , "複製先の表示シートがありません。"
-    sourceWs.Copy After:=anchor
+    stage = "copy"
+    savedVisibility = sourceWs.Visible: oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts
+    captured = True
+    On Error GoTo Failed
+    Application.EnableEvents = False
+    ' Copy a visible source before a visible anchor. Excel may otherwise
+    ' silently change the insertion point or fail to copy a hidden source.
+    If savedVisibility <> xlSheetVisible Then sourceWs.Visible = xlSheetVisible
+    copyStarted = True
+    sourceWs.Copy Before:=anchor
+    stage = "count"
     If ThisWorkbook.Worksheets.Count <> n + 1 Then Err.Raise vbObjectError + 977, , "複製後のシート数が不正です。"
+    stage = "identity"
     For Each sh In ThisWorkbook.Worksheets
         If before.Exists(sh.Name) Then
             Set prior = before(sh.Name)
@@ -1246,7 +1259,34 @@ Private Function MMF銘柄_複製新規特定(ByVal sourceWs As Worksheet) As Wo
     Next sh
     If added <> 1 Or found Is Nothing Then Err.Raise vbObjectError + 977, , "複製された新規シートを特定できません。"
     If found Is sourceWs Then Err.Raise vbObjectError + 977, , "複製元への書込は禁止です。"
+    stage = "restore"
+    If sourceWs.Visible <> savedVisibility Then sourceWs.Visible = savedVisibility
+    If sourceWs.Visible <> savedVisibility Then Err.Raise vbObjectError + 977, , "複製元の表示状態を復元できません。"
+    Application.EnableEvents = oldEvents
     Set MMF銘柄_複製新規特定 = found
+    Exit Function
+Failed:
+    savedError = Err.Number
+    On Error Resume Next
+    If copyStarted Then
+        Application.DisplayAlerts = False
+        ' Remove only sheets that did not exist before this operation.
+        For n = ThisWorkbook.Worksheets.Count To 1 Step -1
+            Set sh = ThisWorkbook.Worksheets(n)
+            If Not before.Exists(sh.Name) Then sh.Delete
+        Next n
+    End If
+    If captured Then
+        sourceWs.Visible = savedVisibility
+        If sourceWs.Visible <> savedVisibility Then restoreFailed = True
+        Application.DisplayAlerts = oldAlerts
+        Application.EnableEvents = oldEvents
+    End If
+    If ThisWorkbook.Worksheets.Count <> before.Count Then restoreFailed = True
+    On Error GoTo 0
+    mScopedAppendStage = "copy" & stage
+    If restoreFailed Then Err.Raise vbObjectError + 977, , "複製失敗後の復元が不完全です。"
+    Err.Raise savedError, , "シート複製に失敗しました。"
 End Function
 
 Private Sub MMF銘柄_作成台帳(ByVal template As Worksheet, ByVal sheetName As String, _
@@ -10068,12 +10108,15 @@ End Sub
 Private Sub MMF銘柄_非表示末尾複製自己試験()
     Dim src As Worksheet, tail As Worksheet, clone As Worksheet, originalCount As Long
     Dim oldActive As Object, oldAlerts As Boolean, savedError As Long, savedMessage As String
+    Dim stage As String
     oldAlerts = Application.DisplayAlerts
     Set oldActive = ActiveSheet
     originalCount = ThisWorkbook.Worksheets.Count
     On Error GoTo Failed
     Application.DisplayAlerts = False
-    Set src = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    stage = "setup"
+    ' A visible anchor avoids ambiguity even when creating the fixture itself.
+    Set src = ThisWorkbook.Worksheets.Add(Before:=ThisWorkbook.Worksheets(1))
     src.Range("B3").Value2 = "synthetic source"
     src.Range("F3").Value2 = "AUD"
     src.Range("B4").Value2 = 70#
@@ -10081,13 +10124,18 @@ Private Sub MMF銘柄_非表示末尾複製自己試験()
     tail.Range("B3").Value2 = "synthetic sentinel"
     tail.Range("F3").Value2 = "USD"
     tail.Range("B4").Value2 = 190#
+    src.Move After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
+    tail.Move After:=src
     oldActive.Activate
     src.Visible = xlSheetHidden
     tail.Visible = xlSheetVeryHidden
+    stage = "copy"
     Set clone = MMF銘柄_複製新規特定(src)
+    stage = "content"
     If clone Is src Or clone Is tail Then Err.Raise vbObjectError + 977, , "非表示末尾複製の識別に失敗しました。"
     If clone.Range("B3").Value2 <> "synthetic source" Or clone.Range("F3").Value2 <> "AUD" Or clone.Range("B4").Value2 <> 70# Then _
         Err.Raise vbObjectError + 977, , "非表示末尾複製の内容が不一致です。"
+    stage = "isolation"
     clone.Visible = xlSheetVisible
     clone.Range("B4").Value2 = 50#
     If src.Range("B4").Value2 <> 70# Or tail.Range("B4").Value2 <> 190# Or tail.Visible <> xlSheetVeryHidden Or src.Visible <> xlSheetHidden Then _
@@ -10095,6 +10143,7 @@ Private Sub MMF銘柄_非表示末尾複製自己試験()
     GoTo Finish
 Failed:
     savedError = Err.Number: savedMessage = Err.Description
+    If stage <> "copy" Then mScopedAppendStage = stage
 Finish:
     On Error Resume Next
     oldActive.Activate
@@ -10103,9 +10152,31 @@ Finish:
     If Not src Is Nothing Then src.Delete
     Application.DisplayAlerts = oldAlerts
     On Error GoTo 0
-    If ThisWorkbook.Worksheets.Count <> originalCount Then Err.Raise vbObjectError + 977, , "非表示末尾試験の復元に失敗しました。"
+    If ThisWorkbook.Worksheets.Count <> originalCount Then
+        mScopedAppendStage = "cleanup"
+        Err.Raise vbObjectError + 977, , "非表示末尾試験の復元に失敗しました。"
+    End If
     If savedError <> 0 Then Err.Raise savedError, , savedMessage
 End Sub
+
+Public Function MMFHiddenCopySyntheticSelfTest() As String
+    Dim fs As Object, oldEvents As Boolean, oldAlerts As Boolean, captured As Boolean
+    On Error GoTo Failed
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    If ThisWorkbook.Name <> "smoke.xlsm" Or Not fs.GetFileName(ThisWorkbook.Path) Like "mmf-excel-*" Then GoTo Failed
+    If ThisWorkbook.ReadOnly Or Application.Workbooks.Count <> 1 Then GoTo Failed
+    oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts: captured = True
+    Application.EnableEvents = False: Application.DisplayAlerts = False
+    mScopedAppendStage = "entry"
+    Call MMF銘柄_非表示末尾複製自己試験
+    MMFHiddenCopySyntheticSelfTest = "PASS"
+    GoTo Finish
+Failed:
+    MMFHiddenCopySyntheticSelfTest = "FAIL_" & mScopedAppendStage & "_" & CStr(Err.Number)
+Finish:
+    mScopedAppendStage = ""
+    If captured Then Application.EnableEvents = oldEvents: Application.DisplayAlerts = oldAlerts
+End Function
 
 Public Function MMFDeltaSyntheticScopedExportSelfTest(ByVal stepNo As Long) As String
     Dim fs As Object, ix As Worksheet, review As Worksheet, scopeWs As Worksheet, marker As Worksheet
@@ -10203,6 +10274,7 @@ Public Function MMFDeltaSyntheticScopedExportSelfTest(ByVal stepNo As Long) As S
     MMFDeltaSyntheticScopedExportSelfTest = outputPath
     GoTo Finish
 Failed:
+    If stage = "hiddentailcopy" And mScopedAppendStage <> "" Then stage = stage & mScopedAppendStage
     If stage = "export" And mScopedTrialStage <> "" Then stage = stage & mScopedTrialStage
     If Left$(stage, 6) = "export" And mScopedTrialStage = "append" Then stage = "exportappend" & mScopedAppendStage
     MMFDeltaSyntheticScopedExportSelfTest = "FAIL_" & stage & "_" & CStr(Err.Number)

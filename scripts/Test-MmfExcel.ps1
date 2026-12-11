@@ -140,6 +140,14 @@ public static class MmfFxPathIdentity {
     
         return
     }
+    $stage = 'synthetic hidden worksheet copy'
+    $hiddenCopyMacro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFHiddenCopySyntheticSelfTest"
+    $hiddenCopyResult = [string]$excel.Run($hiddenCopyMacro)
+    if ($hiddenCopyResult -cne 'PASS') {
+        if ($hiddenCopyResult -cmatch '^FAIL_[a-z]+_-?[0-9]+$') { $stage += ': ' + $hiddenCopyResult }
+        throw 'Hidden worksheet copy regression failed'
+    }
+    Write-Output 'HIDDEN_WORKSHEET_COPY=PASS'
     $stage = 'synthetic transfer chronology'
     # Invoke the source-exported self-test; no ledger or personal data used.
     $transfer = $project.components | Where-Object { $_.name -eq 'ModuleMMFTransfer' }

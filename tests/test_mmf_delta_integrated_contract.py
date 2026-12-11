@@ -30,7 +30,9 @@ class IntegratedDeltaContracts(unittest.TestCase):
         self.assertNotIn("Set target = ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)", P)
         copy = SRC.split("Private Function MMF銘柄_複製新規特定(", 1)[1].split("End Function", 1)[0]
         self.assertNotIn("sourceWs.Activate", copy)
-        self.assertNotIn("sourceWs.Visible =", copy)
+        self.assertIn("savedVisibility = sourceWs.Visible", copy)
+        self.assertIn("sourceWs.Visible = savedVisibility", copy)
+        self.assertIn("If sourceWs.Visible <> savedVisibility Then restoreFailed = True", copy)
         self.assertIn("If sh.Visible = xlSheetVisible Then Set anchor = sh", copy)
         self.assertIn("If Not (prior Is sh)", copy)
         self.assertIn("If target Is original Then", P)
