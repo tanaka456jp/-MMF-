@@ -7,12 +7,25 @@ public record NativeSecurity(string Code,string Name,string Sheet,int TradeCount
 public record NativeTrade(string Code,string Name,string Account,string Currency,DateOnly? TradeDate,DateOnly? SettlementDate,string Kind,
     decimal? Buy,decimal? UnitPrice,decimal? Sell,decimal? ForeignAmount,decimal? YenAmount,string OriginalAmount,string Note,string Source,string Page,int Row);
 public record NativeHolding(DateOnly Date,string Code,string Name,decimal Quantity,string OriginalQuantity,string OriginalName,string Note,string Source,string Page);
-public record NativePreview(IReadOnlyList<NativeSecurity> Securities,IReadOnlyList<NativeTrade> Rows,IReadOnlyList<NativeHolding> Holdings);
+public record NativeCheck(DateOnly Date,string Code,decimal Prior,decimal Delta,decimal Closing,decimal ReportedPrior,decimal ReportedDelta,decimal ReportedClosing)
+{
+    public decimal Difference=>Prior+Delta-Closing;
+    public bool Matches=>Difference==0 && Prior==ReportedPrior && Delta==ReportedDelta && Closing==ReportedClosing;
+    public string Status=>Matches?"一致":"要確認";
+}
+public record NativePreview(IReadOnlyList<NativeSecurity> Securities,IReadOnlyList<NativeTrade> Rows,IReadOnlyList<NativeHolding> Holdings)
+{
+    public IReadOnlyList<NativeCheck> Checks {get;init;}=[];
+    public IReadOnlyList<string> CheckIssues {get;init;}=[];
+    public bool CheckComplete {get;init;}
+}
 public static class NativeLedger
 {
     public const string Index="銘柄一覧", Integrated="取引一覧（統合）", Holdings="残高明細";
     static readonly string[] IndexColumns=["銘柄コード","銘柄名（最終確認名）","台帳シート名","取引件数","期首数量（2019/6/28）","期末数量（2026/9/30）"];
     static readonly string[] TradeColumns=["約定日","取引区分","買付数量","買付単価","売付数量","外貨約定額","円貨約定額","受渡日","原本の金額欄","備考","出典PDF","PDF頁","銘柄コード","銘柄名","口座区分","通貨"];
+    public const string CheckSheet="残高照合";
+    static readonly string[] CheckColumns=["基準日","銘柄コード","前期残高","増減数量","原本期末残高"];
     static readonly string[] HoldingColumns=["基準日","銘柄コード","銘柄名","保有数量","原本数量","原本銘柄名","原本記載（参考）","出典PDF","PDF頁"];
     public static bool Recognizes(XLWorkbook wb)=>wb.TryGetWorksheet(Index,out _) || wb.TryGetWorksheet(Holdings,out _)
         || (wb.TryGetWorksheet(Integrated,out var ws) && Enumerable.Range(1,12).Any(r=>Enumerable.Range(1,40).Any(c=>!ws.Cell(r,c).HasFormula && ws.Cell(r,c).GetString()=="銘柄コード")));
@@ -110,6 +123,58 @@ public static class NativeLedger
             Need(seen.Add((code,day!.Value)),"同一銘柄・基準日の残高が重複しています。");
             holdings.Add(new(day.Value,code,row.Required("銘柄名"),qty!.Value,row.Text("原本数量"),row.Text("原本銘柄名"),row.Text("原本記載（参考）"),row.Required("出典PDF"),row.Required("PDF頁")));
         }
-        return new Preview([],[]) {Native=new(securities,trades,holdings)};
+        var result=new NativePreview(securities,trades,holdings);
+        if(wb.TryGetWorksheet(CheckSheet,out _))
+            result=Reconcile(wb,result);
+        else result=result with {CheckIssues=["残高照合シートがありません。数量照合は未実施です。"]};
+        return new Preview([],result.CheckIssues) {Native=result};
+    }
+    static NativePreview Reconcile(XLWorkbook wb,NativePreview p)
+    {
+        var issues=new List<string>();var checks=new List<NativeCheck>();
+        var dates=p.Holdings.Select(x=>x.Date).Distinct().Order().ToArray();
+        var positions=dates.Select((d,i)=>(d,i)).ToDictionary(x=>x.d,x=>x.i);
+        var holdings=p.Holdings.ToDictionary(x=>(x.Date,x.Code),x=>x.Quantity);
+        var codes=p.Securities.Select(s=>s.Code).ToHashSet(StringComparer.Ordinal);
+        Need(dates.Length>=2 && dates.Length<=400,"残高照合には期首・期末基準日が必要です。");
+        // The source format explicitly treats absent holdings as zero; never infer account-level balances.
+        decimal Holding(DateOnly d,string code)=>holdings.GetValueOrDefault((d,code));
+        var changes=new Dictionary<(DateOnly,string),decimal>();
+        foreach(var t in p.Rows)
+        {
+            if(t.SettlementDate is not DateOnly day || day<=dates[0] || day>dates[^1] ||
+                t.Buy is <0 || t.Sell is <0 || (t.Buy==null && t.Sell==null))
+            {issues.Add("統合取引 "+t.Row+"行：受渡日または数量を確認してください。");continue;}
+            int pos=Array.BinarySearch(dates,day);
+            if(pos<0)pos=~pos;
+            var key=(dates[pos],t.Code);
+            changes[key]=changes.GetValueOrDefault(key)+(t.Buy??0)-(t.Sell??0);
+        }
+        var seen=new HashSet<(DateOnly,string)>();
+        foreach(var row in Table(wb,CheckSheet,CheckColumns))
+        {
+            var day=row.Day("基準日");var code=row.Required("銘柄コード");
+            Need(day.HasValue && positions.TryGetValue(day.Value,out _) && day!=dates[0] && codes.Contains(code),"残高照合の基準日・銘柄が不正です。");
+            var d=day!.Value;int pos=positions[d];
+            Need(seen.Add((d,code)),"残高照合の銘柄・基準日が重複しています。");
+            var prior=row.Num("前期残高");var delta=row.Num("増減数量");var closing=row.Num("原本期末残高");
+            Need(prior.HasValue && delta.HasValue && closing.HasValue,"残高照合の数値欄が空です。");
+            checks.Add(new(d,code,Holding(dates[pos-1],code),changes.GetValueOrDefault((d,code)),Holding(d,code),prior!.Value,delta!.Value,closing!.Value));
+        }
+        foreach(var s in p.Securities)
+        {
+            if(s.Opening!=Holding(dates[0],s.Code) || s.Closing!=Holding(dates[^1],s.Code))
+                issues.Add(s.Code+"：銘柄一覧と原本期首・期末残高が一致しません。");
+            for(int i=1;i<dates.Length;i++)
+            {
+                var key=(dates[i],s.Code);
+                if((Holding(dates[i-1],s.Code)!=0 || Holding(dates[i],s.Code)!=0 || changes.ContainsKey(key)) && !seen.Contains(key))
+                    issues.Add(s.Code+" "+dates[i]+"：残高照合行が不足しています。");
+            }
+        }
+        int mismatches=checks.Count(x=>!x.Matches);
+        if(mismatches>0)issues.Add($"独立数量照合で {mismatches} 件の不一致があります。");
+        if(checks.Count==0)issues.Add("残高照合行がありません。");
+        return p with {Checks=checks,CheckIssues=issues,CheckComplete=issues.Count==0};
     }
 }

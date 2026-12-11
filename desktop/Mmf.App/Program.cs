@@ -126,6 +126,8 @@ public sealed class MainWindow : Window
     {
         Frame(2,"全銘柄台帳の取込内容を確認する",$"{p.Securities.Count} 銘柄 / {p.Rows.Count} 取引 / {p.Holdings.Count} 残高明細。銘柄一覧と統合明細の件数を照合済みです。");
         var panel=new StackPanel();
+        panel.Children.Add(new TextBlock {Text=p.CheckComplete?$"独立数量照合：{p.Checks.Count} 件一致（受渡日・銘柄合計、残高記載なしはゼロ）":$"独立数量照合：要確認 {p.CheckIssues.Count} 件。",Foreground=p.CheckComplete?Brushes.DarkGreen:Brushes.DarkRed,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)});
+        if(p.CheckIssues.Count>0)panel.Children.Add(new ListBox{ItemsSource=p.CheckIssues,MaxHeight=120});
         panel.Children.Add(new TextBlock {Text="原本の情報を表示しています。特殊取引・国内株式・口座移管等の計算は未完成のため、この形式は参照専用です。約定日が空欄の場合も推定しません。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)});
         var list=Grid(p.Securities,("銘柄コード","Code"),("銘柄名","Name"),("取引件数","TradeCount"),("期首数量","Opening"),("期末数量","Closing"));
         list.SelectionMode=DataGridSelectionMode.Single;
@@ -133,14 +135,17 @@ public sealed class MainWindow : Window
         panel.Children.Add(list);
         var tx=Grid(p.Rows,("銘柄コード","Code"),("約定日","TradeDate"),("受渡日","SettlementDate"),("口座","Account"),("取引","Kind"),("通貨","Currency"),("買付数量","Buy"),("売付数量","Sell"),("外貨金額","ForeignAmount"),("円貨金額","YenAmount"),("備考","Note"),("出典","Source"),("頁","Page"));
         var balances=Grid(p.Holdings,("銘柄コード","Code"),("基準日","Date"),("原本数量","OriginalQuantity"),("保有数量","Quantity"),("出典","Source"),("頁","Page"));
+        var checks=Grid(p.Checks,("銘柄コード","Code"),("基準日","Date"),("前期残高","Prior"),("増減","Delta"),("原本残高","Closing"),("差異","Difference"),("判定","Status"));
         var tabs=new TabControl{Margin=new Thickness(0,12,0,0)};
         tabs.Items.Add(new TabItem{Header="統合取引明細",Content=tx});
         tabs.Items.Add(new TabItem{Header="原本残高",Content=balances});
+        tabs.Items.Add(new TabItem{Header="独立数量照合",Content=checks});
         panel.Children.Add(tabs);
         list.SelectionChanged+=(_,_)=>{
             var selected=list.SelectedItem as NativeSecurity;
             tx.ItemsSource=selected==null?p.Rows:p.Rows.Where(t=>t.Code==selected.Code).ToArray();
             balances.ItemsSource=selected==null?p.Holdings:p.Holdings.Where(t=>t.Code==selected.Code).ToArray();
+            checks.ItemsSource=selected==null?p.Checks:p.Checks.Where(t=>t.Code==selected.Code).ToArray();
         };
         var reset=new Button{Content="全銘柄を表示",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,6,0,0)};
         reset.Click+=(_,_)=>list.SelectedItem=null;panel.Children.Add(reset);
