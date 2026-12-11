@@ -34,6 +34,15 @@ class ExcelSmokeContracts(unittest.TestCase):
         self.assertNotIn("Err.Description", probe)
         self.assertIn("if ($transferResult -cne 'PASS')", SCRIPT)
         self.assertIn("throw 'Synthetic chronology self-test failed'", SCRIPT)
+        self.assertEqual(1, SCRIPT.count("$transferResult -cmatch"))
+        pattern = SCRIPT.split("$transferResult -cmatch", 1)[1].splitlines()[0]
+        self.assertTrue(pattern.endswith("$\') {"))
+        self.assertEqual(1, SCRIPT.count("MMF_EXCEL_SMOKE=PASS"))
+
+    def test_script_edits_trigger_static_contracts(self):
+        workflow = (ROOT / ".github/workflows/mmf-print.yml").read_text(encoding="utf-8")
+        for path in ("scripts/Test-MmfExcel.ps1", "scripts/Test-MmfExcelReadiness.ps1", ".github/workflows/mmf-excel-smoke.yml"):
+            self.assertEqual(2, workflow.count(f"\'{path}\'"))
 
     def test_no_untrusted_pr_trigger_or_generic_runner(self):
         self.assertNotIn("pull_request", WORKFLOW)
