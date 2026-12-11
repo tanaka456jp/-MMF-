@@ -56,6 +56,7 @@ public record Preview(IReadOnlyList<Trade> Trades, IReadOnlyList<string> Issues)
     public IReadOnlyList<QuantityReference> References { get; init; } = [];
     public Guid? RequestId { get; init; }
     public bool RequestVerified { get; init; }
+    public NativePreview? Native { get; init; }
 }
 public static class LedgerReader
 {
@@ -70,6 +71,7 @@ public static class LedgerReader
         using var wb = new XLWorkbook(stream);
         if(LedgerExchange.HasReservedSheets(wb)) return LedgerExchange.Read(wb,expected);
         if(expected!=null) return new Preview([], ["依頼ZIPの納品台帳に共通規格がありません。再作成してください。"]);
+        if(NativeLedger.Recognizes(wb)) return NativeLedger.Read(wb);
         var trades = new List<Trade>(); var issues = new List<string>();
         foreach(var ws in wb.Worksheets)
         {

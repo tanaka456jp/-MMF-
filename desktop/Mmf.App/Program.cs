@@ -54,7 +54,7 @@ public sealed class MainWindow : Window
     {
         preview=null; demo=false; selection=null; openings.Clear(); requestZip=null;
         Frame(1,"まず、取引台帳を選択してください","Excel原本は変更しません。読み込んだ銘柄・口座・明細を次の画面で確認できます。");
-        content.Content=new TextBlock { Text="対応：共通台帳規格1.0、旧MMF形式の .xlsx（米ドル・豪ドル）\n新形式・特殊取引・自動為替取得・保存・印刷は開発中。実原本は期首確認までです。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
+        content.Content=new TextBlock { Text="対応：共通台帳規格1.0、旧MMF形式 .xlsx、全銘柄形式（参照専用）\n新形式・特殊取引・自動為替取得・保存・印刷は開発中。実原本は期首確認までです。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
         Action("取引台帳を選ぶ",Choose,true); Action("ChatGPTで取引台帳を作成する",RequestPack); Action("サンプルで操作を試す",()=>{ demo=true; preview=new(Demo.Trades(),[]); ScopeStep(); });
     }
 
@@ -117,10 +117,37 @@ public sealed class MainWindow : Window
                 localZip=zipDialog.FileName;
                 p=await Task.Run(()=>LedgerReader.Read(dialog.FileName,RequestReference.Read(localZip)));
             }
-            preview=p; demo=false; ScopeStep();
+            preview=p; demo=false; if(p.Native is NativePreview native) NativeStep(native); else ScopeStep();
         }
         catch { Frame(1,"取引台帳を読み込めませんでした","対応形式やファイルの状態を確認して、再度選択してください。原本は変更していません。"); Action("取引台帳を選び直す",Home,true); }
     }
+
+    void NativeStep(NativePreview p)
+    {
+        Frame(2,"全銘柄台帳の取込内容を確認する",$"{p.Securities.Count} 銘柄 / {p.Rows.Count} 取引 / {p.Holdings.Count} 残高明細。銘柄一覧と統合明細の件数を照合済みです。");
+        var panel=new StackPanel();
+        panel.Children.Add(new TextBlock {Text="原本の情報を表示しています。特殊取引・国内株式・口座移管等の計算は未完成のため、この形式は参照専用です。約定日が空欄の場合も推定しません。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)});
+        var list=Grid(p.Securities,("銘柄コード","Code"),("銘柄名","Name"),("取引件数","TradeCount"),("期首数量","Opening"),("期末数量","Closing"));
+        list.SelectionMode=DataGridSelectionMode.Single;
+        panel.Children.Add(new TextBlock{Text="銘柄を選択すると明細を絞り込めます。",Margin=new Thickness(0,0,0,6)});
+        panel.Children.Add(list);
+        var tx=Grid(p.Rows,("銘柄コード","Code"),("約定日","TradeDate"),("受渡日","SettlementDate"),("口座","Account"),("取引","Kind"),("通貨","Currency"),("買付数量","Buy"),("売付数量","Sell"),("外貨金額","ForeignAmount"),("円貨金額","YenAmount"),("備考","Note"),("出典","Source"),("頁","Page"));
+        var balances=Grid(p.Holdings,("銘柄コード","Code"),("基準日","Date"),("原本数量","OriginalQuantity"),("保有数量","Quantity"),("出典","Source"),("頁","Page"));
+        var tabs=new TabControl{Margin=new Thickness(0,12,0,0)};
+        tabs.Items.Add(new TabItem{Header="統合取引明細",Content=tx});
+        tabs.Items.Add(new TabItem{Header="原本残高",Content=balances});
+        panel.Children.Add(tabs);
+        list.SelectionChanged+=(_,_)=>{
+            var selected=list.SelectedItem as NativeSecurity;
+            tx.ItemsSource=selected==null?p.Rows:p.Rows.Where(t=>t.Code==selected.Code).ToArray();
+            balances.ItemsSource=selected==null?p.Holdings:p.Holdings.Where(t=>t.Code==selected.Code).ToArray();
+        };
+        var reset=new Button{Content="全銘柄を表示",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,6,0,0)};
+        reset.Click+=(_,_)=>list.SelectedItem=null;panel.Children.Add(reset);
+        content.Content=panel;
+        Action("別の台帳を選ぶ",Choose,true);Action("最初に戻る",Home);
+    }
+
     DataGrid Grid(object items, params (string Header,string Property)[] columns)
     {
         var grid=new DataGrid { AutoGenerateColumns=false, IsReadOnly=true, CanUserAddRows=false, ItemsSource=(System.Collections.IEnumerable)items,

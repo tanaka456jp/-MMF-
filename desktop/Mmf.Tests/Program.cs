@@ -154,3 +154,32 @@ try
     Reject(()=>LedgerExchange.CreatePackage(packPath,[exchangePath]),"exchange refuses overwrite");
 }
 finally { File.Delete(exchangePath); File.Delete(packPath); }
+
+var nativePath=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xlsx");
+try
+{
+    using var book=new XLWorkbook();
+    void Row(IXLWorksheet sheet,int row,params string[] cells){for(int i=0;i<cells.Length;i++)sheet.Cell(row,i+1).Value=cells[i];}
+    var index=book.AddWorksheet(NativeLedger.Index);
+    Row(index,3,"銘柄コード","銘柄名（最終確認名）","台帳シート名","取引件数","期首数量（2025/1/1）","期末数量（2025/12/31）");
+    Row(index,4,"A","Synthetic A","A", "2","10","11");
+    Row(index,5,"B","Synthetic B","B","0","20","20");
+    var tx=book.AddWorksheet(NativeLedger.Integrated);
+    Row(tx,4,"通貨","銘柄コード","銘柄名","口座区分","約定日","取引区分","買付数量","買付単価","売付数量","外貨約定額","円貨約定額","受渡日","原本の金額欄","備考","出典PDF","PDF頁");
+    Row(tx,5,"JPY","A","Old A","一般口座","2025-01-06","買","2","100","","","200","2025-01-08","","","synthetic.pdf","1");
+    Row(tx,6,"JPY","A","Synthetic A","NISA","","お引出し","","","1","","","2025-01-09","","","synthetic.pdf","2");
+    var balances=book.AddWorksheet(NativeLedger.Holdings);
+    Row(balances,5,"基準日","銘柄コード","銘柄名","保有数量","原本数量","原本銘柄名","原本記載（参考）","出典PDF","PDF頁");
+    Row(balances,6,"2025-12-31","B","Synthetic B","20","20","Synthetic B","","synthetic.pdf","3");
+    book.AddWorksheet("銘柄別重複明細");
+    book.SaveAs(nativePath);
+    var p=LedgerReader.Read(nativePath);
+    Check(p.Issues.Count==0 && p.Native?.Securities.Count==2 && p.Native.Rows.Count==2 && p.Native.Holdings.Count==1 && p.Trades.Count==0,"native catalog including zero trades and no tax inference");
+    Check(p.Native!.Rows[1].TradeDate==null && p.Native.Rows[1].SettlementDate==new DateOnly(2025,1,9) && p.Native.Rows[1].Account=="NISA" && p.Native.Rows[0].Currency=="JPY","native preserves dates and account");
+    index.Cell(4,4).Value="3";
+    Check(NativeLedger.Read(book).Issues.Count>0,"native counts mismatch rejected");
+    index.Cell(4,4).Value="2";
+    tx.Cell(5,7).FormulaA1="1+1";
+    Check(NativeLedger.Read(book).Issues.Count>0,"native formula rejected");
+}
+finally {File.Delete(nativePath);}
