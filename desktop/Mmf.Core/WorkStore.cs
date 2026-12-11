@@ -44,7 +44,7 @@ public record WorkSnapshot(int Version,string CustomerCode,Preview Preview,DateO
     }
 }
 public record SavedWork(Guid Id,string CustomerCode,string SavedAt,string Start,string End,int Trades);
-public sealed class WorkStore
+public sealed partial class WorkStore
 {
     const int MaxPayload=40_000_000;
     readonly string path;
@@ -69,6 +69,8 @@ public sealed class WorkStore
                 cmd.ExecuteNonQuery();
             }
             else if(version!=1)throw new InvalidDataException("未対応の保存データベース規格です。");
+            cmd.CommandText="CREATE TABLE IF NOT EXISTS external_work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, security TEXT NOT NULL, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL); CREATE INDEX IF NOT EXISTS external_work_customer ON external_work(customer,saved_at);";
+            cmd.ExecuteNonQuery();
             transaction.Commit();
             return connection;
         }

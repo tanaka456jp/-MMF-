@@ -401,3 +401,22 @@ Reject(()=>ExternalHistory.Run(externalPreview,"X",g0,new(0,0,0),[externalInputs
 Reject(()=>ExternalHistory.Run(externalPreview,"X",new(19,1900,1900),new(0,0,0),externalInputs,true),"external full history opening mismatch");
 Reject(()=>ExternalHistory.Run(externalPreview with {Securities=[externalPreview.Securities[0] with {Closing=51}]}, "X",g0,new(0,0,0),externalInputs,true),"external full history closing mismatch");
 Reject(()=>ExternalHistory.Run(externalPreview with {Rows=[externalRows[0],externalRows[1] with {Kind="償還"}]},"X",g0,new(0,0,0),externalInputs,true),"external full history unsupported transaction not skipped");
+
+var externalStoreDir=Path.Combine(Path.GetTempPath(),"mmf-external-"+Guid.NewGuid());
+try
+{
+    var extStore=new WorkStore(Path.Combine(externalStoreDir,"fixture.sqlite"));
+    var normalSaved=extStore.Save(WorkSnapshot.Capture("customer-A",refPreview,refSelection,refOpen,[new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)],refOverrides));
+    var extSnapshot=ExternalSnapshot.Capture("customer-A",externalPreview,"X",g0,new(0,0,0),externalInputs,true);
+    var extSaved=extStore.SaveExternal(extSnapshot);
+    var extReopen=new WorkStore(Path.Combine(externalStoreDir,"fixture.sqlite"));
+    Check(extReopen.ListExternal().Count==1 && extReopen.List().Count==1,"external and normal histories separated");
+    var extLoaded=extReopen.LoadExternal(extSaved.Id,"customer-A");
+    Check(extLoaded.Audit.SequenceEqual(extSnapshot.Audit) && extLoaded.Bases.SequenceEqual(externalInputs) && extLoaded.Replay().Result.General==new Opening(50,5000,5000),"external snapshot exact replay");
+    Reject(()=>extReopen.LoadExternal(extSaved.Id,"customer-B"),"external customer mismatch rejected");
+    Reject(()=>extStore.SaveExternal(extSnapshot with {Audit=[]}),"external altered result rejected");
+    Check(extStore.ListExternal().Count==1 && extReopen.Load(normalSaved.Id,"customer-A").Result.Accounts.Count==2,"external failure preserves normal and special history");
+    using(var db=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+Path.Combine(externalStoreDir,"fixture.sqlite")+";Pooling=False"))
+    {db.Open();using var cmd=db.CreateCommand();cmd.CommandText="UPDATE external_work SET digest='bad'";cmd.ExecuteNonQuery();}
+    Reject(()=>extReopen.LoadExternal(extSaved.Id,"customer-A"),"external corrupted digest rejected");
+}finally{if(Directory.Exists(externalStoreDir))Directory.Delete(externalStoreDir,true);}
