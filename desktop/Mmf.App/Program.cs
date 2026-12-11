@@ -32,6 +32,9 @@ public sealed class MainWindow : Window
     FxTable? currentFx;
     string fxNotice="";
     string? requestZip;
+    string customerCode="";
+    FxQuote[] savedQuotes=[];
+    readonly WorkStore workStore=new(WorkStore.DefaultPath);
     public MainWindow()
     {
         Title="有価証券取得費計算 — 開発試験版"; Width=1100; Height=760; MinWidth=760; MinHeight=560;
@@ -56,10 +59,11 @@ public sealed class MainWindow : Window
     }
     void Home()
     {
-        preview=null; demo=false; selection=null; openings.Clear(); requestZip=null; fxOverrides.Clear(); currentFx=null; fxNotice="";
+        preview=null; demo=false; selection=null; openings.Clear(); requestZip=null; fxOverrides.Clear(); currentFx=null; fxNotice=""; customerCode=""; savedQuotes=[];
         Frame(1,"まず、取引台帳を選択してください","Excel原本は変更しません。読み込んだ銘柄・口座・明細を次の画面で確認できます。");
-        content.Content=new TextBlock { Text="対応：共通台帳規格1.0、旧MMF形式 .xlsx、全銘柄形式（参照専用）\n新形式・特殊取引・自動為替取得・保存・印刷は開発中。原本照合済みMMFの丸め前参考計算に対応。全銘柄形式は参照専用です。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
+        content.Content=new TextBlock { Text="対応：共通台帳規格1.0、旧MMF形式 .xlsx、全銘柄形式（参照専用）\n特殊取引・申告用計算・印刷は開発中。参考計算結果はローカル保存できます。原本照合済みMMFの丸め前参考計算に対応。全銘柄形式は参照専用です。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
         Action("取引台帳を選ぶ",Choose,true); Action("ChatGPTで取引台帳を作成する",RequestPack); Action("サンプルで操作を試す",()=>{ demo=true; preview=new(Demo.Trades(),[]); ScopeStep(); });
+        Action("保存履歴を開く",SavedList);
     }
 
     void RequestPack()
@@ -259,7 +263,8 @@ public sealed class MainWindow : Window
             catch(Exception ex) when(ex is System.Net.Http.HttpRequestException or OperationCanceledException or System.IO.IOException or System.IO.InvalidDataException or FormatException or ArgumentException or OverflowException)
             {fxCache.Remove(year);errors.Add(year);}
         }
-        currentFx=new FxTable(fxCache.Values.SelectMany(v=>v));
+        savedQuotes=fxCache.Values.SelectMany(v=>v).ToArray();
+        currentFx=new FxTable(savedQuotes);
         fxNotice=errors.Count==0?"公表値を取得・確認しました（同一起動中の年次キャッシュを使用）。":"取得できなかった年："+string.Join("、",errors)+"。該当日の公表値は未取得です。確認済み指定レートを入力できます。";
         FxReview();
     }
@@ -330,9 +335,48 @@ public sealed class MainWindow : Window
     }
 
 
+
+    async void SavedList()
+    {
+        Frame(1,"保存履歴を開く","顧客識別コードと対象期間を確認し、復元する履歴を選んでください。保存時点の入力・為替で再計算します。");
+        try
+        {
+            var items=await Task.Run(()=>workStore.List());
+            var panel=new StackPanel();
+            var filter=new TextBox{Width=240,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,4,0,8)};
+            panel.Children.Add(new TextBlock{Text="顧客識別コードで絞り込み"});panel.Children.Add(filter);
+            var list=Grid(items,("顧客コード","CustomerCode"),("保存日時 UTC","SavedAt"),("開始日","Start"),("終了日","End"),("取引件数","Trades"));
+            list.SelectionMode=DataGridSelectionMode.Single;panel.Children.Add(list);content.Content=panel;
+            filter.TextChanged+=(_,_)=>list.ItemsSource=items.Where(x=>x.CustomerCode.Contains(filter.Text,StringComparison.OrdinalIgnoreCase)).ToArray();
+            var status=new TextBlock{Text=items.Count==0?"保存履歴がありません。":"",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,0)};panel.Children.Add(status);
+            var open=Action("選択した履歴を復元する",async ()=>{
+                if(list.SelectedItem is not SavedWork item)return;
+                if(MessageBox.Show(this,"顧客："+item.CustomerCode+"\n対象期間："+item.Start+" ～ "+item.End+"\nこの保存履歴を開きますか？","顧客確認",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+                Frame(1,"保存履歴を復元しています","保存データの整合性と再計算結果を確認しています。");
+                try
+                {
+                    var snapshot=await Task.Run(()=>workStore.Load(item.Id,item.CustomerCode));
+                    var result=snapshot.Replay();
+                    preview=snapshot.Preview;selection=snapshot.Selection();openings=snapshot.OpeningMap();
+                    fxOverrides.Clear();foreach(var pair in snapshot.OverrideMap())fxOverrides.Add(pair.Key,pair.Value);
+                    savedQuotes=snapshot.Quotes;currentFx=new FxTable(savedQuotes);customerCode=snapshot.CustomerCode;demo=false;requestZip=null;
+                    fxNotice="保存時点の為替・原本照合情報を使用しています。原本ファイル自体の再照合はしていません。";
+                    ReferenceResults(result);
+                }
+                catch(Exception ex) when(ex is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or OverflowException or Microsoft.Data.Sqlite.SqliteException or System.Text.Json.JsonException)
+                {Frame(1,"保存履歴を復元できませんでした","保存データの整合性または規格を確認してください。");Action("保存履歴へ戻る",SavedList,true);Action("最初に戻る",Home);}
+            },true);
+            open.IsEnabled=false;
+            list.SelectionChanged+=(_,_)=>open.IsEnabled=list.SelectedItem is SavedWork;
+            Action("最初に戻る",Home);
+        }
+        catch(Exception ex) when(ex is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or ArgumentException or Microsoft.Data.Sqlite.SqliteException)
+        {Frame(1,"保存履歴を読み込めませんでした","ローカル保存先を確認してください。");Action("最初に戻る",Home,true);}
+    }
+
     void ReferenceResults(ReferenceResult result)
     {
-        Frame(5,"参考取得費の計算結果","申告不可：移動平均法の丸め前参考値です。一般・特定を別表示します。税務丸め、特殊取引、保存・印刷は未完成です。");
+        Frame(5,"参考取得費の計算結果","申告不可：移動平均法の丸め前参考値です。一般・特定を別表示します。税務丸め、特殊取引、印刷は未完成です。参考計算結果は保存できます。");
         var panel=new StackPanel();
         panel.Children.Add(new TextBlock{Text="口座別の期末取得費・単価（円）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,0,0,6)});
         var accounts=Grid(result.Accounts,("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("残高数量","Quantity"),("外貨簿価","ForeignCost"),("円貨簿価","YenCost"),("参考単価 円","UnitCost"),("売却取得費","SaleCost"),("参考損益","Gain"));
@@ -347,6 +391,26 @@ public sealed class MainWindow : Window
         var reset=new Button{Content="全明細を表示",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,6,0,0)};
         reset.Click+=(_,_)=>accounts.SelectedItem=null;panel.Children.Add(reset);
         content.Content=panel;
+
+        panel.Children.Add(new TextBlock{Text="顧客識別コード（氏名等ではなく事務所内の管理番号を推奨）",Margin=new Thickness(0,12,0,4)});
+        var code=new TextBox{Text=customerCode,MaxLength=80,Width=250,HorizontalAlignment=HorizontalAlignment.Left};panel.Children.Add(code);
+        var saveStatus=new TextBlock{Text="保存先：このPCのローカルデータベース。暗号化なし。保存ごとに新しい履歴を作成します。",TextWrapping=TextWrapping.Wrap};panel.Children.Add(saveStatus);
+        var saveButton=new Button{Content="顧客別に保存する",HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(12,8,12,8),Margin=new Thickness(0,6,0,0)};
+        panel.Children.Add(saveButton);
+        saveButton.Click+=async (_,_)=>{
+            saveButton.IsEnabled=false;
+            try
+            {
+                var codeValue=code.Text;
+                var snapshot=WorkSnapshot.Capture(codeValue,preview!,selection!,openings,savedQuotes,fxOverrides);
+                var saved=await Task.Run(()=>workStore.Save(snapshot));
+                customerCode=saved.CustomerCode;code.Text=customerCode;
+                saveStatus.Text="保存しました："+customerCode+" / "+saved.Id.ToString("D");
+            }
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or UnauthorizedAccessException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException)
+            {saveStatus.Text="保存できませんでした。顧客コード・保存先・計算内容を確認してください。";}
+            finally{saveButton.IsEnabled=true;}
+        };
         Action("為替確認に戻る",FxReview,true);Action("期首入力に戻る",OpeningStep);Action("最初に戻る",Home);
     }
 

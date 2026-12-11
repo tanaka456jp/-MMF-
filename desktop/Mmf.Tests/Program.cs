@@ -239,3 +239,31 @@ Reject(()=>ReferenceCalculation.Run(refPreview,refSelection with {Trades=[refTra
 Reject(()=>ReferenceCalculation.Run(refPreview with {RequestId=Guid.NewGuid()},refSelection,refOpen,refFx,refOverrides),"reference unverified request rejected");
 refOpen[new(refKey,Account.Specific)]=new(19,19,2660);
 Reject(()=>ReferenceCalculation.Run(refPreview,refSelection,refOpen,refFx,refOverrides),"reference opening mismatch rejected");
+
+refOpen[new(refKey,Account.Specific)]=new(20,20,2800);
+var storeDir=Path.Combine(Path.GetTempPath(),"mmf-store-"+Guid.NewGuid());
+var storePath=Path.Combine(storeDir,"fixture.sqlite");
+try
+{
+    var quotes=new FxQuote[]{new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)};
+    var snapshot=WorkSnapshot.Capture("customer-A",refPreview,refSelection,refOpen,quotes,refOverrides);
+    var store=new WorkStore(storePath);
+    var first=store.Save(snapshot);
+    var second=store.Save(snapshot with {CustomerCode="customer-B"});
+    var third=store.Save(snapshot);
+    var reopened=new WorkStore(storePath);
+    Check(reopened.List().Count==3 && first.Id!=third.Id,"sqlite append only history");
+    var loaded=reopened.Load(first.Id,"customer-A");
+    Check(loaded.Replay().Accounts.SequenceEqual(snapshot.Result.Accounts) && loaded.Replay().Details.SequenceEqual(snapshot.Result.Details),"sqlite exact decimal and calculation replay");
+    Check(loaded.Overrides.Single().Value.Specified==155 && loaded.Openings.Length==2 && loaded.Preview.Trades.SequenceEqual(refTrades),"sqlite restore input and override");
+    Reject(()=>reopened.Load(first.Id,"customer-B"),"sqlite customer isolation");
+    Check(reopened.Load(second.Id,"customer-B").CustomerCode=="customer-B","sqlite second customer restore");
+    Reject(()=>store.Save(snapshot with {Result=new ReferenceResult([],[])}),"sqlite inconsistent result rejected before write");
+    Check(reopened.List().Count==3,"sqlite failed save does not add record");
+    using(var db=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+storePath+";Pooling=False"))
+    {
+        db.Open();using var cmd=db.CreateCommand();cmd.CommandText="UPDATE work SET digest='invalid' WHERE id=$id";cmd.Parameters.AddWithValue("$id",first.Id.ToString("D"));cmd.ExecuteNonQuery();
+    }
+    Reject(()=>reopened.Load(first.Id,"customer-A"),"sqlite corrupted digest rejected");
+    Check(reopened.Load(third.Id,"customer-A").Replay().Accounts.Count==2,"sqlite other history preserved");
+}finally{if(Directory.Exists(storeDir))Directory.Delete(storeDir,true);}
