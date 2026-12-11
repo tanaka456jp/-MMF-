@@ -126,17 +126,17 @@ try
         using var source=zip.GetEntry("sources/0001.xlsx")!.Open();
         Check(hash.SequenceEqual(System.Security.Cryptography.SHA256.HashData(source)),"exchange source exact bytes");
     }
-    var reference= RequestReference.Read(packPath);
-    Check(reference.SourcePaths.SetEquals(["sources/0001.xlsx"]),"local request source verified");
-    Check(LedgerReader.Read(exchangePath,reference).Issues.Count>0,"wrong request id rejected");
-    using(var book=LedgerExchange.Template(reference.Id))
+    var requestReference= RequestReference.Read(packPath);
+    Check(requestReference.SourcePaths.SetEquals(["sources/0001.xlsx"]),"local request source verified");
+    Check(LedgerReader.Read(exchangePath,requestReference).Issues.Count>0,"wrong request id rejected");
+    using(var book=LedgerExchange.Template(requestReference.Id))
     {
         var ws=book.Worksheet(LedgerExchange.Issues);
         string[] row=["sources/0001.pdf","1","1","synthetic"];
         for(int i=0;i<row.Length;i++)ws.Cell(2,i+1).Value=row[i];
-        Check(LedgerExchange.Read(book,reference).Issues.Any(x=>x.Contains("存在しない原本")),"foreign source rejected");
+        Check(LedgerExchange.Read(book,requestReference).Issues.Any(x=>x.Contains("存在しない原本")),"foreign source rejected");
         ws.Row(2).Clear();
-        Check(LedgerExchange.Read(book,reference).Issues.Any(x=>x.Contains("一部")),"missing source rejected");
+        Check(LedgerExchange.Read(book,requestReference).Issues.Any(x=>x.Contains("一部")),"missing source rejected");
     }
     var tampered=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".zip");
     try
