@@ -31,7 +31,7 @@ class DeltaAppendContracts(unittest.TestCase):
         self.assertEqual(rows, [("buy", 10), ("sell", 2)])
 
     def test_only_disposable_copy_can_be_modified(self):
-        self.assertIn("original.Copy After:=ThisWorkbook.Worksheets", PROBE)
+        self.assertIn("Set target = MMF銘柄_複製新規特定(original)", PROBE)
         self.assertIn("created.Add target", PROBE)
         self.assertIn('Not target.Name Like "MMF_TMP_A####"', APPEND)
         self.assertIn("MMF銘柄_登録行(target) <> 0", APPEND)
@@ -90,6 +90,26 @@ class DeltaAppendContracts(unittest.TestCase):
         self.assertLess(PROBE.index("oldLast, False)"), PROBE.index('"cloneafterwrite"'))
         self.assertIn("originalResult, originalFormulas, False)", PROBE)
         self.assertIn('target.Range("K12:Y" & oldLast).FormulaR1C1 = priorFormulas', APPEND)
+
+    def test_copy_identity_is_not_sheet_position(self):
+        helper = SRC.split("Private Function MMF銘柄_複製新規特定(", 1)[1].split("End Function", 1)[0]
+        self.assertIn("before.Add sh.Name, sh", helper)
+        self.assertIn("If sh.Visible = xlSheetVisible Then Set anchor = sh", helper)
+        self.assertIn("sourceWs.Copy After:=anchor", helper)
+        self.assertIn("ThisWorkbook.Worksheets.Count <> n + 1", helper)
+        self.assertIn("If Not (prior Is sh)", helper)
+        self.assertIn("If added <> 1 Or found Is Nothing", helper)
+        self.assertNotIn("ActiveSheet", helper)
+        self.assertNotIn(".Copy After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)", SRC)
+        self.assertEqual(6, SRC.count(" = MMF銘柄_複製新規特定(") - 1)  # six production calls, plus fixture
+        fixture = SRC.split("Private Sub MMF銘柄_非表示末尾複製自己試験()", 1)[1].split("End Sub", 1)[0]
+        self.assertIn("tail.Visible = xlSheetVeryHidden", fixture)
+        self.assertIn("src.Visible = xlSheetHidden", fixture)
+        self.assertIn("clone Is src Or clone Is tail", fixture)
+        self.assertIn('tail.Range("B4").Value2 <> 190#', fixture)
+        self.assertIn("ThisWorkbook.Worksheets.Count <> originalCount", fixture)
+        scoped = SRC.split("Public Function MMFDeltaSyntheticScopedExportSelfTest(", 1)[1].split("End Function", 1)[0]
+        self.assertIn("Call MMF銘柄_非表示末尾複製自己試験", scoped)
 
 if __name__ == "__main__":
     unittest.main()

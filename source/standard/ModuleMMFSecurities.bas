@@ -1218,13 +1218,43 @@ Private Function MMF銘柄_数値(ByVal v As Variant) As Double
     If MMF銘柄_数値 < 0 Then Err.Raise vbObjectError + 964, , "負の入力値は未対応です。"
 End Function
 
+' Excel can insert a copy before hidden tail sheets. Identify the single
+' new worksheet by its absence from the pre-copy roster, not by index/ActiveSheet.
+Private Function MMF銘柄_複製新規特定(ByVal sourceWs As Worksheet) As Worksheet
+    Dim before As Object, sh As Worksheet, anchor As Worksheet, found As Worksheet, prior As Worksheet
+    Dim n As Long, added As Long, key As Variant
+    If sourceWs Is Nothing Then Err.Raise vbObjectError + 977, , "複製元がありません。"
+    If Not (sourceWs.Parent Is ThisWorkbook) Then Err.Raise vbObjectError + 977, , "複製元のブックが不正です。"
+    Set before = CreateObject("Scripting.Dictionary")
+    before.CompareMode = vbTextCompare
+    For Each sh In ThisWorkbook.Worksheets
+        before.Add sh.Name, sh
+        If sh.Visible = xlSheetVisible Then Set anchor = sh
+    Next sh
+    n = before.Count
+    If anchor Is Nothing Then Err.Raise vbObjectError + 977, , "複製先の表示シートがありません。"
+    sourceWs.Copy After:=anchor
+    If ThisWorkbook.Worksheets.Count <> n + 1 Then Err.Raise vbObjectError + 977, , "複製後のシート数が不正です。"
+    For Each sh In ThisWorkbook.Worksheets
+        If before.Exists(sh.Name) Then
+            Set prior = before(sh.Name)
+            If Not (prior Is sh) Then Err.Raise vbObjectError + 977, , "既存シートの識別が変化しました。"
+        Else
+            added = added + 1
+            Set found = sh
+        End If
+    Next sh
+    If added <> 1 Or found Is Nothing Then Err.Raise vbObjectError + 977, , "複製された新規シートを特定できません。"
+    If found Is sourceWs Then Err.Raise vbObjectError + 977, , "複製元への書込は禁止です。"
+    Set MMF銘柄_複製新規特定 = found
+End Function
+
 Private Sub MMF銘柄_作成台帳(ByVal template As Worksheet, ByVal sheetName As String, _
                               ByVal label As String, ByVal ccy As String, _
                               ByVal rows As Collection, ByVal created As Collection, ByVal opening As Variant)
     Dim ws As Worksheet, r As Long, c As Long, data() As Variant, item As Variant
     Dim lastRow As Long, col As Long, start As Variant
-    template.Copy After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
-    Set ws = ActiveSheet
+    Set ws = MMF銘柄_複製新規特定(template)
     created.Add ws
     ws.Name = sheetName
     If ws.ProtectContents Then ws.Unprotect Password:="1234"
@@ -3857,8 +3887,7 @@ Private Sub MMF銘柄_限定複製履歴(ByVal review As Worksheet, ByVal histor
     If Not review.ProtectContents Or history.Count < 1 Then Err.Raise vbObjectError + 975, , "履歴追記条件が不正です。"
     oldLast = review.Cells(review.Rows.Count, "A").End(xlUp).Row
     If oldLast < 4 Or oldLast + history.Count > 100004 Then Err.Raise vbObjectError + 975, , "履歴件数が上限超過です。"
-    review.Copy After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
-    Set target = ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
+    Set target = MMF銘柄_複製新規特定(review)
     created.Add target: target.Name = "MMF_TMP_H0001": target.Visible = xlSheetVisible
     target.Unprotect Password:="1234"
     If Application.CountA(target.Cells(oldLast + 1, 1).Resize(history.Count, 23)) <> 0 Then Err.Raise vbObjectError + 975, , "履歴追記先が空欄ではありません。"
@@ -3927,8 +3956,7 @@ Private Function MMF銘柄_限定複製範囲(ByVal original As Worksheet, ByVal
     If newProof Is Nothing Then Set newProof = CreateObject("Scripting.Dictionary")
     If original Is Nothing Then Err.Raise vbObjectError + 975, , "取込範囲がありません。"
     If Not original.ProtectContents Or sourceEnd <= MMF銘柄_差分日(original.Range("N2").Value2) Then Err.Raise vbObjectError + 975, , "取込範囲の延長条件が不正です。"
-    original.Copy After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
-    Set target = ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
+    Set target = MMF銘柄_複製新規特定(original)
     created.Add target: target.Name = "MMF_TMP_Q0001": target.Visible = xlSheetVisible
     target.Unprotect Password:="1234"
     For Each item In sourceScope
@@ -6770,8 +6798,7 @@ Private Sub MMF銘柄_差分追記検証(ByVal original As Worksheet, ByVal rebu
         originalFormulas = original.Range("K12:Y" & oldLast).FormulaR1C1
     End If
     mScopedAppendStage = "copy"
-    original.Copy After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
-    Set target = ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
+    Set target = MMF銘柄_複製新規特定(original)
     If target Is original Then Err.Raise vbObjectError + 977, , "元台帳を複製できませんでした。"
     created.Add target
     mScopedAppendStage = "rename"
@@ -7053,8 +7080,7 @@ Private Function MMF銘柄_差分履歴検証(ByVal review As Worksheet, ByVal c
         Set added = additions(k)
         If CLng(offsets(k)) <> added.Count Then Err.Raise vbObjectError + 979, , "口座別履歴追加件数が不一致です。"
     Next k
-    review.Copy After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
-    Set target = ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
+    Set target = MMF銘柄_複製新規特定(review)
     If target Is review Then Err.Raise vbObjectError + 979, , "正式確認表への書込は禁止です。"
     created.Add target
     target.Name = "MMF_TMP_H0001"
@@ -7158,8 +7184,7 @@ Private Function MMF銘柄_差分まとめ複製(ByVal sourceWs As Worksheet, By
     Dim target As Worksheet
     If Not (sourceWs.Parent Is ThisWorkbook) Then Err.Raise vbObjectError + 980, , "まとめ試算元が不正です。"
     If Not MMF銘柄_シート(tmpName) Is Nothing Then Err.Raise vbObjectError + 980, , "一時口座名が衝突しています。"
-    sourceWs.Copy After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
-    Set target = ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
+    Set target = MMF銘柄_複製新規特定(sourceWs)
     created.Add target
     target.Name = tmpName
     target.Visible = xlSheetVisible
@@ -10040,6 +10065,48 @@ Private Sub MMF銘柄_限定合成期待値(ByVal stepNo As Long)
     Call MMF銘柄_差分セル照合(scopeWs.Range("A2"), "範囲記録 2銘柄／課税口座登録 2銘柄。対象外行は旧原本の記録。")
 End Sub
 
+Private Sub MMF銘柄_非表示末尾複製自己試験()
+    Dim src As Worksheet, tail As Worksheet, clone As Worksheet, originalCount As Long
+    Dim oldActive As Object, oldAlerts As Boolean, savedError As Long, savedMessage As String
+    oldAlerts = Application.DisplayAlerts
+    Set oldActive = ActiveSheet
+    originalCount = ThisWorkbook.Worksheets.Count
+    On Error GoTo Failed
+    Application.DisplayAlerts = False
+    Set src = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+    src.Range("B3").Value2 = "synthetic source"
+    src.Range("F3").Value2 = "AUD"
+    src.Range("B4").Value2 = 70#
+    Set tail = ThisWorkbook.Worksheets.Add(After:=src)
+    tail.Range("B3").Value2 = "synthetic sentinel"
+    tail.Range("F3").Value2 = "USD"
+    tail.Range("B4").Value2 = 190#
+    oldActive.Activate
+    src.Visible = xlSheetHidden
+    tail.Visible = xlSheetVeryHidden
+    Set clone = MMF銘柄_複製新規特定(src)
+    If clone Is src Or clone Is tail Then Err.Raise vbObjectError + 977, , "非表示末尾複製の識別に失敗しました。"
+    If clone.Range("B3").Value2 <> "synthetic source" Or clone.Range("F3").Value2 <> "AUD" Or clone.Range("B4").Value2 <> 70# Then _
+        Err.Raise vbObjectError + 977, , "非表示末尾複製の内容が不一致です。"
+    clone.Visible = xlSheetVisible
+    clone.Range("B4").Value2 = 50#
+    If src.Range("B4").Value2 <> 70# Or tail.Range("B4").Value2 <> 190# Or tail.Visible <> xlSheetVeryHidden Or src.Visible <> xlSheetHidden Then _
+        Err.Raise vbObjectError + 977, , "非表示末尾の既存シートが変化しました。"
+    GoTo Finish
+Failed:
+    savedError = Err.Number: savedMessage = Err.Description
+Finish:
+    On Error Resume Next
+    oldActive.Activate
+    If Not clone Is Nothing Then clone.Delete
+    If Not tail Is Nothing Then tail.Delete
+    If Not src Is Nothing Then src.Delete
+    Application.DisplayAlerts = oldAlerts
+    On Error GoTo 0
+    If ThisWorkbook.Worksheets.Count <> originalCount Then Err.Raise vbObjectError + 977, , "非表示末尾試験の復元に失敗しました。"
+    If savedError <> 0 Then Err.Raise savedError, , savedMessage
+End Sub
+
 Public Function MMFDeltaSyntheticScopedExportSelfTest(ByVal stepNo As Long) As String
     Dim fs As Object, ix As Worksheet, review As Worksheet, scopeWs As Worksheet, marker As Worksheet
     Dim picked As Object, allPicked As Object, newProof As Object, trades As New Collection, prior As New Collection
@@ -10057,6 +10124,9 @@ Public Function MMFDeltaSyntheticScopedExportSelfTest(ByVal stepNo As Long) As S
     If marker Is Nothing Or review Is Nothing Then Err.Raise vbObjectError + 993, , "合成基準がありません。"
     oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts: captured = True
     Application.EnableEvents = False: Application.DisplayAlerts = False
+    stage = "hiddentailcopy"
+    Call MMF銘柄_非表示末尾複製自己試験
+    stage = "guard"
     Application.CalculateFullRebuild
     oldCount = MMF銘柄_差分既存照合()
     label = CStr(ix.Range("B5").Value2)

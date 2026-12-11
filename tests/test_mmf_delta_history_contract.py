@@ -9,7 +9,7 @@ TRIAL = SRC.split("Private Sub MMF銘柄_差分試算本体(", 1)[1].split("End 
 
 class DeltaHistoryContracts(unittest.TestCase):
     def test_disposable_history_only(self):
-        self.assertIn('review.Copy After:=ThisWorkbook.Worksheets', HISTORY)
+        self.assertIn('Set target = MMF銘柄_複製新規特定(review)', HISTORY)
         self.assertIn('created.Add target', HISTORY)
         self.assertIn('If target Is review Then', HISTORY)
         self.assertIn('target.Range("A" & lastOld + 1).Resize(total, 23).Value2 = data', HISTORY)
