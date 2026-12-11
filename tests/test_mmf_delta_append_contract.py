@@ -74,5 +74,22 @@ class DeltaAppendContracts(unittest.TestCase):
         self.assertIn("rebuilt.Cells(r, col).Value2, target.Cells(r, col).Value2", PROBE)
         self.assertIn("calcRange.FormulaR1C1 = oldFormulas", APPEND)
 
+    def test_disposable_historical_chain_preserved_before_and_after_append(self):
+        guard = SRC.split("Private Sub MMF銘柄_差分複製過年度確認(", 1)[1].split("End Sub", 1)[0]
+        self.assertIn('If target Is original Or Not target.Name Like "MMF_TMP_A####"', guard)
+        self.assertIn('target.Range("K12:Y" & oldLast).FormulaR1C1 = formulas', guard)
+        self.assertIn("If rebind And allowRebind Then", guard)
+        self.assertIn("Application.CalculateFullRebuild", guard)
+        self.assertIn("MMF銘柄_差分計算一致(results(r, c), actual(r, c))", guard)
+        self.assertIn('MMF銘柄_差分保全配列(formulas, original.Range("K12:Y" & oldLast).FormulaR1C1)', guard)
+        self.assertIn('MMF銘柄_差分保全配列(results, original.Range("K12:Y" & oldLast).Value2)', guard)
+        self.assertNotIn('original.Range("K12:Y" & oldLast).FormulaR1C1 =', guard)
+        self.assertEqual(3, PROBE.count("Call MMF銘柄_差分複製過年度確認"))
+        self.assertLess(PROBE.index('"clonepre"'), PROBE.index("oldLast, True)"))
+        self.assertLess(PROBE.index('"cloneafterrollback"'), PROBE.index("oldLast, False)"))
+        self.assertLess(PROBE.index("oldLast, False)"), PROBE.index('"cloneafterwrite"'))
+        self.assertIn("originalResult, originalFormulas, False)", PROBE)
+        self.assertIn('target.Range("K12:Y" & oldLast).FormulaR1C1 = priorFormulas', APPEND)
+
 if __name__ == "__main__":
     unittest.main()

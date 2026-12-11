@@ -6760,13 +6760,14 @@ End Sub
 Private Sub MMF銘柄_差分追記検証(ByVal original As Worksheet, ByVal rebuilt As Worksheet, _
     ByVal added As Collection, ByVal oldLast As Long, ByVal tmpName As String, ByVal created As Collection)
     Dim target As Worksheet, oldFormulas As Variant, afterFormulas As Variant, r As Long, col As Long, lastRow As Long
-    Dim probeError As Long, originalInput As Variant, originalResult As Variant
+    Dim probeError As Long, originalInput As Variant, originalResult As Variant, originalFormulas As Variant
     mScopedAppendStage = "bounds"
     lastRow = oldLast + added.Count
     If oldLast < 11 Or added.Count < 1 Or lastRow > 11 + MAX_TRADES Then Err.Raise vbObjectError + 977, , "追記範囲が不正です。"
     If oldLast >= 12 Then
         originalInput = original.Range("A12:J" & oldLast).Value2
         originalResult = original.Range("K12:Y" & oldLast).Value2
+        originalFormulas = original.Range("K12:Y" & oldLast).FormulaR1C1
     End If
     mScopedAppendStage = "copy"
     original.Copy After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
@@ -6777,6 +6778,8 @@ Private Sub MMF銘柄_差分追記検証(ByVal original As Worksheet, ByVal rebu
     target.Name = tmpName
     target.Visible = xlSheetVisible
     If target.ProtectContents Then target.Unprotect Password:="1234"
+    mScopedAppendStage = "clonepre"
+    Call MMF銘柄_差分複製過年度確認(original, target, oldLast, originalInput, originalResult, originalFormulas, True)
     mScopedAppendStage = "snapshot"
     oldFormulas = target.Range("K" & oldLast + 1 & ":Y" & lastRow).FormulaR1C1
     ' 意図的な中断で書込後の復元経路を試験してから、正常追記を実施する。
@@ -6797,8 +6800,12 @@ Private Sub MMF銘柄_差分追記検証(ByVal original As Worksheet, ByVal rebu
             If Not MMF銘柄_差分計算一致(oldFormulas(r, col), afterFormulas(r, col)) Then Err.Raise vbObjectError + 977, , "中断後に計算式が復元されていません。"
         Next col
     Next r
+    mScopedAppendStage = "cloneafterrollback"
+    Call MMF銘柄_差分複製過年度確認(original, target, oldLast, originalInput, originalResult, originalFormulas, True)
     mScopedAppendStage = "write"
     Call MMF銘柄_差分追記本体(target, rebuilt, added, oldLast, False)
+    mScopedAppendStage = "cloneafterwrite"
+    Call MMF銘柄_差分複製過年度確認(original, target, oldLast, originalInput, originalResult, originalFormulas, False)
     mScopedAppendStage = "compare"
     ' 原本を変更せず、全行について全件再計算方式と照合する。
     For r = 12 To lastRow
@@ -6823,12 +6830,66 @@ End Sub
 
 ' 追記対象は一時複製に限定。既存登録台帳への書込を拒否する。
 ' 書込範囲は空のA:Jと、対応するK:Yだけ。エラー時は入力消去と式復元を行う。
+
+' Only a disposable worksheet may be rebound. The registered ledger's
+' historical formulas, inputs and cached results are the acceptance oracle.
+Private Sub MMF銘柄_差分複製過年度確認(ByVal original As Worksheet, ByVal target As Worksheet, _
+    ByVal oldLast As Long, ByVal inputs As Variant, ByVal results As Variant, _
+    ByVal formulas As Variant, ByVal allowRebind As Boolean)
+    Dim r As Long, c As Long, key As Variant, candidate As Variant, actual As Variant
+    Dim rebind As Boolean, probe As String, prefix As String
+    prefix = mScopedAppendStage
+    If Not (original.Parent Is ThisWorkbook) Or Not (target.Parent Is ThisWorkbook) Then Err.Raise vbObjectError + 977, , "過年度照合のブックが不正です。"
+    If target Is original Or Not target.Name Like "MMF_TMP_A####" Or MMF銘柄_登録行(target) <> 0 Then Err.Raise vbObjectError + 977, , "過年度照合は一時台帳のみ可能です。"
+    For Each key In Array("B3", "F3", "B4", "D4", "F4")
+        mScopedAppendStage = prefix & "header"
+        If Not MMF銘柄_差分計算一致(original.Range(CStr(key)).Value2, target.Range(CStr(key)).Value2) Then _
+            Err.Raise vbObjectError + 977, , "複製台帳の期首情報が不一致です。"
+    Next key
+    If oldLast < 12 Then Exit Sub
+    mScopedAppendStage = prefix & "inputs"
+    Call MMF銘柄_差分保全配列(inputs, target.Range("A12:J" & oldLast).Value2)
+    candidate = target.Range("K12:Y" & oldLast).FormulaR1C1
+    target.Calculate
+    actual = target.Range("K12:Y" & oldLast).Value2
+    For r = 1 To oldLast - 11
+        For c = 1 To 15
+            If Not MMF銘柄_差分計算一致(formulas(r, c), candidate(r, c)) Or _
+               Not MMF銘柄_差分計算一致(results(r, c), actual(r, c)) Then rebind = True
+        Next c
+    Next r
+    If rebind And allowRebind Then
+        mScopedAppendStage = prefix & "rebind"
+        ' Preserve precisely the registered ledger's formulas, not inferred
+        ' opening balances or reconstructed historical amounts.
+        target.Range("K12:Y" & oldLast).FormulaR1C1 = formulas
+        Application.CalculateFullRebuild
+        target.Calculate
+    End If
+    candidate = target.Range("K12:Y" & oldLast).FormulaR1C1
+    actual = target.Range("K12:Y" & oldLast).Value2
+    For r = 1 To oldLast - 11
+        For c = 1 To 15
+            mScopedAppendStage = prefix & "formula" & LCase$(Chr$(74 + c))
+            If Not MMF銘柄_差分計算一致(formulas(r, c), candidate(r, c)) Then _
+                Err.Raise vbObjectError + 977, , "複製台帳の過年度計算式が不一致です。"
+            mScopedAppendStage = prefix & "value" & LCase$(Chr$(74 + c))
+            If Not MMF銘柄_差分計算一致(results(r, c), actual(r, c)) Then _
+                Err.Raise vbObjectError + 977, , "複製台帳の過年度残高が不一致です。"
+        Next c
+    Next r
+    mScopedAppendStage = prefix & "original"
+    Call MMF銘柄_差分保全配列(inputs, original.Range("A12:J" & oldLast).Value2)
+    Call MMF銘柄_差分保全配列(formulas, original.Range("K12:Y" & oldLast).FormulaR1C1)
+    Call MMF銘柄_差分保全配列(results, original.Range("K12:Y" & oldLast).Value2)
+End Sub
+
 Private Sub MMF銘柄_差分追記本体(ByVal target As Worksheet, ByVal rebuilt As Worksheet, _
     ByVal added As Collection, ByVal oldLast As Long, ByVal injectFailure As Boolean)
     Dim inputRange As Range, calcRange As Range, oldFormulas As Variant, newFormulas As Variant
     Dim data() As Variant, item As Variant, r As Long, col As Long, lastRow As Long
     Dim writeStarted As Boolean, savedError As Long, savedMessage As String, restoreFailed As Boolean
-    Dim needsRecalc As Boolean, canonicalFormulas As Variant, actualFormulas As Variant
+    Dim needsRecalc As Boolean, canonicalFormulas As Variant, actualFormulas As Variant, priorFormulas As Variant
     On Error GoTo Failed
     mScopedAppendStage = "bodyguard"
     If Not (target.Parent Is ThisWorkbook) Or Not (rebuilt.Parent Is ThisWorkbook) Then Err.Raise vbObjectError + 977, , "追記検証ブックが不正です。"
@@ -6842,6 +6903,7 @@ Private Sub MMF銘柄_差分追記本体(ByVal target As Worksheet, ByVal rebuil
     If Application.CountA(inputRange) <> 0 Then Err.Raise vbObjectError + 977, , "追記先に既存入力があります。"
     mScopedAppendStage = "bodyformulas"
     oldFormulas = calcRange.FormulaR1C1
+    If oldLast >= 12 Then priorFormulas = target.Range("K12:Y" & oldLast).FormulaR1C1
     newFormulas = rebuilt.Range("K" & oldLast + 1 & ":Y" & lastRow).FormulaR1C1
     mScopedAppendStage = "bodyprepare"
     ReDim data(1 To added.Count, 1 To 10)
@@ -6889,6 +6951,8 @@ Private Sub MMF銘柄_差分追記本体(ByVal target As Worksheet, ByVal rebuil
             Next col
         Next r
         calcRange.Formula = canonicalFormulas
+        If oldLast >= 12 Then target.Range("K12:Y" & oldLast).FormulaR1C1 = priorFormulas
+        Application.CalculateFullRebuild
         target.Range("K12:Y" & lastRow).Calculate
         target.Calculate
     End If
