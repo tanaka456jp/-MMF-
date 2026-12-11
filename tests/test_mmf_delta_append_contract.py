@@ -61,5 +61,18 @@ class DeltaAppendContracts(unittest.TestCase):
         self.assertLess(TRIAL.index("Call MMF銘柄_差分追記検証"), TRIAL.index("trial.Delete"))
         self.assertLess(TRIAL.index("Call MMF銘柄_差分追記検証"), TRIAL.index("If Not exportCopy Then Call MMF銘柄_差分バックアップ"))
 
+    def test_recovery_requires_identical_input_and_formula_and_keeps_strict_result_gate(self):
+        start = APPEND.index("mScopedAppendStage = \"bodyvalidate\"")
+        recovery = APPEND.index("If needsRecalc Then")
+        self.assertLess(start, recovery)
+        self.assertLess(APPEND.index("rebuilt.Cells(r, col).Value2, target.Cells(r, col).Value2"), recovery)
+        self.assertIn('calcRange.Formula = canonicalFormulas', APPEND)
+        self.assertIn('target.Range("K12:Y" & lastRow).Calculate', APPEND)
+        self.assertIn("MMF銘柄_差分計算一致(newFormulas(r, col), actualFormulas(r, col))", APPEND)
+        self.assertIn('MMF銘柄_文字(target.Cells(r, "K").Value2) <> "OK"', APPEND[recovery:])
+        self.assertIn('Err.Raise vbObjectError + 977', APPEND[recovery:])
+        self.assertIn("rebuilt.Cells(r, col).Value2, target.Cells(r, col).Value2", PROBE)
+        self.assertIn("calcRange.FormulaR1C1 = oldFormulas", APPEND)
+
 if __name__ == "__main__":
     unittest.main()

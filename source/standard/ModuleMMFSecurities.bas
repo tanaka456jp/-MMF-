@@ -6828,6 +6828,7 @@ Private Sub MMF銘柄_差分追記本体(ByVal target As Worksheet, ByVal rebuil
     Dim inputRange As Range, calcRange As Range, oldFormulas As Variant, newFormulas As Variant
     Dim data() As Variant, item As Variant, r As Long, col As Long, lastRow As Long
     Dim writeStarted As Boolean, savedError As Long, savedMessage As String, restoreFailed As Boolean
+    Dim needsRecalc As Boolean, canonicalFormulas As Variant, actualFormulas As Variant
     On Error GoTo Failed
     mScopedAppendStage = "bodyguard"
     If Not (target.Parent Is ThisWorkbook) Or Not (rebuilt.Parent Is ThisWorkbook) Then Err.Raise vbObjectError + 977, , "追記検証ブックが不正です。"
@@ -6863,11 +6864,56 @@ Private Sub MMF銘柄_差分追記本体(ByVal target As Worksheet, ByVal rebuil
     mScopedAppendStage = "bodycalculate"
     target.Calculate
     mScopedAppendStage = "bodyvalidate"
+    ' The independent rebuild uses the same row addresses. Verify literal inputs
+    ' before any calculation recovery; never accept coerced values or formulas.
     For r = oldLast + 1 To lastRow
         For col = 1 To 10
+            mScopedAppendStage = "bodyinputformula" & LCase$(Chr$(64 + col))
             If target.Cells(r, col).HasFormula Then Err.Raise vbObjectError + 977, , "追記入力に数式があります。"
+            mScopedAppendStage = "bodyinputvalue" & LCase$(Chr$(64 + col))
+            If Not MMF銘柄_差分計算一致(rebuilt.Cells(r, col).Value2, target.Cells(r, col).Value2) Then _
+                Err.Raise vbObjectError + 977, , "追記入力と全件再計算入力が不一致です。"
         Next col
-        If MMF銘柄_文字(target.Cells(r, "K").Value2) <> "OK" Then Err.Raise vbObjectError + 977, , "追記先の計算に失敗しました。"
+        If MMF銘柄_文字(target.Cells(r, "K").Value2) <> "OK" Then needsRecalc = True
+    Next r
+    If needsRecalc Then
+        ' A copied/reopened sheet can retain a different dependency graph.
+        ' Re-enter the already validated formulas using the identical A1 addresses,
+        ' and calculate the whole used ledger chain, not just the new cells.
+        mScopedAppendStage = "bodyrecover"
+        canonicalFormulas = rebuilt.Range("K" & oldLast + 1 & ":Y" & lastRow).Formula
+        For r = 1 To added.Count
+            For col = 1 To 15
+                If InStr(1, CStr(canonicalFormulas(r, col)), rebuilt.Name, vbTextCompare) > 0 Then _
+                    Err.Raise vbObjectError + 977, , "一時台帳への直接参照を転記できません。"
+            Next col
+        Next r
+        calcRange.Formula = canonicalFormulas
+        target.Range("K12:Y" & lastRow).Calculate
+        target.Calculate
+    End If
+    mScopedAppendStage = "bodyformulaequal"
+    actualFormulas = calcRange.FormulaR1C1
+    For r = 1 To added.Count
+        For col = 1 To 15
+            If Not MMF銘柄_差分計算一致(newFormulas(r, col), actualFormulas(r, col)) Then _
+                Err.Raise vbObjectError + 977, , "追記計算式が全件再計算と不一致です。"
+        Next col
+    Next r
+    For r = oldLast + 1 To lastRow
+        If MMF銘柄_文字(target.Cells(r, "K").Value2) <> "OK" Then
+            mScopedAppendStage = "bodyinvalidk"
+            If IsError(target.Cells(r, "K").Value2) Then mScopedAppendStage = "bodykerror"
+            If Not target.Cells(r, "K").HasFormula Then mScopedAppendStage = "bodykformula"
+            If r > 12 Then
+                If Not MMF銘柄_差分計算一致(rebuilt.Cells(r - 1, "K").Value2, target.Cells(r - 1, "K").Value2) Then mScopedAppendStage = "bodypriork"
+                For col = 20 To 22
+                    If Not MMF銘柄_差分計算一致(rebuilt.Cells(r - 1, col).Value2, target.Cells(r - 1, col).Value2) Then mScopedAppendStage = "bodypriorbalance"
+                Next col
+            End If
+            If Not MMF銘柄_差分計算一致(rebuilt.Cells(r, "L").Value2, target.Cells(r, "L").Value2) Then mScopedAppendStage = "bodyrate"
+            Err.Raise vbObjectError + 977, , "追記先の計算に失敗しました。"
+        End If
     Next r
     Exit Sub
 Failed:
