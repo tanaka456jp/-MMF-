@@ -26,7 +26,13 @@ class IntegratedDeltaContracts(unittest.TestCase):
 
     def test_hidden_registered_ledger_does_not_need_activation(self):
         self.assertNotIn("If original.Visible <> xlSheetVisible", P)
-        self.assertIn("Set target = ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)", P)
+        self.assertIn("Set target = MMF銘柄_複製新規特定(original)", P)
+        self.assertNotIn("Set target = ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)", P)
+        copy = SRC.split("Private Function MMF銘柄_複製新規特定(", 1)[1].split("End Function", 1)[0]
+        self.assertNotIn("sourceWs.Activate", copy)
+        self.assertNotIn("sourceWs.Visible =", copy)
+        self.assertIn("If sh.Visible = xlSheetVisible Then Set anchor = sh", copy)
+        self.assertIn("If Not (prior Is sh)", copy)
         self.assertIn("If target Is original Then", P)
         self.assertIn("target.Visible = xlSheetVisible", P)
         self.assertNotIn("original.Visible =", P)
