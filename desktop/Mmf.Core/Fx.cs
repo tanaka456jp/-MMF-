@@ -1,0 +1,153 @@
+using System.Globalization;
+using System.Text;
+using ExcelDataReader;
+namespace Mmf.Core;
+
+public enum FxType { TTS, TTB, TTM }
+public record FxQuote(DateOnly Date,string Currency,decimal? Tts,decimal? Ttb,decimal? Ttm)
+{
+    public decimal? Rate(FxType type)=>type switch { FxType.TTS=>Tts,FxType.TTB=>Ttb,FxType.TTM=>Ttm,_=>throw new InvalidDataException("為替区分が不正です。") };
+}
+public record FxResolution(Trade Trade, FxType Type, decimal? Rate, decimal? Yen, string Source, string? Issue);
+public sealed class FxTable
+{
+    readonly Dictionary<(DateOnly,string),FxQuote> quotes=new();
+    public FxTable(IEnumerable<FxQuote> rows)
+    {
+        foreach(var row in rows)
+        {
+            if(row.Tts is <=0 || row.Ttb is <=0 || row.Ttm is <=0 ||
+               row.Tts<row.Ttb || row.Tts<row.Ttm || row.Ttm<row.Ttb)
+                throw new InvalidDataException("為替公表値の大小関係を確認してください。");
+            var key=(row.Date,row.Currency);
+            if(quotes.TryGetValue(key,out var old) && old!=row)
+                throw new InvalidDataException("同日同通貨の公表値が競合しています。");
+            quotes[key]=row;
+        }
+    }
+    public FxResolution Resolve(Trade trade,FxType? type=null,decimal? specified=null)
+    {
+        var selected=type??(trade.Kind==Kind.Sell?FxType.TTB:FxType.TTS);
+        if(!Enum.IsDefined(selected) || specified is <=0 || trade.Rate is <=0 || trade.Yen is <=0 || trade.ForeignAmount<=0)
+            throw new InvalidDataException("換算レート・円貨額・外貨額を確認してください。");
+        if(trade.Yen is decimal yen) return new(trade,selected,null,yen,"原本円貨額",null);
+        var manual=specified??trade.Rate;
+        if(manual is decimal fixedRate) return new(trade,selected,fixedRate,trade.ForeignAmount*fixedRate,"指定レート",null);
+        var rate=quotes.GetValueOrDefault((trade.Date,trade.Currency))?.Rate(selected);
+        return rate is decimal value
+            ? new(trade,selected,value,trade.ForeignAmount*value,"MURC年次公表値",null)
+            : new(trade,selected,null,null,"未取得","当日の公表値がありません。原本・指定レートを確認してください。");
+    }
+}
+public static class MurcAnnual
+{
+    // Only USD/AUD currently supported by LedgerReader; no extrapolation to other units.
+    public static Uri Address(int year)
+    {
+        if(year<1900 || year>2100) throw new InvalidDataException("為替取得年が範囲外です。");
+        return new($"https://www.murc-kawasesouba.jp/fx/xls/murc_{year}.xls");
+    }
+    public static async Task<IReadOnlyList<FxQuote>> FetchAsync(HttpClient client,int year,CancellationToken token=default)
+    {
+        using var response=await client.GetAsync(Address(year),HttpCompletionOption.ResponseHeadersRead,token);
+        response.EnsureSuccessStatusCode();
+        using var input=await response.Content.ReadAsStreamAsync(token);
+        using var data=new MemoryStream();
+        var buffer=new byte[8192];
+        int n;
+        while((n=await input.ReadAsync(buffer.AsMemory(),token))>0)
+        {
+            if(data.Length+n>5_000_000) throw new InvalidDataException("年次為替ファイルが大きすぎます。");
+            data.Write(buffer,0,n);
+        }
+        data.Position=0;
+        return Read(data,year);
+    }
+    public static IReadOnlyList<FxQuote> Read(Stream stream,int year)
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        using var reader=ExcelReaderFactory.CreateReader(stream,new ExcelReaderConfiguration { LeaveOpen=true });
+        var rows=new List<object?[]>();
+        while(reader.Read())
+        {
+            if(rows.Count>=400 || reader.FieldCount>200) throw new InvalidDataException("年次為替ファイルの行列数が想定外です。");
+            rows.Add(Enumerable.Range(0,reader.FieldCount).Select(reader.GetValue).ToArray());
+        }
+        return Parse(rows,year);
+    }
+    static string Label(object? v)=>(Convert.ToString(v,CultureInfo.InvariantCulture)??"").Trim().ToUpperInvariant();
+    static string Code(object? v)
+    {
+        var s=Label(v).Replace('（','(').Replace('）',')');
+        int a=s.IndexOf('('), b=s.IndexOf(')');
+        if(a>=0 && b>a) s=s[(a+1)..b].Trim();
+        return s.Length==3 && s.All(c=>c>='A' && c<='Z')?s:"";
+    }
+    static DateOnly? Day(object? value)
+    {
+        if(value is DateTime dt) return DateOnly.FromDateTime(dt);
+        if(value is double serial && serial>=61 && serial<=80000 && Math.Truncate(serial)==serial)
+            return DateOnly.FromDateTime(DateTime.FromOADate(serial));
+        if(value is string s && DateTime.TryParse(s,CultureInfo.GetCultureInfo("ja-JP"),DateTimeStyles.None,out dt))
+            return DateOnly.FromDateTime(dt);
+        return null;
+    }
+    static decimal? Number(object? value)
+    {
+        var s=Label(value);
+        if(s is "" or "-" or "--" or "---" or "―" or "－" or "UNQUOTED" or "未公表" or "0") return null;
+        if(decimal.TryParse(s,NumberStyles.Number,CultureInfo.InvariantCulture,out var n) && n>0) return n;
+        throw new InvalidDataException("年次為替の数値形式が不正です。");
+    }
+    public static IReadOnlyList<FxQuote> Parse(IReadOnlyList<object?[]> rows,int year)
+    {
+        if(rows.Count<3 || rows.Count>400 || rows.Any(r=>r.Length>200))
+            throw new InvalidDataException("年次為替の形式が不正です。");
+        object? Cell(int r,int c)=>r<rows.Count && c<rows[r].Length?rows[r][c]:null;
+        Dictionary<string,int>? Header(int r)
+        {
+            var map=new Dictionary<string,int>(); bool ended=false;
+            for(int c=2;c<rows.Max(x=>x.Length);c+=3)
+            {
+                var code=Code(Cell(0,c));
+                if(code=="") { ended=true; continue; }
+                if(ended || !map.TryAdd(code,c) || Label(Cell(r,c))!="TTS" || Label(Cell(r,c+1))!="TTB" || Label(Cell(r,c+2))!="TTM") return null;
+            }
+            return map.ContainsKey("USD") && map.ContainsKey("AUD")?map:null;
+        }
+        var h2=Header(1); var h3=Header(2);
+        if((h2==null)==(h3==null)) throw new InvalidDataException("通貨・TTS/TTB/TTM見出しを確認できません。");
+        var map=(h2??h3)!; int header=h2!=null?1:2;
+        var days=new SortedDictionary<DateOnly,FxQuote[]>(); DateOnly? last=null; bool footer=false,appendix=false;
+        for(int r=header+1;r<rows.Count;r++)
+        {
+            var date=Day(Cell(r,0));
+            if(date==null)
+            {
+                if(last.HasValue && Label(Cell(r,0))!="") footer=true;
+                continue;
+            }
+            if(date.Value.Year!=year) throw new InvalidDataException("年次為替の日付が対象年と一致しません。");
+            if(last==null && r>=10) throw new InvalidDataException("年次為替の開始行が不正です。");
+            var values=new[]{"USD","AUD"}.Select(code=>{
+                int c=map[code]; return new FxQuote(date.Value,code,Number(Cell(r,c)),Number(Cell(r,c+1)),Number(Cell(r,c+2)));
+            }).ToArray();
+            _=new FxTable(values);
+            if(last.HasValue && date.Value<=last.Value)
+            {
+                // VBA reference be4764c: 2024-08-07 final published USD/AUD quotations.
+                bool Final(FxQuote[] v)=>v[0]==new FxQuote(new(2024,8,7),"USD",148.04m,146.04m,147.04m)
+                    && v[1]==new FxQuote(new(2024,8,7),"AUD",98.12m,94.12m,96.12m);
+                if(year!=2024 || date.Value!=new DateOnly(2024,8,7) || !footer || appendix || last.Value.Month!=12 ||
+                   !days.TryGetValue(date.Value,out var prior) || (!Final(prior) && !Final(values)))
+                    throw new InvalidDataException("年次為替の重複・再掲行を確定できません。");
+                if(Final(values)) days[date.Value]=values;
+                appendix=true; continue;
+            }
+            if(footer || appendix) throw new InvalidDataException("年次為替の集計後に予期しない日付があります。");
+            days.Add(date.Value,values); last=date.Value;
+        }
+        if(days.Count==0) throw new InvalidDataException("年次為替の日次データがありません。");
+        return days.Values.SelectMany(x=>x).ToArray();
+    }
+}

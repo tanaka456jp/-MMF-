@@ -148,10 +148,36 @@ public sealed class MainWindow : Window
     }
     void PendingFx()
     {
-        Frame(5,"期首入力の確認が完了しました","この版では実原本の計算はまだ有効にしていません。年次為替取得・税務計算・保存の完成後に計算へ進めます。");
+        Frame(5,"期首入力の確認が完了しました","この版では実原本の計算はまだ有効にしていません。年次為替の取得・参考円貨額を確認できます。税務計算・保存は未完成です。");
         content.Content=new TextBlock { Text="入力は現在の画面内だけで保持しています。終了すると失われます。",TextWrapping=TextWrapping.Wrap };
-        Action("期首入力に戻る",OpeningStep,true); Action("最初に戻る",Home);
+        Action("年次為替を取得・確認する",AcquireFx,true); Action("期首入力に戻る",OpeningStep); Action("最初に戻る",Home);
     }
+
+    async void AcquireFx()
+    {
+        Frame(5,"年次為替を取得しています","MURCの公表ファイルだけを取得します。取引明細・顧客情報は送信しません。");
+        try
+        {
+            using var client=new System.Net.Http.HttpClient { Timeout=TimeSpan.FromSeconds(30) };
+            var rows=selection!.Trades;
+            var quotes=new List<FxQuote>();
+            foreach(int year in rows.Where(t=>t.Yen==null && t.Rate==null).Select(t=>t.Date.Year).Distinct().Order())
+                quotes.AddRange(await MurcAnnual.FetchAsync(client,year));
+            var table=new FxTable(quotes);
+            var results=rows.Select(t=>table.Resolve(t)).ToArray();
+            int missing=results.Count(x=>x.Issue!=null);
+            Frame(5,"為替の確認結果",$"対象 {results.Length} 件 / 換算可能 {results.Length-missing} 件 / 要確認 {missing} 件。税務丸め・移管等が未完成のため、実原本の取得費計算は無効です。");
+            content.Content=Grid(results.Select(x=>new {x.Trade.Security,x.Trade.Date,x.Trade.Currency,Type=x.Type.ToString(),x.Rate,x.Yen,x.Source,x.Issue}).ToArray(),
+                ("銘柄","Security"),("日付","Date"),("通貨","Currency"),("区分","Type"),("レート","Rate"),("参考円貨額","Yen"),("出典","Source"),("要確認","Issue"));
+            Action("為替を再取得する",AcquireFx,true); Action("期首入力に戻る",OpeningStep);
+        }
+        catch(Exception ex) when(ex is System.Net.Http.HttpRequestException or OperationCanceledException or System.IO.IOException or System.IO.InvalidDataException or FormatException or ArgumentException or OverflowException)
+        {
+            Frame(5,"為替を取得できませんでした","通信・公表ファイルの形式を確認して再取得してください。未確認の為替で計算は行いません。");
+            Action("再取得する",AcquireFx,true); Action("期首入力に戻る",OpeningStep);
+        }
+    }
+
     void Results()
     {
         if(!demo) throw new InvalidOperationException("sample only");
