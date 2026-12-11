@@ -31,7 +31,7 @@ class DeltaAppendContracts(unittest.TestCase):
         self.assertEqual(rows, [("buy", 10), ("sell", 2)])
 
     def test_only_disposable_copy_can_be_modified(self):
-        self.assertIn("original.Copy After:=ThisWorkbook.Worksheets", PROBE)
+        self.assertIn("Set target = MMF銘柄_複製新規特定(original)", PROBE)
         self.assertIn("created.Add target", PROBE)
         self.assertIn('Not target.Name Like "MMF_TMP_A####"', APPEND)
         self.assertIn("MMF銘柄_登録行(target) <> 0", APPEND)
@@ -60,6 +60,69 @@ class DeltaAppendContracts(unittest.TestCase):
         self.assertIn('MMF銘柄_差分追記検証(ws, trial, added, oldLast, "MMF_TMP_A"', TRIAL)
         self.assertLess(TRIAL.index("Call MMF銘柄_差分追記検証"), TRIAL.index("trial.Delete"))
         self.assertLess(TRIAL.index("Call MMF銘柄_差分追記検証"), TRIAL.index("If Not exportCopy Then Call MMF銘柄_差分バックアップ"))
+
+    def test_recovery_requires_identical_input_and_formula_and_keeps_strict_result_gate(self):
+        start = APPEND.index("mScopedAppendStage = \"bodyvalidate\"")
+        recovery = APPEND.index("If needsRecalc Then")
+        self.assertLess(start, recovery)
+        self.assertLess(APPEND.index("rebuilt.Cells(r, col).Value2, target.Cells(r, col).Value2"), recovery)
+        self.assertIn('calcRange.Formula = canonicalFormulas', APPEND)
+        self.assertIn('target.Range("K12:Y" & lastRow).Calculate', APPEND)
+        self.assertIn("MMF銘柄_差分計算一致(newFormulas(r, col), actualFormulas(r, col))", APPEND)
+        self.assertIn('MMF銘柄_文字(target.Cells(r, "K").Value2) <> "OK"', APPEND[recovery:])
+        self.assertIn('Err.Raise vbObjectError + 977', APPEND[recovery:])
+        self.assertIn("rebuilt.Cells(r, col).Value2, target.Cells(r, col).Value2", PROBE)
+        self.assertIn("calcRange.FormulaR1C1 = oldFormulas", APPEND)
+
+    def test_disposable_historical_chain_preserved_before_and_after_append(self):
+        guard = SRC.split("Private Sub MMF銘柄_差分複製過年度確認(", 1)[1].split("End Sub", 1)[0]
+        self.assertIn('If target Is original Or Not target.Name Like "MMF_TMP_A####"', guard)
+        self.assertIn('target.Range("K12:Y" & oldLast).FormulaR1C1 = formulas', guard)
+        self.assertIn("If rebind And allowRebind Then", guard)
+        self.assertIn("Application.CalculateFullRebuild", guard)
+        self.assertIn("MMF銘柄_差分計算一致(results(r, c), actual(r, c))", guard)
+        self.assertIn('MMF銘柄_差分保全配列(formulas, original.Range("K12:Y" & oldLast).FormulaR1C1)', guard)
+        self.assertIn('MMF銘柄_差分保全配列(results, original.Range("K12:Y" & oldLast).Value2)', guard)
+        self.assertNotIn('original.Range("K12:Y" & oldLast).FormulaR1C1 =', guard)
+        self.assertEqual(3, PROBE.count("Call MMF銘柄_差分複製過年度確認"))
+        self.assertLess(PROBE.index('"clonepre"'), PROBE.index("oldLast, True)"))
+        self.assertLess(PROBE.index('"cloneafterrollback"'), PROBE.index("oldLast, False)"))
+        self.assertLess(PROBE.index("oldLast, False)"), PROBE.index('"cloneafterwrite"'))
+        self.assertIn("originalResult, originalFormulas, False)", PROBE)
+        self.assertIn('target.Range("K12:Y" & oldLast).FormulaR1C1 = priorFormulas', APPEND)
+
+    def test_copy_identity_is_not_sheet_position(self):
+        helper = SRC.split("Private Function MMF銘柄_複製新規特定(", 1)[1].split("End Function", 1)[0]
+        self.assertIn("before.Add sh.Name, sh", helper)
+        self.assertIn("If sh.Visible = xlSheetVisible Then Set anchor = sh", helper)
+        self.assertIn("sourceWs.Copy Before:=anchor", helper)
+        self.assertIn("If savedVisibility <> xlSheetVisible Then sourceWs.Visible = xlSheetVisible", helper)
+        self.assertIn("If sourceWs.Visible <> savedVisibility Then sourceWs.Visible = savedVisibility", helper)
+        self.assertIn("If Not before.Exists(sh.Name) Then", helper)
+        self.assertIn("sh.Visible = xlSheetVisible", helper)
+        self.assertIn("sh.Delete", helper)
+        self.assertIn("ThisWorkbook.Worksheets.Count <> n + 1", helper)
+        self.assertIn("If Not (prior Is sh)", helper)
+        self.assertIn("If added <> 1 Or found Is Nothing", helper)
+        self.assertNotIn("ActiveSheet", helper)
+        self.assertNotIn(".Copy After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)", SRC)
+        self.assertEqual(6, SRC.count(" = MMF銘柄_複製新規特定(") - 1)  # six production calls, plus fixture
+        fixture = SRC.split("Private Sub MMF銘柄_非表示末尾複製自己試験()", 1)[1].split("End Sub", 1)[0]
+        self.assertIn("tail.Visible = xlSheetVeryHidden", fixture)
+        self.assertIn("src.Visible = xlSheetHidden", fixture)
+        self.assertIn("clone Is src Or clone Is tail", fixture)
+        self.assertIn('tail.Range("B4").Value2 <> 190#', fixture)
+        self.assertIn("ThisWorkbook.Worksheets.Count <> originalCount", fixture)
+        self.assertIn("Set src = ThisWorkbook.Worksheets.Add(After:=anchor)", fixture)
+        self.assertIn("Set tail = ThisWorkbook.Worksheets.Add(After:=src)", fixture)
+        self.assertIn("ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count) Is tail", fixture)
+        self.assertIn("If Not before.Exists(sh.Name) Then", fixture)
+        self.assertIn("sh.Visible = xlSheetVisible", fixture)
+        self.assertIn("sh.Delete", fixture)
+        self.assertNotIn("src.Move", fixture)
+        self.assertIn('mScopedAppendStage = "cleanup" & failStage', fixture)
+        scoped = SRC.split("Public Function MMFDeltaSyntheticScopedExportSelfTest(", 1)[1].split("End Function", 1)[0]
+        self.assertIn("Call MMF銘柄_非表示末尾複製自己試験", scoped)
 
 if __name__ == "__main__":
     unittest.main()

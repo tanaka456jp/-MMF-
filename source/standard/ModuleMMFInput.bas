@@ -89,7 +89,7 @@ Failed:
 End Function
 
 ' 原本は保護ビューで値を読む。編集モードに切り替えない。
-Public Function MMF原本_保護ビューで開く(ByVal path As String) As ProtectedViewWindow
+Public Function MMF原本_保護ビューで開く(ByVal path As String, Optional ByVal allowProviderXls As Boolean = False) As ProtectedViewWindow
     Dim view As ProtectedViewWindow, otherView As ProtectedViewWindow, book As Workbook
     Dim expectedFormat As XlFileFormat, errorNo As Long, detail As String
 
@@ -97,6 +97,10 @@ Public Function MMF原本_保護ビューで開く(ByVal path As String) As Prot
     Select Case LCase$(Mid$(path, InStrRev(path, ".") + 1))
         Case "xlsx": expectedFormat = xlOpenXMLWorkbook
         Case "xlsm": expectedFormat = xlOpenXMLWorkbookMacroEnabled
+        Case "xls"
+            ' Only the fixed public FX downloader opts in to legacy BIFF8.
+            If Not allowProviderXls Then Err.Raise vbObjectError + 523, , "取込元に xlsx または xlsm を指定してください。"
+            expectedFormat = xlExcel8
         Case Else: Err.Raise vbObjectError + 523, , "取込元に xlsx または xlsm を指定してください。"
     End Select
     For Each book In Application.Workbooks

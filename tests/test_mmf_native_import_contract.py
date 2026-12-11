@@ -42,7 +42,7 @@ class NativeImportContracts(unittest.TestCase):
     def test_native_stage_preserves_uncertainties(self):
         self.assertIn('ccy, Empty, dt, kind', MOD)
         self.assertIn('a(r, 6), a(r, 7), Empty, Empty', MOD)
-        self.assertIn('特定対象（参考）', MOD)
+        self.assertIn('MMF銘柄_原本口座候補(note) & "（参考）"', MOD)
         self.assertIn('取込確認が既にあります', MOD)
         self.assertIn('If staged Then', MOD)
 
@@ -62,6 +62,51 @@ class NativeImportContracts(unittest.TestCase):
         self.assertIn('取込確認中の銘柄コード', MOD)
         self.assertIn('確認待ち', MOD)
         self.assertIn('If reviewed Then Call MMF銘柄_確認待ち表示解除', MOD)
+
+    def test_account_scoped_balance_formulas_are_independently_checked(self):
+        validator = MOD.split("Private Sub MMF銘柄_口座別残高検証(", 1)[1].split("End Sub", 1)[0]
+        self.assertIn('balance.Range("A5:G" & last)', validator)
+        self.assertIn('balance.Range("K5:L" & last)', validator)
+        self.assertIn('balance.Range("H5:J5")', validator)
+        self.assertIn('StrComp(CStr(balance.Cells(r, c).Formula), expectedFormula', validator)
+        self.assertIn('difference = CDbl(balance.Cells(r, 4).Value2) - CDbl(balance.Cells(r, 5).Value2) - delta', validator)
+        self.assertIn('If Abs(difference) > 0.000001', validator)
+        self.assertIn('sheetName & "／全体"', MOD)
+        parser = MOD.split("Private Function MMF銘柄_原本期首(", 1)[1].split("End Function", 1)[0]
+        self.assertIn('sourceDelta = MMF銘柄_数値(balance.Cells(r, 6).Value2) - MMF銘柄_数値(balance.Cells(r, 7).Value2)', parser)
+        self.assertIn('Abs(delta - sourceDelta)', parser)
+
+    def test_account_and_fx_prefill_preserves_review_and_override(self):
+        account = MOD.split("Private Function MMF銘柄_原本口座候補(", 1)[1].split("End Function", 1)[0]
+        self.assertLess(account.index('note Like "一般口座*"'), account.index('ElseIf InStr(1, note, "特定", vbTextCompare) > 0'))
+        self.assertIn('InStr(1, note, "特定対象記載なし", vbTextCompare) > 0', account)
+        self.assertIn('Else\n        MMF銘柄_原本口座候補 = "一般口座"', account)
+        self.assertIn('MMF銘柄_原本口座候補("") <> "一般口座"', MOD)
+        self.assertIn('MMF銘柄_原本口座候補("備考：特定口座") <> "特定口座"', MOD)
+        self.assertIn('item(3) = MMF銘柄_原本口座候補(note)', MOD)
+        self.assertIn('item(11) = "TTB" Else item(11) = "TTS"', MOD)
+        self.assertIn('rate = MMF銘柄_数値(a(r, 13))', MOD)
+        self.assertIn('P5:P', MOD)
+
+    def test_account_specific_reconciliation_and_manual_opening(self):
+        helper = MOD.split("Private Function MMF銘柄_口座別期首(", 1)[1].split("End Function", 1)[0]
+        self.assertIn('sheetName & "／" & acct', helper)
+        self.assertIn('MMF銘柄_原本口座候補(MMF銘柄_文字(a(i, 10)))', helper)
+        self.assertIn('Abs(grossBuy - MMF銘柄_数値(balance.Cells(r, 6).Value2))', helper)
+        self.assertIn('Abs(grossSell - MMF銘柄_数値(balance.Cells(r, 7).Value2))', helper)
+        self.assertIn('CDbl(genOpening) + CDbl(specOpening) - expected', MOD)
+        self.assertIn('口座別の開始数量が原本と不一致', MOD)
+        self.assertIn('原本の口座別開始数量（参考）', MOD)
+
+    def test_simple_navigation_does_not_bypass_confirmation(self):
+        flow = MOD.split("Public Sub MMF銘柄_開始残高から計算()", 1)[1].split("End Sub", 1)[0]
+        self.assertIn('MMF銘柄_値入力を確認(review.Range', flow)
+        self.assertIn('MMF銘柄_値入力を確認(opening.Range', flow)
+        self.assertLess(flow.index('vbDefaultButton2'), flow.index('review.Range("P5:P" & last).Value2 = "確認済"'))
+        self.assertIn('口座が不明な明細だけ確認', flow)
+        self.assertIn('Call MMF銘柄_確認済計算', flow)
+        self.assertIn('Call MMF銘柄_詳細表示(False)', MOD)
+        self.assertIn('Call MMF銘柄_開始詳細表示(menu, False)', MOD)
 
     def test_snapshot_model(self):
         trades = [(1,10,0),(2,5,0),(3,0,8),(4,3,0)]

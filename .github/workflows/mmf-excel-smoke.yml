@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - fix/mmf-summary-validation-20261130
+      - fix/native-ledger-usability-20261207
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,12 +29,57 @@ jobs:
             exit 1
           fi
           echo "Runner opt-in present; Excel runtime still pending."
-  excel-smoke:
+  excel-fx:
     needs: runner-gate
-    if: github.ref == 'refs/heads/fix/mmf-summary-validation-20261130' && vars.MMF_EXCEL_RUNNER_ENABLED == 'true'
+    if: (github.ref == 'refs/heads/fix/mmf-summary-validation-20261130' || github.ref == 'refs/heads/fix/native-ledger-usability-20261207') && vars.MMF_EXCEL_RUNNER_ENABLED == 'true'
+    runs-on: [self-hosted, Windows, mmf-excel]
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify interactive Excel and VBProject access
+        id: fx_readiness
+        shell: powershell
+        run: |
+          & .\scripts\Test-MmfExcelReadiness.ps1
+      - name: Independent public FX acquisition and comparison
+        shell: powershell
+        run: |
+          & .\scripts\Test-MmfExcel.ps1 -FxOnly
+      - name: Verify private acceptance harness using generated fixture only
+        # Keep the offline calculation evidence even if the public FX request failed.
+        # Both steps must still pass for candidate-build.
+        if: always() && !cancelled() && steps.fx_readiness.outcome == 'success'
+        shell: powershell
+        run: |
+          & .\scripts\Test-MmfPrivateLedger.ps1 -Synthetic
+  excel-smoke:
+    # Serial on the dedicated runner. A failed FX job must not suppress
+    # the regression suite, and rerunning only excel-fx is supported.
+    needs: [runner-gate, excel-fx]
+    if: always() && !cancelled() && needs.runner-gate.result == 'success' && (github.ref == 'refs/heads/fix/mmf-summary-validation-20261130' || github.ref == 'refs/heads/fix/native-ledger-usability-20261207') && vars.MMF_EXCEL_RUNNER_ENABLED == 'true'
     runs-on: [self-hosted, Windows, mmf-excel]
     # Keep room for all four serial save/reopen cases on the dedicated Excel runner.
-    timeout-minutes: 20
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify interactive Excel and VBProject access
+        id: readiness
+        shell: powershell
+        run: |
+          & .\scripts\Test-MmfExcelReadiness.ps1
+      - name: Compile, run synthetic test and reopen copy
+        shell: powershell
+        run: |
+          & .\scripts\Test-MmfExcel.ps1
+  candidate-build:
+    needs: [runner-gate, excel-fx, excel-smoke]
+    if: success() && vars.MMF_EXCEL_RUNNER_ENABLED == 'true'
+    runs-on: [self-hosted, Windows, mmf-excel]
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,7 +88,50 @@ jobs:
         shell: powershell
         run: |
           & .\scripts\Test-MmfExcelReadiness.ps1
-      - name: Compile, run synthetic test and reopen copy
+      - name: Parse candidate PowerShell before build
         shell: powershell
         run: |
-          & .\scripts\Test-MmfExcel.ps1
+          $tokens = $null
+          $parseErrors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'scripts/Build-MmfCandidate.ps1'), [ref]$tokens, [ref]$parseErrors)
+          if ($parseErrors.Count -ne 0) { $parseErrors | ForEach-Object { Write-Error $_.Message }; throw 'Candidate script syntax invalid' }
+          Write-Output 'MMF_CANDIDATE_SCRIPT_PARSE=PASS'
+      - name: Build and verify clean candidate from checked-out template
+        shell: powershell
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP ('mmf-candidate-' + $env:GITHUB_RUN_ID + '-' + $env:GITHUB_RUN_ATTEMPT)
+          & .\scripts\Build-MmfCandidate.ps1 -OutputDirectory $output
+          "MMF_CANDIDATE_DIR=$output" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mmf-development-candidate
+          path: ${{ env.MMF_CANDIDATE_DIR }}
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove temporary candidate directory
+        if: always()
+        shell: powershell
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP ('mmf-candidate-' + $env:GITHUB_RUN_ID + '-' + $env:GITHUB_RUN_ATTEMPT)
+          if (Test-Path -LiteralPath $output) { Remove-Item -LiteralPath $output -Recurse -Force }
+  updater-acceptance:
+    needs: [runner-gate, excel-fx, excel-smoke, candidate-build]
+    if: success() && vars.MMF_EXCEL_RUNNER_ENABLED == 'true'
+    runs-on: [self-hosted, Windows, mmf-excel]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify isolated Excel readiness
+        shell: powershell
+        run: |
+          & .\scripts\Test-MmfExcelReadiness.ps1
+      - name: Test pinned public VBAUpdater against blank template copy
+        shell: powershell
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'scripts/Test-MmfUpdater.ps1'), [ref]$tokens, [ref]$parseErrors)
+          if ($parseErrors.Count -ne 0) { throw 'Updater acceptance script syntax invalid' }
+          & .\scripts\Test-MmfUpdater.ps1
