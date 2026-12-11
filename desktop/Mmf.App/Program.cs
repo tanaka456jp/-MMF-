@@ -208,6 +208,7 @@ public sealed class MainWindow : Window
     }
     void OpeningStep()
     {
+        savedWorkId=null;savedWork=null;
         if(continuationParent!=null){CarryConfirmation();return;}
         Frame(4,"開始時点の口座別残高を入力してください","対象開始日の直前の数量・外貨簿価・円貨簿価を入力します。ゼロも明記してください。原本参考数量は口座合計であり、簿価・口座配分を確定するものではありません。");
         var reqs=Scope.Requirements(preview!,selection!);
@@ -273,6 +274,7 @@ public sealed class MainWindow : Window
     }
     void FxReview()
     {
+        savedWorkId=null;savedWork=null;
         var rows=selection!.Trades;
         var table=currentFx??new FxTable([]);
         FxResolution Resolve(Trade t)
@@ -439,7 +441,7 @@ public sealed class MainWindow : Window
         content.Content=panel;
 
         panel.Children.Add(new TextBlock{Text="顧客識別コード（氏名等ではなく事務所内の管理番号を推奨）",Margin=new Thickness(0,12,0,4)});
-        var code=new TextBox{Text=customerCode,MaxLength=80,Width=250,HorizontalAlignment=HorizontalAlignment.Left,IsReadOnly=continuationParent!=null || savedWorkId!=null};panel.Children.Add(code);
+        var code=new TextBox{Text=customerCode,MaxLength=80,Width=250,HorizontalAlignment=HorizontalAlignment.Left,IsReadOnly=continuationParent!=null || customerCode.Length>0};panel.Children.Add(code);
         var saveStatus=new TextBlock{Text="保存先：このPCのローカルデータベース。暗号化なし。保存ごとに新しい履歴を作成します。",TextWrapping=TextWrapping.Wrap};panel.Children.Add(saveStatus);
         var saveButton=new Button{Content="顧客別に保存する",HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(12,8,12,8),Margin=new Thickness(0,6,0,0)};
         panel.Children.Add(saveButton);
@@ -457,7 +459,7 @@ public sealed class MainWindow : Window
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or UnauthorizedAccessException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException)
             {saveStatus.Text="保存できませんでした。顧客コード・保存先・計算内容を確認してください。";}
-            finally{saveButton.IsEnabled=true;actions.IsEnabled=true;code.IsReadOnly=continuationParent!=null || savedWorkId!=null;}
+            finally{saveButton.IsEnabled=true;actions.IsEnabled=true;code.IsReadOnly=continuationParent!=null || customerCode.Length>0;}
         };
         Action("為替確認に戻る",FxReview,true);Action("期首入力に戻る",OpeningStep);Action("最初に戻る",Home);
     }
