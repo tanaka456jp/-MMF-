@@ -42,6 +42,7 @@ Private mSmokeSource As String
 Private mNewExportFolder As String
 Private mNewExportPath As String
 Private mScopedTrialStage As String
+Private mScopedAppendStage As String
 
 Private Function MMF銘柄_シート(ByVal sheetName As String) As Worksheet
     On Error Resume Next
@@ -6760,47 +6761,61 @@ Private Sub MMF銘柄_差分追記検証(ByVal original As Worksheet, ByVal rebu
     ByVal added As Collection, ByVal oldLast As Long, ByVal tmpName As String, ByVal created As Collection)
     Dim target As Worksheet, oldFormulas As Variant, afterFormulas As Variant, r As Long, col As Long, lastRow As Long
     Dim probeError As Long, originalInput As Variant, originalResult As Variant
+    mScopedAppendStage = "bounds"
     lastRow = oldLast + added.Count
     If oldLast < 11 Or added.Count < 1 Or lastRow > 11 + MAX_TRADES Then Err.Raise vbObjectError + 977, , "追記範囲が不正です。"
     If oldLast >= 12 Then
         originalInput = original.Range("A12:J" & oldLast).Value2
         originalResult = original.Range("K12:Y" & oldLast).Value2
     End If
+    mScopedAppendStage = "copy"
     original.Copy After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
     Set target = ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
     If target Is original Then Err.Raise vbObjectError + 977, , "元台帳を複製できませんでした。"
     created.Add target
+    mScopedAppendStage = "rename"
     target.Name = tmpName
     target.Visible = xlSheetVisible
     If target.ProtectContents Then target.Unprotect Password:="1234"
+    mScopedAppendStage = "snapshot"
     oldFormulas = target.Range("K" & oldLast + 1 & ":Y" & lastRow).FormulaR1C1
     ' 意図的な中断で書込後の復元経路を試験してから、正常追記を実施する。
+    mScopedAppendStage = "probe"
     On Error Resume Next
     Call MMF銘柄_差分追記本体(target, rebuilt, added, oldLast, True)
     probeError = Err.Number
     Err.Clear
     On Error GoTo 0
     If probeError <> vbObjectError + 978 Then Err.Raise vbObjectError + 977, , "追記の中断・復元試験が成立しません。"
+    mScopedAppendStage = "rollbackinput"
     If Application.CountA(target.Range("A" & oldLast + 1 & ":J" & lastRow)) <> 0 Then Err.Raise vbObjectError + 977, , "中断後に入力値が残っています。"
+    mScopedAppendStage = "rollbackformula"
     afterFormulas = target.Range("K" & oldLast + 1 & ":Y" & lastRow).FormulaR1C1
     For r = 1 To added.Count
         For col = 1 To 15
+            mScopedAppendStage = "rollbackformula" & LCase$(Chr$(64 + col))
             If Not MMF銘柄_差分計算一致(oldFormulas(r, col), afterFormulas(r, col)) Then Err.Raise vbObjectError + 977, , "中断後に計算式が復元されていません。"
         Next col
     Next r
+    mScopedAppendStage = "write"
     Call MMF銘柄_差分追記本体(target, rebuilt, added, oldLast, False)
+    mScopedAppendStage = "compare"
     ' 原本を変更せず、全行について全件再計算方式と照合する。
     For r = 12 To lastRow
         For col = 1 To 25
+            mScopedAppendStage = IIf(r <= oldLast, "comparepast", "comparenew") & LCase$(Chr$(64 + col))
             If Not MMF銘柄_差分計算一致(rebuilt.Cells(r, col).Value2, target.Cells(r, col).Value2) Then _
                 Err.Raise vbObjectError + 977, , "末尾追記と全件再計算が不一致：" & target.Cells(r, col).Address(False, False)
         Next col
     Next r
+    mScopedAppendStage = "original"
     For r = 12 To oldLast
         For col = 1 To 10
+            mScopedAppendStage = "originalinput" & LCase$(Chr$(64 + col))
             If Not MMF銘柄_差分計算一致(originalInput(r - 11, col), original.Cells(r, col).Value2) Then Err.Raise vbObjectError + 977, , "元台帳の入力値が変化しました。"
         Next col
         For col = 11 To 25
+            mScopedAppendStage = "originalresult" & LCase$(Chr$(64 + col))
             If Not MMF銘柄_差分計算一致(originalResult(r - 11, col - 10), original.Cells(r, col).Value2) Then Err.Raise vbObjectError + 977, , "元台帳の計算結果が変化しました。"
         Next col
     Next r
@@ -6814,6 +6829,7 @@ Private Sub MMF銘柄_差分追記本体(ByVal target As Worksheet, ByVal rebuil
     Dim data() As Variant, item As Variant, r As Long, col As Long, lastRow As Long
     Dim writeStarted As Boolean, savedError As Long, savedMessage As String, restoreFailed As Boolean
     On Error GoTo Failed
+    mScopedAppendStage = "bodyguard"
     If Not (target.Parent Is ThisWorkbook) Or Not (rebuilt.Parent Is ThisWorkbook) Then Err.Raise vbObjectError + 977, , "追記検証ブックが不正です。"
     If Not target.Name Like "MMF_TMP_A####" Or MMF銘柄_登録行(target) <> 0 Then Err.Raise vbObjectError + 977, , "正式台帳への追記はまだ許可されていません。"
     If Not rebuilt.Name Like "MMF_TMP_D####" Then Err.Raise vbObjectError + 977, , "全件再計算台帳が不正です。"
@@ -6821,9 +6837,12 @@ Private Sub MMF銘柄_差分追記本体(ByVal target As Worksheet, ByVal rebuil
     If oldLast < 11 Or added.Count < 1 Or lastRow > 11 + MAX_TRADES Then Err.Raise vbObjectError + 977, , "追記範囲が不正です。"
     Set inputRange = target.Range("A" & oldLast + 1 & ":J" & lastRow)
     Set calcRange = target.Range("K" & oldLast + 1 & ":Y" & lastRow)
+    mScopedAppendStage = "bodyempty"
     If Application.CountA(inputRange) <> 0 Then Err.Raise vbObjectError + 977, , "追記先に既存入力があります。"
+    mScopedAppendStage = "bodyformulas"
     oldFormulas = calcRange.FormulaR1C1
     newFormulas = rebuilt.Range("K" & oldLast + 1 & ":Y" & lastRow).FormulaR1C1
+    mScopedAppendStage = "bodyprepare"
     ReDim data(1 To added.Count, 1 To 10)
     For r = 1 To added.Count
         item = added(r)
@@ -6835,10 +6854,15 @@ Private Sub MMF銘柄_差分追記本体(ByVal target As Worksheet, ByVal rebuil
         Next col
     Next r
     writeStarted = True
+    mScopedAppendStage = "bodyinput"
     inputRange.Value2 = data
+    mScopedAppendStage = "bodyformula"
     calcRange.FormulaR1C1 = newFormulas
+    mScopedAppendStage = "bodyinject"
     If injectFailure Then Err.Raise vbObjectError + 978, , "意図的な追記中断試験"
+    mScopedAppendStage = "bodycalculate"
     target.Calculate
+    mScopedAppendStage = "bodyvalidate"
     For r = oldLast + 1 To lastRow
         For col = 1 To 10
             If target.Cells(r, col).HasFormula Then Err.Raise vbObjectError + 977, , "追記入力に数式があります。"
@@ -6861,6 +6885,7 @@ Failed:
         If Err.Number <> 0 Then restoreFailed = True
         On Error GoTo 0
     End If
+    If restoreFailed Then mScopedAppendStage = "bodyrestore"
     If restoreFailed Then Err.Raise vbObjectError + 977, , "追記範囲の復元に失敗しました。"
     Err.Raise savedError, , savedMessage
 End Sub
@@ -9981,6 +10006,7 @@ Public Function MMFDeltaSyntheticScopedExportSelfTest(ByVal stepNo As Long) As S
     If history.Count <> 2 Then Err.Raise vbObjectError + 993, , "合成追加件数が不正です。"
     stage = "export"
     mScopedTrialStage = ""
+    mScopedAppendStage = ""
     Set results = MMF銘柄_限定追加試算(trades, openings, scope, picked, startDay, endDay, history, sourceEnd, root, outputPath, newProof)
     mScopedTrialStage = "postexport"
     If Not fs.FileExists(outputPath) Or MMF銘柄_差分既存照合() <> oldCount Then Err.Raise vbObjectError + 993, , "合成保存または元履歴が不正です。"
@@ -9998,9 +10024,11 @@ Public Function MMFDeltaSyntheticScopedExportSelfTest(ByVal stepNo As Long) As S
     GoTo Finish
 Failed:
     If stage = "export" And mScopedTrialStage <> "" Then stage = stage & mScopedTrialStage
+    If Left$(stage, 6) = "export" And mScopedTrialStage = "append" Then stage = "exportappend" & mScopedAppendStage
     MMFDeltaSyntheticScopedExportSelfTest = "FAIL_" & stage & "_" & CStr(Err.Number)
 Finish:
     mScopedTrialStage = ""
+    mScopedAppendStage = ""
     If captured Then
         Application.DisplayAlerts = oldAlerts: Application.EnableEvents = oldEvents
     End If

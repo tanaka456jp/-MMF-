@@ -22,5 +22,20 @@ class ScopedTrialDiagnosticContract(unittest.TestCase):
         self.assertIn("Scoped input hash changed", SCRIPT)
         self.assertIn("Scoped output hash changed", SCRIPT)
 
+    def test_append_failure_subphase_reports_only_fixed_labels_and_column(self):
+        outer = VBA.split("Private Sub MMF銘柄_差分追記検証(", 1)[1].split("End Sub", 1)[0]
+        inner = VBA.split("Private Sub MMF銘柄_差分追記本体(", 1)[1].split("End Sub", 1)[0]
+        for phase in ("bounds", "copy", "rename", "snapshot", "probe", "rollbackinput", "rollbackformula", "write", "compare"):
+            self.assertIn(f'mScopedAppendStage = "{phase}"', outer)
+        for phase in ("bodyguard", "bodyempty", "bodyformulas", "bodyprepare", "bodyinput", "bodyformula", "bodyinject", "bodycalculate", "bodyvalidate", "bodyrestore"):
+            self.assertIn(f'mScopedAppendStage = "{phase}"', inner)
+        self.assertIn('IIf(r <= oldLast, "comparepast", "comparenew") & LCase$(Chr$(64 + col))', outer)
+        self.assertIn("If probeError <> vbObjectError + 978 Then Err.Raise", outer)
+        self.assertIn("inputRange.ClearContents", inner)
+        self.assertIn("calcRange.FormulaR1C1 = oldFormulas", inner)
+        probe = VBA.split("Public Function MMFDeltaSyntheticScopedExportSelfTest(", 1)[1].split("End Function", 1)[0]
+        self.assertIn('stage = "exportappend" & mScopedAppendStage', probe)
+        self.assertIn('mScopedAppendStage = ""', probe)
+
 if __name__ == "__main__":
     unittest.main()
