@@ -391,6 +391,88 @@ Failed:
     MMFLocalPrivateAcceptance = "FAIL_" & stage
 End Function
 
+' The legacy fixture deliberately has nonzero, different account openings
+' and no JPY trade amounts. Never confirm private data automatically.
+Public Function MMFLocalSyntheticCostAcceptance(ByVal path As String, ByVal synthetic As Boolean) As String
+    Dim fs As Object, review As Worksheet, opening As Worksheet, ix As Worksheet
+    Dim gen As Worksheet, spec As Worksheet, summary As Worksheet
+    Dim r As Long, i As Long, last As Long, ccy As String, code As String
+    Dim expectedBuyRate As Double, expectedSellRate As Double, expectedCost As Double, stage As String
+    On Error GoTo Failed
+    stage = "guard"
+    If Not synthetic Then GoTo Failed
+    Set fs = CreateObject("Scripting.FileSystemObject")
+    If ThisWorkbook.Name <> "smoke.xlsm" Or Not fs.GetFileName(ThisWorkbook.Path) Like "mmf-excel-*" Then GoTo Failed
+    If path <> fs.BuildPath(ThisWorkbook.Path, "synthetic-private.xlsx") Then GoTo Failed
+    If mBusy Or mSmokeMode Or ThisWorkbook.ReadOnly Or Application.Workbooks.Count <> 1 Then GoTo Failed
+    If Application.EnableEvents Or Application.DisplayAlerts Or Application.AutomationSecurity <> 3 Then GoTo Failed
+    Set review = MMF銘柄_シート(REVIEW_SHEET): Set opening = MMF銘柄_シート(OPENING_SHEET): Set ix = MMF銘柄_一覧取得()
+    If review Is Nothing Or opening Is Nothing Or ix Is Nothing Then GoTo Failed
+    stage = "fixture"
+    If review.Cells(review.Rows.Count, 1).End(xlUp).Row <> 8 Or opening.Cells(opening.Rows.Count, 1).End(xlUp).Row <> 8 Then GoTo Failed
+    If Application.CountA(ix.Range("A5:F" & FIRST_INDEX + MAX_SECURITIES - 1)) > 0 Then GoTo Failed
+    For r = 5 To 8
+        ccy = CStr(opening.Cells(r, 3).Value2)
+        code = CStr(opening.Cells(r, 2).Value2)
+        If ccy <> "USD" And ccy <> "AUD" Then GoTo Failed
+        If code <> "SyntheticPrivate1" And code <> "SyntheticPrivate2" Then GoTo Failed
+        If Application.CountA(opening.Cells(r, 5).Resize(1, 3)) <> 0 Then GoTo Failed
+        If CDbl(opening.Cells(r, 9).Value2) <> 30# Then GoTo Failed
+        Select Case CStr(opening.Cells(r, 4).Value2)
+            Case "一般口座"
+                If CDbl(opening.Cells(r, 11).Value2) <> 10# Then GoTo Failed
+                opening.Cells(r, 5).Resize(1, 4).Value = Array(10#, 10#, 1000#, "確認済")
+            Case "特定口座"
+                If CDbl(opening.Cells(r, 11).Value2) <> 20# Then GoTo Failed
+                opening.Cells(r, 5).Resize(1, 4).Value = Array(20#, 20#, 2000#, "確認済")
+            Case Else: GoTo Failed
+        End Select
+    Next r
+    stage = "calculate"
+    review.Range("P5:P8").Value2 = "確認済"
+    mSmokeMode = True
+    Call MMF銘柄_取込実行(True)
+    mSmokeMode = False
+    stage = "registry"
+    If ix.Cells(ix.Rows.Count, "A").End(xlUp).Row <> 6 Then GoTo Failed
+    For i = 5 To 6
+        ccy = CStr(ix.Cells(i, 3).Value2)
+        Select Case ccy
+            Case "USD": expectedBuyRate = 159.18: expectedSellRate = 155.56
+            Case "AUD": expectedBuyRate = 100.5: expectedSellRate = 102.82
+            Case Else: GoTo Failed
+        End Select
+        expectedCost = 1000# + 100# * expectedBuyRate
+        Set gen = MMF銘柄_シート(CStr(ix.Cells(i, 4).Value2))
+        Set spec = MMF銘柄_シート(CStr(ix.Cells(i, 5).Value2))
+        Set summary = MMF銘柄_シート(CStr(ix.Cells(i, 6).Value2))
+        If gen Is Nothing Or spec Is Nothing Or summary Is Nothing Then GoTo Failed
+        stage = "ledger"
+        If gen.Range("K12").Value2 <> "OK" Or spec.Range("K12").Value2 <> "OK" Then GoTo Failed
+        If Not IsEmpty(gen.Range("G12").Value2) Or Not IsEmpty(spec.Range("G12").Value2) Then GoTo Failed
+        Call MMF銘柄_差分まとめ数値(gen.Range("L12").Value2, expectedBuyRate)
+        Call MMF銘柄_差分まとめ数値(spec.Range("L12").Value2, expectedSellRate)
+        Call MMF銘柄_差分まとめ数値(gen.Range("T12").Value2, 110#)
+        Call MMF銘柄_差分まとめ数値(gen.Range("U12").Value2, 110#)
+        Call MMF銘柄_差分まとめ数値(gen.Range("V12").Value2, expectedCost)
+        Call MMF銘柄_差分まとめ数値(spec.Range("T12").Value2, 10#)
+        Call MMF銘柄_差分まとめ数値(spec.Range("U12").Value2, 10#)
+        Call MMF銘柄_差分まとめ数値(spec.Range("V12").Value2, 1000#)
+        Call MMF銘柄_差分まとめ数値(spec.Range("R12").Value2, 1000#)
+        stage = "summary"
+        Call MMF銘柄_差分まとめ行照合(gen, spec, summary)
+        last = summary.Cells(summary.Rows.Count, "A").End(xlUp).Row
+        Call MMF銘柄_差分まとめ数値(summary.Cells(last, "F").Value2, expectedCost / 110#)
+        Call MMF銘柄_差分まとめ数値(summary.Cells(last, "G").Value2, 120#)
+        Call MMF銘柄_差分まとめ数値(summary.Cells(last, "H").Value2, expectedCost + 1000#)
+    Next i
+    MMFLocalSyntheticCostAcceptance = "PASS"
+    Exit Function
+Failed:
+    mSmokeMode = False
+    MMFLocalSyntheticCostAcceptance = "FAIL_" & stage
+End Function
+
 '@)
     $stage = 'VBE compile'
     $excel.VBE.ActiveVBProject = $vb
@@ -442,6 +524,15 @@ End Function
         if ($result -cne 'PASS') {
             if ($result -cmatch '^FAIL_(guard|startup|import|source_comparison|fx_acquisition|fx_comparison|synthetic_expected|no_unconfirmed_cost)$') { $stage = $result }
             throw 'Private acceptance not passed'
+        }
+        if ($Synthetic) {
+            $stage = 'synthetic private-shaped cost acceptance'
+            $costResult = [string]$excel.Run("'" + $book.Name + "'!ModuleMMFSecurities.MMFLocalSyntheticCostAcceptance", $sourcePath, $true)
+            if ($costResult -cne 'PASS') {
+                if ($costResult -cmatch '^FAIL_(guard|fixture|calculate|registry|ledger|summary)$') { $stage += ': ' + $costResult }
+                throw 'Synthetic cost acceptance not passed'
+            }
+            Write-Output 'MMF_SYNTHETIC_PRIVATE_COST=PASS'
         }
     } else {
         if ($allResult -cmatch '^FAIL_all_(guard|open|parse|scope|rows|selection)$') { $stage = $allResult }

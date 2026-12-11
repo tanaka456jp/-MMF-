@@ -34,7 +34,25 @@ class PrivateAcceptanceContracts(unittest.TestCase):
         self.assertIn("Call MMF為替_必要年取得(review)", SCRIPT)
         self.assertIn("If CDbl(rate) <= 0# Then GoTo Failed", SCRIPT)
         self.assertIn("If Not IsEmpty(opening.Cells(r, c).Value2) Then GoTo Failed", SCRIPT)
-        self.assertNotIn("Call MMF銘柄_取込実行(True)", SCRIPT)
+        private = SCRIPT.split("Public Function MMFLocalPrivateAcceptance(", 1)[1].split("End Function", 1)[0]
+        self.assertNotIn("Call MMF銘柄_取込実行(True)", private)
+
+    def test_cost_calculation_is_synthetic_only_and_checks_nonzero_openings(self):
+        block = SCRIPT.split("Public Function MMFLocalSyntheticCostAcceptance(", 1)[1].split("End Function", 1)[0]
+        self.assertIn("If Not synthetic Then GoTo Failed", block)
+        self.assertIn('fs.BuildPath(ThisWorkbook.Path, "synthetic-private.xlsx")', block)
+        self.assertIn("Array(10#, 10#, 1000#,", block)
+        self.assertIn("Array(20#, 20#, 2000#,", block)
+        self.assertIn("Call MMF銘柄_取込実行(True)", block)
+        self.assertIn("expectedCost = 1000# + 100# * expectedBuyRate", block)
+        self.assertIn('spec.Range("R12").Value2, 1000#', block)
+        self.assertIn('summary.Cells(last, "F").Value2, expectedCost / 110#', block)
+        self.assertIn('summary.Cells(last, "G").Value2, 120#', block)
+        self.assertIn("MMF_SYNTHETIC_PRIVATE_COST=PASS", SCRIPT)
+        call = SCRIPT.split("$costResult = [string]$excel.Run(", 1)[0]
+        self.assertTrue(call.rstrip().endswith("$stage = 'synthetic private-shaped cost acceptance'"))
+        self.assertIn("if ($Synthetic) {", call.rsplit("throw 'Private acceptance not passed'", 1)[1])
+        self.assertEqual(1, SCRIPT.count("Call MMF銘柄_取込実行(True)"))
 
     def test_all_security_private_schema_separate_from_full_import(self):
         for token in ("MMFLocalAllSecurityAcceptance", "MMFLocalAllSecurityFixture",
