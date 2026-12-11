@@ -21,7 +21,7 @@ public sealed class MainWindow : Window
     readonly TextBlock progress = new() { FontSize=15, Foreground=Brushes.White, Margin=new Thickness(28,14,20,14) };
     readonly TextBlock title = new() { FontSize=27, FontWeight=FontWeights.SemiBold, Margin=new Thickness(0,0,0,8), TextWrapping=TextWrapping.Wrap };
     readonly TextBlock guide = new() { FontSize=15, TextWrapping=TextWrapping.Wrap, Margin=new Thickness(0,0,0,20) };
-    readonly StackPanel actions = new() { Orientation=Orientation.Horizontal, Margin=new Thickness(0,18,0,0) };
+    readonly WrapPanel actions = new() { Orientation=Orientation.Horizontal, Margin=new Thickness(0,18,0,0) };
     readonly ContentControl content = new();
     Preview? preview; bool demo;
     Selection? selection;
@@ -398,7 +398,7 @@ public sealed class MainWindow : Window
         var saveButton=new Button{Content="顧客別に保存する",HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(12,8,12,8),Margin=new Thickness(0,6,0,0)};
         panel.Children.Add(saveButton);
         saveButton.Click+=async (_,_)=>{
-            saveButton.IsEnabled=false;
+            saveButton.IsEnabled=false;actions.IsEnabled=false;code.IsReadOnly=true;
             try
             {
                 var codeValue=code.Text;
@@ -409,7 +409,7 @@ public sealed class MainWindow : Window
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or UnauthorizedAccessException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException)
             {saveStatus.Text="保存できませんでした。顧客コード・保存先・計算内容を確認してください。";}
-            finally{saveButton.IsEnabled=true;}
+            finally{saveButton.IsEnabled=true;actions.IsEnabled=true;code.IsReadOnly=false;}
         };
         Action("為替確認に戻る",FxReview,true);Action("期首入力に戻る",OpeningStep);Action("最初に戻る",Home);
     }
