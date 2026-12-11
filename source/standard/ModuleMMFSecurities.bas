@@ -1273,7 +1273,10 @@ Failed:
         ' Remove only sheets that did not exist before this operation.
         For n = ThisWorkbook.Worksheets.Count To 1 Step -1
             Set sh = ThisWorkbook.Worksheets(n)
-            If Not before.Exists(sh.Name) Then sh.Delete
+            If Not before.Exists(sh.Name) Then
+                sh.Visible = xlSheetVisible
+                sh.Delete
+            End If
         Next n
     End If
     If captured Then
@@ -10106,17 +10109,28 @@ Private Sub MMF銘柄_限定合成期待値(ByVal stepNo As Long)
 End Sub
 
 Private Sub MMF銘柄_非表示末尾複製自己試験()
-    Dim src As Worksheet, tail As Worksheet, clone As Worksheet, originalCount As Long
-    Dim oldActive As Object, oldAlerts As Boolean, savedError As Long, savedMessage As String
-    Dim stage As String
+    Dim src As Worksheet, tail As Worksheet, clone As Worksheet, sh As Worksheet, anchor As Worksheet
+    Dim before As Object, oldActive As Worksheet, prior As Worksheet, originalCount As Long, n As Long
+    Dim oldAlerts As Boolean, savedError As Long, savedMessage As String, stage As String, failStage As String
+    Dim oldVisibility As XlSheetVisibility, captured As Boolean, cleanupFailed As Boolean, key As Variant
     oldAlerts = Application.DisplayAlerts
-    Set oldActive = ActiveSheet
-    originalCount = ThisWorkbook.Worksheets.Count
+    Set before = CreateObject("Scripting.Dictionary")
+    before.CompareMode = vbTextCompare
+    For Each sh In ThisWorkbook.Worksheets
+        before.Add sh.Name, sh
+        If sh.Visible = xlSheetVisible Then Set oldActive = sh
+    Next sh
+    originalCount = before.Count
     On Error GoTo Failed
-    Application.DisplayAlerts = False
     stage = "setup"
-    ' A visible anchor avoids ambiguity even when creating the fixture itself.
-    Set src = ThisWorkbook.Worksheets.Add(Before:=ThisWorkbook.Worksheets(1))
+    If oldActive Is Nothing Then Err.Raise vbObjectError + 977
+    Application.DisplayAlerts = False
+    ' Add after a visible final sheet. Do not Move sheets: moving across hidden
+    ' tabs is not a reliable way to construct an actual hidden-tail fixture.
+    Set anchor = ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
+    oldVisibility = anchor.Visible: captured = True
+    If oldVisibility <> xlSheetVisible Then anchor.Visible = xlSheetVisible
+    Set src = ThisWorkbook.Worksheets.Add(After:=anchor)
     src.Range("B3").Value2 = "synthetic source"
     src.Range("F3").Value2 = "AUD"
     src.Range("B4").Value2 = 70#
@@ -10124,9 +10138,11 @@ Private Sub MMF銘柄_非表示末尾複製自己試験()
     tail.Range("B3").Value2 = "synthetic sentinel"
     tail.Range("F3").Value2 = "USD"
     tail.Range("B4").Value2 = 190#
-    src.Move After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
-    tail.Move After:=src
+    stage = "layout"
+    If ThisWorkbook.Worksheets.Count <> originalCount + 2 Then Err.Raise vbObjectError + 977
+    If Not (ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count) Is tail) Then Err.Raise vbObjectError + 977
     oldActive.Activate
+    anchor.Visible = oldVisibility
     src.Visible = xlSheetHidden
     tail.Visible = xlSheetVeryHidden
     stage = "copy"
@@ -10143,20 +10159,48 @@ Private Sub MMF銘柄_非表示末尾複製自己試験()
     GoTo Finish
 Failed:
     savedError = Err.Number: savedMessage = Err.Description
-    If stage <> "copy" Then mScopedAppendStage = stage
+    failStage = stage
+    If stage = "copy" And Left$(mScopedAppendStage, 4) = "copy" Then failStage = mScopedAppendStage
 Finish:
     On Error Resume Next
-    oldActive.Activate
-    If Not clone Is Nothing Then clone.Delete
-    If Not tail Is Nothing Then tail.Delete
-    If Not src Is Nothing Then src.Delete
+    If Not oldActive Is Nothing Then oldActive.Activate
+    ' Re-enumerate live sheets; never depend on pre-Move or stale COM
+    ' references, and never delete a sheet present in the original roster.
+    For n = ThisWorkbook.Worksheets.Count To 1 Step -1
+        Set sh = ThisWorkbook.Worksheets(n)
+        If Not before.Exists(sh.Name) Then
+            Err.Clear
+            sh.Visible = xlSheetVisible
+            If Err.Number <> 0 Then cleanupFailed = True
+            Err.Clear
+            sh.Delete
+            If Err.Number <> 0 Then cleanupFailed = True
+        End If
+    Next n
+    If captured Then
+        Err.Clear
+        anchor.Visible = oldVisibility
+        If Err.Number <> 0 Or anchor.Visible <> oldVisibility Then cleanupFailed = True
+    End If
     Application.DisplayAlerts = oldAlerts
     On Error GoTo 0
-    If ThisWorkbook.Worksheets.Count <> originalCount Then
-        mScopedAppendStage = "cleanup"
+    If ThisWorkbook.Worksheets.Count <> originalCount Then cleanupFailed = True
+    For Each sh In ThisWorkbook.Worksheets
+        If Not before.Exists(sh.Name) Then
+            cleanupFailed = True
+        Else
+            Set prior = before(sh.Name)
+            If Not (prior Is sh) Then cleanupFailed = True
+        End If
+    Next sh
+    If cleanupFailed Then
+        mScopedAppendStage = "cleanup" & failStage
         Err.Raise vbObjectError + 977, , "非表示末尾試験の復元に失敗しました。"
     End If
-    If savedError <> 0 Then Err.Raise savedError, , savedMessage
+    If savedError <> 0 Then
+        mScopedAppendStage = failStage
+        Err.Raise savedError, , savedMessage
+    End If
 End Sub
 
 Public Function MMFHiddenCopySyntheticSelfTest() As String
