@@ -1,0 +1,34 @@
+name: MMF CSharp desktop prototype
+on:
+  push:
+    branches: ['feature/csharp-desktop-20261211']
+    paths: ['desktop/**', '.github/workflows/mmf-desktop.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core-and-build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run --project desktop/Mmf.Tests -c Release
+      - run: dotnet build desktop/Mmf.App -c Release
+      - name: WPF navigation smoke
+        shell: powershell
+        run: |
+          $p = Start-Process -FilePath (Resolve-Path 'desktop/Mmf.App/bin/Release/net10.0-windows/MmfDesktop.exe') -ArgumentList '--smoke' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'WPF navigation smoke failed' }
+          Write-Output 'MMF_DESKTOP_NAVIGATION=PASS'
+      - run: dotnet publish desktop/Mmf.App -c Release -r win-x64 --self-contained true -o desktop-candidate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mmf-csharp-preview-not-for-tax
+          path: desktop-candidate
+          retention-days: 7
+          if-no-files-found: error
