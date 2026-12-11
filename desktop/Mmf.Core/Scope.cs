@@ -68,6 +68,8 @@ public static class Scope
         {
             if(!entries.TryGetValue(req.Key,out var value)) throw new InvalidDataException("未入力の口座があります。");
             Calculator.Calculate(value,[]);
+            if(req.Key.Security.Currency=="JPY" && value.ForeignCost!=value.YenCost)
+                throw new InvalidDataException("日本円取引の外貨簿価欄と円貨簿価欄は同額にしてください。");
             if(value.Quantity<req.MinimumQuantity) throw new InvalidDataException(req.Key.Security.Name+"：売却に必要な数量が不足しています。未記録移管を確認してください。");
         }
         foreach(var group in requirements.GroupBy(x=>x.Key.Security))

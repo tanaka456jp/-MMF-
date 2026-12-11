@@ -320,3 +320,6 @@ Reject(()=>NativeCalculation.Prepare(candidatePreview with {CheckComplete=false}
 Reject(()=>NativeCalculation.Prepare(candidatePreview with {Rows=[candidateRows[0] with {Account="NISA（成長）"},candidateRows[1],candidateRows[2]]},["X"],true),"native NISA security rejected");
 Reject(()=>NativeCalculation.Prepare(candidatePreview with {Rows=[candidateRows[0] with {Note="移管"},candidateRows[1],candidateRows[2]]},["X"],true),"native transfer note rejected");
 Reject(()=>NativeCalculation.Prepare(candidatePreview with {Rows=[candidateRows[0] with {ForeignAmount=999},candidateRows[1],candidateRows[2]]},["X"],true),"native conflicting JPY amount rejected");
+
+candidateOpening[new(candidateKey,Account.General)]=new(0,0,0);
+Reject(()=>Scope.ValidateOpenings([new OpeningRequirement(new(candidateKey,Account.General),null,0)],new Dictionary<AccountKey,Opening>{{new(candidateKey,Account.General),new(1,100,101)}}),"JPY opening currency cost mismatch rejected");
