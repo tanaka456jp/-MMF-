@@ -323,3 +323,35 @@ Reject(()=>NativeCalculation.Prepare(candidatePreview with {Rows=[candidateRows[
 
 candidateOpening[new(candidateKey,Account.General)]=new(0,0,0);
 Reject(()=>Scope.ValidateOpenings([new OpeningRequirement(new(candidateKey,Account.General),null,0)],new Dictionary<AccountKey,Opening>{{new(candidateKey,Account.General),new(1,100,101)}}),"JPY opening currency cost mismatch rejected");
+
+var eventKey=new SecurityKey("Synthetic corporate action","JPY");
+var evDay=new DateOnly(2025,6,1);
+var g0=new Opening(20,2000,2000);var s0=new Opening(100,12000,12000);
+var move=new TransferEvent(evDay,1,"confirmed transfer basis",Account.Specific,Account.General,40,4800,4800,"out line","in line");
+var moveResult=SpecialCalculation.Run(eventKey,g0,s0,[move]);
+Check(moveResult.General==new Opening(60,6800,6800) && moveResult.Specific==new Opening(60,7200,7200) &&
+    moveResult.Details[0].SaleCost==null && moveResult.Details[0].Gain==null,"special transfer no realization and basis conserved");
+var splitEvent=new SplitEvent(evDay.AddDays(1),1,"split evidence",2,1,120,120);
+var redeem=new RedemptionEvent(evDay.AddDays(2),1,"confirmed redemption proceeds",Account.General,120,8000,8000);
+var mixed=SpecialCalculation.Run(eventKey,g0,s0,[move,splitEvent,redeem]);
+Check(mixed.Details[1].General==new Opening(120,6800,6800) && mixed.Details[1].Specific==new Opening(120,7200,7200),"special split retains both costs");
+Check(mixed.General==new Opening(0,0,0) && mixed.Details[2].SaleCost==6800 && mixed.Details[2].Gain==1200,"special redemption full liquidation");
+var completeMove=move with {Quantity=100,ForeignCost=12000,YenCost=12000};
+Check(SpecialCalculation.Run(eventKey,g0,s0,[completeMove]).Specific==new Opening(0,0,0),"special full transfer clears source");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[move with {Quantity=101}]),"special excessive quantity rejected");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[move with {ForeignCost=0,YenCost=0}]),"special unknown transfer basis rejected");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[completeMove with {ForeignCost=11999,YenCost=11999}]),"special full transfer residual cost rejected");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[move with {To=Account.Specific}]),"special same account rejected");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[move with {InEvidence="out line"}]),"special duplicate leg evidence rejected");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[move,move with {Sequence=2,Evidence="another"}]),"special duplicate source rejected");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[move,splitEvent with {SpecificAfter=119}]),"special inconsistent split rejected");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[splitEvent,move]),"special chronology rejected");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[redeem with {Quantity=21}]),"special redemption oversell rejected");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[redeem with {Quantity=20,YenProceeds=0}]),"special unknown redemption proceeds rejected");
+var foreignKey=new SecurityKey("Synthetic MMF","USD");
+var foreignTransfer=move with {ForeignCost=40,YenCost=6100};
+var foreignMoved=SpecialCalculation.Run(foreignKey,new(20,20,3000),new(100,100,15000),[foreignTransfer]);
+Check(foreignMoved.General==new Opening(60,60,9100) && foreignMoved.Specific==new Opening(60,60,8900),"special independently confirmed foreign and yen basis");
+var ordinary=new OrdinaryEvent(evDay,1,"ordinary evidence",new Trade(eventKey.Name,"JPY",Account.Specific,evDay,Kind.Buy,10,1300,1300,null,"synthetic",1));
+var chronological=SpecialCalculation.Run(eventKey,g0,s0,[ordinary,move with {Sequence=2}]);
+Check(chronological.Specific==new Opening(70,8500,8500),"special ordinary and transfer sequence");
