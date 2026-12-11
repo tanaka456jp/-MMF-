@@ -8,10 +8,10 @@ if(args.Length==3 && args[0]=="--make-exchange-fixture")
     LedgerExchange.CreatePackage(args[2],[args[1]]);
     return;
 }
-if(args.Length==2 && args[0]=="--verify-exchange-fixture")
+if(args.Length==3 && args[0]=="--verify-exchange-fixture")
 {
-    var p=LedgerReader.Read(args[1]);
-    Check(p.Issues.Count==0 && p.Trades.Count==1 && p.References.Count==1 && p.Trades[0].Quantity==100 && p.Trades[0].Yen==null,"Python generated workbook imported by C#");
+    var p=LedgerReader.Read(args[1],RequestReference.Read(args[2]));
+    Check(p.RequestVerified && p.Issues.Count==0 && p.Trades.Count==1 && p.References.Count==1 && p.Trades[0].Quantity==100 && p.Trades[0].Yen==null,"Python generated workbook imported by C#");
     return;
 }
 
@@ -126,6 +126,30 @@ try
         using var source=zip.GetEntry("sources/0001.xlsx")!.Open();
         Check(hash.SequenceEqual(System.Security.Cryptography.SHA256.HashData(source)),"exchange source exact bytes");
     }
+    var reference= RequestReference.Read(packPath);
+    Check(reference.SourcePaths.SetEquals(["sources/0001.xlsx"]),"local request source verified");
+    Check(LedgerReader.Read(exchangePath,reference).Issues.Count>0,"wrong request id rejected");
+    using(var book=LedgerExchange.Template(reference.Id))
+    {
+        var ws=book.Worksheet(LedgerExchange.Issues);
+        string[] row=["sources/0001.pdf","1","1","synthetic"];
+        for(int i=0;i<row.Length;i++)ws.Cell(2,i+1).Value=row[i];
+        Check(LedgerExchange.Read(book,reference).Issues.Any(x=>x.Contains("存在しない原本")),"foreign source rejected");
+        ws.Row(2).Clear();
+        Check(LedgerExchange.Read(book,reference).Issues.Any(x=>x.Contains("一部")),"missing source rejected");
+    }
+    var tampered=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".zip");
+    try
+    {
+        File.Copy(packPath,tampered);
+        using(var zip=System.IO.Compression.ZipFile.Open(tampered,System.IO.Compression.ZipArchiveMode.Update))
+        {
+            var entry=zip.GetEntry("sources/0001.xlsx")!;
+            using var data=entry.Open();
+            data.WriteByte(0);
+        }
+        Reject(()=>RequestReference.Read(tampered),"tampered request source rejected");
+    } finally {File.Delete(tampered);}
     Check(hash.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(exchangePath))),"exchange original unchanged");
     Reject(()=>LedgerExchange.CreatePackage(packPath,[exchangePath]),"exchange refuses overwrite");
 }

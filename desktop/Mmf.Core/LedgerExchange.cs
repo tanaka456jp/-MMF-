@@ -92,13 +92,13 @@ public static class LedgerExchange
         finally { if(owned) File.Delete(temp); }
     }
     public static bool HasReservedSheets(XLWorkbook book)=>book.Worksheets.Any(w=>w.Name.StartsWith("_MMF_",StringComparison.OrdinalIgnoreCase));
-    public static Preview Read(XLWorkbook book)
+    public static Preview Read(XLWorkbook book,RequestReference? expected=null)
     {
-        try { return ReadStrict(book); }
+        try { return ReadStrict(book,expected); }
         catch(Exception ex) when(ex is InvalidDataException or FormatException or OverflowException or ArgumentException)
         { return new Preview([],["共通台帳規格の検証に失敗しました。"+ex.Message]); }
     }
-    static Preview ReadStrict(XLWorkbook book)
+    static Preview ReadStrict(XLWorkbook book,RequestReference? expected)
     {
         static void Need(bool ok,string message) { if(!ok) throw new InvalidDataException(message); }
         var heads=Headers();
@@ -129,6 +129,9 @@ public static class LedgerExchange
         var meta=data[Meta].ToDictionary(x=>x["key"],x=>x["value"]);
         Need(meta.Count==3 && meta.GetValueOrDefault("schema_id")==SchemaId && meta.GetValueOrDefault("schema_version")==Version &&
              Guid.TryParseExact(meta.GetValueOrDefault("request_id"),"D",out _),"規格バージョンまたは依頼IDが不正です。対応する依頼パックで再作成してください。");
+        var requestId=Guid.ParseExact(meta["request_id"],"D");
+        Need(expected==null || expected.Id==requestId,"納品台帳の依頼IDが一致しません。正しい依頼ZIPを選択してください。");
+        var covered=new HashSet<string>(StringComparer.Ordinal);
         DateOnly Day(string s)=>DateOnly.TryParseExact(s,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var day)?day:throw new InvalidDataException("日付形式が不正です。");
         decimal? Number(string s)
         {
@@ -139,6 +142,8 @@ public static class LedgerExchange
         string Source(Dictionary<string,string> row)
         {
             Need(Regex.IsMatch(row["source_file"],@"^sources/[0-9]{4}\.(pdf|xlsx|xls|csv|png|jpg|jpeg)$") && row["source_page"]!="" && row["source_row"]!="","出典情報が不正です。");
+            Need(expected==null || expected.SourcePaths.Contains(row["source_file"]),"依頼ZIPに存在しない原本が参照されています。");
+            covered.Add(row["source_file"]);
             return string.Join("\u001f",row["source_file"],row["source_page"],row["source_row"]);
         }
         var trades=new List<Trade>(); var issues=new List<string>(); var ids=new HashSet<string>(); var locations=new HashSet<string>();
@@ -178,6 +183,8 @@ public static class LedgerExchange
             { issues.Add("原本残高の区分または数量が未確認・未対応です。"); continue; }
             points.Add(new(info.Key,day,closing.Value,prior,buy.Value,sell.Value));
         }
+        if(expected!=null && !covered.SetEquals(expected.SourcePaths))
+            issues.Add("依頼ZIPの原本の一部が納品台帳に記録されていません。取引・残高または要確認事項への記録を依頼してください。");
         var refs=new List<QuantityReference>();
         if(trades.Count==0) issues.Add("計算対象として読み込める取引がありません。");
         if(issues.Count==0)
@@ -186,6 +193,6 @@ public static class LedgerExchange
                 try { refs.Add(Scope.Reconcile(key,trades,points.Where(p=>p.Key==key))); }
                 catch(InvalidDataException) { issues.Add(key.Name+"：原本残高が不足、または数量照合が不一致です。"); }
             }
-        return new(trades,issues){References=issues.Count==0?refs:[]};
+        return new(trades,issues){References=issues.Count==0?refs:[],RequestId=requestId,RequestVerified=expected!=null};
     }
 }

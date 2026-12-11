@@ -54,19 +54,22 @@ public static class Calculator
 public record Preview(IReadOnlyList<Trade> Trades, IReadOnlyList<string> Issues)
 {
     public IReadOnlyList<QuantityReference> References { get; init; } = [];
+    public Guid? RequestId { get; init; }
+    public bool RequestVerified { get; init; }
 }
 public static class LedgerReader
 {
     static readonly string[] Headers = ["約定日","取引区分","買付数量","買付単価","売付数量","外貨約定額","円貨約定額","受渡日","原本の金額欄","備考","出典PDF","PDF頁"];
     static readonly HashSet<string> Skip = ["取引一覧（統合）","分配金（参考）","残高照合","資料収録状況","原本検証","集計・注記"];
-    public static Preview Read(string path)
+    public static Preview Read(string path,RequestReference? expected=null)
     {
         if (!string.Equals(Path.GetExtension(path), ".xlsx", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Excelの .xlsx ファイルを選択してください。");
         using var stream = File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
         if (stream.Length > 30_000_000) throw new InvalidDataException("30MBを超える原本は未対応です。");
         using var wb = new XLWorkbook(stream);
-        if(LedgerExchange.HasReservedSheets(wb)) return LedgerExchange.Read(wb);
+        if(LedgerExchange.HasReservedSheets(wb)) return LedgerExchange.Read(wb,expected);
+        if(expected!=null) return new Preview([], ["依頼ZIPの納品台帳に共通規格がありません。再作成してください。"]);
         var trades = new List<Trade>(); var issues = new List<string>();
         foreach(var ws in wb.Worksheets)
         {

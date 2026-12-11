@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory() as tmp:
     result=unpack/"delivery.xlsx"
     subprocess.run([sys.executable,str(unpack/"LedgerGenerator.py"),str(extracted),str(result)],check=True)
     subprocess.run([sys.executable,str(unpack/"LedgerValidator.py"),str(result)],check=True)
-    dotnet("--verify-exchange-fixture",result)
+    dotnet("--verify-exchange-fixture",result,pack)
     data["request_id"]="wrong-request"
     extracted.write_text(json.dumps(data),encoding="utf-8")
     assert subprocess.run([sys.executable,str(unpack/"LedgerGenerator.py"),str(extracted),str(unpack/"bad.xlsx")]).returncode!=0

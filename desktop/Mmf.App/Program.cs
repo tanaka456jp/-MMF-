@@ -27,6 +27,7 @@ public sealed class MainWindow : Window
     Selection? selection;
     Dictionary<AccountKey,Opening> openings=new();
     int step;
+    string? requestZip;
     public MainWindow()
     {
         Title="有価証券取得費計算 — 開発試験版"; Width=1100; Height=760; MinWidth=760; MinHeight=560;
@@ -51,7 +52,7 @@ public sealed class MainWindow : Window
     }
     void Home()
     {
-        preview=null; demo=false; selection=null; openings.Clear();
+        preview=null; demo=false; selection=null; openings.Clear(); requestZip=null;
         Frame(1,"まず、取引台帳を選択してください","Excel原本は変更しません。読み込んだ銘柄・口座・明細を次の画面で確認できます。");
         content.Content=new TextBlock { Text="対応：共通台帳規格1.0、旧MMF形式の .xlsx（米ドル・豪ドル）\n新形式・特殊取引・自動為替取得・保存・印刷は開発中。実原本は期首確認までです。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
         Action("取引台帳を選ぶ",Choose,true); Action("ChatGPTで取引台帳を作成する",RequestPack); Action("サンプルで操作を試す",()=>{ demo=true; preview=new(Demo.Trades(),[]); ScopeStep(); });
@@ -86,6 +87,7 @@ public sealed class MainWindow : Window
     }
     void PackReady(string path)
     {
+        requestZip=path;
         Frame(1,"依頼ZIPができました","ChatGPTを開き、ZIPを添付して依頼文を貼り付けて送信してください。完成したExcelはこのソフトで取り込めます。");
         content.Content=new TextBlock {Text=path+"\n\n"+LedgerExchange.Prompt,TextWrapping=TextWrapping.Wrap};
         Action("依頼文をコピーしてChatGPTを開く",()=>{
@@ -104,7 +106,19 @@ public sealed class MainWindow : Window
         var dialog=new OpenFileDialog { Filter="Excel取引台帳 (*.xlsx)|*.xlsx", CheckFileExists=true, Multiselect=false };
         if(dialog.ShowDialog(this)!=true) return;
         Frame(1,"取引台帳を読み込んでいます","原本は読取専用で開いています。");
-        try { preview=await Task.Run(()=>LedgerReader.Read(dialog.FileName)); demo=false; ScopeStep(); }
+        try
+        {
+            var localZip=requestZip;
+            var p=await Task.Run(()=>LedgerReader.Read(dialog.FileName,localZip==null?null:RequestReference.Read(localZip)));
+            if(p.RequestId!=null && !p.RequestVerified)
+            {
+                var zipDialog=new OpenFileDialog {Title="この台帳を依頼したZIPを選択してください",Filter="依頼ZIP (*.zip)|*.zip",CheckFileExists=true};
+                if(zipDialog.ShowDialog(this)!=true){Home();return;}
+                localZip=zipDialog.FileName;
+                p=await Task.Run(()=>LedgerReader.Read(dialog.FileName,RequestReference.Read(localZip)));
+            }
+            preview=p; demo=false; ScopeStep();
+        }
         catch { Frame(1,"取引台帳を読み込めませんでした","対応形式やファイルの状態を確認して、再度選択してください。原本は変更していません。"); Action("取引台帳を選び直す",Home,true); }
     }
     DataGrid Grid(object items, params (string Header,string Property)[] columns)
@@ -142,7 +156,7 @@ public sealed class MainWindow : Window
     void Review()
     {
         var p=preview!; var selected=selection!;
-        Frame(3,"取込内容を確認してください",$"対象銘柄 {selected.Keys.Count} 件、対象取引 {selected.Trades.Count} 件、原本全体の要確認 {p.Issues.Count} 件。");
+        Frame(3,"取込内容を確認してください",$"対象銘柄 {selected.Keys.Count} 件、対象取引 {selected.Trades.Count} 件、原本全体の要確認 {p.Issues.Count} 件。"+(p.RequestVerified?" 依頼ZIP照合済（原本転記の正確性は別途確認）。":"")+"");
         var stack=new StackPanel();
         stack.Children.Add(Grid(selected.Trades,("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("日付","Date"),("取引","KindName"),("数量","Quantity"),("外貨額","ForeignAmount"),("為替区分","RateType")));
         if(p.Issues.Count>0) { stack.Children.Add(new ListBox { ItemsSource=p.Issues, MaxHeight=140, Margin=new Thickness(0,12,0,0) }); stack.Children.Add(new TextBlock {Text="未対応の明細があるため期首確認へ進めません。元の台帳を確認してください。",Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap}); }

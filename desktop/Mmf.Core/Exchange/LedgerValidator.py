@@ -1,4 +1,4 @@
-import json, sys, re
+import json, sys, re, hashlib
 from pathlib import Path
 from datetime import date
 from decimal import Decimal
@@ -9,6 +9,10 @@ SCHEMA=json.loads((ROOT/"LedgerSchema_v1.json").read_text(encoding="utf-8"))
 REQUEST=json.loads((ROOT/"request.json").read_text(encoding="utf-8"))
 SHEETS=SCHEMA["sheets"]
 SOURCES={x["archive_path"] for x in REQUEST["sources"]}
+for source in REQUEST["sources"]:
+    path=ROOT/source["archive_path"]
+    if path.stat().st_size!=source["bytes"] or hashlib.sha256(path.read_bytes()).hexdigest().upper()!=source["sha256"]:
+        raise ValueError("source hash mismatch")
 def need(ok, message):
     if not ok: raise ValueError(message)
 def day(s):
@@ -29,6 +33,8 @@ def validate_data(data):
             need(isinstance(row,dict) and set(row)==set(SHEETS[sheet]),"invalid row keys")
             need(all(isinstance(v,str) and len(v)<=4000 and v==v.strip() for v in row.values()),"literal trimmed text required")
             need(row["source_file"] in SOURCES and bool(row["source_page"]) and bool(row["source_row"]),"invalid source location")
+    covered={row["source_file"] for k in ("transactions","balances","issues") for row in data[k]}
+    need(covered==SOURCES,"missing source coverage")
     ids=set(); locations=set(); securities={}; reverse={}
     for t in data["transactions"]:
         tid=t["trade_id"]; loc=tuple(t[k] for k in ("source_file","source_page","source_row"))
