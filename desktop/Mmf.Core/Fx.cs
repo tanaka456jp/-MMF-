@@ -9,6 +9,7 @@ public record FxQuote(DateOnly Date,string Currency,decimal? Tts,decimal? Ttb,de
     public decimal? Rate(FxType type)=>type switch { FxType.TTS=>Tts,FxType.TTB=>Ttb,FxType.TTM=>Ttm,_=>throw new InvalidDataException("為替区分が不正です。") };
 }
 public record FxResolution(Trade Trade, FxType Type, decimal? Rate, decimal? Yen, string Source, string? Issue);
+public record FxOverride(FxType Type,decimal? Specified);
 public sealed class FxTable
 {
     readonly Dictionary<(DateOnly,string),FxQuote> quotes=new();
@@ -16,7 +17,7 @@ public sealed class FxTable
     {
         foreach(var row in rows)
         {
-            if(row.Tts is <=0 || row.Ttb is <=0 || row.Ttm is <=0 ||
+            if(!MurcAnnual.SupportedCurrencies.Contains(row.Currency) || row.Tts is <=0 || row.Ttb is <=0 || row.Ttm is <=0 ||
                row.Tts<row.Ttb || row.Tts<row.Ttm || row.Ttm<row.Ttb)
                 throw new InvalidDataException("為替公表値の大小関係を確認してください。");
             var key=(row.Date,row.Currency);
@@ -31,6 +32,12 @@ public sealed class FxTable
         if(!Enum.IsDefined(selected) || specified is <=0 || trade.Rate is <=0 || trade.Yen is <=0 || trade.ForeignAmount<=0)
             throw new InvalidDataException("換算レート・円貨額・外貨額を確認してください。");
         if(trade.Yen is decimal yen) return new(trade,selected,null,yen,"原本円貨額",null);
+        if(trade.Currency=="JPY")
+        {
+            if(specified is not null || trade.Rate is not null)
+                throw new InvalidDataException("日本円取引には為替レートを指定できません。");
+            return new(trade,selected,1,trade.ForeignAmount,"日本円・換算不要",null);
+        }
         var manual=specified??trade.Rate;
         if(manual is decimal fixedRate) return new(trade,selected,fixedRate,trade.ForeignAmount*fixedRate,"指定レート",null);
         var rate=quotes.GetValueOrDefault((trade.Date,trade.Currency))?.Rate(selected);
@@ -41,7 +48,13 @@ public sealed class FxTable
 }
 public static class MurcAnnual
 {
-    // Only USD/AUD currently supported by LedgerReader; no extrapolation to other units.
+    // Rates are quoted in JPY per one unit for these five currencies.
+    public static IReadOnlyList<string> SupportedCurrencies { get; }=Array.AsReadOnly(new[]{"USD","AUD","CAD","GBP","NZD"});
+    static readonly Dictionary<string,(decimal Tts,decimal Ttb)> Final2024=new()
+    {
+        ["USD"]=(148.04m,146.04m),["AUD"]=(98.12m,94.12m),["CAD"]=(108.31m,105.11m),
+        ["GBP"]=(190.77m,182.77m),["NZD"]=(90.19m,86.19m)
+    };
     public static Uri Address(int year)
     {
         if(year<1900 || year>2100) throw new InvalidDataException("為替取得年が範囲外です。");
@@ -129,15 +142,15 @@ public static class MurcAnnual
             }
             if(date.Value.Year!=year) throw new InvalidDataException("年次為替の日付が対象年と一致しません。");
             if(last==null && r>=10) throw new InvalidDataException("年次為替の開始行が不正です。");
-            var values=new[]{"USD","AUD"}.Select(code=>{
+            var values=SupportedCurrencies.Where(map.ContainsKey).Select(code=>{
                 int c=map[code]; return new FxQuote(date.Value,code,Number(Cell(r,c)),Number(Cell(r,c+1)),Number(Cell(r,c+2)));
             }).ToArray();
             _=new FxTable(values);
             if(last.HasValue && date.Value<=last.Value)
             {
-                // VBA reference be4764c: 2024-08-07 final published USD/AUD quotations.
-                bool Final(FxQuote[] v)=>v[0]==new FxQuote(new(2024,8,7),"USD",148.04m,146.04m,147.04m)
-                    && v[1]==new FxQuote(new(2024,8,7),"AUD",98.12m,94.12m,96.12m);
+                // VBA reference be4764c: all supported currencies present in both candidates must match the published correction.
+                bool Final(FxQuote[] v)=>v.All(q=>Final2024.TryGetValue(q.Currency,out var expected) &&
+                    q.Tts==expected.Tts && q.Ttb==expected.Ttb && q.Ttm==(expected.Tts+expected.Ttb)/2m);
                 if(year!=2024 || date.Value!=new DateOnly(2024,8,7) || !footer || appendix || last.Value.Month!=12 ||
                    !days.TryGetValue(date.Value,out var prior) || (!Final(prior) && !Final(values)))
                     throw new InvalidDataException("年次為替の重複・再掲行を確定できません。");

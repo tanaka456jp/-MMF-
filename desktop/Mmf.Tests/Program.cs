@@ -201,3 +201,16 @@ try
     Check(NativeLedger.Read(book).Issues.Count>0,"native formula rejected");
 }
 finally {File.Delete(nativePath);}
+
+var extendedHeader=new object?[]{null,null,"米ドル（USD）",null,null,"豪ドル(AUD)",null,null,"カナダドル(CAD)",null,null,"英ポンド(GBP)",null,null,"NZドル(NZD)",null,null};
+var extendedRates=new object?[]{null,null,"TTS","TTB","TTM","TTS","TTB","TTM","TTS","TTB","TTM","TTS","TTB","TTM","TTS","TTB","TTM"};
+object?[] ExtendedDaily(DateTime date,decimal cad=108.31m)=>[date,null,148.04m,146.04m,147.04m,98.12m,94.12m,96.12m,cad,105.11m,(cad+105.11m)/2m,190.77m,182.77m,186.77m,90.19m,86.19m,88.19m];
+var extended=MurcAnnual.Parse([extendedHeader,extendedRates,ExtendedDaily(new(2025,1,6))],2025);
+Check(extended.Count==5 && extended.Single(q=>q.Currency=="CAD").Tts==108.31m && extended.Single(q=>q.Currency=="GBP").Ttm==186.77m && extended.Single(q=>q.Currency=="NZD").Ttb==86.19m,"five supported FX currencies");
+var extendedTable=new FxTable(extended);
+Check(extendedTable.Resolve(fxTrade with {Currency="JPY",Yen=null,Rate=null}).Yen==fxTrade.ForeignAmount,"JPY needs no conversion");
+Reject(()=>extendedTable.Resolve(fxTrade with {Currency="JPY",Yen=null,Rate=null},specified:2),"JPY manual FX rejected");
+var corrected=MurcAnnual.Parse([extendedHeader,extendedRates,ExtendedDaily(new(2024,8,7),109m),ExtendedDaily(new(2024,12,30)),["年末集計"],ExtendedDaily(new(2024,8,7))],2024);
+Check(corrected.Single(q=>q.Date==new DateOnly(2024,8,7)&&q.Currency=="CAD").Tts==108.31m,"five-currency appendix correction");
+Reject(()=>MurcAnnual.Parse([extendedHeader,extendedRates,ExtendedDaily(new(2024,8,7),109m),ExtendedDaily(new(2024,12,30)),["年末集計"],ExtendedDaily(new(2024,8,7),110m)],2024),"nonmatching CAD appendix rejected");
+Check(new FxTable(annual).Resolve(fxTrade with {Currency="CAD",Yen=null,Rate=null}).Issue!=null,"missing CAD never inferred");

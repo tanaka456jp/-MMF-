@@ -27,6 +27,10 @@ public sealed class MainWindow : Window
     Selection? selection;
     Dictionary<AccountKey,Opening> openings=new();
     int step;
+    readonly Dictionary<int,IReadOnlyList<FxQuote>> fxCache=new();
+    readonly Dictionary<(string Source,int Row),FxOverride> fxOverrides=new();
+    FxTable? currentFx;
+    string fxNotice="";
     string? requestZip;
     public MainWindow()
     {
@@ -52,7 +56,7 @@ public sealed class MainWindow : Window
     }
     void Home()
     {
-        preview=null; demo=false; selection=null; openings.Clear(); requestZip=null;
+        preview=null; demo=false; selection=null; openings.Clear(); requestZip=null; fxOverrides.Clear(); currentFx=null; fxNotice="";
         Frame(1,"まず、取引台帳を選択してください","Excel原本は変更しません。読み込んだ銘柄・口座・明細を次の画面で確認できます。");
         content.Content=new TextBlock { Text="対応：共通台帳規格1.0、旧MMF形式 .xlsx、全銘柄形式（参照専用）\n新形式・特殊取引・自動為替取得・保存・印刷は開発中。実原本は期首確認までです。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
         Action("取引台帳を選ぶ",Choose,true); Action("ChatGPTで取引台帳を作成する",RequestPack); Action("サンプルで操作を試す",()=>{ demo=true; preview=new(Demo.Trades(),[]); ScopeStep(); });
@@ -239,32 +243,78 @@ public sealed class MainWindow : Window
     {
         Frame(5,"期首入力の確認が完了しました","この版では実原本の計算はまだ有効にしていません。年次為替の取得・参考円貨額を確認できます。税務計算・保存は未完成です。");
         content.Content=new TextBlock { Text="入力は現在の画面内だけで保持しています。終了すると失われます。",TextWrapping=TextWrapping.Wrap };
-        Action("年次為替を取得・確認する",AcquireFx,true); Action("期首入力に戻る",OpeningStep); Action("最初に戻る",Home);
+        Action("年次為替を取得・確認する",()=>AcquireFx(),true); Action("期首入力に戻る",OpeningStep); Action("最初に戻る",Home);
     }
 
-    async void AcquireFx()
+    async void AcquireFx(bool refresh=false)
     {
         Frame(5,"年次為替を取得しています","MURCの公表ファイルだけを取得します。取引明細・顧客情報は送信しません。");
-        try
+        var rows=selection!.Trades;
+        var errors=new List<int>();
+        using var client=new System.Net.Http.HttpClient {Timeout=TimeSpan.FromSeconds(30)};
+        foreach(int year in rows.Where(t=>t.Currency!="JPY" && t.Yen==null && t.Rate==null).Select(t=>t.Date.Year).Distinct().Order())
         {
-            using var client=new System.Net.Http.HttpClient { Timeout=TimeSpan.FromSeconds(30) };
-            var rows=selection!.Trades;
-            var quotes=new List<FxQuote>();
-            foreach(int year in rows.Where(t=>t.Yen==null && t.Rate==null).Select(t=>t.Date.Year).Distinct().Order())
-                quotes.AddRange(await MurcAnnual.FetchAsync(client,year));
-            var table=new FxTable(quotes);
-            var results=rows.Select(t=>table.Resolve(t)).ToArray();
-            int missing=results.Count(x=>x.Issue!=null);
-            Frame(5,"為替の確認結果",$"対象 {results.Length} 件 / 換算可能 {results.Length-missing} 件 / 要確認 {missing} 件。税務丸め・移管等が未完成のため、実原本の取得費計算は無効です。");
-            content.Content=Grid(results.Select(x=>new {x.Trade.Security,x.Trade.Date,x.Trade.Currency,Type=x.Type.ToString(),x.Rate,x.Yen,x.Source,x.Issue}).ToArray(),
-                ("銘柄","Security"),("日付","Date"),("通貨","Currency"),("区分","Type"),("レート","Rate"),("参考円貨額","Yen"),("出典","Source"),("要確認","Issue"));
-            Action("為替を再取得する",AcquireFx,true); Action("期首入力に戻る",OpeningStep);
+            if(!refresh && fxCache.ContainsKey(year))continue;
+            try {fxCache[year]=await MurcAnnual.FetchAsync(client,year);}
+            catch(Exception ex) when(ex is System.Net.Http.HttpRequestException or OperationCanceledException or System.IO.IOException or System.IO.InvalidDataException or FormatException or ArgumentException or OverflowException)
+            {fxCache.Remove(year);errors.Add(year);}
         }
-        catch(Exception ex) when(ex is System.Net.Http.HttpRequestException or OperationCanceledException or System.IO.IOException or System.IO.InvalidDataException or FormatException or ArgumentException or OverflowException)
+        currentFx=new FxTable(fxCache.Values.SelectMany(v=>v));
+        fxNotice=errors.Count==0?"公表値を取得・確認しました（同一起動中の年次キャッシュを使用）。":"取得できなかった年："+string.Join("、",errors)+"。該当日の公表値は未取得です。確認済み指定レートを入力できます。";
+        FxReview();
+    }
+    void FxReview()
+    {
+        var rows=selection!.Trades;
+        var table=currentFx??new FxTable([]);
+        FxResolution Resolve(Trade t)
         {
-            Frame(5,"為替を取得できませんでした","通信・公表ファイルの形式を確認して再取得してください。未確認の為替で計算は行いません。");
-            Action("再取得する",AcquireFx,true); Action("期首入力に戻る",OpeningStep);
+            var o=fxOverrides.GetValueOrDefault((t.Source,t.Row));
+            return table.Resolve(t,o?.Type,o?.Specified);
         }
+        var results=rows.Select(Resolve).ToArray();
+        int missing=results.Count(x=>x.Issue!=null);
+        Frame(5,"為替の確認・指定レート設定",$"対象 {results.Length} 件 / 換算可能 {results.Length-missing} 件 / 要確認 {missing} 件。"+fxNotice+" 申告用取得費計算は未完成です。");
+        var panel=new StackPanel();
+        var grid=Grid(results,("銘柄","Trade.Security"),("日付","Trade.Date"),("通貨","Trade.Currency"),("区分","Type"),("レート","Rate"),("参考円貨額","Yen"),("出典","Source"),("要確認","Issue"));
+        grid.SelectionMode=DataGridSelectionMode.Single;
+        panel.Children.Add(grid);
+        panel.Children.Add(new TextBlock{Text="明細を1件選択して、TTS・TTB・TTMまたは確認済み指定レートを設定します。指定欄を空にすると選択区分の公表値に戻ります。原本円貨額は変更しません。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,6)});
+        var editor=new StackPanel{Orientation=Orientation.Horizontal};
+        var type=new ComboBox{ItemsSource=Enum.GetValues<FxType>(),MinWidth=100,SelectedItem=FxType.TTS,Margin=new Thickness(0,0,8,0)};
+        var rate=new TextBox{MinWidth=120,Margin=new Thickness(0,0,8,0)};
+        var apply=new Button{Content="選択明細に反映",Padding=new Thickness(10,6,10,6),IsEnabled=false};
+        var reset=new Button{Content="自動設定に戻す",Padding=new Thickness(10,6,10,6),Margin=new Thickness(8,0,0,0),IsEnabled=false};
+        editor.Children.Add(type);editor.Children.Add(rate);editor.Children.Add(apply);editor.Children.Add(reset);panel.Children.Add(editor);
+        var note=new TextBlock{Text="指定レートは円／外貨1単位です。入力は現在の起動中のみ保持します。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,0)};
+        panel.Children.Add(note);content.Content=panel;
+        grid.SelectionChanged+=(_,_)=>{
+            var chosen=grid.SelectedItem as FxResolution;
+            bool enabled=chosen!=null && chosen.Trade.Yen==null && chosen.Trade.Currency!="JPY";
+            apply.IsEnabled=enabled;reset.IsEnabled=enabled;type.IsEnabled=enabled;rate.IsEnabled=enabled;
+            if(chosen==null)return;
+            type.SelectedItem=chosen.Type;
+            var o=fxOverrides.GetValueOrDefault((chosen.Trade.Source,chosen.Trade.Row));
+            rate.Text=o?.Specified?.ToString(System.Globalization.CultureInfo.InvariantCulture)??"";
+        };
+        apply.Click+=(_,_)=>{
+            if(grid.SelectedItem is not FxResolution chosen || chosen.Trade.Yen!=null || chosen.Trade.Currency=="JPY" || type.SelectedItem is not FxType selected)return;
+            decimal? value=null;
+            if(!string.IsNullOrWhiteSpace(rate.Text))
+            {
+                if(!decimal.TryParse(rate.Text,System.Globalization.NumberStyles.AllowDecimalPoint,System.Globalization.CultureInfo.InvariantCulture,out var parsed) || parsed<=0)
+                {note.Text="正の数値を半角で入力してください。";return;}
+                value=parsed;
+            }
+            try {_=table.Resolve(chosen.Trade,selected,value);}
+            catch(Exception ex) when(ex is OverflowException or System.IO.InvalidDataException){note.Text="レートまたは換算額を確認してください。";return;}
+            fxOverrides[(chosen.Trade.Source,chosen.Trade.Row)]=new(selected,value);
+            FxReview();
+        };
+        reset.Click+=(_,_)=>{
+            if(grid.SelectedItem is FxResolution chosen){fxOverrides.Remove((chosen.Trade.Source,chosen.Trade.Row));FxReview();}
+        };
+        Action("公表値を再取得する",()=>AcquireFx(true)); Action("期首入力に戻る",OpeningStep);
     }
 
     void Results()
