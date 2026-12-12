@@ -8,6 +8,7 @@ namespace Mmf.Core;
 public record AcceptanceStep(string Check,string Status);
 public record AcceptanceResult(IReadOnlyList<AcceptanceStep> Steps)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
     public string Text=>JsonSerializer.Serialize(this,new JsonSerializerOptions{WriteIndented=true});
 }
 public static class LocalAcceptance

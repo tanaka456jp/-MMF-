@@ -303,7 +303,7 @@ public sealed class MainWindow : Window
         Action("原本確認へ戻る",()=>NativeStep(p));Action("最初に戻る",Home);
     }
 
-    void ExternalResults(ExternalSnapshot snapshot)
+    void ExternalResults(ExternalSnapshot snapshot,Guid? restoredId=null)
     {
         var result=snapshot.Replay();
         Frame(5,"外部入出庫を含む参考計算結果","申告不可 / 顧客："+snapshot.CustomerCode+" / "+result.Key.Name+" / "+result.Start+" ～ "+result.End+"。原本期末数量照合済み。税務上の取得費引継ぎは利用者確認に基づきます。");
@@ -313,8 +313,8 @@ public sealed class MainWindow : Window
         panel.Children.Add(Grid(result.Result.Details.Select(x=>new {x.Event.Date,x.Event.Sequence,Kind=x.Event is ExternalTransferEvent e?(e.Incoming?"外部入庫":"外部出庫"):((OrdinaryEvent)x.Event).Trade.KindName,General=x.General.Quantity,GeneralCost=x.General.YenCost,Specific=x.Specific.Quantity,SpecificCost=x.Specific.YenCost,x.SaleCost,x.Gain,x.Event.Evidence}).ToArray(),
             ("日付","Date"),("原本行","Sequence"),("区分","Kind"),("一般数量","General"),("一般簿価","GeneralCost"),("特定数量","Specific"),("特定簿価","SpecificCost"),("売却取得費","SaleCost"),("参考損益","Gain"),("根拠","Evidence")));
         var status=new TextBlock{Text="ローカル保存（暗号化なし）。新しい履歴として保存します。",TextWrapping=TextWrapping.Wrap};panel.Children.Add(status);
-        Guid? externalId=null;
-        var verifyExternal=Action("保存済み計算の検証",()=>{if(externalId is Guid id)SavedAcceptance(id,snapshot.CustomerCode,true,()=>ExternalResults(snapshot));});verifyExternal.IsEnabled=false;
+        Guid? externalId=restoredId;
+        var verifyExternal=Action("保存済み計算の検証",()=>{if(externalId is Guid id)SavedAcceptance(id,snapshot.CustomerCode,true,()=>ExternalResults(snapshot,externalId));});verifyExternal.IsEnabled=externalId!=null;
         Action("顧客別に保存する",async ()=>{
             actions.IsEnabled=false;
             try{var saved=await Task.Run(()=>workStore.SaveExternal(snapshot));status.Text="保存しました："+saved.CustomerCode+" / "+saved.Id;externalId=saved.Id;verifyExternal.IsEnabled=true;}
@@ -587,7 +587,7 @@ public sealed class MainWindow : Window
                 Frame(1,"保存履歴を復元しています","保存データの整合性と再計算結果を確認しています。");
                 try
                 {
-                    if(item.Special){var ext=await Task.Run(()=>workStore.LoadExternal(item.Id,item.CustomerCode));ExternalResults(ext);return;}
+                    if(item.Special){var ext=await Task.Run(()=>workStore.LoadExternal(item.Id,item.CustomerCode));ExternalResults(ext,item.Id);return;}
                     var snapshot=await Task.Run(()=>workStore.Load(item.Id,item.CustomerCode));
                     var result=snapshot.Replay();
                     savedWork=snapshot;savedWorkId=item.Id;continuationParent=snapshot.PreviousWorkId;
