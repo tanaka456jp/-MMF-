@@ -11,6 +11,13 @@ public record WorkSnapshot(int Version,string CustomerCode,Preview Preview,DateO
 {
     public const int CurrentVersion=1;
     public Guid? PreviousWorkId {get;init;}
+    public StoredBasis[] BasisComparisons {get;init;}=[];
+    public WorkSnapshot WithBasis(AccountKey key,BasisRule rule,bool confirmed)
+    {
+        if(!confirmed||Preview.Bond!=null||PreviousWorkId!=null)throw new InvalidDataException("商品・口座・単位を確認してください。債券・年度自動引継ぎ履歴は対象外です。");
+        var source=Replay();var basis=StoredBasis.Calculate(source,key,rule);
+        return this with {BasisComparisons=BasisComparisons.Where(x=>x.Key!=key).Append(basis).ToArray()};
+    }
     public static WorkSnapshot Capture(string customer,Preview preview,Selection selection,IReadOnlyDictionary<AccountKey,Opening> openings,
         IEnumerable<FxQuote> quotes,IReadOnlyDictionary<(string Source,int Row),FxOverride> overrides)
     {
@@ -40,6 +47,9 @@ public record WorkSnapshot(int Version,string CustomerCode,Preview Preview,DateO
         var computed=ReferenceCalculation.Run(Preview,Selection(),OpeningMap(),new FxTable(Quotes),OverrideMap());
         if(!computed.Accounts.SequenceEqual(Result.Accounts) || !computed.Details.SequenceEqual(Result.Details))
             throw new InvalidDataException("保存結果と再計算結果が一致しません。");
+        if(BasisComparisons.Length>0 && (Preview.Bond!=null || PreviousWorkId!=null || BasisComparisons.Select(x=>x.Key).Distinct().Count()!=BasisComparisons.Length))
+            throw new InvalidDataException("商品別比較履歴の対象または重複を確認してください。");
+        foreach(var basis in BasisComparisons)basis.Verify(computed);
         return computed;
     }
 }

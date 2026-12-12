@@ -67,6 +67,7 @@ public static class LocalAcceptance
             {
                 var snapshot=store.Load(id,customer);
                 var result=snapshot.Replay();Add("SAVED_REPLAY",true);
+                if(snapshot.BasisComparisons.Length>0)Add("PRODUCT_BASIS_REPLAY",true);
                 book=ReferenceReports.Build(snapshot.CustomerCode,snapshot.Start,snapshot.End,result);
             }
             Add("REPORT_MODEL",book.Pages.Count>0&&book.Pages.All(x=>x.Rows.Length>0));

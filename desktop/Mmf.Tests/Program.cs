@@ -546,3 +546,27 @@ try
     var bad=LocalAcceptance.Inspect(badPath);
     Check(bad.Steps.Any(x=>x.Status=="BLOCKED")&&!bad.Text.Contains("private-original")&&File.ReadAllText(badPath)=="not an xlsx","local invalid original unchanged and redacted");
 }finally{if(Directory.Exists(acceptanceDir))Directory.Delete(acceptanceDir,true);}
+
+var basisPersistTrades=parityRows.Select(x=>x.Trade).ToArray();
+var basisPersistPreview=new Preview(basisPersistTrades,[]){References=[new(parityKey.Security,new(2025,12,31),0)]};
+var basisPersistSelection=Scope.Select(basisPersistPreview,parityDay,parityDay.AddDays(1),[parityKey.Security]);
+var basisPersistOpen=new Dictionary<AccountKey,Opening>{{parityKey,new(0,0,0)},{paritySpecific,new(0,0,0)}};
+var basisPersistSnapshot=WorkSnapshot.Capture("basis-customer",basisPersistPreview,basisPersistSelection,basisPersistOpen,[],new Dictionary<(string,int),FxOverride>());
+var basisWithRule=basisPersistSnapshot.WithBasis(parityKey,parityRule,true);
+Check(basisWithRule.BasisComparisons.Single().YenCost==266.68m&&basisWithRule.Result.Accounts[0].YenCost!=266.68m,"basis saved separately from unrounded");
+Reject(()=>basisPersistSnapshot.WithBasis(parityKey,parityRule,false),"basis save requires confirmation");
+Reject(()=> (basisWithRule with {BasisComparisons=[basisWithRule.BasisComparisons[0] with {YenCost=266.67m}]}).Replay(),"basis tampered result rejected");
+Reject(()=> (basisWithRule with {BasisComparisons=[basisWithRule.BasisComparisons[0],basisWithRule.BasisComparisons[0]]}).Replay(),"basis duplicate account rejected");
+Reject(()=>AnnualContinuation.Prepare(basisWithRule,basisPersistPreview),"basis annual unrounded carry blocked");
+var basisStoreDir=Path.Combine(Path.GetTempPath(),"mmf-basis-"+Guid.NewGuid());
+try
+{
+    var basisStore=new WorkStore(Path.Combine(basisStoreDir,"fixture.sqlite"));
+    var plain=basisStore.Save(basisPersistSnapshot);
+    var savedBasis=basisStore.Save(basisWithRule);
+    var loadedBasis=basisStore.Load(savedBasis.Id,"basis-customer");
+    Check(loadedBasis.BasisComparisons.Single().Rows.SequenceEqual(basisWithRule.BasisComparisons.Single().Rows)&&loadedBasis.BasisComparisons.Single().ClosingUnit==133.34m,"basis persisted exact replay");
+    Check(basisStore.Load(plain.Id,"basis-customer").BasisComparisons.Length==0,"basis prior unrounded history retained");
+    Reject(()=>basisStore.Load(savedBasis.Id,"other-customer"),"basis customer isolation");
+    Check(LocalAcceptance.VerifySaved(basisStore,savedBasis.Id,"basis-customer",false).Steps.Any(x=>x.Check=="PRODUCT_BASIS_REPLAY"&&x.Status=="PASS"),"basis acceptance replay label");
+}finally{if(Directory.Exists(basisStoreDir))Directory.Delete(basisStoreDir,true);}

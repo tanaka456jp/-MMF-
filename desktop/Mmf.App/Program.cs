@@ -665,20 +665,59 @@ public sealed class MainWindow : Window
         var error=new TextBlock{Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap};panel.Children.Add(error);
         BasisResult? reportResult=null;
         var reportButton=Action("比較帳票の印刷・Excel",()=>{if(reportResult!=null && selection!=null)try{var draft=reportCode.Text;ReportPreview(ReferenceReports.BuildComparison(draft,selection.Start,selection.End,account,reportResult),()=>ReferenceResults(result,draft,account.Key));}catch(System.IO.InvalidDataException ex){error.Text=ex.Message;}});reportButton.IsEnabled=false;
+        var saveBasis=Action("商品別計算を顧客別保存",async ()=>{
+            if(reportResult==null||selection==null||preview==null||confirm.IsChecked!=true)return;
+            actions.IsEnabled=false;panel.IsEnabled=false;
+            try
+            {
+                var draft=WorkSnapshot.Customer(reportCode.Text);
+                var snapshot=savedWork??WorkSnapshot.Capture(draft,preview,selection,openings,savedQuotes,fxOverrides);
+                if(snapshot.CustomerCode!=draft)throw new System.IO.InvalidDataException("顧客コードが一致しません。");
+                var computed=snapshot.WithBasis(account.Key,reportResult.Rule,true);
+                var saved=await Task.Run(()=>workStore.Save(computed));
+                savedWork=computed;savedWorkId=saved.Id;customerCode=saved.CustomerCode;reportCode.Text=customerCode;reportCode.IsReadOnly=true;
+                error.Text="商品別比較を保存しました。丸め前参考計算も保持しています。";
+            }
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or UnauthorizedAccessException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException)
+            {error.Text="保存できませんでした。顧客コード・確認内容・保存先を確認してください。";}
+            finally{actions.IsEnabled=true;panel.IsEnabled=true;}
+        });saveBasis.IsEnabled=false;
+        void InvalidateComparison()
+        {
+            reportResult=null;reportButton.IsEnabled=false;saveBasis.IsEnabled=false;output.Children.Clear();error.Text="";
+        }
+        profile.SelectionChanged+=(_,_)=>InvalidateComparison();
+        quote.SelectionChanged+=(_,_)=>InvalidateComparison();
+        digits.SelectionChanged+=(_,_)=>InvalidateComparison();
+        confirm.Checked+=(_,_)=>InvalidateComparison();
+        confirm.Unchecked+=(_,_)=>InvalidateComparison();
+        void DisplayBasis(BasisResult calculated)
+        {
+            output.Children.Clear();
+            reportResult=calculated;reportButton.IsEnabled=selection!=null;saveBasis.IsEnabled=selection!=null&&confirm.IsChecked==true;
+            output.Children.Add(new TextBlock{Text=$"基準数量 {calculated.Rule.Quote} あたりの期末参考単価：{calculated.ClosingUnit?.ToString()??"残高なし"} 円 / 円貨取得費 {calculated.YenCost} 円",FontWeight=FontWeights.Bold,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,6)});
+            output.Children.Add(Grid(calculated.Rows,("約定日","Date"),("受渡日","Receipt"),("取引","Kind"),("円貨額","YenAmount"),("譲渡単価","SaleUnit"),("譲渡取得費","SaleCost"),("参考損益","Gain"),("残高数量","Quantity"),("円貨簿価","YenCost")));
+        }
         Action("商品別参考計算を実行",()=>{
-            output.Children.Clear();error.Text="";reportResult=null;reportButton.IsEnabled=false;
+            InvalidateComparison();
             try
             {
                 if(confirm.IsChecked!=true||profile.SelectedIndex<0||quote.SelectedItem is not int q||digits.SelectedItem is not int d)
                     throw new System.IO.InvalidDataException("規則・単価単位・確認欄を入力してください。");
                 var input=result.Details.Where(x=>x.Security==account.Security&&x.Currency==account.Currency&&x.Fx.Trade.Account==account.Key.Account).Select(x=>x.Fx);
                 var calculated=VbaBasis.Run(account.Key,account.Opening,new(profiles[profile.SelectedIndex],q,d),input);
-                reportResult=calculated;reportButton.IsEnabled=selection!=null;
-                output.Children.Add(new TextBlock{Text=$"基準数量 {q} あたりの期末参考単価：{calculated.ClosingUnit?.ToString()??"残高なし"} 円 / 円貨取得費 {calculated.YenCost} 円",FontWeight=FontWeights.Bold,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,6)});
-                output.Children.Add(Grid(calculated.Rows,("約定日","Date"),("受渡日","Receipt"),("取引","Kind"),("円貨額","YenAmount"),("譲渡単価","SaleUnit"),("譲渡取得費","SaleCost"),("参考損益","Gain"),("残高数量","Quantity"),("円貨簿価","YenCost")));
+                DisplayBasis(calculated);
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException){error.Text=ex.Message;}
         },true);
+        var stored=savedWork?.BasisComparisons.SingleOrDefault(x=>x.Key==account.Key);
+        if(stored!=null)
+        {
+            profile.SelectedIndex=Array.IndexOf(profiles,stored.Rule.Profile);
+            quote.SelectedItem=stored.Rule.Quote;digits.SelectedItem=stored.Rule.Decimals;
+            confirm.IsChecked=true;DisplayBasis(stored.Result());
+            error.Text="保存済み商品別比較を再計算照合済みです。";
+        }
         Action("参考計算結果へ戻る",()=>ReferenceResults(result,reportCode.Text,account.Key));
     }
 
@@ -689,6 +728,7 @@ public sealed class MainWindow : Window
         panel.Children.Add(new TextBlock{Text="口座別の期末取得費・単価（円）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,0,0,6)});
         var accounts=Grid(result.Accounts,("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("残高数量","Quantity"),("外貨簿価","ForeignCost"),("円貨簿価","YenCost"),("参考単価 円","UnitCost"),("売却取得費","SaleCost"),("参考損益","Gain"));
         accounts.SelectionMode=DataGridSelectionMode.Single;panel.Children.Add(accounts);
+        if(savedWork?.BasisComparisons.Length>0)panel.Children.Add(new TextBlock{Text="商品別丸め比較の保存済み口座："+savedWork.BasisComparisons.Length+" 件。口座を選択して商品別比較を開くと、保存結果を確認できます。翌年の丸め前自動引継ぎは停止しています。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,6)});
         panel.Children.Add(new TextBlock{Text="取引別明細（銘柄・口座を選択すると絞り込み）",Margin=new Thickness(0,12,0,6)});
         var detail=Grid(result.Details,("日付","Date"),("取引","KindName"),("銘柄","Security"),("口座","AccountName"),("為替","Rate"),("換算額","Yen"),("残高数量","Quantity"),("円貨簿価","YenCost"),("参考単価","UnitCost"),("売却取得費","SaleCost"),("参考損益","Gain"),("為替出典","FxSource"));
         panel.Children.Add(detail);
@@ -718,16 +758,17 @@ public sealed class MainWindow : Window
         });
         var verifySaved=Action("保存済み計算の検証",()=>{if(savedWorkId is Guid id)SavedAcceptance(id,customerCode,false,()=>ReferenceResults(result,code.Text,(accounts.SelectedItem as AccountSummary)?.Key));});
         verifySaved.IsEnabled=savedWorkId!=null;
-        var append=Action("翌年の台帳を追加する",BeginAnnual);append.IsEnabled=savedWorkId!=null && preview?.IsNativeSubset!=true;
+        var append=Action("翌年の台帳を追加する",BeginAnnual);append.IsEnabled=savedWorkId!=null && preview?.IsNativeSubset!=true && savedWork?.BasisComparisons.Length==0;
         saveButton.Click+=async (_,_)=>{
             saveButton.IsEnabled=false;actions.IsEnabled=false;code.IsReadOnly=true;
             try
             {
                 var codeValue=code.Text;
-                var snapshot=WorkSnapshot.Capture(codeValue,preview!,selection!,openings,savedQuotes,fxOverrides) with {PreviousWorkId=continuationParent};
+                var snapshot=savedWork??(WorkSnapshot.Capture(codeValue,preview!,selection!,openings,savedQuotes,fxOverrides) with {PreviousWorkId=continuationParent});
+                if(snapshot.CustomerCode!=WorkSnapshot.Customer(codeValue))throw new System.IO.InvalidDataException("顧客コードが一致しません。");
                 var saved=await Task.Run(()=>workStore.Save(snapshot));
                 customerCode=saved.CustomerCode;code.Text=customerCode; savedWorkId=saved.Id;savedWork=snapshot;
-                append.IsEnabled=preview?.IsNativeSubset!=true;verifySaved.IsEnabled=true;
+                append.IsEnabled=preview?.IsNativeSubset!=true && snapshot.BasisComparisons.Length==0;verifySaved.IsEnabled=true;
                 saveStatus.Text="保存しました："+customerCode+" / "+saved.Id.ToString("D");
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or UnauthorizedAccessException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException)
