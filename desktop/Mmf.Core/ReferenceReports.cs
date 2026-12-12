@@ -66,7 +66,7 @@ public static class ReferenceReports
         var key=account.Key.Security;var rule=result.Rule;
         if(carry!=null&&(carry.Key!=account.Key||carry.Rule!=rule||carry.Quantity!=account.Opening.Quantity))throw new InvalidDataException("商品別帳票の引継ぎ情報が一致しません。");
         var openingYen=carry?.YenCost??account.Opening.YenCost;
-        var scope=account.AccountName+" / "+rule.Profile+" / 基準数量 "+rule.Quote+" / 小数 "+rule.Decimals+" 桁";
+        var scope=account.AccountName+" / "+rule.Profile+" / 基準数量 "+rule.Quote+" / 小数 "+rule.Decimals+" 桁 / "+rule.ConversionLabel;
         var pages=new List<ReportPage>{
             new("商品別取得費・比較表",key.Name,key.Currency,scope,["項目","既存VBA方式の参考値"],[
                 ["期首数量",N(account.Opening.Quantity)],["期首円貨取得費",N(openingYen)],["期末数量",N(result.Quantity)],
@@ -75,11 +75,11 @@ public static class ReferenceReports
         foreach(var chunk in result.Rows.Chunk(5))
         {
             pages.Add(new("商品別取得費・比較明細",key.Name,key.Currency,scope,["約定・受渡日","取引・円貨額","参考取得費・損益","原本出典"],
-                chunk.Select(x=>new[]{Day(x.Date)+"\n受渡 "+Day(x.Receipt),x.Kind+"\n数量 "+N(x.Trade.Quantity)+"\n円貨 "+N(x.YenAmount),
+                chunk.Select(x=>new[]{Day(x.Date)+"\n受渡 "+Day(x.Receipt),x.Kind+"\n数量 "+N(x.Trade.Quantity)+"\n円貨 "+N(x.YenAmount)+(x.BeforeYenRounding.HasValue?"\n換算前 "+N(x.BeforeYenRounding):""),
                     "単価 "+N(x.SaleUnit)+"\n売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain)+"\n残高 "+N(x.Quantity)+"\n円簿価 "+N(x.YenCost),
                     x.Trade.Source+"\n原本行 "+x.Trade.Row}).ToArray()));
         }
-        return Book(customer,Period(start,end),"既存VBA商品別丸め比較・通常参考計算とは別",pages);
+        return Book(customer,Period(start,end),rule.ConversionRounding==YenRounding.RequireInteger?"既存VBA商品別丸め比較・通常参考計算とは別":"選択式円貨換算端数処理・商品別参考比較",pages);
     }
     public static ReportBook BuildExternal(ExternalSnapshot snapshot)
     {

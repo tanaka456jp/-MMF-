@@ -767,3 +767,35 @@ try
     Check(beforeE2e.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(e2ePath))),"E2E original unchanged throughout");
     Console.WriteLine("MMF_SYNTHETIC_END_TO_END=PASS");
 }finally{Directory.Delete(e2eDir,true);}
+
+var roundingDay=new DateOnly(2025,2,3);
+var roundingKey=new AccountKey(new("synthetic fractional FX MMF","USD"),Account.General);
+var roundingTrade=new Trade(roundingKey.Security.Name,"USD",Account.General,roundingDay,Kind.Buy,100,1.01m,null,null,"rounding",1){Receipt=roundingDay.AddDays(2)};
+var roundingFx=new FxTable([]).Resolve(roundingTrade,specified:150m);
+var roundingRule=new BasisRule(BasisProfile.GeneralMmf,100,2);
+Check(roundingFx.Yen==151.5m,"fractional FX original calculation unchanged");
+Reject(()=>VbaBasis.Run(roundingKey,new(0,0,0),roundingRule,[roundingFx]),"fractional default blocks");
+var floorRule=roundingRule with {ConversionRounding=YenRounding.Truncate};
+var nearestRule=roundingRule with {ConversionRounding=YenRounding.NearestAwayFromZero};
+var ceilingRule=roundingRule with {ConversionRounding=YenRounding.Ceiling};
+Check(VbaBasis.Run(roundingKey,new(0,0,0),floorRule,[roundingFx]).YenCost==151m,"explicit floor conversion");
+Check(VbaBasis.Run(roundingKey,new(0,0,0),nearestRule,[roundingFx]).YenCost==152m,"explicit half up conversion");
+var roundLow=new FxTable([]).Resolve(roundingTrade,specified:149m);
+Check(VbaBasis.Run(roundingKey,new(0,0,0),ceilingRule,[roundLow]).YenCost==151m&&VbaBasis.Run(roundingKey,new(0,0,0),nearestRule,[roundLow]).YenCost==150m,"explicit ceiling differs from nearest");
+Reject(()=>VbaBasis.Run(roundingKey,new(0,0,0),nearestRule,[new FxTable([]).Resolve(roundingTrade with {Yen=151.5m})]),"fractional original yen never rounded");
+Reject(()=>VbaBasis.Run(roundingKey,new(0,0,0),floorRule,[new FxTable([]).Resolve(roundingTrade with {ForeignAmount=.001m},specified:150m)]),"rounded zero rejected");
+Reject(()=>VbaBasis.Run(roundingKey,new(0,0,0),nearestRule,[roundingFx with {Yen=151.6m}]),"unreproducible conversion blocked");
+var roundingPreview=new Preview([roundingTrade],[]){References=[Scope.Reconcile(roundingKey.Security,[roundingTrade],[new(roundingKey.Security,new(2025,12,31),100,0,100,0)])]};
+var roundingSelection=Scope.Select(roundingPreview,roundingDay,roundingDay,[roundingKey.Security]);
+var roundingOpen=Scope.Requirements(roundingPreview,roundingSelection).ToDictionary(x=>x.Key,_=>new Opening(0,0,0));
+var roundingSnapshot=WorkSnapshot.Capture("synthetic-rounding",roundingPreview,roundingSelection,roundingOpen,[],new Dictionary<(string,int),FxOverride>{{("rounding",1),new(FxType.TTS,150)}}).WithBasis(roundingKey,nearestRule,true);
+Check(roundingSnapshot.Result.Accounts[0].YenCost==151.5m&&roundingSnapshot.BasisComparisons[0].Rows[0].BeforeYenRounding==151.5m&&roundingSnapshot.BasisComparisons[0].YenCost==152m,"fractional reference and rounded stored separately");
+var roundingDir=Path.Combine(Path.GetTempPath(),"mmf-rounding-"+Guid.NewGuid());
+try
+{
+    var roundingStore=new WorkStore(Path.Combine(roundingDir,"fixture.sqlite"));var saved=roundingStore.Save(roundingSnapshot);
+    var restored=roundingStore.Load(saved.Id,"synthetic-rounding");
+    Check(restored.BasisComparisons[0].Rule.ConversionRounding==YenRounding.NearestAwayFromZero&&restored.BasisComparisons[0].Rows[0].BeforeYenRounding==151.5m,"rounding rule and audit replay");
+    var report=ReferenceReports.BuildComparison(restored.CustomerCode,restored.Start,restored.End,restored.Result.Accounts[0],restored.BasisComparisons[0].Result());
+    Check(report.Pages[0].Scope.Contains("四捨五入")&&report.Pages[1].Rows[0][1].Contains("換算前 151.5"),"rounding report discloses mode and original");
+}finally{if(Directory.Exists(roundingDir))Directory.Delete(roundingDir,true);}

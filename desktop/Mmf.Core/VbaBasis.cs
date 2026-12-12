@@ -2,8 +2,14 @@ namespace Mmf.Core;
 
 // Port of ModuleMMFCalc.bas at be4764c: reference parity, not a tax-law determination.
 public enum BasisProfile { GeneralShares, NomuraSpecificShares, GeneralFund10000, GeneralMmf, NomuraSpecificMmf, SbiSpecificMmf }
+public enum YenRounding { RequireInteger, Truncate, NearestAwayFromZero, Ceiling }
 public record BasisRule(BasisProfile Profile,int Quote,int Decimals)
 {
+    public YenRounding ConversionRounding {get;init;}=YenRounding.RequireInteger;
+    public string ConversionLabel=>ConversionRounding switch {
+        YenRounding.RequireInteger=>"整数円のみ",YenRounding.Truncate=>"換算額切捨て",
+        YenRounding.NearestAwayFromZero=>"換算額四捨五入",YenRounding.Ceiling=>"換算額切上げ",
+        _=>throw new InvalidDataException("円貨換算端数処理が不正です。")};
     public int Scale=>Decimals switch {0=>1,1=>10,2=>100,3=>1000,4=>10000,_=>throw new InvalidDataException("単価小数桁が不正です。")};
     public bool NeedsReceipt=>Profile is BasisProfile.GeneralMmf or BasisProfile.NomuraSpecificMmf or BasisProfile.NomuraSpecificShares;
     public int CostScale=>Profile is BasisProfile.GeneralShares or BasisProfile.NomuraSpecificShares?1:Math.Max(10000,Quote*Scale);
@@ -17,12 +23,13 @@ public record BasisRule(BasisProfile Profile,int Quote,int Decimals)
             BasisProfile.SbiSpecificMmf=>Quote==1&&Decimals==4,
             _=>false
         };
-        if(!Enum.IsDefined(account)||!correct||general!=(account==Account.General))
+        if(!Enum.IsDefined(account)||!Enum.IsDefined(ConversionRounding)||!correct||general!=(account==Account.General))
             throw new InvalidDataException("商品・口座・単価表示単位を確認してください。");
     }
 }
 public record BasisRow(Trade Trade,decimal YenAmount,decimal? SaleUnit,decimal? SaleCost,decimal? Gain,decimal Quantity,decimal YenCost)
 {
+    public decimal? BeforeYenRounding {get;init;}
     public DateOnly Date=>Trade.Date;
     public DateOnly? Receipt=>Trade.Receipt;
     public string Kind=>Trade.KindName;
@@ -43,6 +50,26 @@ public static class VbaBasis
         if(unit*q<scaled)unit++;
         return unit/rule.Scale;
     }
+    static decimal ResolveInteger(FxResolution x,BasisRule rule)
+    {
+        var value=x.Yen??throw new InvalidDataException("円貨額が未確認です。");
+        if(value<=0||value>Max)throw new InvalidDataException("円貨額が範囲外です。");
+        if(decimal.Truncate(value)==value)return value;
+        // Only explicit, reproducible conversion results may be rounded. Never change
+        // original yen amounts or JPY transactions.
+        if(rule.ConversionRounding==YenRounding.RequireInteger||x.Trade.Yen!=null||x.Trade.Currency=="JPY"||
+            x.Rate is not decimal rate||rate<=0||x.Trade.ForeignAmount*rate!=value||
+            (x.Source!="指定レート"&&x.Source!="MURC年次公表値"))
+            throw new InvalidDataException("小数円の原本額または換算根拠を確認してください。換算額の丸めは明示選択が必要です。");
+        var rounded=rule.ConversionRounding switch {
+            YenRounding.Truncate=>decimal.Truncate(value),
+            YenRounding.NearestAwayFromZero=>decimal.Round(value,0,MidpointRounding.AwayFromZero),
+            YenRounding.Ceiling=>decimal.Ceiling(value),
+            _=>throw new InvalidDataException("円貨換算端数処理が不正です。")
+        };
+        if(rounded<=0||rounded>Max)throw new InvalidDataException("丸め後の円貨額がゼロまたは上限超過です。");
+        return rounded;
+    }
     public static BasisResult Run(AccountKey key,Opening opening,BasisRule rule,IEnumerable<FxResolution> source)
     {
         rule.Validate(key.Account);
@@ -61,7 +88,7 @@ public static class VbaBasis
             Need(t.Security==key.Security.Name&&t.Currency==key.Security.Currency&&t.Account==key.Account&&Enum.IsDefined(t.Kind)&&
                 t.Row>0&&!string.IsNullOrWhiteSpace(t.Source)&&seen.Add((t.Source,t.Row))&&x.Issue==null&&x.Yen is >0&&t.Quantity>0,
                 "対象明細・確定円貨額を確認してください。");
-            Number(t.Quantity);Number(x.Yen!.Value);
+            Number(t.Quantity);Number(ResolveInteger(x,rule));
             Need(prior==null||t.Date>=prior,"約定日順が不正です。");
             if(rule.NeedsReceipt)
             {
@@ -75,7 +102,7 @@ public static class VbaBasis
         var rows=new List<BasisRow>();
         foreach(var x in ordered)
         {
-            var t=x.Trade;decimal amount=x.Yen!.Value;
+            var t=x.Trade;decimal amount=ResolveInteger(x,rule);
             decimal? unit=null,basis=null,gain=null;
             if(t.Kind==Kind.Sell)
             {
@@ -87,7 +114,7 @@ public static class VbaBasis
             }
             else {q+=t.Quantity;y+=amount;}
             Number(q);Number(y,rule.CostScale);
-            rows.Add(new(t,amount,unit,basis,gain,q,y));
+            rows.Add(new(t,amount,unit,basis,gain,q,y){BeforeYenRounding=amount!=x.Yen?x.Yen:null});
         }
         return new(rule,q,y,q>0?Unit(q,y,rule):null,rows);
     }

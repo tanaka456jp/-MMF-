@@ -674,8 +674,11 @@ public sealed class MainWindow : Window
             quote.SelectedItem=flexible?null:(object)(selected==BasisProfile.GeneralFund10000?10000:1);
             digits.SelectedItem=flexible?null:(object)(selected==BasisProfile.SbiSpecificMmf?4:0);
         };
-        var confirm=new CheckBox{Content="商品・口座・口数単位・証券会社・確定円貨額・期首取得費・原本順を確認しました",Margin=new Thickness(0,12,0,0)};panel.Children.Add(confirm);
-        var info=new TextBlock{Text="既存VBAと同じ整数円の取引額が必要です。小数円の金額を自動で丸めません。必要な受渡日が保存されていない履歴は再取込してください。",TextWrapping=TextWrapping.Wrap};panel.Children.Add(info);
+        var yenModes=Enum.GetValues<YenRounding>();
+        var yenMode=new ComboBox{ItemsSource=yenModes.Select(m=>new BasisRule(BasisProfile.GeneralMmf,1,0){ConversionRounding=m}.ConversionLabel).ToArray(),SelectedIndex=0};
+        panel.Children.Add(new TextBlock{Text="円貨換算額に小数円がある場合の処理（参考比較）"});panel.Children.Add(yenMode);
+        var confirm=new CheckBox{Content="商品・口座・口数単位・証券会社・円貨換算端数処理・期首取得費・原本順を確認しました",Margin=new Thickness(0,12,0,0)};panel.Children.Add(confirm);
+        var info=new TextBlock{Text="初期設定は整数円のみ。換算額の端数処理を明示選択すると比較できます（税務上の方式は未確定）。原本円貨額は丸めません。受渡日未保存の履歴は再取込してください。",TextWrapping=TextWrapping.Wrap};panel.Children.Add(info);
         var output=new StackPanel();panel.Children.Add(output);
         var error=new TextBlock{Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap};panel.Children.Add(error);
         BasisResult? reportResult=null;
@@ -704,6 +707,7 @@ public sealed class MainWindow : Window
         profile.SelectionChanged+=(_,_)=>InvalidateComparison();
         quote.SelectionChanged+=(_,_)=>InvalidateComparison();
         digits.SelectionChanged+=(_,_)=>InvalidateComparison();
+        yenMode.SelectionChanged+=(_,_)=>InvalidateComparison();
         confirm.Checked+=(_,_)=>InvalidateComparison();
         confirm.Unchecked+=(_,_)=>InvalidateComparison();
         void DisplayBasis(BasisResult calculated)
@@ -711,7 +715,7 @@ public sealed class MainWindow : Window
             output.Children.Clear();
             reportResult=calculated;reportButton.IsEnabled=selection!=null;saveBasis.IsEnabled=selection!=null&&confirm.IsChecked==true;
             output.Children.Add(new TextBlock{Text=$"基準数量 {calculated.Rule.Quote} あたりの期末参考単価：{calculated.ClosingUnit?.ToString()??"残高なし"} 円 / 円貨取得費 {calculated.YenCost} 円",FontWeight=FontWeights.Bold,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,6)});
-            output.Children.Add(Grid(calculated.Rows,("約定日","Date"),("受渡日","Receipt"),("取引","Kind"),("円貨額","YenAmount"),("譲渡単価","SaleUnit"),("譲渡取得費","SaleCost"),("参考損益","Gain"),("残高数量","Quantity"),("円貨簿価","YenCost")));
+            output.Children.Add(Grid(calculated.Rows,("約定日","Date"),("受渡日","Receipt"),("取引","Kind"),("丸め前換算額","BeforeYenRounding"),("円貨額","YenAmount"),("譲渡単価","SaleUnit"),("譲渡取得費","SaleCost"),("参考損益","Gain"),("残高数量","Quantity"),("円貨簿価","YenCost")));
         }
         Action("商品別参考計算を実行",()=>{
             InvalidateComparison();
@@ -720,7 +724,7 @@ public sealed class MainWindow : Window
                 if(confirm.IsChecked!=true||profile.SelectedIndex<0||quote.SelectedItem is not int q||digits.SelectedItem is not int d)
                     throw new System.IO.InvalidDataException("規則・単価単位・確認欄を入力してください。");
                 var input=result.Details.Where(x=>x.Security==account.Security&&x.Currency==account.Currency&&x.Fx.Trade.Account==account.Key.Account).Select(x=>x.Fx);
-                var calculated=VbaBasis.Run(account.Key,account.Opening,new(profiles[profile.SelectedIndex],q,d),input);
+                var calculated=VbaBasis.Run(account.Key,account.Opening,new BasisRule(profiles[profile.SelectedIndex],q,d){ConversionRounding=yenModes[yenMode.SelectedIndex]},input);
                 DisplayBasis(calculated);
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException){error.Text=ex.Message;}
@@ -729,11 +733,11 @@ public sealed class MainWindow : Window
         if(stored!=null)
         {
             profile.SelectedIndex=Array.IndexOf(profiles,stored.Rule.Profile);
-            quote.SelectedItem=stored.Rule.Quote;digits.SelectedItem=stored.Rule.Decimals;
+            quote.SelectedItem=stored.Rule.Quote;digits.SelectedItem=stored.Rule.Decimals;yenMode.SelectedIndex=Array.IndexOf(yenModes,stored.Rule.ConversionRounding);
             confirm.IsChecked=true;DisplayBasis(stored.Result());
             var carried=savedWork!.BasisCarryOpenings.SingleOrDefault(c=>c.Key==account.Key);
             var yearOpening=carried==null?account.Opening:account.Opening with {YenCost=carried.YenCost};
-            if(carried!=null){profile.IsEnabled=false;quote.IsEnabled=false;digits.IsEnabled=false;confirm.IsEnabled=false;saveBasis.IsEnabled=false;actions.Children.OfType<Button>().Single(b=>b.Content.ToString()=="商品別参考計算を実行").IsEnabled=false;}
+            if(carried!=null){profile.IsEnabled=false;quote.IsEnabled=false;digits.IsEnabled=false;yenMode.IsEnabled=false;confirm.IsEnabled=false;saveBasis.IsEnabled=false;actions.Children.OfType<Button>().Single(b=>b.Content.ToString()=="商品別参考計算を実行").IsEnabled=false;}
             output.Children.Add(new TextBlock{Text="年次参考集計（約定日基準）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,8,0,4)});
             output.Children.Add(Grid(BasisYears.Summarize(stored,yearOpening,false,selection?.End),("基準日","AsOf"),("区分","Status"),("数量","Quantity"),("円貨簿価","YenCost"),("売却取得費","SaleCost"),("参考損益","Gain")));
             if(stored.Rows.All(x=>x.Receipt.HasValue)){output.Children.Add(new TextBlock{Text="年次参考集計（受渡日基準）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,8,0,4)});output.Children.Add(Grid(BasisYears.Summarize(stored,yearOpening,true,selection?.End),("基準日","AsOf"),("区分","Status"),("数量","Quantity"),("円貨簿価","YenCost"),("売却取得費","SaleCost"),("参考損益","Gain")));}
