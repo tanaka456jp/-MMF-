@@ -547,6 +547,13 @@ public sealed class MainWindow : Window
                 if(zip.ShowDialog(this)!=true){ReferenceResults(previous.Result);return;}
                 p=await Task.Run(()=>LedgerReader.Read(dialog.FileName,RequestReference.Read(zip.FileName)));
             }
+            if(previous.Preview.IsNativeSubset)
+            {
+                if(p.Native is not NativePreview source)throw new System.IO.InvalidDataException("翌年の全銘柄形式原本を選択してください。");
+                if(MessageBox.Show(this,"前年の計算対象銘柄だけを引き継ぎます。翌年の原本数量単位・実際の支払受取金額・手数料の反映状況・無取引銘柄の同一性を確認しましたか？","原本確認",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)
+                {ReferenceResults(previous.Result);return;}
+                p=NativeCalculation.PrepareNext(previous,source,true);
+            }
             var plan=AnnualContinuation.Prepare(previous,p);
             preview=p;selection=plan.Selection;openings=plan.Openings;customerCode=previous.CustomerCode;continuationParent=parent;basisCarry=plan.BasisCarryOpenings;
             savedWork=null;savedWorkId=null;requestZip=null;fxOverrides.Clear();savedQuotes=[];currentFx=null;fxNotice="";demo=false;
@@ -772,7 +779,7 @@ public sealed class MainWindow : Window
         });
         var verifySaved=Action("保存済み計算の検証",()=>{if(savedWorkId is Guid id)SavedAcceptance(id,customerCode,false,()=>ReferenceResults(result,code.Text,(accounts.SelectedItem as AccountSummary)?.Key));});
         verifySaved.IsEnabled=savedWorkId!=null;
-        var append=Action("翌年の台帳を追加する",BeginAnnual);append.IsEnabled=savedWorkId!=null && preview?.IsNativeSubset!=true;
+        var append=Action("翌年の台帳を追加する",BeginAnnual);append.IsEnabled=savedWorkId!=null && (preview?.IsNativeSubset!=true||preview?.NativeEvidence!=null);
         saveButton.Click+=async (_,_)=>{
             saveButton.IsEnabled=false;actions.IsEnabled=false;code.IsReadOnly=true;
             try
@@ -783,7 +790,7 @@ public sealed class MainWindow : Window
                 if(snapshot.CustomerCode!=WorkSnapshot.Customer(codeValue))throw new System.IO.InvalidDataException("顧客コードが一致しません。");
                 var saved=await Task.Run(()=>workStore.Save(snapshot));
                 customerCode=saved.CustomerCode;code.Text=customerCode; savedWorkId=saved.Id;savedWork=snapshot;
-                append.IsEnabled=preview?.IsNativeSubset!=true;verifySaved.IsEnabled=true;
+                append.IsEnabled=preview?.IsNativeSubset!=true||preview?.NativeEvidence!=null;verifySaved.IsEnabled=true;
                 saveStatus.Text="保存しました："+customerCode+" / "+saved.Id.ToString("D");
                 if(snapshot.BasisComparisons.Length>0)ReferenceResults(snapshot.Result,customerCode,(accounts.SelectedItem as AccountSummary)?.Key);
             }

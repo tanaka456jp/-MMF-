@@ -33,6 +33,7 @@ public static class ReferenceCalculation
         if(preview.Issues.Count>0 || preview.Native!=null || (preview.RequestId!=null && !preview.RequestVerified))
             throw new InvalidDataException("取込・依頼照合の要確認事項を解消してください。");
         BondPreparation.Verify(preview);
+        NativeCalculation.Verify(preview);
         var verified=Scope.Select(preview,selection.Start,selection.End,selection.Keys);
         if(!verified.Keys.SequenceEqual(selection.Keys) || !verified.Trades.SequenceEqual(selection.Trades))
             throw new InvalidDataException("選択明細が原本と一致しません。");

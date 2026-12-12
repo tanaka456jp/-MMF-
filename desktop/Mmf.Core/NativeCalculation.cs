@@ -7,6 +7,12 @@ public record NativeCandidate(string Code,string Name,int Count,string? Issue)
     public bool Eligible=>Issue==null;
     public string Status=>Issue??"通常売買・参考計算候補";
 }
+public record NativeIdentity(string Code,SecurityKey Key);
+public record NativeProvenance(NativePreview Source,NativeIdentity[] Identities)
+{
+    public DateOnly Start=>Source.Holdings.Min(h=>h.Date);
+    public DateOnly End=>Source.Holdings.Max(h=>h.Date);
+}
 public static class NativeCalculation
 {
     public static IReadOnlyList<NativeCandidate> Assess(NativePreview p)
@@ -28,7 +34,68 @@ public static class NativeCalculation
             var (trades,reference)=ConvertSecurity(p,s);
             rows.AddRange(trades);references.Add(reference);
         }
-        return new Preview(rows,[]){References=references,IsNativeSubset=true};
+        var identities=p.Securities.Where(s=>requested.Contains(s.Code)).Select(s=>new NativeIdentity(s.Code,
+            references.Single(r=>r.Key.Name==s.Name+" ["+s.Code+"]").Key)).ToArray();
+        return new Preview(rows,[]){References=references,IsNativeSubset=true,NativeEvidence=new(p,identities)};
+    }
+    // A zero-trade currency is never guessed from the name: it comes from the
+    // confirmed prior-year identity, with explicit current boundary holdings.
+    public static Preview PrepareNext(WorkSnapshot previous,NativePreview next,bool confirmed)
+    {
+        if(!confirmed||previous.Preview.NativeEvidence is not NativeProvenance prior)
+            throw new InvalidDataException("前年の全銘柄原本情報と翌年の数量・金額・手数料を確認してください。");
+        return PrepareIdentities(next,prior.Identities);
+    }
+    static Preview PrepareIdentities(NativePreview p,NativeIdentity[] ids)
+    {
+        if(ids.Length==0||ids.Select(i=>i.Code).Distinct(StringComparer.Ordinal).Count()!=ids.Length||
+            ids.Select(i=>i.Key).Distinct().Count()!=ids.Length)
+            throw new InvalidDataException("銘柄コードが重複または未確認です。");
+        var rows=new List<Trade>();var refs=new List<QuantityReference>();
+        foreach(var id in ids)
+        {
+            var matches=p.Securities.Where(s=>s.Code==id.Code).ToArray();
+            if(matches.Length!=1)throw new InvalidDataException("前年銘柄コードが翌年台帳にありません。");
+            var s=matches[0];
+            if(id.Key.Name!=s.Name+" ["+s.Code+"]")throw new InvalidDataException("銘柄コードの名称変更を確認してください。");
+            if(s.TradeCount==0)
+            {
+                var dates=p.Holdings.Select(h=>h.Date).Distinct().Order().ToArray();
+                if(!p.CheckComplete||p.CheckIssues.Count!=0||p.Checks.Any(c=>!c.Matches)||dates.Length<2||
+                    dates[0].Year>=9999||dates[0]!=new DateOnly(dates[0].Year,12,31)||dates[^1]!=new DateOnly(dates[0].Year+1,12,31)||
+                    p.Rows.Any(t=>t.Code==s.Code)||s.Opening is null or <0||s.Closing!=s.Opening||
+                    (id.Key.Currency!="JPY"&&(!MurcAnnual.SupportedCurrencies.Contains(id.Key.Currency)||!s.Name.Contains("MMF",StringComparison.OrdinalIgnoreCase))))
+                    throw new InvalidDataException("無取引銘柄の年末・期首残高または通貨が未確認です。");
+                foreach(var day in dates)
+                {
+                    var holdings=p.Holdings.Where(h=>h.Code==s.Code&&h.Date==day).ToArray();
+                    if(holdings.Length!=1||holdings[0].Quantity!=s.Opening)
+                        throw new InvalidDataException("無取引銘柄の各基準日残高を明示してください。");
+                }
+                foreach(var day in dates.Skip(1))
+                {
+                    var checks=p.Checks.Where(c=>c.Code==s.Code&&c.Date==day).ToArray();
+                    if(checks.Length!=1||checks[0].Prior!=s.Opening||checks[0].Closing!=s.Closing||checks[0].Delta!=0)
+                        throw new InvalidDataException("無取引銘柄の増減ゼロ照合が不足しています。");
+                }
+                refs.Add(new(id.Key,dates[^1],s.Opening.Value){NoTradeYear=dates[^1].Year,ExplicitOpeningQuantity=true});
+            }
+            else
+            {
+                var (converted,reference)=ConvertSecurity(p,s);
+                if(reference.Key!=id.Key)throw new InvalidDataException("前年銘柄の通貨変更を確認してください。");
+                rows.AddRange(converted);refs.Add(reference);
+            }
+        }
+        return new Preview(rows,[]){References=refs,IsNativeSubset=true,NativeEvidence=new(p,ids.ToArray())};
+    }
+    public static void Verify(Preview preview)
+    {
+        if(preview.NativeEvidence is not NativeProvenance evidence)return;
+        var rebuilt=PrepareIdentities(evidence.Source,evidence.Identities);
+        if(!preview.IsNativeSubset||preview.Bond!=null||
+            !rebuilt.Trades.SequenceEqual(preview.Trades)||!rebuilt.References.SequenceEqual(preview.References))
+            throw new InvalidDataException("全銘柄原本からの変換結果が一致しません。");
     }
     static (Trade[] Trades,QuantityReference Reference) ConvertSecurity(NativePreview p,NativeSecurity s)
     {
@@ -82,6 +149,6 @@ public static class NativeCalculation
         if(s.Opening.Value+delta!=s.Closing.Value)throw new InvalidDataException("原本期首・期末と数量増減が不一致");
         // All trade and settlement dates lie strictly after the first checkpoint and at/before the last.
         // For an interim trade-date scope, the reference is a trade-date projection, not a settlement holding.
-        return (trades.ToArray(),new(key,dates[^1],s.Opening.Value));
+        return (trades.ToArray(),new(key,dates[^1],s.Opening.Value){ExplicitOpeningQuantity=p.Holdings.Any(h=>h.Code==s.Code&&h.Date==dates[0]&&h.Quantity==s.Opening)});
     }
 }

@@ -663,3 +663,41 @@ try
     var disposeSaved=addedStore.Save(disposeChild);
     Check(addedStore.Load(disposeSaved.Id,"basis-customer").Result.Accounts.Single(x=>x.Key==new AccountKey(addedKey,Account.General)).Quantity==0,"disposed security remains in history");
 }finally{if(Directory.Exists(addedDir))Directory.Delete(addedDir,true);}
+
+var nativeAnnualPrior=WorkSnapshot.Capture("native-annual",candidate,candidateSelection,candidateOpening,[],new Dictionary<(string,int),FxOverride>());
+var nativeAnnualNextDay=new DateOnly(2026,12,31);
+var nativeAnnualTrade=candidateRows[0] with {TradeDate=new(2026,1,6),SettlementDate=new(2026,1,8),Kind="売",Buy=null,Sell=2,YenAmount=300,Row=1};
+var nativeAnnualSource=new NativePreview(
+    [new("X","Synthetic fund","X",1,6,4)],
+    [nativeAnnualTrade],
+    [new(nativeEnd,"X","Synthetic fund",6,"","","","synthetic.pdf","1"),new(nativeAnnualNextDay,"X","Synthetic fund",4,"","","","synthetic.pdf","2")])
+    {CheckComplete=true,Checks=[new(nativeAnnualNextDay,"X",6,-2,4,6,-2,4)]};
+var nativeAnnualNext=NativeCalculation.PrepareNext(nativeAnnualPrior,nativeAnnualSource,true);
+var nativeAnnualPlan=AnnualContinuation.Prepare(nativeAnnualPrior,nativeAnnualNext);
+Check(nativeAnnualPlan.Openings[new(candidateKey,Account.General)]==new Opening(6,600,600),"native annual original code basis");
+Reject(()=>NativeCalculation.PrepareNext(nativeAnnualPrior,nativeAnnualSource,false),"native annual confirmation required");
+Reject(()=>NativeCalculation.PrepareNext(nativeAnnualPrior,nativeAnnualSource with {Securities=[nativeAnnualSource.Securities[0] with {Name="renamed"}]},true),"native annual name change blocked");
+Reject(()=>NativeCalculation.PrepareNext(nativeAnnualPrior,nativeAnnualSource with {Rows=[nativeAnnualTrade with {Currency="USD"}]},true),"native annual currency change blocked");
+Reject(()=>AnnualContinuation.Prepare(nativeAnnualPrior,nativeAnnualNext with {NativeEvidence=null}),"native annual old provenance blocked");
+Reject(()=>AnnualContinuation.Prepare(nativeAnnualPrior,nativeAnnualNext with {Trades=[nativeAnnualNext.Trades[0] with {Yen=301}]}),"native annual converted amount tamper blocked");
+var partialSource=nativeAnnualSource with {Holdings=[nativeAnnualSource.Holdings[0],nativeAnnualSource.Holdings[1] with {Date=new(2026,9,30)}],Checks=[new(new(2026,9,30),"X",6,-2,4,6,-2,4)]};
+Reject(()=>AnnualContinuation.Prepare(nativeAnnualPrior,NativeCalculation.PrepareNext(nativeAnnualPrior,partialSource,true)),"native annual partial year blocked");
+var naDir=Path.Combine(Path.GetTempPath(),"mmf-native-annual-"+Guid.NewGuid());
+try
+{
+    var naStore=new WorkStore(Path.Combine(naDir,"fixture.sqlite"));var naParent=naStore.Save(nativeAnnualPrior);
+    var naChild=WorkSnapshot.Capture("native-annual",nativeAnnualNext,nativeAnnualPlan.Selection,nativeAnnualPlan.Openings,[],new Dictionary<(string,int),FxOverride>()).WithCarry(naParent.Id,nativeAnnualPlan.BasisCarryOpenings);
+    Check(naChild.Result.Accounts[0].YenCost==400&&naChild.Result.Accounts[0].Gain==100,"native annual next year sale");
+    var naSaved=naStore.Save(naChild);var naRestored=naStore.Load(naSaved.Id,"native-annual");
+    Check(naRestored.Preview.NativeEvidence!.Identities.Single().Code=="X","native annual provenance saved and replayed");
+    var zeroNative=new NativePreview([new("X","Synthetic fund","X",0,4,4)],[],
+        [new(nativeAnnualNextDay,"X","Synthetic fund",4,"","","","synthetic.pdf","1"),new(new(2027,12,31),"X","Synthetic fund",4,"","","","synthetic.pdf","2")])
+        {CheckComplete=true,Checks=[new(new(2027,12,31),"X",4,0,4,4,0,4)]};
+    var zeroNativeNext=NativeCalculation.PrepareNext(naRestored,zeroNative,true);
+    var zeroNativePlan=AnnualContinuation.Prepare(naRestored,zeroNativeNext);
+    var zeroNativeChild=WorkSnapshot.Capture("native-annual",zeroNativeNext,zeroNativePlan.Selection,zeroNativePlan.Openings,[],new Dictionary<(string,int),FxOverride>()).WithCarry(naSaved.Id,zeroNativePlan.BasisCarryOpenings);
+    Check(zeroNativeChild.Result.Accounts[0].YenCost==400&&zeroNativeChild.Result.Details.Count==0,"native annual inactive retained from prior currency");
+    var zeroNativeSaved=naStore.Save(zeroNativeChild);
+    Check(naStore.Load(zeroNativeSaved.Id,"native-annual").Result.Accounts[0].Quantity==4,"native annual inactive replay");
+    Reject(()=>NativeCalculation.PrepareNext(naRestored,zeroNative with {Checks=[]},true),"native annual inactive missing check rejected");
+}finally{if(Directory.Exists(naDir))Directory.Delete(naDir,true);}

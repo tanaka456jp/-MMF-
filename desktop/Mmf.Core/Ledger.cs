@@ -59,6 +59,7 @@ public record Preview(IReadOnlyList<Trade> Trades, IReadOnlyList<string> Issues)
     public bool RequestVerified { get; init; }
     public NativePreview? Native { get; init; }
     public bool IsNativeSubset { get; init; }
+    public NativeProvenance? NativeEvidence { get; init; }
     public BondBasis? Bond { get; init; }
 }
 public static class LedgerReader
