@@ -715,6 +715,16 @@ try
     var dryAudit=OfflineAudit.Run(e2ePath);
     Check(dryAudit.Steps.Any(s=>s.Check=="JPY_ZERO_OPENING_DRY_RUN"&&s.Status=="PASS")&&dryAudit.Steps.Any(s=>s.Check=="ALL_ORDINARY_CALCULATED"&&s.Status=="NOT_RUN"),"offline audit calculates only explicit JPY zero opening");
     Check(dryAudit.Steps.Any(s=>s.Check=="TAX_ACCEPTANCE"&&s.Status=="NOT_RUN")&&!dryAudit.Text.Contains("Synthetic domestic")&&!dryAudit.Text.Contains("2000"),"offline audit private values omitted");
+    Check(dryAudit.Steps.Any(s=>s.Check=="OPENING_QUANTITY_FEASIBILITY"&&s.Status=="PASS")&&dryAudit.Steps.Any(s=>s.Check=="ALL_ACCOUNT_SPLITS_UNIQUE"&&s.Status=="PASS"),"offline independent opening split feasibility");
+    var catalogZeroPath=Path.Combine(e2eDir,"catalog-zero.xlsx");
+    using(var wb=new XLWorkbook(e2ePath))
+    {
+        wb.Worksheet(NativeLedger.Holdings).Row(7).Delete();
+        wb.SaveAs(catalogZeroPath);
+    }
+    var catalogAudit=OfflineAudit.Run(catalogZeroPath);
+    Check(catalogAudit.Steps.Any(s=>s.Check=="JPY_CATALOG_ZERO_DRY_RUN"&&s.Status=="PASS")&&catalogAudit.Steps.Any(s=>s.Check=="JPY_ZERO_OPENING_DRY_RUN"&&s.Status=="NOT_RUN"),"offline catalog zero separate from explicit holding");
+    Check(catalogAudit.Steps.Any(s=>s.Check=="ALL_ORDINARY_CALCULATED"&&s.Status=="NOT_RUN")&&catalogAudit.Steps.Any(s=>s.Check=="OPENING_AND_AMOUNT_EVIDENCE"&&s.Status=="NOT_RUN"),"catalog zero never upgrades evidence");
     var imported=LedgerReader.Read(e2ePath);
     Check(imported.Issues.Count==0&&imported.Native?.CheckComplete==true&&imported.Native.Checks.Count==2,"E2E native file import and independent quantities");
     var prepared=NativeCalculation.Prepare(imported.Native!,["A","B"],true);

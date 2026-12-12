@@ -10,6 +10,18 @@ public static class OfflineAudit
         using var stream=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
         return SHA256.HashData(stream);
     }
+    static bool CatalogZero(Preview preview,SecurityKey key)
+    {
+        if(preview.NativeEvidence is not NativeProvenance evidence)return false;
+        var id=evidence.Identities.Single(x=>x.Key==key);
+        var source=evidence.Source;
+        var security=source.Securities.Single(s=>s.Code==id.Code);
+        var checks=source.Checks.Where(c=>c.Code==id.Code).OrderBy(c=>c.Date).ToArray();
+        // A literal catalog zero and earliest independent check zero are
+        // required. No override to the actual explicit-opening evidence flag.
+        return source.CheckComplete&&source.CheckIssues.Count==0&&security.Opening==0&&
+            checks.Length>0&&checks[0].Prior==0&&checks[0].ReportedPrior==0&&checks.All(c=>c.Matches);
+    }
     public static AcceptanceResult Run(string path,string? requestZip=null)
     {
         var steps=new List<AcceptanceStep>();
@@ -35,7 +47,7 @@ public static class OfflineAudit
                             prepared.Add(NativeCalculation.Prepare(n,[candidate.Code],true));
                     }
                     else if(Scope.Keys(p).Length>0)prepared.Add(p);
-                    int tried=0,passed=0;
+                    int tried=0,passed=0,catalogTried=0,catalogPassed=0,quantityTried=0,quantityPassed=0,unique=0;
                     bool skipped=p.Native is NativePreview native&&NativeCalculation.Assess(native).Any(c=>!c.Eligible);
                     foreach(var preview in prepared)
                     {
@@ -43,19 +55,37 @@ public static class OfflineAudit
                         {
                             var reference=preview.References.SingleOrDefault(x=>x.Key==key);
                             var rows=preview.Trades.Where(t=>t.Security==key.Name&&t.Currency==key.Currency).ToArray();
-                            if(key.Currency!="JPY"||reference==null||!reference.ExplicitOpeningQuantity||
-                                reference.BeforeFirstTrade!=0||rows.Length==0||
+                            if(reference==null||rows.Length==0){skipped=true;continue;}
+                            // A feasible account split must cover the most negative prefix
+                            // of each account's signed quantity sequence. Never guess costs.
+                            var minima=new List<decimal>();
+                            foreach(var account in new[]{Account.General,Account.Specific})
+                            {
+                                decimal net=0,min=0;
+                                foreach(var t in rows.Where(t=>t.Account==account).OrderBy(t=>t.Date).ThenBy(t=>t.Row))
+                                {net+=t.Kind==Kind.Sell?-t.Quantity:t.Quantity;min=Math.Min(min,net);}
+                                minima.Add(-min);
+                            }
+                            quantityTried++;
+                            var feasible=minima.Sum()<=reference.BeforeFirstTrade;
+                            if(feasible)quantityPassed++;
+                            if(feasible&&minima.Sum()==reference.BeforeFirstTrade)unique++;
+                            if(key.Currency!="JPY"||reference.BeforeFirstTrade!=0||
                                 rows.Any(t=>t.Yen is not >0||t.ForeignAmount!=t.Yen||t.Receipt==null))
                             {skipped=true;continue;}
-                            tried++;
+                            // Native format explicitly has a literal index opening and
+                            // independent reported-prior check. A missing holding is NOT
+                            // an explicit holding. Keep this technical scenario separate.
+                            bool catalogOnly=!reference.ExplicitOpeningQuantity&&CatalogZero(preview,key);
+                            if(!reference.ExplicitOpeningQuantity&&!catalogOnly){skipped=true;continue;}
+                            if(catalogOnly){catalogTried++;skipped=true;}else tried++;
                             try
                             {
                                 var selection=Scope.Select(preview,rows.Min(t=>t.Date),rows.Max(t=>t.Date),[key]);
                                 var requirements=Scope.Requirements(preview,selection);
-                                if(requirements.Any(x=>x.ReferenceTotal!=0||x.MinimumQuantity!=0))continue;
+                                if(!feasible||requirements.Any(x=>x.ReferenceTotal!=0||x.MinimumQuantity!=0))continue;
                                 var openings=requirements.ToDictionary(x=>x.Key,_=>new Opening(0,0,0));
                                 var result=ReferenceCalculation.Run(preview,selection,openings,new FxTable([]),new Dictionary<(string,int),FxOverride>());
-                                // Independent conservation checks for the full ledger period.
                                 if(result.Details.Count!=rows.Length)continue;
                                 bool ok=true;
                                 foreach(var a in result.Accounts)
@@ -64,16 +94,18 @@ public static class OfflineAudit
                                     var qty=ar.Sum(t=>t.Kind==Kind.Sell?-t.Quantity:t.Quantity);
                                     var buys=ar.Where(t=>t.Kind!=Kind.Sell).Sum(t=>t.Yen!.Value);
                                     var sales=ar.Where(t=>t.Kind==Kind.Sell).Sum(t=>t.Yen!.Value);
-                                    // Decimal recurring divisions can introduce a final ULP.
                                     if(a.Quantity!=qty||Math.Abs(a.YenCost+a.SaleCost-buys)>0.00000001m||
                                         Math.Abs(a.Gain+a.SaleCost-sales)>0.00000001m)ok=false;
                                 }
-                                if(ok)passed++;
+                                if(ok){if(catalogOnly)catalogPassed++;else passed++;}
                             }
                             catch(Exception ex) when(ex is InvalidDataException or ArgumentException or InvalidOperationException or OverflowException){}
                         }
                     }
+                    Add("OPENING_QUANTITY_FEASIBILITY",quantityTried==0?"NOT_RUN":status(quantityTried==quantityPassed));
+                    Add("ALL_ACCOUNT_SPLITS_UNIQUE",quantityTried>0&&quantityTried==unique?"PASS":"NOT_RUN");
                     Add("JPY_ZERO_OPENING_DRY_RUN",tried==0?"NOT_RUN":status(tried==passed));
+                    Add("JPY_CATALOG_ZERO_DRY_RUN",catalogTried==0?"NOT_RUN":status(catalogTried==catalogPassed));
                     Add("ALL_ORDINARY_CALCULATED",tried==0||skipped?"NOT_RUN":status(tried==passed));
                 }
             }
