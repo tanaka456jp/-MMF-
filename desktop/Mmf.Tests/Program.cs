@@ -874,3 +874,7 @@ using(var sqliteSecurityConnection=new Microsoft.Data.Sqlite.SqliteConnection("D
     Check(Version.TryParse(nativeVersion,out var parsedNativeVersion)&&parsedNativeVersion>=new Version(3,53,3),"SQLite actual native version security floor");
     Console.WriteLine("MMF_SQLITE_NATIVE_VERSION="+nativeVersion);
 }
+
+Check(!SqliteRuntime.IsSupported("3.53.2")&&!SqliteRuntime.IsSupported("invalid")&&!SqliteRuntime.IsSupported(null),"SQLite startup guard rejects old or unknown versions");
+Check(SqliteRuntime.IsSupported("3.53.3")&&SqliteRuntime.IsSupported("3.54.0"),"SQLite startup guard accepts security floor");
+Check(SqliteRuntime.IsSupported(SqliteRuntime.Verify()),"SQLite startup guard actual runtime");

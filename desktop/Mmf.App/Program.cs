@@ -10,6 +10,14 @@ public static class Program
     [STAThread] public static void Main(string[] args)
     {
         var app = new Application();
+        // Check the actual native DLL before opening a customer's saved database.
+        try{SqliteRuntime.Verify();}
+        catch(Exception)
+        {
+            Environment.ExitCode=1;
+            if(args.Length==0)MessageBox.Show("安全なSQLiteを読み込めませんでした。配布ZIPを新しいフォルダに展開し直してください。保存履歴は開いていません。","起動できません",MessageBoxButton.OK,MessageBoxImage.Error);
+            return;
+        }
         if(args.Length==2&&args[0]=="--xps-smoke")
         {
             ReportPrint.WriteSyntheticXps(PrintFixture.Build(),args[1]);

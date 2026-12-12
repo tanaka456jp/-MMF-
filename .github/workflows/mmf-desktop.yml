@@ -45,6 +45,22 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - run: dotnet publish desktop/Mmf.App -c Release -r win-x64 --self-contained true -o desktop-candidate
+      - name: Smoke test the published self-contained app
+        shell: powershell
+        run: |
+          $folder=(Resolve-Path 'desktop-candidate').Path
+          $p=Start-Process -FilePath (Join-Path $folder 'MmfDesktop.exe') -WorkingDirectory $folder -ArgumentList '--smoke' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Published application or SQLite runtime guard failed' }
+          Write-Output 'MMF_PUBLISHED_SMOKE=PASS'
+      - name: Add preview instructions and build manifest
+        shell: powershell
+        run: |
+          Copy-Item -LiteralPath 'desktop/PreviewGuide.txt' -Destination 'desktop-candidate/READ-ME.txt'
+          $folder=(Resolve-Path 'desktop-candidate').Path
+          $files=@(Get-ChildItem -LiteralPath $folder -Recurse -File | Sort-Object FullName | ForEach-Object {
+            @{ path=$_.FullName.Substring($folder.Length+1).Replace('\','/'); bytes=$_.Length; sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+          })
+          @{ commit=$env:GITHUB_SHA; run=$env:GITHUB_RUN_ID; purpose='preview-not-for-tax'; files=$files } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath 'desktop-candidate/build-manifest.json' -Encoding utf8
       - uses: actions/upload-artifact@v4
         with:
           name: mmf-csharp-preview-not-for-tax
