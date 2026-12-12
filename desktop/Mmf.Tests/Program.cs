@@ -2,6 +2,7 @@ using Mmf.Core;
 using ClosedXML.Excel;
 static void Check(bool value,string name) { if(!value) throw new Exception(name); Console.WriteLine("PASS "+name); }
 static void Reject(Action a,string name) { try { a(); } catch(InvalidDataException) { Check(true,name); return; } throw new Exception(name); }
+if(args.Length==1 && args[0]=="--vba-parity-fixture"){VbaParityFixture.Write();return;}
 if(args.Length==3 && args[0]=="--make-exchange-fixture")
 {
     File.WriteAllText(args[1],"synthetic source only\n");

@@ -1,0 +1,61 @@
+name: MMF CSharp VBA parity (trusted runner)
+on:
+  push:
+    branches: ['feature/csharp-desktop-20261211']
+    paths: ['desktop/Mmf.Tests/**', 'desktop/Mmf.Core/**', 'desktop/parity/**', '.github/workflows/mmf-desktop-parity.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mmf-excel-smoke
+  cancel-in-progress: false
+jobs:
+  fixture:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Generate synthetic CSharp comparison values
+        shell: powershell
+        run: |
+          dotnet build desktop/Mmf.Tests -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'CSharp build failed' }
+          dotnet desktop/Mmf.Tests/bin/Release/net10.0/Mmf.Tests.dll --vba-parity-fixture | Out-File -Encoding utf8 parity-expected.txt
+          if ($LASTEXITCODE -ne 0) { throw 'CSharp parity fixture failed' }
+          if (@(Get-Content parity-expected.txt).Count -ne 20) { throw 'Wrong fixture count' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-parity-values
+          path: parity-expected.txt
+          retention-days: 7
+  excel:
+    needs: fixture
+    if: github.ref == 'refs/heads/feature/csharp-desktop-20261211' && vars.MMF_EXCEL_RUNNER_ENABLED == 'true'
+    runs-on: [self-hosted, Windows, mmf-excel]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: be4764c1673823c28abbee95ff6a2eb6b1a22d35
+          path: vba-baseline
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: synthetic-parity-values
+          path: parity-input
+      - name: Check isolated Excel readiness
+        shell: powershell
+        run: |
+          & .\vba-baseline\scripts\Test-MmfExcelReadiness.ps1
+      - name: Compare actual VBA and Excel ROUND to CSharp
+        shell: powershell
+        run: |
+          & .\desktop\parity\Test-Parity.ps1 -BaselineRoot .\vba-baseline -ExpectedFile .\parity-input\parity-expected.txt
