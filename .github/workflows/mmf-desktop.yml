@@ -31,6 +31,19 @@ jobs:
           $p = Start-Process -FilePath (Resolve-Path 'desktop/Mmf.App/bin/Release/net10.0-windows/MmfDesktop.exe') -ArgumentList '--smoke' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw 'WPF navigation smoke failed' }
           Write-Output 'MMF_DESKTOP_NAVIGATION=PASS'
+      - name: WPF fixed-document serialization (synthetic only, no printer)
+        shell: powershell
+        run: |
+          $target=Join-Path $PWD 'synthetic-wpf.xps'
+          $p=Start-Process -FilePath (Resolve-Path 'desktop/Mmf.App/bin/Release/net10.0-windows/MmfDesktop.exe') -ArgumentList ('--xps-smoke "'+$target+'"') -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or !(Test-Path -LiteralPath $target -PathType Leaf)) { throw 'WPF XPS serialization failed' }
+      - run: python desktop/parity/check_xps.py synthetic-wpf.xps
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-wpf-xps
+          path: synthetic-wpf.xps
+          if-no-files-found: error
+          retention-days: 7
       - run: dotnet publish desktop/Mmf.App -c Release -r win-x64 --self-contained true -o desktop-candidate
       - uses: actions/upload-artifact@v4
         with:

@@ -10,6 +10,11 @@ public static class Program
     [STAThread] public static void Main(string[] args)
     {
         var app = new Application();
+        if(args.Length==2&&args[0]=="--xps-smoke")
+        {
+            ReportPrint.WriteSyntheticXps(PrintFixture.Build(),args[1]);
+            return;
+        }
         var window = new MainWindow();
         if (args.Contains("--smoke")) { window.RunSmoke(); return; }
         app.Run(window);

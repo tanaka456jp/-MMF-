@@ -50,6 +50,41 @@ public static class ReportPrint
         }
         return document;
     }
+    // Test-only file serialization of the same FixedDocument used by the real
+    // PrintDialog. No spool queue, driver selection, or physical print is invoked.
+    internal static void WriteSyntheticXps(ReportBook book,string path)
+    {
+        if(book.Customer!="SYNPRINT"||book.Mode!="SYNTHETIC PRINT"||book.Pages.Count!=6||
+            !string.Equals(System.IO.Path.GetExtension(path),".xps",StringComparison.OrdinalIgnoreCase))
+            throw new System.IO.InvalidDataException("合成帳票のXPS試験専用です。");
+        var full=System.IO.Path.GetFullPath(path);
+        if(System.IO.File.Exists(full))throw new System.IO.IOException("既存ファイルは上書きしません。");
+        var temp=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(full)!,Guid.NewGuid().ToString("N")+".xps");
+        try
+        {
+            var document=Create(book);
+            using(var xps=new System.Windows.Xps.Packaging.XpsDocument(temp,System.IO.FileAccess.ReadWrite))
+            {
+                var writer=System.Windows.Xps.Packaging.XpsDocument.CreateXpsDocumentWriter(xps);
+                writer.Write(document.DocumentPaginator);
+            }
+            using(var check=new System.Windows.Xps.Packaging.XpsDocument(temp,System.IO.FileAccess.Read))
+            {
+                var sequence=check.GetFixedDocumentSequence()??throw new System.IO.InvalidDataException("XPSの固定ページがありません。");
+                var paginator=sequence.DocumentPaginator;
+                paginator.ComputePageCount();
+                if(paginator.PageCount!=6)throw new System.IO.InvalidDataException("XPSのページ数が一致しません。");
+                for(int i=0;i<paginator.PageCount;i++)
+                {
+                    using var page=paginator.GetPage(i);
+                    if(Math.Abs(page.Size.Width-Width)>1||Math.Abs(page.Size.Height-Height)>1)
+                        throw new System.IO.InvalidDataException("XPSがA4縦ではありません。");
+                }
+            }
+            System.IO.File.Move(temp,full,false);
+        }
+        finally{if(System.IO.File.Exists(temp))System.IO.File.Delete(temp);}
+    }
     public static void Print(FixedDocument document)
     {
         var dialog=new PrintDialog();

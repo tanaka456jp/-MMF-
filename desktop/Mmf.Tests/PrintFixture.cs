@@ -1,7 +1,8 @@
 using Mmf.Core;
 internal static class PrintFixture
 {
-    public static void Write(string path)
+    public static void Write(string path)=>ReferenceReports.SaveExcel(Build(),path);
+    public static ReportBook Build()
     {
         var key=new SecurityKey("Synthetic MMF","USD");
         var d=new DateOnly(2025,1,6);
@@ -22,6 +23,6 @@ internal static class PrintFixture
         var list=ReferenceReports.BuildGeneralUnits(snapshot);
         var pages=normal.Pages.Concat(comparison.Pages).Concat(list.Pages).ToArray();
         if(pages.Length!=6||account.YenCost!=30082||account.Gain!=1748||basis.ClosingUnit!=15041)throw new InvalidDataException("Print fixture expected values");
-        ReferenceReports.SaveExcel(new ReportBook(snapshot.CustomerCode,normal.Period,"SYNTHETIC PRINT",pages),path);
+        return new ReportBook(snapshot.CustomerCode,normal.Period,"SYNTHETIC PRINT",pages);
     }
 }
