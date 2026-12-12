@@ -1,3 +1,4 @@
+using System.IO;
 using Mmf.Core;
 internal static class PrintFixture
 {
