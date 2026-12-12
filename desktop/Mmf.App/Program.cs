@@ -560,7 +560,7 @@ public sealed class MainWindow : Window
     }
     void CarryConfirmation()
     {
-        Frame(4,"前年の口座別残高を引き継ぎます","顧客："+customerCode+"。前回保存の丸め前参考残高です。新台帳の原本合計数量と照合済みですが、口座別の原本証明ではありません。");
+        Frame(4,"前年の口座別残高を引き継ぎます","顧客："+customerCode+"。前回保存の丸め前参考残高と、原本で期首ゼロを確認した新規銘柄です。新台帳の原本合計数量と照合済みですが、口座別の原本証明ではありません。");
         var panel=new StackPanel();
         panel.Children.Add(Grid(openings.Select(x=>new {Security=x.Key.Security.Name,Currency=x.Key.Security.Currency,Account=x.Key.Account==Account.General?"一般口座":"特定口座",x.Value.Quantity,x.Value.ForeignCost,x.Value.YenCost}).ToArray(),
             ("銘柄","Security"),("通貨","Currency"),("口座","Account"),("期首数量","Quantity"),("外貨簿価","ForeignCost"),("円貨簿価","YenCost")));
@@ -569,7 +569,7 @@ public sealed class MainWindow : Window
             panel.Children.Add(new TextBlock{Text="商品別丸め後の引継ぎ（上表の丸め前簿価とは別）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,10,0,4)});
             panel.Children.Add(Grid(basisCarry.Select(c=>new{Security=c.Key.Security.Name,Account=c.Key.Account==Account.General?"一般口座":"特定口座",c.Rule.Profile,c.Quantity,c.YenCost}).ToArray(),("銘柄","Security"),("口座","Account"),("規則","Profile"),("数量","Quantity"),("商品別円貨簿価","YenCost")));
         }
-        var confirm=new CheckBox{Content="同一顧客の前年残高と翌年の全収録取引・口座配分を確認しました",Margin=new Thickness(0,10,0,0)};
+        var confirm=new CheckBox{Content="同一顧客の前年残高・新規銘柄の期首ゼロ・翌年の全収録取引と口座配分を確認しました",Margin=new Thickness(0,10,0,0)};
         panel.Children.Add(confirm);content.Content=panel;
         var next=Action("為替確認へ進む",PendingFx,true);next.IsEnabled=false;
         confirm.Checked+=(_,_)=>next.IsEnabled=true;confirm.Unchecked+=(_,_)=>next.IsEnabled=false;
@@ -760,7 +760,7 @@ public sealed class MainWindow : Window
         var saveButton=new Button{Content="顧客別に保存する",HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(12,8,12,8),Margin=new Thickness(0,6,0,0)};
         panel.Children.Add(saveButton);
         var compare=Action("選択口座の商品別丸めを比較",()=>{if(accounts.SelectedItem is AccountSummary a)BasisComparison(result,a,code.Text);});compare.IsEnabled=false;
-        accounts.SelectionChanged+=(_,_)=>compare.IsEnabled=accounts.SelectedItem is AccountSummary a && preview?.Bond==null && (continuationParent==null || savedWork?.BasisComparisons.Any(b=>b.Key==a.Key)==true);
+        accounts.SelectionChanged+=(_,_)=>compare.IsEnabled=accounts.SelectedItem is AccountSummary a && preview?.Bond==null && (continuationParent==null || savedWork?.BasisComparisons.Any(b=>b.Key==a.Key)==true || savedWork?.CanSetBasis(a.Key)==true);
         Action("A4まとめ表・明細／Excel",()=>{
             try
             {

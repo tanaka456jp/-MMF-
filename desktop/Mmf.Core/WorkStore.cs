@@ -20,9 +20,11 @@ public record WorkSnapshot(int Version,string CustomerCode,Preview Preview,DateO
         var computed=carries.Select(c=>StoredBasis.Calculate(source,c.Key,c.Rule,c.YenCost)).ToArray();
         return this with {PreviousWorkId=parent,BasisCarryOpenings=carries.ToArray(),BasisComparisons=computed};
     }
+    public bool CanSetBasis(AccountKey key)=>Result.Accounts.Any(a=>a.Key==key)&&
+        (PreviousWorkId==null||(!BasisCarryOpenings.Any(c=>c.Key==key)&&Result.Accounts.Any(a=>a.Key==key&&a.Opening==new Opening(0,0,0))));
     public WorkSnapshot WithBasis(AccountKey key,BasisRule rule,bool confirmed)
     {
-        if(!confirmed||Preview.Bond!=null||PreviousWorkId!=null)throw new InvalidDataException("商品・口座・単位を確認してください。債券・年度自動引継ぎ履歴は対象外です。");
+        if(!confirmed||Preview.Bond!=null||!CanSetBasis(key))throw new InvalidDataException("商品・口座・単位を確認してください。引継ぎ済み規則や非ゼロ期首の未設定口座は変更できません。");
         var source=Replay();var basis=StoredBasis.Calculate(source,key,rule);
         return this with {BasisComparisons=BasisComparisons.Where(x=>x.Key!=key).Append(basis).ToArray()};
     }
@@ -59,13 +61,15 @@ public record WorkSnapshot(int Version,string CustomerCode,Preview Preview,DateO
             throw new InvalidDataException("商品別比較履歴の対象または重複を確認してください。");
         if(BasisCarryOpenings.Select(c=>c.Key).Distinct().Count()!=BasisCarryOpenings.Length ||
             (PreviousWorkId==null&&BasisCarryOpenings.Length!=0) ||
-            (PreviousWorkId!=null&&!BasisCarryOpenings.Select(c=>c.Key).ToHashSet().SetEquals(BasisComparisons.Select(b=>b.Key))))
+            (PreviousWorkId!=null&&!BasisCarryOpenings.Select(c=>c.Key).ToHashSet().IsSubsetOf(BasisComparisons.Select(b=>b.Key))))
             throw new InvalidDataException("商品別引継ぎ情報が不一致です。");
         foreach(var basis in BasisComparisons)
         {
             var carry=BasisCarryOpenings.SingleOrDefault(c=>c.Key==basis.Key);
             if(carry!=null&&(carry.Rule!=basis.Rule||carry.Quantity!=computed.Accounts.Single(a=>a.Key==basis.Key).Opening.Quantity))
                 throw new InvalidDataException("商品別引継ぎ数量・規則が不一致です。");
+            if(PreviousWorkId!=null&&carry==null&&!computed.Accounts.Any(a=>a.Key==basis.Key&&a.Opening==new Opening(0,0,0)))
+                throw new InvalidDataException("新規商品別計算には期首取得費ゼロが必要です。");
             basis.Verify(computed,carry?.YenCost);
         }
         return computed;

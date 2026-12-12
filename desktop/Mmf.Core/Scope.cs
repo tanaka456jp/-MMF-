@@ -6,6 +6,7 @@ public record QuantityReference(SecurityKey Key,DateOnly LastCheckpoint,decimal 
 {
     // Only a verified zero-transaction calendar year; never inferred from a missing sheet.
     public int? NoTradeYear {get;init;}
+    public bool ExplicitOpeningQuantity {get;init;}
 }
 public record Selection(DateOnly Start,DateOnly End,IReadOnlyList<SecurityKey> Keys,IReadOnlyList<Trade> Trades);
 public record OpeningRequirement(AccountKey Key,decimal? ReferenceTotal,decimal MinimumQuantity);
@@ -49,7 +50,7 @@ public static class Scope
             var year=points[^1].Day.Year;
             if(points[^1].Day!=new DateOnly(year,12,31)||points[0].Prior==null||points.Any(p=>p.Day.Year!=year||p.Buys!=0||p.Sells!=0||p.Closing!=points[0].Prior||p.Prior!=p.Closing))
                 throw new InvalidDataException("無取引銘柄は同一年の明示済み期首・期末残高と売買ゼロの照合が必要です。");
-            return new(key,points[^1].Day,points[0].Prior!.Value){NoTradeYear=year};
+            return new(key,points[^1].Day,points[0].Prior!.Value){NoTradeYear=year,ExplicitOpeningQuantity=true};
         }
         decimal first=points[0].Closing-points[0].Buys+points[0].Sells;
         if(first<0) throw new InvalidDataException("原本の期首数量が不正です。");
@@ -64,7 +65,7 @@ public static class Scope
                 throw new InvalidDataException("原本残高が不一致です。");
             prior=point.Closing;
         }
-        return new(key,points[^1].Day,first);
+        return new(key,points[^1].Day,first){ExplicitOpeningQuantity=points[0].Prior.HasValue};
     }
     public static IReadOnlyList<OpeningRequirement> Requirements(Preview p,Selection selection)
     {

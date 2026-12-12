@@ -631,3 +631,35 @@ try
     Reject(()=>Scope.Reconcile(zeroKey,[],[new(zeroKey,new(2026,12,31),200,200,1,1)]),"zero trade nonzero turnover rejected");
     Reject(()=>Scope.Select(zero,new(2025,1,1),new(2025,12,31),[zeroKey]),"zero trade wrong year rejected");
 }finally{File.Delete(zeroPath);}
+
+var addedKey=new SecurityKey("Synthetic new MMF","AUD");
+var addedTrade=new Trade(addedKey.Name,addedKey.Currency,Account.General,new(2026,1,6),Kind.Buy,100,100,9800,null,"new-source",1){Receipt=new(2026,1,8)};
+var addedRef=Scope.Reconcile(addedKey,[addedTrade],[new(addedKey,new(2026,12,31),100,0,100,0)]);
+var retainedRef=Scope.Reconcile(parityKey.Security,[],[new(parityKey.Security,new(2026,12,31),200,200,0,0)]);
+var addedPreview=new Preview([addedTrade],[]){References=[retainedRef,addedRef]};
+var addedPlan=AnnualContinuation.Prepare(basisWithRule,addedPreview);
+Check(addedPlan.Selection.Keys.SequenceEqual(new[]{parityKey.Security,addedKey})&&addedPlan.Openings.Count==4&&addedPlan.Openings[new(addedKey,Account.General)]==new Opening(0,0,0),"new security zero opening alongside inactive retained");
+Check(addedPlan.BasisCarryOpenings.Single().YenCost==266.68m,"new security preserves old rounded basis");
+Reject(()=>AnnualContinuation.Prepare(basisWithRule,addedPreview with {References=[retainedRef,addedRef with {ExplicitOpeningQuantity=false}]}),"new security inferred zero rejected");
+Reject(()=>AnnualContinuation.Prepare(basisWithRule,addedPreview with {References=[retainedRef,addedRef with {BeforeFirstTrade=1}]}),"new security nonzero opening rejected");
+Reject(()=>AnnualContinuation.Prepare(basisWithRule,addedPreview with {References=[addedRef]}),"missing prior security rejected");
+Reject(()=>AnnualContinuation.Prepare(basisWithRule,addedPreview with {References=[retainedRef,addedRef,addedRef]}),"duplicate annual reference rejected");
+var addedDir=Path.Combine(Path.GetTempPath(),"mmf-added-"+Guid.NewGuid());
+try
+{
+    var addedStore=new WorkStore(Path.Combine(addedDir,"fixture.sqlite"));var addedParent=addedStore.Save(basisWithRule);
+    var addedChild=WorkSnapshot.Capture("basis-customer",addedPreview,addedPlan.Selection,addedPlan.Openings,[],new Dictionary<(string,int),FxOverride>()).WithCarry(addedParent.Id,addedPlan.BasisCarryOpenings);
+    Check(addedChild.Result.Accounts.Single(x=>x.Key==new AccountKey(addedKey,Account.General)).YenCost==9800,"new security calculated");
+    var addedWithBasis=addedChild.WithBasis(new(addedKey,Account.General),new(BasisProfile.GeneralMmf,100,2),true);
+    Check(addedWithBasis.BasisComparisons.Length==2&&addedWithBasis.BasisComparisons.Single(x=>x.Key.Security==addedKey).YenCost==9800,"new zero opening product rule saved");
+    Reject(()=>addedWithBasis.WithBasis(parityKey,parityRule,true),"inherited rule locked");
+    var addedSaved=addedStore.Save(addedWithBasis);
+    Check(addedStore.Load(addedSaved.Id,"basis-customer").BasisComparisons.Length==2,"new security replay lineage");
+    var dispose=new Trade(addedKey.Name,addedKey.Currency,Account.General,new(2027,1,5),Kind.Sell,100,100,10000,null,"dispose",1){Receipt=new(2027,1,7)};
+    var disposePreview=new Preview([dispose],[]){References=[Scope.Reconcile(addedKey,[dispose],[new(addedKey,new(2027,12,31),0,100,0,100)]),Scope.Reconcile(parityKey.Security,[],[new(parityKey.Security,new(2027,12,31),200,200,0,0)])]};
+    var disposePlan=AnnualContinuation.Prepare(addedWithBasis,disposePreview);
+    var disposeChild=WorkSnapshot.Capture("basis-customer",disposePreview,disposePlan.Selection,disposePlan.Openings,[],new Dictionary<(string,int),FxOverride>()).WithCarry(addedSaved.Id,disposePlan.BasisCarryOpenings);
+    Check(disposeChild.BasisComparisons.Single(x=>x.Key.Security==addedKey).YenCost==0&&disposeChild.BasisComparisons.Single(x=>x.Key.Security==addedKey).Rows[0].Gain==200,"new security later fully sold");
+    var disposeSaved=addedStore.Save(disposeChild);
+    Check(addedStore.Load(disposeSaved.Id,"basis-customer").Result.Accounts.Single(x=>x.Key==new AccountKey(addedKey,Account.General)).Quantity==0,"disposed security remains in history");
+}finally{if(Directory.Exists(addedDir))Directory.Delete(addedDir,true);}

@@ -6,7 +6,7 @@ public record AnnualPlan(Selection Selection,Dictionary<AccountKey,Opening> Open
 }
 public static class AnnualContinuation
 {
-    // A narrow, auditable continuation: same complete set of MMF securities,
+    // An auditable continuation: retain prior securities and admit explicitly zero-opening new securities,
     // explicit calendar year-end checkpoints, no overlapping transactions.
     public static AnnualPlan Prepare(WorkSnapshot previous,Preview next)
     {
@@ -19,19 +19,31 @@ public static class AnnualContinuation
         var priorKeys=previous.Keys.ToHashSet();
         var allPrior=Scope.Keys(previous.Preview).ToHashSet();
         if(!priorKeys.SetEquals(allPrior) || previous.Preview.Trades.Any(t=>t.Date>previous.End) ||
-            previous.Preview.References.Count!=priorKeys.Count ||
+            previous.Preview.References.Count!=priorKeys.Count || !priorKeys.SetEquals(previous.Preview.References.Select(r=>r.Key)) ||
             previous.Preview.References.Any(r=>r.LastCheckpoint!=boundary))
             throw new InvalidDataException("前回履歴は全対象銘柄の年末残高まで照合済みである必要があります。");
         if(next.Issues.Count!=0 || next.Native!=null || (next.RequestId!=null&&!next.RequestVerified) ||
            Scope.Keys(next).Length==0 || next.Trades.Any(t=>t.Date.Year!=year+1) ||
-           next.References.Count!=priorKeys.Count || next.References.Any(r=>r.LastCheckpoint!=nextBoundary))
+           next.References.Any(r=>r.LastCheckpoint!=nextBoundary))
             throw new InvalidDataException("翌年1年分の取引のみ・年末原本残高照合済みの台帳を選択してください。");
         var nextKeys=Scope.Keys(next).ToHashSet();
-        if(!priorKeys.SetEquals(nextKeys) || !priorKeys.SetEquals(next.References.Select(r=>r.Key)))
-            throw new InvalidDataException("銘柄構成が異なります。新規銘柄・原本照合のない無取引銘柄は未対応です。");
+        if(!priorKeys.IsSubsetOf(nextKeys)||next.References.Count!=nextKeys.Count||!nextKeys.SetEquals(next.References.Select(r=>r.Key)))
+            throw new InvalidDataException("前年銘柄の省略または翌年の原本残高照合不足があります。売却済み銘柄も明示してください。");
+        var added=nextKeys.Except(priorKeys).OrderBy(k=>k.Name,StringComparer.Ordinal).ThenBy(k=>k.Currency,StringComparer.Ordinal).ToArray();
+        foreach(var key in added)
+        {
+            var reference=next.References.Single(r=>r.Key==key);
+            if(!reference.ExplicitOpeningQuantity||reference.BeforeFirstTrade!=0)
+                throw new InvalidDataException("新規銘柄は原本で期首数量ゼロを明示確認してください。");
+            if(priorKeys.Any(k=>k.Name==key.Name&&k.Currency!=key.Currency))
+                throw new InvalidDataException("同一名称の通貨変更は自動引継ぎできません。");
+        }
         var range=Scope.DateRange(next);
-        var selection=Scope.Select(next,range.Start,range.End,previous.Keys);
+        var selection=Scope.Select(next,range.Start,range.End,previous.Keys.Concat(added));
         var openings=previousResult.Accounts.ToDictionary(a=>a.Key,a=>new Opening(a.Quantity,a.ForeignCost,a.YenCost));
+        foreach(var key in added)
+            foreach(var account in new[]{Account.General,Account.Specific})
+                openings.Add(new(key,account),new(0,0,0));
         var requirements=Scope.Requirements(next,selection);
         if(requirements.Any(r=>r.ReferenceTotal==null))throw new InvalidDataException("翌年の期首数量が未照合です。");
         Scope.ValidateOpenings(requirements,openings);
