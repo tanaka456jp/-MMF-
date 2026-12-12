@@ -12,6 +12,14 @@ public record WorkSnapshot(int Version,string CustomerCode,Preview Preview,DateO
     public const int CurrentVersion=1;
     public Guid? PreviousWorkId {get;init;}
     public StoredBasis[] BasisComparisons {get;init;}=[];
+    public BasisCarry[] BasisCarryOpenings {get;init;}=[];
+    public WorkSnapshot WithCarry(Guid parent,BasisCarry[] carries)
+    {
+        if(PreviousWorkId!=null||BasisComparisons.Length!=0||BasisCarryOpenings.Length!=0)throw new InvalidDataException("既存履歴の引継ぎ情報は変更できません。");
+        var source=Replay();
+        var computed=carries.Select(c=>StoredBasis.Calculate(source,c.Key,c.Rule,c.YenCost)).ToArray();
+        return this with {PreviousWorkId=parent,BasisCarryOpenings=carries.ToArray(),BasisComparisons=computed};
+    }
     public WorkSnapshot WithBasis(AccountKey key,BasisRule rule,bool confirmed)
     {
         if(!confirmed||Preview.Bond!=null||PreviousWorkId!=null)throw new InvalidDataException("商品・口座・単位を確認してください。債券・年度自動引継ぎ履歴は対象外です。");
@@ -47,9 +55,19 @@ public record WorkSnapshot(int Version,string CustomerCode,Preview Preview,DateO
         var computed=ReferenceCalculation.Run(Preview,Selection(),OpeningMap(),new FxTable(Quotes),OverrideMap());
         if(!computed.Accounts.SequenceEqual(Result.Accounts) || !computed.Details.SequenceEqual(Result.Details))
             throw new InvalidDataException("保存結果と再計算結果が一致しません。");
-        if(BasisComparisons.Length>0 && (Preview.Bond!=null || PreviousWorkId!=null || BasisComparisons.Select(x=>x.Key).Distinct().Count()!=BasisComparisons.Length))
+        if(BasisComparisons.Length>0 && (Preview.Bond!=null || BasisComparisons.Select(x=>x.Key).Distinct().Count()!=BasisComparisons.Length))
             throw new InvalidDataException("商品別比較履歴の対象または重複を確認してください。");
-        foreach(var basis in BasisComparisons)basis.Verify(computed);
+        if(BasisCarryOpenings.Select(c=>c.Key).Distinct().Count()!=BasisCarryOpenings.Length ||
+            (PreviousWorkId==null&&BasisCarryOpenings.Length!=0) ||
+            (PreviousWorkId!=null&&!BasisCarryOpenings.Select(c=>c.Key).ToHashSet().SetEquals(BasisComparisons.Select(b=>b.Key))))
+            throw new InvalidDataException("商品別引継ぎ情報が不一致です。");
+        foreach(var basis in BasisComparisons)
+        {
+            var carry=BasisCarryOpenings.SingleOrDefault(c=>c.Key==basis.Key);
+            if(carry!=null&&(carry.Rule!=basis.Rule||carry.Quantity!=computed.Accounts.Single(a=>a.Key==basis.Key).Opening.Quantity))
+                throw new InvalidDataException("商品別引継ぎ数量・規則が不一致です。");
+            basis.Verify(computed,carry?.YenCost);
+        }
         return computed;
     }
 }
@@ -112,6 +130,16 @@ public sealed partial class WorkStore
         return items;
     }
     public WorkSnapshot Load(Guid id,string customer)
+    {
+        var current=LoadOne(id,customer);var result=current;var seen=new HashSet<Guid>{id};
+        while(current.PreviousWorkId is Guid parent)
+        {
+            if(!seen.Add(parent)||seen.Count>100)throw new InvalidDataException("年度引継ぎ履歴が循環または上限超過です。");
+            var prior=LoadOne(parent,customer);AnnualContinuation.Verify(prior,current);current=prior;
+        }
+        return result;
+    }
+    WorkSnapshot LoadOne(Guid id,string customer)
     {
         using var db=Open();using var cmd=db.CreateCommand();
         cmd.CommandText="SELECT customer,start_day,end_day,trade_count,payload,digest FROM work WHERE id=$id AND customer=$customer AND length(payload)<=$max";

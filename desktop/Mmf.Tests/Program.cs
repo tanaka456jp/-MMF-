@@ -570,3 +570,26 @@ try
     Reject(()=>basisStore.Load(savedBasis.Id,"other-customer"),"basis customer isolation");
     Check(LocalAcceptance.VerifySaved(basisStore,savedBasis.Id,"basis-customer",false).Steps.Any(x=>x.Check=="PRODUCT_BASIS_REPLAY"&&x.Status=="PASS"),"basis acceptance replay label");
 }finally{if(Directory.Exists(basisStoreDir))Directory.Delete(basisStoreDir,true);}
+
+var roundedNextRows=new[]{new Trade(parityKey.Security.Name,"USD",Account.General,new(2026,1,5),Kind.Sell,100,1,150,null,"rounded-next",1){Receipt=new(2026,1,7)}};
+var roundedNext=new Preview(roundedNextRows,[]){References=[new(parityKey.Security,new(2026,12,31),200)]};
+var roundedPlan=AnnualContinuation.Prepare(basisWithRule,roundedNext);
+Check(roundedPlan.BasisCarryOpenings.Single().YenCost==266.68m&&roundedPlan.Openings[parityKey].YenCost!=266.68m,"parallel basis and unrounded carry");
+var roundedDir=Path.Combine(Path.GetTempPath(),"mmf-rounded-carry-"+Guid.NewGuid());
+try
+{
+    var roundedStore=new WorkStore(Path.Combine(roundedDir,"fixture.sqlite"));
+    var roundedParent=roundedStore.Save(basisWithRule);
+    var roundedChild=WorkSnapshot.Capture("basis-customer",roundedNext,roundedPlan.Selection,roundedPlan.Openings,[],new Dictionary<(string,int),FxOverride>()).WithCarry(roundedParent.Id,roundedPlan.BasisCarryOpenings);
+    Check(roundedChild.BasisComparisons.Single().YenCost==133.34m&&roundedChild.BasisComparisons.Single().Rows[0].Gain==16.66m,"rounded next year gain");
+    var roundedSaved=roundedStore.Save(roundedChild);
+    Check(roundedStore.Load(roundedSaved.Id,"basis-customer").BasisCarryOpenings.Single().YenCost==266.68m,"rounded carry verified on restore");
+    Reject(()=>roundedStore.Save(roundedChild with {BasisCarryOpenings=[],BasisComparisons=[]}),"rounded carry cannot be dropped");
+    Reject(()=>AnnualContinuation.Prepare(basisWithRule,roundedNext with {Trades=[roundedNextRows[0] with {Receipt=null}]}),"rounded carry missing receipt rejected");
+    Reject(()=>AnnualContinuation.Prepare(basisWithRule,roundedNext with {Trades=[roundedNextRows[0] with {Receipt=new(2027,1,5)}]}),"rounded carry unsettled year rejected");
+    var yearly=BasisYears.Summarize(roundedChild.BasisComparisons.Single(),new(200,2,266.68m),true);
+    Check(yearly.Count==1&&yearly[0].AsOf==new DateOnly(2026,1,7)&&yearly[0].Gain==16.66m&&yearly[0].YenCost==133.34m,"yearly receipt basis");
+    var crossing=basisWithRule.BasisComparisons.Single() with {Rows=[basisWithRule.BasisComparisons[0].Rows[0] with {Trade=basisWithRule.BasisComparisons[0].Rows[0].Trade with {Date=new(2025,12,30),Receipt=new(2026,1,5)}}]};
+    var crossingYears=BasisYears.Summarize(crossing,new(0,0,0),true);
+    Check(crossingYears.Count==2&&crossingYears[0].AsOf==new DateOnly(2025,12,31)&&crossingYears[0].Quantity==0&&crossingYears[1].Quantity==300,"yearly receipt crosses year");
+}finally{if(Directory.Exists(roundedDir))Directory.Delete(roundedDir,true);}

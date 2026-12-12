@@ -5,18 +5,45 @@ namespace Mmf.Core;
 public record StoredBasis(AccountKey Key,BasisRule Rule,decimal Quantity,decimal YenCost,decimal? ClosingUnit,BasisRow[] Rows)
 {
     public BasisResult Result()=>new(Rule,Quantity,YenCost,ClosingUnit,Rows);
-    public static StoredBasis Calculate(ReferenceResult source,AccountKey key,BasisRule rule)
+    public static StoredBasis Calculate(ReferenceResult source,AccountKey key,BasisRule rule,decimal? carriedYen=null)
     {
         var account=source.Accounts.SingleOrDefault(a=>a.Key==key)??throw new InvalidDataException("商品別計算の対象口座がありません。");
         var input=source.Details.Where(x=>x.Fx.Trade.Security==key.Security.Name&&x.Fx.Trade.Currency==key.Security.Currency&&x.Fx.Trade.Account==key.Account).Select(x=>x.Fx);
-        var result=VbaBasis.Run(key,account.Opening,rule,input);
+        var result=VbaBasis.Run(key,carriedYen.HasValue?account.Opening with {YenCost=carriedYen.Value}:account.Opening,rule,input);
         if(result.Quantity!=account.Quantity)throw new InvalidDataException("商品別計算の残高数量が一致しません。");
         return new(key,rule,result.Quantity,result.YenCost,result.ClosingUnit,result.Rows.ToArray());
     }
-    public void Verify(ReferenceResult source)
+    public void Verify(ReferenceResult source,decimal? carriedYen=null)
     {
-        var rebuilt=Calculate(source,Key,Rule);
+        var rebuilt=Calculate(source,Key,Rule,carriedYen);
         if(Quantity!=rebuilt.Quantity||YenCost!=rebuilt.YenCost||ClosingUnit!=rebuilt.ClosingUnit||!Rows.SequenceEqual(rebuilt.Rows))
             throw new InvalidDataException("商品別丸めの保存値が再計算と一致しません。");
+    }
+}
+
+public record BasisCarry(AccountKey Key,BasisRule Rule,decimal Quantity,decimal YenCost);
+public record BasisYear(DateOnly AsOf,string Status,decimal Quantity,decimal YenCost,decimal Gain,decimal SaleCost);
+public static class BasisYears
+{
+    // Explicit grouping convention, not a legal choice of recognition date.
+    public static IReadOnlyList<BasisYear> Summarize(StoredBasis basis,Opening opening,bool receipt)
+    {
+        var result=new List<BasisYear>();var rows=basis.Rows;
+        if(rows.Length==0)return result;
+        int year=rows[0].Date.Year;
+        decimal q=opening.Quantity,y=opening.YenCost,gain=0,cost=0;
+        DateOnly? last=null;
+        foreach(var row in rows)
+        {
+            var date=receipt?(row.Receipt??throw new InvalidDataException("受渡日が未確認です。")):row.Date;
+            if(date<row.Date||(last.HasValue&&date<last.Value))throw new InvalidDataException("年次集計の日付順を確認してください。");
+            while(year<date.Year)
+            {
+                result.Add(new(new(year,12,31),"年末参考残高",q,y,gain,cost));year++;gain=0;cost=0;
+            }
+            q=row.Quantity;y=row.YenCost;gain+=row.Gain??0;cost+=row.SaleCost??0;last=date;
+        }
+        result.Add(new(last!.Value,receipt?"最終受渡日現在":"最終約定日現在",q,y,gain,cost));
+        return result;
     }
 }
