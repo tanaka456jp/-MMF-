@@ -850,3 +850,17 @@ try
     Check(!File.Exists(rejectedPath),"layout failed export never publishes partial workbook");
     Check(ReferenceReports.ProfileLabel(BasisProfile.GeneralMmf)=="外貨MMF・一般","layout Japanese profile");
 }finally{Directory.Delete(layoutDir,true);}
+
+var expectedStrict=new ExpectedBasis(roundingKey,strictSnapshot.Start,strictSnapshot.End,roundingDay.AddDays(2),true,100,2,100,152,152,0,0);
+var expectedPass=LocalAcceptance.CompareExpected(strictSnapshot,expectedStrict,true);
+Check(expectedPass.Steps.Any(x=>x.Check=="INDEPENDENT_VALUES_MATCH"&&x.Status=="PASS"),"independent expected exact values");
+Check(!expectedPass.Text.Contains("synthetic-rounding")&&!expectedPass.Text.Contains("152")&&expectedPass.Steps.Any(x=>x.Check=="TAX_ACCEPTANCE"&&x.Status=="NOT_RUN"),"independent diagnostic excludes amounts and tax claim");
+var expectedWrong=LocalAcceptance.CompareExpected(strictSnapshot,expectedStrict with {YenCost=151,Unit=151},true);
+Check(expectedWrong.Steps.Any(x=>x.Check=="EXPECTED_YEN_COST"&&x.Status=="BLOCKED")&&expectedWrong.Steps.Any(x=>x.Check=="EXPECTED_UNIT"&&x.Status=="BLOCKED")&&expectedWrong.Steps.Any(x=>x.Check=="INDEPENDENT_VALUES_MATCH"&&x.Status=="BLOCKED"),"independent mismatches detected");
+Check(LocalAcceptance.CompareExpected(strictSnapshot,expectedStrict with {Quote=1},true).Steps.Any(x=>x.Check=="INDEPENDENT_INPUT_CONTEXT"&&x.Status=="BLOCKED"),"independent wrong quote blocked");
+Check(LocalAcceptance.CompareExpected(strictSnapshot,expectedStrict with {AsOf=roundingDay},true).Steps.Any(x=>x.Check=="AS_OF_DATE"&&x.Status=="BLOCKED"),"independent wrong date blocked");
+Check(LocalAcceptance.CompareExpected(strictSnapshot,expectedStrict,false).Steps.Any(x=>x.Check=="INDEPENDENT_INPUT_CONTEXT"&&x.Status=="BLOCKED"),"independent confirmation required");
+Check(LocalAcceptance.CompareExpected(roundingSnapshot with {BasisComparisons=[]},expectedStrict,true).Steps.Any(x=>x.Check=="INDEPENDENT_INPUT_CONTEXT"&&x.Status=="BLOCKED"),"independent missing basis blocked");
+var expectedParity=new ExpectedBasis(parityKey,basisWithRule.Start,basisWithRule.End,parityDay.AddDays(1),false,100,2,200,266.68m,133.34m,133.34m,16.66m);
+Check(LocalAcceptance.CompareExpected(basisWithRule,expectedParity,true).Steps.Any(x=>x.Check=="INDEPENDENT_VALUES_MATCH"&&x.Status=="PASS"),"independent sale cost and gain exact");
+Check(LocalAcceptance.CompareExpected(basisWithRule,expectedParity with {Gain=16.65m},true).Steps.Any(x=>x.Check=="EXPECTED_GAIN"&&x.Status=="BLOCKED"),"independent gain mismatch");

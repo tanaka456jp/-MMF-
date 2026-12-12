@@ -11,6 +11,8 @@ public record AcceptanceResult(IReadOnlyList<AcceptanceStep> Steps)
     [System.Text.Json.Serialization.JsonIgnore]
     public string Text=>JsonSerializer.Serialize(this,new JsonSerializerOptions{WriteIndented=true});
 }
+public record ExpectedBasis(AccountKey Key,DateOnly Start,DateOnly End,DateOnly AsOf,bool ReceiptBasis,int Quote,int Decimals,
+    decimal Quantity,decimal YenCost,decimal? Unit,decimal SaleCost,decimal Gain);
 public static class LocalAcceptance
 {
     static string Digest(string path)
@@ -114,6 +116,50 @@ public static class LocalAcceptance
         Add("SOURCE_FACTS_MATCH",facts);
         steps.Add(new("REFERENCE_CALCULATION",replayed?"PASS":facts?"BLOCKED":"NOT_RUN"));
         if(hasProduct)steps.Add(new("PRODUCT_BASIS_REPLAY",product?"PASS":"NOT_RUN"));
+        steps.Add(new("OPENING_AND_AMOUNT_EVIDENCE","NOT_RUN"));
+        steps.Add(new("TAX_ACCEPTANCE","NOT_RUN"));
+        steps.Add(new("PRINT_VISUAL","NOT_RUN"));
+        return new(steps);
+    }
+    // Independently supplied values are not persisted or echoed in shareable diagnostics.
+    // Exact equality, with no automatic tolerance or substitution of unrounded balances.
+    public static AcceptanceResult CompareExpected(WorkSnapshot snapshot,ExpectedBasis expected,bool independentConfirmed)
+    {
+        var steps=new List<AcceptanceStep>();
+        void Add(string name,bool ok)=>steps.Add(new(name,ok?"PASS":"BLOCKED"));
+        try
+        {
+            _=snapshot.Replay();
+            Add("SAVED_REPLAY",true);
+            var basis=snapshot.BasisComparisons.SingleOrDefault(x=>x.Key==expected.Key);
+            bool valid=independentConfirmed&&basis!=null&&expected.Start==snapshot.Start&&expected.End==snapshot.End&&
+                expected.Quote==basis.Rule.Quote&&expected.Decimals==basis.Rule.Decimals&&expected.Quantity>=0&&expected.YenCost>=0&&
+                expected.SaleCost>=0&&(expected.Quantity==0?expected.YenCost==0&&expected.Unit==null:expected.YenCost>0&&expected.Unit is >0);
+            Add("INDEPENDENT_INPUT_CONTEXT",valid);
+            if(valid)
+            {
+                var b=basis!;
+                var account=snapshot.Result.Accounts.Single(a=>a.Key==b.Key);
+                var carry=snapshot.BasisCarryOpenings.SingleOrDefault(c=>c.Key==b.Key);
+                var opening=account.Opening with {YenCost=carry?.YenCost??account.Opening.YenCost};
+                var periods=BasisYears.Summarize(b,opening,expected.ReceiptBasis,snapshot.End);
+                // The last recorded date, not an assumed calendar year end. Compare
+                // period-wide gains and sale costs, not only the final year's totals.
+                bool date=periods.Count>0&&periods[^1].AsOf==expected.AsOf;
+                Add("AS_OF_DATE",date);
+                if(date)
+                {
+                    Add("EXPECTED_QUANTITY",b.Quantity==expected.Quantity);
+                    Add("EXPECTED_YEN_COST",b.YenCost==expected.YenCost);
+                    Add("EXPECTED_UNIT",b.ClosingUnit==expected.Unit);
+                    Add("EXPECTED_SALE_COST",b.Rows.Sum(x=>x.SaleCost??0)==expected.SaleCost);
+                    Add("EXPECTED_GAIN",b.Rows.Sum(x=>x.Gain??0)==expected.Gain);
+                    Add("INDEPENDENT_VALUES_MATCH",steps.All(x=>x.Status=="PASS"));
+                }
+            }
+        }
+        catch(Exception ex) when(ex is IOException or InvalidDataException or ArgumentException or InvalidOperationException or OverflowException or NotSupportedException)
+        {steps.Add(new("EXPECTED_PIPELINE","BLOCKED"));}
         steps.Add(new("OPENING_AND_AMOUNT_EVIDENCE","NOT_RUN"));
         steps.Add(new("TAX_ACCEPTANCE","NOT_RUN"));
         steps.Add(new("PRINT_VISUAL","NOT_RUN"));

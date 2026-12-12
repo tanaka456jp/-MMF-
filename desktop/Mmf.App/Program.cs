@@ -117,10 +117,73 @@ public sealed class MainWindow : Window
             catch(Exception){output.Text="検証を完了できませんでした。";}
             finally{actions.IsEnabled=true;}
         },true);
+        if(!external)Action("別資料の取得費・単価と照合する",async ()=>{
+            actions.IsEnabled=false;
+            try
+            {
+                var snapshot=await Task.Run(()=>workStore.Load(id,customer));
+                ExpectedBasisScreen(snapshot,()=>SavedAcceptance(id,customer,false,back));
+            }
+            catch(Exception){output.Text="保存履歴を読み込めませんでした。";}
+            finally{actions.IsEnabled=true;}
+        });
         Action("検証結果をコピー",()=>{if(output.Text.Length>0)Clipboard.SetText(output.Text);});
         Action("計算結果へ戻る",back);
     }
 
+    void ExpectedBasisScreen(WorkSnapshot snapshot,Action back)
+    {
+        Frame(5,"別資料との取得費照合","既存VBAや証券会社資料など、別途計算・確認した数値を入力します。ソフトの出力を転記しても独立検証になりません。期間全体の譲渡取得費・損益を比較します。");
+        var panel=new StackPanel();content.Content=panel;
+        panel.Children.Add(new TextBlock{Text="対象期間（約定日で選択）："+snapshot.Start+" ～ "+snapshot.End,TextWrapping=TextWrapping.Wrap});
+        var basis=snapshot.BasisComparisons;
+        if(basis.Length==0)
+        {
+            panel.Children.Add(new TextBlock{Text="商品別計算の保存がありません。計算結果に戻り、対象口座の規則を確認・保存してください。",TextWrapping=TextWrapping.Wrap});
+            Action("戻る",back,true);return;
+        }
+        var choose=new ComboBox{ItemsSource=basis.Select(b=>b.Key.Security.Name+" / "+b.Key.Security.Currency+" / "+(b.Key.Account==Account.General?"一般口座":"特定口座")).ToArray(),SelectedIndex=0};
+        panel.Children.Add(choose);
+        var info=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,8)};panel.Children.Add(info);
+        var date=new DatePicker{Width=170,HorizontalAlignment=HorizontalAlignment.Left};
+        panel.Children.Add(new TextBlock{Text="別資料の基準日（最終取引日／受渡日。無取引は対象終了日）"});panel.Children.Add(date);
+        var receipt=new CheckBox{Content="受渡日基準（未チェックは約定日基準）",IsChecked=true,Margin=new Thickness(0,8,0,8)};panel.Children.Add(receipt);
+        var fields=new Dictionary<string,TextBox>();
+        foreach(var name in new[]{"基準数量","単価の小数桁","残高数量","円貨取得費","取得単価（残高ゼロなら空欄）","期間内譲渡取得費","期間内譲渡損益"})
+        {
+            panel.Children.Add(new TextBlock{Text=name});
+            var box=new TextBox{Width=220,HorizontalAlignment=HorizontalAlignment.Left,MaxLength=50,Margin=new Thickness(0,2,0,5)};fields.Add(name,box);panel.Children.Add(box);
+        }
+        var confirmed=new CheckBox{Content="同じ期間・口座・基準数量の別資料で数値を確認しました",Margin=new Thickness(0,8,0,8)};panel.Children.Add(confirmed);
+        var output=new TextBox{IsReadOnly=true,MinHeight=120,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};panel.Children.Add(output);
+        void Context()
+        {
+            var b=basis[choose.SelectedIndex];
+            info.Text="保存済み規則："+ReferenceReports.ProfileLabel(b.Rule.Profile)+" / 基準数量 "+b.Rule.Quote+" / 小数 "+b.Rule.Decimals+" 桁 / "+b.Rule.ConversionLabel;
+            foreach(var f in fields.Values)f.Clear();date.SelectedDate=null;confirmed.IsChecked=false;output.Clear();
+        }
+        choose.SelectionChanged+=(_,_)=>Context();Context();
+        decimal Parse(string key)
+        {
+            if(!decimal.TryParse(fields[key].Text.Trim(),System.Globalization.NumberStyles.AllowLeadingSign|System.Globalization.NumberStyles.AllowDecimalPoint,System.Globalization.CultureInfo.InvariantCulture,out var n))
+                throw new System.IO.InvalidDataException("数値は半角で、桁区切りなしで入力してください。");
+            return n;
+        }
+        Action("独立値との照合を実行",()=>{
+            try
+            {
+                if(date.SelectedDate==null||confirmed.IsChecked!=true)throw new System.IO.InvalidDataException("別資料の基準日と確認欄を入力してください。");
+                var quote=Parse("基準数量");var digits=Parse("単価の小数桁");
+                if(quote!=decimal.Truncate(quote)||digits!=decimal.Truncate(digits)||quote is <1 or >10000||digits is <0 or >4)throw new System.IO.InvalidDataException("基準数量・小数桁を確認してください。");
+                decimal? unit=string.IsNullOrWhiteSpace(fields["取得単価（残高ゼロなら空欄）"].Text)?null:Parse("取得単価（残高ゼロなら空欄）");
+                var expected=new ExpectedBasis(basis[choose.SelectedIndex].Key,snapshot.Start,snapshot.End,DateOnly.FromDateTime(date.SelectedDate.Value),receipt.IsChecked==true,(int)quote,(int)digits,Parse("残高数量"),Parse("円貨取得費"),unit,Parse("期間内譲渡取得費"),Parse("期間内譲渡損益"));
+                output.Text=LocalAcceptance.CompareExpected(snapshot,expected,true).Text;
+            }
+            catch(System.IO.InvalidDataException ex){output.Text=ex.Message;}
+        },true);
+        Action("検証結果をコピー",()=>{if(output.Text.StartsWith("{",StringComparison.Ordinal))Clipboard.SetText(output.Text);});
+        Action("戻る",back);
+    }
     void RequestPack()
     {
         Frame(1,"ChatGPTで取引台帳を作成する","証券会社の原本を選び、依頼ZIPを作成します。APIキー・追加API課金は不要です。");
