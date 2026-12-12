@@ -701,3 +701,69 @@ try
     Check(naStore.Load(zeroNativeSaved.Id,"native-annual").Result.Accounts[0].Quantity==4,"native annual inactive replay");
     Reject(()=>NativeCalculation.PrepareNext(naRestored,zeroNative with {Checks=[]},true),"native annual inactive missing check rejected");
 }finally{if(Directory.Exists(naDir))Directory.Delete(naDir,true);}
+
+var e2eDir=Path.Combine(Path.GetTempPath(),"mmf-e2e-"+Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(e2eDir);
+try
+{
+    var e2ePath=Path.Combine(e2eDir,"synthetic.xlsx");
+    using(var wb=new XLWorkbook())
+    {
+        void Row(IXLWorksheet sheet,int r,params string[] cells){for(int c=0;c<cells.Length;c++)sheet.Cell(r,c+1).Value=cells[c];}
+        var idx=wb.AddWorksheet(NativeLedger.Index);
+        Row(idx,5,"銘柄コード","銘柄名（最終確認名）","台帳シート名","取引件数","期首数量（2024/12/31）","期末数量（2025/12/31）");
+        Row(idx,6,"A","Synthetic USD MMF","A","3","0","250");
+        Row(idx,7,"B","Synthetic domestic","B","2","0","10");
+        var tx=wb.AddWorksheet(NativeLedger.Integrated);
+        Row(tx,5,"約定日","取引区分","買付数量","買付単価","売付数量","外貨約定額","円貨約定額","受渡日","原本の金額欄","備考","出典PDF","PDF頁","銘柄コード","銘柄名","口座区分","通貨");
+        Row(tx,6,"2025-01-06","買","300","","","300","","2025-01-08","","","synthetic.pdf","1","A","Synthetic USD MMF","一般口座","USD");
+        Row(tx,7,"2025-01-06","買","50","","","50","","2025-01-08","","","synthetic.pdf","1","A","Synthetic USD MMF","特定口座","USD");
+        Row(tx,8,"2025-01-09","売","","","100","100","","2025-01-13","","","synthetic.pdf","2","A","Synthetic USD MMF","一般口座","USD");
+        Row(tx,9,"2025-01-06","買","20","","","","2000","2025-01-08","","","synthetic.pdf","1","B","Synthetic domestic","一般口座","JPY");
+        Row(tx,10,"2025-01-09","売","","","10","","1200","2025-01-13","","","synthetic.pdf","2","B","Synthetic domestic","一般口座","JPY");
+        var h=wb.AddWorksheet(NativeLedger.Holdings);
+        Row(h,5,"基準日","銘柄コード","銘柄名","保有数量","原本数量","原本銘柄名","原本記載（参考）","出典PDF","PDF頁");
+        Row(h,6,"2024-12-31","A","Synthetic USD MMF","0","0","Synthetic USD MMF","","synthetic.pdf","1");
+        Row(h,7,"2024-12-31","B","Synthetic domestic","0","0","Synthetic domestic","","synthetic.pdf","1");
+        Row(h,8,"2025-12-31","A","Synthetic USD MMF","250","250","Synthetic USD MMF","","synthetic.pdf","3");
+        Row(h,9,"2025-12-31","B","Synthetic domestic","10","10","Synthetic domestic","","synthetic.pdf","3");
+        var c=wb.AddWorksheet(NativeLedger.CheckSheet);
+        Row(c,5,"基準日","銘柄コード","前期残高","増減数量","原本期末残高","差異","判定");
+        Row(c,6,"2025-12-31","A","0","250","250");
+        Row(c,7,"2025-12-31","B","0","10","10");
+        c.Cell("F6").FormulaA1="C6+D6-E6";c.Cell("F7").FormulaA1="C7+D7-E7";
+        wb.SaveAs(e2ePath);
+    }
+    var beforeE2e=System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(e2ePath));
+    var imported=LedgerReader.Read(e2ePath);
+    Check(imported.Issues.Count==0&&imported.Native?.CheckComplete==true&&imported.Native.Checks.Count==2,"E2E native file import and independent quantities");
+    var prepared=NativeCalculation.Prepare(imported.Native!,["A","B"],true);
+    var rangeE2e=Scope.DateRange(prepared);
+    var selectedE2e=Scope.Select(prepared,rangeE2e.Start,rangeE2e.End,Scope.Keys(prepared));
+    var openE2e=Scope.Requirements(prepared,selectedE2e).ToDictionary(x=>x.Key,_=>new Opening(0,0,0));
+    var quotesE2e=new FxQuote[]{new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,9),"USD",154,152,153)};
+    var overridesE2e=new Dictionary<(string,int),FxOverride>{{(prepared.Trades.Single(x=>x.Row==8).Source,8),new(FxType.TTM,153)}};
+    var snapshotE2e=WorkSnapshot.Capture("synthetic-e2e",prepared,selectedE2e,openE2e,quotesE2e,overridesE2e);
+    var kA=new SecurityKey("Synthetic USD MMF [A]","USD");var kB=new SecurityKey("Synthetic domestic [B]","JPY");
+    var aGeneral=snapshotE2e.Result.Accounts.Single(x=>x.Key==new AccountKey(kA,Account.General));
+    var aSpecific=snapshotE2e.Result.Accounts.Single(x=>x.Key==new AccountKey(kA,Account.Specific));
+    var bGeneral=snapshotE2e.Result.Accounts.Single(x=>x.Key==new AccountKey(kB,Account.General));
+    Check(aGeneral.Quantity==200&&aGeneral.YenCost==30000&&aGeneral.Gain==300&&aSpecific.Quantity==50&&aSpecific.YenCost==7500,"E2E independent USD expected values");
+    Check(bGeneral.Quantity==10&&bGeneral.YenCost==1000&&bGeneral.Gain==200,"E2E independent JPY expected values");
+    var basisE2e=snapshotE2e.WithBasis(aGeneral.Key,new(BasisProfile.GeneralMmf,100,2),true);
+    Check(basisE2e.BasisComparisons.Single().ClosingUnit==15000&&basisE2e.BasisComparisons.Single().Rows[1].Gain==300,"E2E product basis");
+    var storeE2e=new WorkStore(Path.Combine(e2eDir,"synthetic.sqlite"));var savedE2e=storeE2e.Save(basisE2e);
+    var restoredE2e=new WorkStore(Path.Combine(e2eDir,"synthetic.sqlite")).Load(savedE2e.Id,"synthetic-e2e");
+    Check(restoredE2e.Result.Details.Count==5&&restoredE2e.BasisComparisons.Length==1&&restoredE2e.Preview.NativeEvidence!.Identities.Length==2,"E2E restore source and calculations");
+    var bookE2e=ReferenceReports.Build(restoredE2e.CustomerCode,restoredE2e.Start,restoredE2e.End,restoredE2e.Replay());
+    var xlsxE2e=Path.Combine(e2eDir,"report.xlsx");ReferenceReports.SaveExcel(bookE2e,xlsxE2e);
+    using(var wb=new XLWorkbook(xlsxE2e))
+    {
+        Check(wb.Worksheets.Count==5&&wb.Worksheets.All(w=>w.PageSetup.PageOrientation==XLPageOrientation.Portrait&&w.PageSetup.PaperSize==XLPaperSize.A4Paper),"E2E A4 workbook pages");
+        Check(wb.Worksheet("P001").Cell("B12").GetString()=="150"&&wb.Worksheet("P001").Cell("C12").GetString()=="150","E2E general specific unit cost cells");
+        Check(wb.Worksheet("P002").Cell("D7").GetString().Contains("原本行 8")&&wb.Worksheet("P002").Cell("B7").GetString().Contains("指定レート"),"E2E exported source and override");
+    }
+    Check(LocalAcceptance.Inspect(e2ePath).Steps.Any(x=>x.Check=="QUANTITY_CHECK"&&x.Status=="PASS")&&LocalAcceptance.VerifySaved(storeE2e,savedE2e.Id,"synthetic-e2e",false).Steps.Any(x=>x.Check=="PRODUCT_BASIS_REPLAY"&&x.Status=="PASS"),"E2E privacy diagnostic");
+    Check(beforeE2e.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(e2ePath))),"E2E original unchanged throughout");
+    Console.WriteLine("MMF_SYNTHETIC_END_TO_END=PASS");
+}finally{Directory.Delete(e2eDir,true);}

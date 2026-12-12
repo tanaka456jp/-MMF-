@@ -833,5 +833,34 @@ public sealed class MainWindow : Window
         ReportPreview(sample,Home);
         if(step!=5||actions.Children.Count!=3||!((Button)actions.Children[0]).IsEnabled)throw new InvalidOperationException("report preview");
         Click(2);if(step!=1)throw new InvalidOperationException("report back");
+        var fixtureKey=new SecurityKey("Synthetic UI","JPY");
+        var fixtureTrades=new Trade[]{
+            new(fixtureKey.Name,"JPY",Account.General,new(2025,1,6),Kind.Buy,20,2000,2000,null,"synthetic",1){Receipt=new(2025,1,8)},
+            new(fixtureKey.Name,"JPY",Account.General,new(2025,1,9),Kind.Sell,10,1200,1200,null,"synthetic",2){Receipt=new(2025,1,13)}};
+        preview=new Preview(fixtureTrades,[]){References=[Scope.Reconcile(fixtureKey,fixtureTrades,[new(fixtureKey,new(2025,12,31),10,0,20,10)])]};
+        selection=Scope.Select(preview,new(2025,1,6),new(2025,1,9),[fixtureKey]);
+        openings=Scope.Requirements(preview,selection).ToDictionary(x=>x.Key,_=>new Opening(0,0,0));
+        currentFx=new FxTable([]);
+        var fixtureResult=ReferenceCalculation.Run(preview,selection,openings,currentFx,fxOverrides);
+        ReferenceResults(fixtureResult);
+        var resultsPanel=(StackPanel)content.Content;
+        var accountGrid=resultsPanel.Children.OfType<DataGrid>().First();
+        accountGrid.SelectedItem=fixtureResult.Accounts[0];
+        resultsPanel.Children.OfType<TextBox>().Single().Text="synthetic-ui";
+        void ClickLabel(string label)
+        {
+            var button=actions.Children.OfType<Button>().Single(b=>b.Content.ToString()==label);
+            if(!button.IsEnabled)throw new InvalidOperationException("disabled "+label);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+        ClickLabel("A4まとめ表・明細／Excel");
+        if(!((Button)actions.Children[0]).IsEnabled||((StackPanel)content.Content).Children.OfType<DocumentViewer>().Single().Document is not System.Windows.Documents.FixedDocument doc2||doc2.Pages.Count!=2)
+            throw new InvalidOperationException("reference report preview");
+        ClickLabel("計算結果へ戻る");
+        var returned=(StackPanel)content.Content;
+        if(returned.Children.OfType<TextBox>().Single().Text!="synthetic-ui"||returned.Children.OfType<DataGrid>().First().SelectedItem is not AccountSummary chosen||chosen.Key!=fixtureResult.Accounts[0].Key)
+            throw new InvalidOperationException("report navigation state");
+        Home();
+
     }
 }
