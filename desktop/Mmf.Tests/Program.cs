@@ -528,3 +528,21 @@ try
     using var externalWb=new XLWorkbook(externalFile);
     Check(externalWb.Worksheets.Count==2&&externalWb.Worksheet("P002").Cell("D6").GetString().Contains("confirmed external record"),"external report Excel evidence");
 }finally{if(Directory.Exists(unifiedDir))Directory.Delete(unifiedDir,true);}
+
+var acceptanceDir=Path.Combine(Path.GetTempPath(),"mmf-acceptance-"+Guid.NewGuid());
+try
+{
+    var acceptanceStore=new WorkStore(Path.Combine(acceptanceDir,"fixture.sqlite"));
+    var accepted=acceptanceStore.Save(WorkSnapshot.Capture("private-marker-customer",refPreview,refSelection,refOpen,[new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)],refOverrides));
+    var verifiedAcceptance=LocalAcceptance.VerifySaved(acceptanceStore,accepted.Id,"private-marker-customer",false);
+    Check(verifiedAcceptance.Steps.Any(x=>x.Check=="SAVED_REPLAY"&&x.Status=="PASS")&&verifiedAcceptance.Steps.Any(x=>x.Check=="SYNTHETIC_EXCEL"&&x.Status=="PASS"),"local saved acceptance replay and synthetic export");
+    Check(!verifiedAcceptance.Text.Contains("private-marker")&&!verifiedAcceptance.Text.Contains("Synthetic reference")&&!verifiedAcceptance.Text.Contains("9000"),"local acceptance redacted");
+    Check(verifiedAcceptance.Steps.Any(x=>x.Check=="TAX_ACCEPTANCE"&&x.Status=="NOT_RUN"),"local acceptance never claims tax validation");
+    var wrongAcceptance=LocalAcceptance.VerifySaved(acceptanceStore,accepted.Id,"wrong-customer",false);
+    Check(wrongAcceptance.Steps.Any(x=>x.Status=="BLOCKED")&&!wrongAcceptance.Text.Contains("wrong-customer"),"local acceptance wrong customer redacted");
+    var extAcceptance=acceptanceStore.SaveExternal(ExternalSnapshot.Capture("private-external",externalPreview,"X",g0,new(0,0,0),externalInputs,true));
+    Check(LocalAcceptance.VerifySaved(acceptanceStore,extAcceptance.Id,"private-external",true).Steps.Any(x=>x.Check=="SYNTHETIC_EXCEL"&&x.Status=="PASS"),"local external acceptance");
+    var badPath=Path.Combine(acceptanceDir,"private-original.xlsx");File.WriteAllText(badPath,"not an xlsx");
+    var bad=LocalAcceptance.Inspect(badPath);
+    Check(bad.Steps.Any(x=>x.Status=="BLOCKED")&&!bad.Text.Contains("private-original")&&File.ReadAllText(badPath)=="not an xlsx","local invalid original unchanged and redacted");
+}finally{if(Directory.Exists(acceptanceDir))Directory.Delete(acceptanceDir,true);}

@@ -66,7 +66,43 @@ public sealed class MainWindow : Window
         Frame(1,"何から始めますか？","新規計算は取引台帳を選び、継続作業は保存履歴を開きます。台帳がない場合はChatGPT依頼ZIPを作成できます。");
         content.Content=new TextBlock { Text="対応：共通台帳規格1.0、旧MMF形式 .xlsx、全銘柄形式（通常取引の参考計算候補）\n通常売買・確認済み円建て外部入出庫・外国債券の参考計算、ローカル保存、A4帳票に対応。申告用の確定計算ではありません。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
         Action("取引台帳を選ぶ",Choose,true); Action("ChatGPTで取引台帳を作成する",RequestPack); Action("サンプルで操作を試す",()=>{ demo=true; preview=new(Demo.Trades(),[]); ScopeStep(); });
-        Action("保存履歴を開く（通常・特殊）",SavedList);
+        Action("保存履歴を開く（通常・特殊）",SavedList);Action("実務資料のローカル検証",AcceptanceScreen);
+    }
+
+
+    void AcceptanceScreen()
+    {
+        Frame(1,"実務資料のローカル検証","原本を変更せず、取込・数量照合を検証します。計算は通常の操作で確定入力して保存後に確認します。原本・金額・ファイル名・顧客コードは検証結果に含めません。");
+        var panel=new StackPanel();content.Content=panel;
+        var output=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MinHeight=220,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};panel.Children.Add(output);
+        Action("原本台帳を検証する",async ()=>{
+            var open=new OpenFileDialog{Filter="Excel (*.xlsx)|*.xlsx",CheckFileExists=true};
+            if(open.ShowDialog(this)!=true)return;
+            actions.IsEnabled=false;
+            try
+            {
+                var result=await Task.Run(()=>LocalAcceptance.Inspect(open.FileName));
+                output.Text=result.Text;
+            }
+            catch(Exception){output.Text="検証を完了できませんでした。";}
+            finally{actions.IsEnabled=true;}
+        },true);
+        Action("検証結果をコピー",()=>{if(output.Text.Length>0)Clipboard.SetText(output.Text);});
+        Action("最初に戻る",Home);
+    }
+    void SavedAcceptance(Guid id,string customer,bool external,Action back)
+    {
+        Frame(5,"保存済み計算の検証","保存済みの入力・計算結果を再計算し、帳票モデルと合成Excel出力を確認します。税務上の正しさ・実印刷は別途確認が必要です。");
+        var panel=new StackPanel();content.Content=panel;
+        var output=new TextBox{IsReadOnly=true,MinHeight=220,TextWrapping=TextWrapping.Wrap};panel.Children.Add(output);
+        Action("保存済み計算を検証する",async ()=>{
+            actions.IsEnabled=false;
+            try{output.Text=(await Task.Run(()=>LocalAcceptance.VerifySaved(workStore,id,customer,external))).Text;}
+            catch(Exception){output.Text="検証を完了できませんでした。";}
+            finally{actions.IsEnabled=true;}
+        },true);
+        Action("検証結果をコピー",()=>{if(output.Text.Length>0)Clipboard.SetText(output.Text);});
+        Action("計算結果へ戻る",back);
     }
 
     void RequestPack()
@@ -277,9 +313,11 @@ public sealed class MainWindow : Window
         panel.Children.Add(Grid(result.Result.Details.Select(x=>new {x.Event.Date,x.Event.Sequence,Kind=x.Event is ExternalTransferEvent e?(e.Incoming?"外部入庫":"外部出庫"):((OrdinaryEvent)x.Event).Trade.KindName,General=x.General.Quantity,GeneralCost=x.General.YenCost,Specific=x.Specific.Quantity,SpecificCost=x.Specific.YenCost,x.SaleCost,x.Gain,x.Event.Evidence}).ToArray(),
             ("日付","Date"),("原本行","Sequence"),("区分","Kind"),("一般数量","General"),("一般簿価","GeneralCost"),("特定数量","Specific"),("特定簿価","SpecificCost"),("売却取得費","SaleCost"),("参考損益","Gain"),("根拠","Evidence")));
         var status=new TextBlock{Text="ローカル保存（暗号化なし）。新しい履歴として保存します。",TextWrapping=TextWrapping.Wrap};panel.Children.Add(status);
+        Guid? externalId=null;
+        var verifyExternal=Action("保存済み計算の検証",()=>{if(externalId is Guid id)SavedAcceptance(id,snapshot.CustomerCode,true,()=>ExternalResults(snapshot));});verifyExternal.IsEnabled=false;
         Action("顧客別に保存する",async ()=>{
             actions.IsEnabled=false;
-            try{var saved=await Task.Run(()=>workStore.SaveExternal(snapshot));status.Text="保存しました："+saved.CustomerCode+" / "+saved.Id;}
+            try{var saved=await Task.Run(()=>workStore.SaveExternal(snapshot));status.Text="保存しました："+saved.CustomerCode+" / "+saved.Id;externalId=saved.Id;verifyExternal.IsEnabled=true;}
             catch(Exception ex) when(ex is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="保存できませんでした。保存先・入力内容を確認してください。";}
             finally{actions.IsEnabled=true;}
         },true);
@@ -678,6 +716,8 @@ public sealed class MainWindow : Window
             }
             catch(System.IO.InvalidDataException ex){saveStatus.Text=ex.Message;}
         });
+        var verifySaved=Action("保存済み計算の検証",()=>{if(savedWorkId is Guid id)SavedAcceptance(id,customerCode,false,()=>ReferenceResults(result,code.Text,(accounts.SelectedItem as AccountSummary)?.Key));});
+        verifySaved.IsEnabled=savedWorkId!=null;
         var append=Action("翌年の台帳を追加する",BeginAnnual);append.IsEnabled=savedWorkId!=null && preview?.IsNativeSubset!=true;
         saveButton.Click+=async (_,_)=>{
             saveButton.IsEnabled=false;actions.IsEnabled=false;code.IsReadOnly=true;
@@ -687,7 +727,7 @@ public sealed class MainWindow : Window
                 var snapshot=WorkSnapshot.Capture(codeValue,preview!,selection!,openings,savedQuotes,fxOverrides) with {PreviousWorkId=continuationParent};
                 var saved=await Task.Run(()=>workStore.Save(snapshot));
                 customerCode=saved.CustomerCode;code.Text=customerCode; savedWorkId=saved.Id;savedWork=snapshot;
-                append.IsEnabled=preview?.IsNativeSubset!=true;
+                append.IsEnabled=preview?.IsNativeSubset!=true;verifySaved.IsEnabled=true;
                 saveStatus.Text="保存しました："+customerCode+" / "+saved.Id.ToString("D");
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or UnauthorizedAccessException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException)
