@@ -766,6 +766,15 @@ try
         Check(wb.Worksheet("P002").Cell("D7").GetString().Contains("原本行 8")&&wb.Worksheet("P002").Cell("B7").GetString().Contains("指定レート"),"E2E exported source and override");
     }
     Check(LocalAcceptance.Inspect(e2ePath).Steps.Any(x=>x.Check=="QUANTITY_CHECK"&&x.Status=="PASS")&&LocalAcceptance.VerifySaved(storeE2e,savedE2e.Id,"synthetic-e2e",false).Steps.Any(x=>x.Check=="PRODUCT_BASIS_REPLAY"&&x.Status=="PASS"),"E2E privacy diagnostic");
+    var originalAudit=LocalAcceptance.VerifyOriginal(storeE2e,savedE2e.Id,"synthetic-e2e",false,e2ePath);
+    Check(originalAudit.Steps.Any(x=>x.Check=="SOURCE_FACTS_MATCH"&&x.Status=="PASS")&&originalAudit.Steps.Any(x=>x.Check=="REFERENCE_CALCULATION"&&x.Status=="PASS")&&originalAudit.Steps.Any(x=>x.Check=="PRODUCT_BASIS_REPLAY"&&x.Status=="PASS"),"original reimport and basis replay");
+    Check(originalAudit.Steps.Any(x=>x.Check=="OPENING_AND_AMOUNT_EVIDENCE"&&x.Status=="NOT_RUN")&&!originalAudit.Text.Contains("synthetic-e2e")&&!originalAudit.Text.Contains("Synthetic USD MMF")&&!originalAudit.Text.Contains("30000"),"original diagnostic redaction and evidence distinction");
+    var modifiedE2e=Path.Combine(e2eDir,"modified.xlsx");
+    using(var wb=new XLWorkbook(e2ePath)){wb.Worksheet(NativeLedger.Integrated).Cell("G9").Value="2001";wb.SaveAs(modifiedE2e);}
+    var changedAudit=LocalAcceptance.VerifyOriginal(storeE2e,savedE2e.Id,"synthetic-e2e",false,modifiedE2e);
+    Check(changedAudit.Steps.Any(x=>x.Check=="SOURCE_FACTS_MATCH"&&x.Status=="BLOCKED")&&changedAudit.Steps.Any(x=>x.Check=="REFERENCE_CALCULATION"&&x.Status=="NOT_RUN"),"original money modification blocked despite matching quantity");
+    var wrongOriginal=LocalAcceptance.VerifyOriginal(storeE2e,savedE2e.Id,"wrong-customer",false,e2ePath);
+    Check(wrongOriginal.Steps.Any(x=>x.Status=="BLOCKED")&&!wrongOriginal.Text.Contains("wrong-customer"),"original wrong customer blocked and redacted");
     Check(beforeE2e.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(e2ePath))),"E2E original unchanged throughout");
     Console.WriteLine("MMF_SYNTHETIC_END_TO_END=PASS");
 }finally{Directory.Delete(e2eDir,true);}

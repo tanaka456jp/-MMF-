@@ -50,6 +50,75 @@ public static class LocalAcceptance
         steps.Add(new("PRINT_VISUAL","NOT_RUN"));
         return new(steps);
     }
+    // Compare imported facts, not workbook formatting or an original PDF.
+    // No source identifiers or financial values enter the shareable result.
+    static bool SameNative(NativePreview expected,NativePreview actual)=>
+        expected.CheckComplete&&actual.CheckComplete&&expected.CheckIssues.Count==0&&actual.CheckIssues.Count==0&&
+        expected.Securities.SequenceEqual(actual.Securities)&&expected.Rows.SequenceEqual(actual.Rows)&&
+        expected.Holdings.SequenceEqual(actual.Holdings)&&expected.Checks.SequenceEqual(actual.Checks);
+    public static AcceptanceResult VerifyOriginal(WorkStore store,Guid id,string customer,bool external,string path,string? requestZip=null)
+    {
+        var steps=new List<AcceptanceStep>();
+        void Add(string name,bool ok)=>steps.Add(new(name,ok?"PASS":"BLOCKED"));
+        bool facts=false,replayed=false,product=false,hasProduct=false;
+        try
+        {
+            var before=Digest(path);
+            try
+            {
+                var request=requestZip==null?null:RequestReference.Read(requestZip);
+                var actual=LedgerReader.Read(path,request);
+                if(actual.Issues.Count!=0||(actual.RequestId!=null&&!actual.RequestVerified))
+                    throw new InvalidDataException("Original import or request verification failed.");
+                Add("ORIGINAL_IMPORT",true);
+                if(external)
+                {
+                    var saved=store.LoadExternal(id,customer);
+                    Add("SAVED_REPLAY",true);
+                    facts=actual.Native is NativePreview n&&SameNative(saved.Preview,n);
+                    if(facts){_=(saved with {Preview=actual.Native!}).Replay();replayed=true;}
+                }
+                else
+                {
+                    var saved=store.Load(id,customer);
+                    Add("SAVED_REPLAY",true);hasProduct=saved.BasisComparisons.Length>0;
+                    var prior=saved.Preview;
+                    Preview? rebuilt=null;
+                    if(prior.Bond is BondBasis bond)
+                    {
+                        facts=actual.Native is NativePreview n&&SameNative(bond.Source,n);
+                        if(facts)rebuilt=BondPreparation.Prepare(actual.Native!,bond.Code,bond.Amounts,true);
+                    }
+                    else if(prior.NativeEvidence is NativeProvenance evidence)
+                    {
+                        facts=actual.Native is NativePreview n&&SameNative(evidence.Source,n);
+                        if(facts)rebuilt=prior with {NativeEvidence=evidence with {Source=actual.Native!}};
+                    }
+                    else if(!prior.IsNativeSubset)
+                    {
+                        facts=actual.Native==null&&actual.RequestId==prior.RequestId&&actual.RequestVerified==prior.RequestVerified&&
+                            actual.Trades.SequenceEqual(prior.Trades)&&actual.References.SequenceEqual(prior.References);
+                        if(facts)rebuilt=actual;
+                    }
+                    // Older native snapshots without saved raw facts cannot be verified.
+                    if(rebuilt!=null)
+                    {
+                        _=(saved with {Preview=rebuilt}).Replay();replayed=true;product=hasProduct;
+                    }
+                }
+            }
+            finally{Add("ORIGINAL_UNCHANGED",before==Digest(path));}
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or FormatException or OverflowException or InvalidOperationException or NotSupportedException or Microsoft.Data.Sqlite.SqliteException or JsonException)
+        {steps.Add(new("ORIGINAL_PIPELINE","BLOCKED"));}
+        Add("SOURCE_FACTS_MATCH",facts);
+        steps.Add(new("REFERENCE_CALCULATION",replayed?"PASS":facts?"BLOCKED":"NOT_RUN"));
+        if(hasProduct)steps.Add(new("PRODUCT_BASIS_REPLAY",product?"PASS":"NOT_RUN"));
+        steps.Add(new("OPENING_AND_AMOUNT_EVIDENCE","NOT_RUN"));
+        steps.Add(new("TAX_ACCEPTANCE","NOT_RUN"));
+        steps.Add(new("PRINT_VISUAL","NOT_RUN"));
+        return new(steps);
+    }
     public static AcceptanceResult VerifySaved(WorkStore store,Guid id,string customer,bool external)
     {
         var steps=new List<AcceptanceStep>();

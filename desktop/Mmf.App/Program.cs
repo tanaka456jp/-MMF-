@@ -93,9 +93,24 @@ public sealed class MainWindow : Window
     }
     void SavedAcceptance(Guid id,string customer,bool external,Action back)
     {
-        Frame(5,"保存済み計算の検証","保存済みの入力・計算結果を再計算し、帳票モデルと合成Excel出力を確認します。税務上の正しさ・実印刷は別途確認が必要です。");
+        Frame(5,"保存済み計算の検証","原本台帳との照合、保存済み計算の再計算を行えます。期首取得費の根拠・税務上の正しさ・実印刷は別途確認が必要です。");
         var panel=new StackPanel();content.Content=panel;
         var output=new TextBox{IsReadOnly=true,MinHeight=220,TextWrapping=TextWrapping.Wrap};panel.Children.Add(output);
+        var useZip=new CheckBox{Content="共通台帳規格の依頼ZIPも照合する",Margin=new Thickness(0,8,0,4)};panel.Children.Add(useZip);
+        Action("原本台帳と保存計算を照合する",async ()=>{
+            var open=new OpenFileDialog{Filter="Excel (*.xlsx)|*.xlsx",CheckFileExists=true};
+            if(open.ShowDialog(this)!=true)return;
+            string? zip=null;
+            if(useZip.IsChecked==true)
+            {
+                var request=new OpenFileDialog{Filter="依頼ZIP (*.zip)|*.zip",CheckFileExists=true};
+                if(request.ShowDialog(this)!=true)return;zip=request.FileName;
+            }
+            actions.IsEnabled=false;useZip.IsEnabled=false;
+            try{output.Text=(await Task.Run(()=>LocalAcceptance.VerifyOriginal(workStore,id,customer,external,open.FileName,zip))).Text;}
+            catch(Exception){output.Text="原本照合を完了できませんでした。";}
+            finally{actions.IsEnabled=true;useZip.IsEnabled=true;}
+        },true);
         Action("保存済み計算を検証する",async ()=>{
             actions.IsEnabled=false;
             try{output.Text=(await Task.Run(()=>LocalAcceptance.VerifySaved(workStore,id,customer,external))).Text;}
