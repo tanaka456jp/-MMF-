@@ -4,6 +4,7 @@ internal static class VbaParityFixture
 {
     public static void Write()
     {
+        string N(decimal? n)=>n?.ToString("0.############################",CultureInfo.InvariantCulture)??"-";
         var day=new DateOnly(2025,1,6);
         void Run(string id,BasisProfile profile,Account account,string currency,int quote,int digits,Opening opening,
             params (int Offset,Kind Kind,decimal Qty,decimal Yen)[] input)
@@ -12,7 +13,7 @@ internal static class VbaParityFixture
             var rows=input.Select((x,i)=>new Trade("synthetic",currency,account,day.AddDays(x.Offset),x.Kind,x.Qty,x.Yen,x.Yen,null,"synthetic",12+i)
                 {Receipt=day.AddDays(x.Offset+2)}).Select(t=>new FxTable([]).Resolve(t)).ToArray();
             var result=VbaBasis.Run(key,opening,new BasisRule(profile,quote,digits){RequireVbaEvidence=true},rows);
-            string N(decimal? n)=>n?.ToString("0.############################",CultureInfo.InvariantCulture)??"-";
+
             for(int i=0;i<result.Rows.Count;i++)
             {
                 var row=result.Rows[i];
