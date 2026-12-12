@@ -593,3 +593,41 @@ try
     var crossingYears=BasisYears.Summarize(crossing,new(0,0,0),true);
     Check(crossingYears.Count==2&&crossingYears[0].AsOf==new DateOnly(2025,12,31)&&crossingYears[0].Quantity==0&&crossingYears[1].Quantity==300,"yearly receipt crosses year");
 }finally{if(Directory.Exists(roundedDir))Directory.Delete(roundedDir,true);}
+
+var zeroKey=parityKey.Security;
+var zeroPath=Path.Combine(Path.GetTempPath(),"mmf-zero-"+Guid.NewGuid()+".xlsx");
+try
+{
+    using(var wb=new XLWorkbook())
+    {
+        var ws=wb.AddWorksheet(zeroKey.Name);ws.Cell("A2").Value="synthetic｜USD｜fixture";
+        string[] heads=["約定日","取引区分","買付数量","買付単価","売付数量","外貨約定額","円貨約定額","受渡日","原本の金額欄","備考","出典PDF","PDF頁"];
+        for(int i=0;i<heads.Length;i++)ws.Cell(5,i+1).Value=heads[i];
+        var bal=wb.AddWorksheet("残高照合");string[] bh=["基準日","銘柄","通貨","期末数量（原本）","前期末数量","当期買付数量","当期売付数量"];
+        for(int i=0;i<bh.Length;i++)bal.Cell(5,i+1).Value=bh[i];
+        bal.Cell(6,1).Value=new DateTime(2026,12,31);bal.Cell(6,2).Value=zeroKey.Name;bal.Cell(6,3).Value="USD";
+        bal.Cell(6,4).Value=200;bal.Cell(6,5).Value=200;bal.Cell(6,6).Value=0;bal.Cell(6,7).Value=0;wb.SaveAs(zeroPath);
+    }
+    var zero=LedgerReader.Read(zeroPath);
+    Check(zero.Issues.Count==0&&zero.Trades.Count==0&&Scope.Keys(zero).SequenceEqual(new[]{zeroKey})&&zero.References.Single().NoTradeYear==2026,"zero trade legacy import and explicit balance");
+    var zp=AnnualContinuation.Prepare(basisWithRule,zero);
+    Check(zp.Selection.Start==new DateOnly(2026,1,1)&&zp.Selection.End==new DateOnly(2026,12,31)&&zp.Selection.Trades.Count==0,"zero trade annual scope");
+    var zdir=Path.Combine(Path.GetTempPath(),"mmf-zero-store-"+Guid.NewGuid());
+    try
+    {
+        var zstore=new WorkStore(Path.Combine(zdir,"fixture.sqlite"));var zparent=zstore.Save(basisWithRule);
+        var child=WorkSnapshot.Capture("basis-customer",zero,zp.Selection,zp.Openings,[],new Dictionary<(string,int),FxOverride>()).WithCarry(zparent.Id,zp.BasisCarryOpenings);
+        Check(child.Result.Accounts[0].Quantity==200&&child.Result.Accounts[0].YenCost==basisWithRule.Result.Accounts[0].YenCost&&child.BasisComparisons.Single().YenCost==266.68m,"zero year preserves both bases");
+        var saved=zstore.Save(child);var restored=zstore.Load(saved.Id,"basis-customer");
+        Check(restored.BasisComparisons.Single().Rows.Length==0&&restored.Result.Details.Count==0,"zero year replay");
+        var report=ReferenceReports.BuildComparison(restored.CustomerCode,restored.Start,restored.End,restored.Result.Accounts[0],restored.BasisComparisons.Single().Result(),restored.BasisCarryOpenings.Single());
+        Check(report.Pages[0].Rows.Single(x=>x[0]=="期首円貨取得費")[1]=="266.68","carried report correct rounded opening");
+        var yr=BasisYears.Summarize(restored.BasisComparisons.Single(),new(200,2,266.68m),true,restored.End);
+        Check(yr.Single().YenCost==266.68m&&yr.Single().Gain==0&&yr.Single().AsOf==new DateOnly(2026,12,31),"zero year summary");
+        var second=zero with {References=[zero.References.Single() with {NoTradeYear=2027,LastCheckpoint=new(2027,12,31)}]};
+        Check(AnnualContinuation.Prepare(restored,second).BasisCarryOpenings.Single().YenCost==266.68m,"zero year consecutive carry");
+    }finally{if(Directory.Exists(zdir))Directory.Delete(zdir,true);}
+    Reject(()=>Scope.Reconcile(zeroKey,[],[new(zeroKey,new(2026,12,31),200,null,0,0)]),"zero trade missing opening evidence rejected");
+    Reject(()=>Scope.Reconcile(zeroKey,[],[new(zeroKey,new(2026,12,31),200,200,1,1)]),"zero trade nonzero turnover rejected");
+    Reject(()=>Scope.Select(zero,new(2025,1,1),new(2025,12,31),[zeroKey]),"zero trade wrong year rejected");
+}finally{File.Delete(zeroPath);}

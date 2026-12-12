@@ -360,14 +360,15 @@ public sealed class MainWindow : Window
     {
         var p=preview!;
         Frame(2,"計算対象を選んでください","初期状態は全銘柄・全収録取引日です。必要に応じて期間と銘柄を絞り込みます。");
-        if(p.Trades.Count==0) { content.Content=new ListBox { ItemsSource=p.Issues }; Action("取引台帳を選び直す",Home,true); return; }
-        var start=new DatePicker { SelectedDate=selection?.Start.ToDateTime(TimeOnly.MinValue) ?? p.Trades.Min(t=>t.Date).ToDateTime(TimeOnly.MinValue), Width=170, HorizontalAlignment=HorizontalAlignment.Left };
-        var end=new DatePicker { SelectedDate=selection?.End.ToDateTime(TimeOnly.MinValue) ?? p.Trades.Max(t=>t.Date).ToDateTime(TimeOnly.MinValue), Width=170, HorizontalAlignment=HorizontalAlignment.Left };
+        if(Scope.Keys(p).Length==0) { content.Content=new ListBox { ItemsSource=p.Issues }; Action("取引台帳を選び直す",Home,true); return; }
+        var range=Scope.DateRange(p);
+        var start=new DatePicker { SelectedDate=selection?.Start.ToDateTime(TimeOnly.MinValue) ?? range.Start.ToDateTime(TimeOnly.MinValue), Width=170, HorizontalAlignment=HorizontalAlignment.Left };
+        var end=new DatePicker { SelectedDate=selection?.End.ToDateTime(TimeOnly.MinValue) ?? range.End.ToDateTime(TimeOnly.MinValue), Width=170, HorizontalAlignment=HorizontalAlignment.Left };
         var panel=new StackPanel();
         panel.Children.Add(new TextBlock { Text="開始日（この日の取引を含む）" }); panel.Children.Add(start);
         panel.Children.Add(new TextBlock { Text="終了日（この日の取引を含む）",Margin=new Thickness(0,12,0,0) }); panel.Children.Add(end);
         panel.Children.Add(new TextBlock { Text="対象銘柄",FontWeight=FontWeights.Bold,Margin=new Thickness(0,18,0,8) });
-        var boxes=p.Trades.GroupBy(t=>new SecurityKey(t.Security,t.Currency)).Select(g=>(g.Key, Box:new CheckBox { Content=g.Key.Name+"（"+g.Key.Currency+"）  "+g.Count()+"件",IsChecked=selection==null || selection.Keys.Contains(g.Key),Margin=new Thickness(0,5,0,5) })).ToArray();
+        var boxes=Scope.Keys(p).Select(k=>(Key:k,Box:new CheckBox{Content=k.Name+"（"+k.Currency+"）  "+p.Trades.Count(t=>t.Security==k.Name&&t.Currency==k.Currency)+"件",IsChecked=selection==null||selection.Keys.Contains(k),Margin=new Thickness(0,5,0,5)})).ToArray();
         foreach(var b in boxes) panel.Children.Add(b.Box);
         var error=new TextBlock { Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,10,0,0) }; panel.Children.Add(error);
         content.Content=panel;
@@ -435,6 +436,7 @@ public sealed class MainWindow : Window
     }
     void PendingFx()
     {
+        if(selection!.Trades.Count==0&&!demo){currentFx=new FxTable([]);savedQuotes=[];fxNotice="無取引のため為替換算不要です。";FxReview();return;}
         Frame(5,"期首入力の確認が完了しました","年次為替を確認し、原本照合済みMMFの丸め前参考計算へ進みます。申告用税務計算・保存は未完成です。");
         content.Content=new TextBlock { Text="入力は現在の画面内だけで保持しています。終了すると失われます。",TextWrapping=TextWrapping.Wrap };
         Action("年次為替を取得・確認する",()=>AcquireFx(),true); Action("期首入力に戻る",OpeningStep); Action("最初に戻る",Home);
@@ -670,7 +672,7 @@ public sealed class MainWindow : Window
         var output=new StackPanel();panel.Children.Add(output);
         var error=new TextBlock{Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap};panel.Children.Add(error);
         BasisResult? reportResult=null;
-        var reportButton=Action("比較帳票の印刷・Excel",()=>{if(reportResult!=null && selection!=null)try{var draft=reportCode.Text;ReportPreview(ReferenceReports.BuildComparison(draft,selection.Start,selection.End,account,reportResult),()=>ReferenceResults(result,draft,account.Key));}catch(System.IO.InvalidDataException ex){error.Text=ex.Message;}});reportButton.IsEnabled=false;
+        var reportButton=Action("比較帳票の印刷・Excel",()=>{if(reportResult!=null && selection!=null)try{var draft=reportCode.Text;ReportPreview(ReferenceReports.BuildComparison(draft,selection.Start,selection.End,account,reportResult,savedWork?.BasisCarryOpenings.SingleOrDefault(c=>c.Key==account.Key)),()=>ReferenceResults(result,draft,account.Key));}catch(System.IO.InvalidDataException ex){error.Text=ex.Message;}});reportButton.IsEnabled=false;
         var saveBasis=Action("商品別計算を顧客別保存",async ()=>{
             if(reportResult==null||selection==null||preview==null||confirm.IsChecked!=true)return;
             actions.IsEnabled=false;panel.IsEnabled=false;
@@ -724,10 +726,10 @@ public sealed class MainWindow : Window
             confirm.IsChecked=true;DisplayBasis(stored.Result());
             var carried=savedWork!.BasisCarryOpenings.SingleOrDefault(c=>c.Key==account.Key);
             var yearOpening=carried==null?account.Opening:account.Opening with {YenCost=carried.YenCost};
-            if(carried!=null){profile.IsEnabled=false;quote.IsEnabled=false;digits.IsEnabled=false;confirm.IsEnabled=false;saveBasis.IsEnabled=false;reportButton.IsEnabled=false;actions.Children.OfType<Button>().Single(b=>b.Content.ToString()=="商品別参考計算を実行").IsEnabled=false;}
+            if(carried!=null){profile.IsEnabled=false;quote.IsEnabled=false;digits.IsEnabled=false;confirm.IsEnabled=false;saveBasis.IsEnabled=false;actions.Children.OfType<Button>().Single(b=>b.Content.ToString()=="商品別参考計算を実行").IsEnabled=false;}
             output.Children.Add(new TextBlock{Text="年次参考集計（約定日基準）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,8,0,4)});
-            output.Children.Add(Grid(BasisYears.Summarize(stored,yearOpening,false),("基準日","AsOf"),("区分","Status"),("数量","Quantity"),("円貨簿価","YenCost"),("売却取得費","SaleCost"),("参考損益","Gain")));
-            if(stored.Rows.All(x=>x.Receipt.HasValue)){output.Children.Add(new TextBlock{Text="年次参考集計（受渡日基準）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,8,0,4)});output.Children.Add(Grid(BasisYears.Summarize(stored,yearOpening,true),("基準日","AsOf"),("区分","Status"),("数量","Quantity"),("円貨簿価","YenCost"),("売却取得費","SaleCost"),("参考損益","Gain")));}
+            output.Children.Add(Grid(BasisYears.Summarize(stored,yearOpening,false,selection?.End),("基準日","AsOf"),("区分","Status"),("数量","Quantity"),("円貨簿価","YenCost"),("売却取得費","SaleCost"),("参考損益","Gain")));
+            if(stored.Rows.All(x=>x.Receipt.HasValue)){output.Children.Add(new TextBlock{Text="年次参考集計（受渡日基準）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,8,0,4)});output.Children.Add(Grid(BasisYears.Summarize(stored,yearOpening,true,selection?.End),("基準日","AsOf"),("区分","Status"),("数量","Quantity"),("円貨簿価","YenCost"),("売却取得費","SaleCost"),("参考損益","Gain")));}
             error.Text="保存済み商品別比較を再計算照合済みです。";
         }
         Action("参考計算結果へ戻る",()=>ReferenceResults(result,reportCode.Text,account.Key));

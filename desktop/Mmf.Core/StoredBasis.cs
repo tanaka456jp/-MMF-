@@ -26,10 +26,14 @@ public record BasisYear(DateOnly AsOf,string Status,decimal Quantity,decimal Yen
 public static class BasisYears
 {
     // Explicit grouping convention, not a legal choice of recognition date.
-    public static IReadOnlyList<BasisYear> Summarize(StoredBasis basis,Opening opening,bool receipt)
+    public static IReadOnlyList<BasisYear> Summarize(StoredBasis basis,Opening opening,bool receipt,DateOnly? noTradeAsOf=null)
     {
         var result=new List<BasisYear>();var rows=basis.Rows;
-        if(rows.Length==0)return result;
+        if(rows.Length==0)
+        {
+            if(noTradeAsOf.HasValue)result.Add(new(noTradeAsOf.Value,"無取引・原本基準日",opening.Quantity,opening.YenCost,0,0));
+            return result;
+        }
         int year=rows[0].Date.Year;
         decimal q=opening.Quantity,y=opening.YenCost,gain=0,cost=0;
         DateOnly? last=null;

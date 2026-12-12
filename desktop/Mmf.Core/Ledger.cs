@@ -75,7 +75,7 @@ public static class LedgerReader
         if(LedgerExchange.HasReservedSheets(wb)) return LedgerExchange.Read(wb,expected);
         if(expected!=null) return new Preview([], ["依頼ZIPの納品台帳に共通規格がありません。再作成してください。"]);
         if(NativeLedger.Recognizes(wb)) return NativeLedger.Read(wb);
-        var trades = new List<Trade>(); var issues = new List<string>();
+        var trades = new List<Trade>(); var issues = new List<string>(); var catalog=new HashSet<SecurityKey>();
         foreach(var ws in wb.Worksheets)
         {
             if (Skip.Contains(ws.Name)) continue;
@@ -85,6 +85,7 @@ public static class LedgerReader
             var meta = ws.Cell("A2").GetString().Split('｜');
             if (ws.Cell("A2").HasFormula || meta.Length < 2 || (meta[1].Trim() != "USD" && meta[1].Trim() != "AUD"))
             { issues.Add("未対応の通貨・形式: " + ws.Name); continue; }
+            catalog.Add(new(ws.Name,meta[1].Trim()));
             var last = ws.LastRowUsed()?.RowNumber() ?? 5;
             if (last > 100005) throw new InvalidDataException("明細が上限を超えています。");
             for(int r=6;r<=last;r++)
@@ -119,7 +120,6 @@ public static class LedgerReader
                 { issues.Add(ws.Name + " " + r + "行：取引形式・口座・金額の確認が必要です。"); }
             }
         }
-        if(trades.Count==0) issues.Add("読み込める取引がありません。");
         var references = new List<QuantityReference>();
         if (wb.TryGetWorksheet("残高照合",out var balance))
         {
@@ -150,15 +150,22 @@ public static class LedgerReader
                     checkpoints.Add(new(key,DateOnly.FromDateTime(day),closing,prior,buys,sells));
                 }
                 if(issues.Count==0)
-                    foreach(var key in trades.Select(x=>new SecurityKey(x.Security,x.Currency)).Distinct())
+                    foreach(var key in catalog)
                     {
                         var points=checkpoints.Where(x=>x.Key==key).ToArray();
-                        if(points.Length==0) continue;
+                        if(points.Length==0)
+                        {
+                            if(!trades.Any(t=>t.Security==key.Name&&t.Currency==key.Currency))issues.Add(key.Name+"：無取引銘柄の原本残高照合がありません。");
+                            continue;
+                        }
                         try { references.Add(Scope.Reconcile(key,trades,points)); }
                         catch(InvalidDataException) { issues.Add(key.Name+"：原本残高と売買数量の照合が不一致です。"); }
                     }
             }
         }
+        if(trades.Count==0&&references.Count==0)issues.Add("読み込める取引・照合済み無取引銘柄がありません。");
+        if(catalog.Any(k=>!trades.Any(t=>t.Security==k.Name&&t.Currency==k.Currency)&&!references.Any(r=>r.Key==k&&r.NoTradeYear.HasValue)))
+            issues.Add("明細がない銘柄の原本残高確認が不足しています。");
         return new(trades,issues) { References=issues.Count==0?references:[] };
     }
 }

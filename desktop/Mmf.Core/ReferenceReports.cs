@@ -61,13 +61,15 @@ public static class ReferenceReports
         }
         return Book(customer,Period(start,end),"丸め前参考計算",pages);
     }
-    public static ReportBook BuildComparison(string customer,DateOnly start,DateOnly end,AccountSummary account,BasisResult result)
+    public static ReportBook BuildComparison(string customer,DateOnly start,DateOnly end,AccountSummary account,BasisResult result,BasisCarry? carry=null)
     {
         var key=account.Key.Security;var rule=result.Rule;
+        if(carry!=null&&(carry.Key!=account.Key||carry.Rule!=rule||carry.Quantity!=account.Opening.Quantity))throw new InvalidDataException("商品別帳票の引継ぎ情報が一致しません。");
+        var openingYen=carry?.YenCost??account.Opening.YenCost;
         var scope=account.AccountName+" / "+rule.Profile+" / 基準数量 "+rule.Quote+" / 小数 "+rule.Decimals+" 桁";
         var pages=new List<ReportPage>{
             new("商品別取得費・比較表",key.Name,key.Currency,scope,["項目","既存VBA方式の参考値"],[
-                ["期首数量",N(account.Opening.Quantity)],["期首円貨取得費",N(account.Opening.YenCost)],["期末数量",N(result.Quantity)],
+                ["期首数量",N(account.Opening.Quantity)],["期首円貨取得費",N(openingYen)],["期末数量",N(result.Quantity)],
                 ["期末円貨取得費",N(result.YenCost)],["基準数量あたり参考単価（円）",N(result.ClosingUnit)],
                 ["期間内売却取得費（円）",N(result.Rows.Sum(x=>x.SaleCost??0))],["期間内参考損益（円）",N(result.Rows.Sum(x=>x.Gain??0))]])};
         foreach(var chunk in result.Rows.Chunk(5))

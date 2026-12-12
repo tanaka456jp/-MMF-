@@ -28,7 +28,7 @@ public static class LocalAcceptance
             try
             {
                 var p=LedgerReader.Read(path,request);
-                Add("IMPORT",p.Native!=null||p.Trades.Count>0);
+                Add("IMPORT",p.Native!=null||Scope.Keys(p).Length>0);
                 Add("SOURCE_CHECK",p.Issues.Count==0&&(p.RequestId==null||p.RequestVerified));
                 if(p.Native is NativePreview n)
                 {
@@ -37,7 +37,7 @@ public static class LocalAcceptance
                 }
                 else
                 {
-                    Add("QUANTITY_CHECK",p.Trades.Count>0&&p.References.Count>0&&p.Trades.All(t=>p.References.Any(x=>x.Key==new SecurityKey(t.Security,t.Currency))));
+                    Add("QUANTITY_CHECK",Scope.Keys(p).Length>0&&Scope.Keys(p).All(k=>p.References.Any(x=>x.Key==k)));
                     Add("ORDINARY_CANDIDATES",p.Trades.Count>0&&p.Issues.Count==0);
                 }
             }
