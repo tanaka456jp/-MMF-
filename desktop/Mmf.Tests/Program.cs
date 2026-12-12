@@ -817,3 +817,27 @@ var incompleteUnit=GeneralUnitList.Build(basisPersistSnapshot).Single();
 Check(incompleteUnit.Unit==null&&incompleteUnit.YenCost==null&&incompleteUnit.Status=="商品別規則未保存","general unit list never substitutes raw value");
 var generalReport=ReferenceReports.BuildGeneralUnits(strictSnapshot);
 Check(generalReport.Pages.Count==1&&generalReport.Pages[0].Rows[0][2].Contains("単価 152")&&generalReport.Pages[0].Rows[0][2].Contains("基準数量 100"),"general unit report explicit quote");
+
+var layoutDir=Path.Combine(Path.GetTempPath(),"mmf-layout-"+Guid.NewGuid());
+Directory.CreateDirectory(layoutDir);
+try
+{
+    var layoutPage=new ReportPage("まとめ表","Synthetic","JPY","一般・特定",["項目","一般口座","特定口座"],[["数量","123456789012345.123456789","0"]]);
+    var layoutDetail=new ReportPage("明細","Synthetic","JPY","一般",["取引","金額","残高","出典"],
+        [["2025-01-06","100","100",string.Concat(Enumerable.Repeat("原本出典",25))+"\nENDMARK"]]);
+    var layoutBook=new ReportBook("synthetic","2025-01-01 ～ 2025-12-31","reference",[layoutPage,layoutDetail]);
+    var layoutFile=Path.Combine(layoutDir,"layout.xlsx");ReferenceReports.SaveExcel(layoutBook,layoutFile);
+    using(var wb=new XLWorkbook(layoutFile))
+    {
+        var s=wb.Worksheet("P001");
+        Check(s.Cell("B6").Style.Alignment.Horizontal==XLAlignmentHorizontalValues.Right&&s.Cell("B6").GetString()=="123456789012345.123456789","layout numeric right alignment exact text");
+        Check(s.Column(1).Width>s.Column(2).Width&&s.Cell("B6").Style.Font.FontSize==11,"layout wider label and increased font");
+        var detail=wb.Worksheet("P002");
+        Check(detail.Row(6).Height>105&&detail.Cell("D6").GetString().EndsWith("ENDMARK"),"layout long Japanese source wraps without truncation");
+    }
+    var excessive=layoutBook with {Pages=[layoutDetail with {Rows=[["2025-01-06","100","100",new string('原',4000)]]}]};
+    var rejectedPath=Path.Combine(layoutDir,"rejected.xlsx");
+    Reject(()=>ReferenceReports.SaveExcel(excessive,rejectedPath),"layout excessive page rejected");
+    Check(!File.Exists(rejectedPath),"layout failed export never publishes partial workbook");
+    Check(ReferenceReports.ProfileLabel(BasisProfile.GeneralMmf)=="外貨MMF・一般","layout Japanese profile");
+}finally{Directory.Delete(layoutDir,true);}

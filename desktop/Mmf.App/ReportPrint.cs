@@ -27,11 +27,13 @@ public static class ReportPrint
             void AddRow(string[] values,bool header)
             {
                 var grid=new Grid();
-                for(int c=0;c<values.Length;c++)grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+                var widths=ReferenceReports.ColumnWidths(values.Length);
+                for(int c=0;c<values.Length;c++)grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(widths[c],GridUnitType.Star)});
                 for(int c=0;c<values.Length;c++)
                 {
                     var cell=Text(values[c],12,header);cell.Margin=new Thickness(0);
                     if(header)cell.Foreground=Brushes.White;
+                    else if(ReferenceReports.NumericColumn(values.Length,c))cell.TextAlignment=TextAlignment.Right;
                     var border=new Border{Child=cell,BorderBrush=Brushes.LightGray,BorderThickness=new Thickness(.5),Padding=new Thickness(7),
                         Background=header?new SolidColorBrush(Color.FromRgb(24,51,78)):Brushes.White};
                     Grid.SetColumn(border,c);grid.Children.Add(border);

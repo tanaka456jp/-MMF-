@@ -11,6 +11,29 @@ public static class ReferenceReports
 {
     public static string N(decimal? x)=>x?.ToString("0.############################",CultureInfo.InvariantCulture)??"—";
     static string Day(DateOnly? d)=>d?.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)??"—";
+    public static string ProfileLabel(BasisProfile p)=>p switch {
+        BasisProfile.GeneralShares=>"株式・一般",
+        BasisProfile.GeneralFund10000=>"円建投信・一般",
+        BasisProfile.GeneralMmf=>"外貨MMF・一般",
+        BasisProfile.NomuraSpecificShares=>"野村株式・特定",
+        BasisProfile.NomuraSpecificMmf=>"野村外貨MMF・特定",
+        BasisProfile.SbiSpecificMmf=>"SBI外貨MMF・特定",
+        _=>throw new InvalidDataException("商品別規則が不正です。")};
+    public static double[] ColumnWidths(int cols)=>cols switch {
+        2=>[50,46],3=>[40,28,28],4=>[22,23,27,24],
+        _=>throw new InvalidDataException("帳票列数が不正です。")};
+    // Conservative estimate for explicit line breaks and wide Japanese glyphs.
+    // The Excel renderer is checked separately with real PDF output.
+    static double TextHeight(string value,double width,double fontSize,double minimum)
+    {
+        int capacity=Math.Max(4,(int)(width*0.72*10/fontSize));
+        int lines=value.Replace("\r\n","\n").Replace('\r','\n').Split('\n')
+            .Sum(line=>Math.Max(1,(line.Sum(ch=>ch<=127?1:2)+capacity-1)/capacity));
+        var height=Math.Max(minimum,lines*(fontSize+5)+10);
+        if(height>380)throw new InvalidDataException("帳票の出典・説明が長すぎます。原本情報を確認してください。");
+        return height;
+    }
+    public static bool NumericColumn(int count,int index)=>count is 2 or 3&&index>0;
     static string AccountName(Account a)=>a==Account.General?"一般口座":"特定口座";
     static string Period(DateOnly start,DateOnly end)
     {
@@ -66,7 +89,7 @@ public static class ReferenceReports
         var key=account.Key.Security;var rule=result.Rule;
         if(carry!=null&&(carry.Key!=account.Key||carry.Rule!=rule||carry.Quantity!=account.Opening.Quantity))throw new InvalidDataException("商品別帳票の引継ぎ情報が一致しません。");
         var openingYen=carry?.YenCost??account.Opening.YenCost;
-        var scope=account.AccountName+" / "+rule.Profile+" / 基準数量 "+rule.Quote+" / 小数 "+rule.Decimals+" 桁 / "+rule.ConversionLabel+(rule.RequireVbaEvidence?" / VBA入力条件確認":" / 比較条件");
+        var scope=account.AccountName+" / "+ProfileLabel(rule.Profile)+" / 基準数量 "+rule.Quote+" / 小数 "+rule.Decimals+" 桁 / "+rule.ConversionLabel+(rule.RequireVbaEvidence?" / VBA入力条件確認":" / 比較条件");
         var pages=new List<ReportPage>{
             new("商品別取得費・比較表",key.Name,key.Currency,scope,["項目","既存VBA方式の参考値"],[
                 ["期首数量",N(account.Opening.Quantity)],["期首円貨取得費",N(openingYen)],["期末数量",N(result.Quantity)],
@@ -132,11 +155,12 @@ public static class ReferenceReports
                 {
                     pageNumber++;
                     var ws=wb.AddWorksheet("P"+pageNumber.ToString("000",CultureInfo.InvariantCulture));
-                    int cols=page.Headers.Length;
+                    int cols=page.Headers.Length;var widths=ColumnWidths(cols);
+                    const double font=11;
                     void Banner(int row,string value,double height)
                     {
                         var range=ws.Range(row,1,row,cols);range.Merge();
-                        ws.Cell(row,1).Value=value;ws.Row(row).Height=height;
+                        ws.Cell(row,1).Value=value;ws.Row(row).Height=TextHeight(value,widths.Sum(),row==1?15:font,height);
                         range.Style.Alignment.WrapText=true;
                     }
                     Banner(1,ReportBook.Warning+" | "+page.Heading,30);
@@ -145,9 +169,10 @@ public static class ReferenceReports
                     Banner(4,book.Mode+" / "+page.Scope,40);
                     for(int i=0;i<cols;i++)
                     {
-                        ws.Column(i+1).Width=cols==4?24:cols==3?32:48;
+                        ws.Column(i+1).Width=widths[i];
                         ws.Cell(5,i+1).Value=page.Headers[i];
                     }
+                    ws.Row(5).Height=page.Headers.Select((value,i)=>TextHeight(value,widths[i],font,25)).Max();
                     var header=ws.Range(5,1,5,cols);header.Style.Fill.BackgroundColor=XLColor.FromHtml("#18334E");header.Style.Font.FontColor=XLColor.White;header.Style.Font.Bold=true;
                     for(int row=0;row<page.Rows.Length;row++)
                     {
@@ -155,17 +180,21 @@ public static class ReferenceReports
                         for(int c=0;c<cols;c++)
                         {
                             // Literal strings: preserve decimal precision, never interpret formula-like sources.
-                            ws.Cell(row+6,c+1).Value=page.Rows[row][c];
+                            var cell=ws.Cell(row+6,c+1);cell.Value=page.Rows[row][c];
+                            if(NumericColumn(cols,c))cell.Style.Alignment.Horizontal=XLAlignmentHorizontalValues.Right;
                         }
-                        ws.Row(row+6).Height=cols==4?105:34;
+                        ws.Row(row+6).Height=page.Rows[row].Select((value,i)=>TextHeight(value,widths[i],font,cols==4?76:30)).Max();
                     }
                     int last=5+page.Rows.Length;
-                    var data=ws.Range(1,1,last,cols);data.Style.Font.FontName="Yu Gothic UI";data.Style.Font.FontSize=10;
+                    var data=ws.Range(1,1,last,cols);data.Style.Font.FontName="Yu Gothic UI";data.Style.Font.FontSize=font;
                     data.Style.Alignment.WrapText=true;data.Style.Alignment.Vertical=XLAlignmentVerticalValues.Center;
                     ws.Range(1,1,1,cols).Style.Font.Bold=true;ws.Range(1,1,1,cols).Style.Font.FontSize=15;
                     ws.Range(6,1,last,cols).Style.Border.InsideBorder=XLBorderStyleValues.Thin;
                     ws.Range(6,1,last,cols).Style.Border.OutsideBorder=XLBorderStyleValues.Thin;
                     Banner(last+1,"検証用・申告不可 / 数値は精度保持の文字列 / "+pageNumber+" / "+book.Pages.Count,28);
+                    // Reject extreme pages rather than shrink a dense page to illegible print.
+                    if(Enumerable.Range(1,last+1).Sum(r=>ws.Row(r).Height)>850)
+                        throw new InvalidDataException("帳票の文字量が多いためA4で判読可能な範囲を超えます。対象銘柄・原本出典を確認してください。");
                     ws.PageSetup.PaperSize=XLPaperSize.A4Paper;
                     ws.PageSetup.PageOrientation=XLPageOrientation.Portrait;
                     ws.PageSetup.FitToPages(1,1);
