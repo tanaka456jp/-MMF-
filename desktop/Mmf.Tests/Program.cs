@@ -864,3 +864,13 @@ Check(LocalAcceptance.CompareExpected(roundingSnapshot with {BasisComparisons=[]
 var expectedParity=new ExpectedBasis(parityKey,basisWithRule.Start,basisWithRule.End,parityDay.AddDays(1),false,100,2,200,266.68m,133.34m,133.34m,16.66m);
 Check(LocalAcceptance.CompareExpected(basisWithRule,expectedParity,true).Steps.Any(x=>x.Check=="INDEPENDENT_VALUES_MATCH"&&x.Status=="PASS"),"independent sale cost and gain exact");
 Check(LocalAcceptance.CompareExpected(basisWithRule,expectedParity with {Gain=16.65m},true).Steps.Any(x=>x.Check=="EXPECTED_GAIN"&&x.Status=="BLOCKED"),"independent gain mismatch");
+
+using(var sqliteSecurityConnection=new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:"))
+{
+    sqliteSecurityConnection.Open();
+    using var cmd=sqliteSecurityConnection.CreateCommand();
+    cmd.CommandText="SELECT sqlite_version()";
+    var nativeVersion=Convert.ToString(cmd.ExecuteScalar(),System.Globalization.CultureInfo.InvariantCulture);
+    Check(Version.TryParse(nativeVersion,out var parsedNativeVersion)&&parsedNativeVersion>=new Version(3,53,3),"SQLite actual native version security floor");
+    Console.WriteLine("MMF_SQLITE_NATIVE_VERSION="+nativeVersion);
+}
