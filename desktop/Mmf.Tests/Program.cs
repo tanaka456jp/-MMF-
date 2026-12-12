@@ -510,3 +510,21 @@ try
     Check(comparisonBook.Mode.Contains("丸め比較") && comparisonBook.Pages[0].Rows.Any(x=>x[1]=="133.34"),"report comparison isolated");
     Reject(()=>ReferenceReports.Build("",refSelection.Start,refSelection.End,referenceResult),"report customer required");
 }finally{Directory.Delete(reportDir,true);}
+
+var unifiedDir=Path.Combine(Path.GetTempPath(),"mmf-unified-"+Guid.NewGuid());
+try
+{
+    var unified=new WorkStore(Path.Combine(unifiedDir,"fixture.sqlite"));
+    var normal=unified.Save(WorkSnapshot.Capture("customer-A",refPreview,refSelection,refOpen,[new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)],refOverrides));
+    var externalSnapshot=ExternalSnapshot.Capture("customer-B",externalPreview,"X",g0,new(0,0,0),externalInputs,true);
+    var externalSaved=unified.SaveExternal(externalSnapshot);
+    var history=unified.History();
+    Check(history.Count==2&&history.Single(x=>x.Id==normal.Id).Special==false&&history.Single(x=>x.Id==externalSaved.Id).Special,"unified history typed identity");
+    Check(history.Single(x=>x.Special).CustomerCode=="customer-B"&&history.Single(x=>!x.Special).CustomerCode=="customer-A","unified customer isolation");
+    var externalBook=ReferenceReports.BuildExternal(externalSnapshot);
+    Check(externalBook.Pages.Count==2&&externalBook.Pages[0].Rows.Single(x=>x[0]=="期末円貨取得費")[1]=="5000","external report balances");
+    Check(externalBook.Pages[1].Rows[0][3].Contains("confirmed external record")&&externalBook.Pages[1].Rows[0][2].Contains("損益 —"),"external report evidence and no transfer gain");
+    var externalFile=Path.Combine(unifiedDir,"external.xlsx");ReferenceReports.SaveExcel(externalBook,externalFile);
+    using var externalWb=new XLWorkbook(externalFile);
+    Check(externalWb.Worksheets.Count==2&&externalWb.Worksheet("P002").Cell("D6").GetString().Contains("confirmed external record"),"external report Excel evidence");
+}finally{if(Directory.Exists(unifiedDir))Directory.Delete(unifiedDir,true);}

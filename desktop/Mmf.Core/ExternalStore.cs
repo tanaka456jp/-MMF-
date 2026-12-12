@@ -66,3 +66,15 @@ public sealed partial class WorkStore
         return snapshot;
     }
 }
+
+public record HistoryEntry(Guid Id,string CustomerCode,bool Special,string Security,string SavedAt,string Start,string End,int Trades)
+{
+    public string Category=>Special?"外部入出庫":"通常・債券";
+}
+public sealed partial class WorkStore
+{
+    public IReadOnlyList<HistoryEntry> History()
+        =>List().Select(x=>new HistoryEntry(x.Id,x.CustomerCode,false,"複数銘柄可",x.SavedAt,x.Start,x.End,x.Trades))
+        .Concat(ListExternal().Select(x=>new HistoryEntry(x.Id,x.CustomerCode,true,x.Security,x.SavedAt,x.Start,x.End,x.Trades)))
+        .OrderByDescending(x=>x.SavedAt,StringComparer.Ordinal).ThenBy(x=>x.Id).ToArray();
+}

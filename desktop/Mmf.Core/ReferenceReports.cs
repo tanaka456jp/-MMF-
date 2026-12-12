@@ -79,6 +79,33 @@ public static class ReferenceReports
         }
         return Book(customer,Period(start,end),"既存VBA商品別丸め比較・通常参考計算とは別",pages);
     }
+    public static ReportBook BuildExternal(ExternalSnapshot snapshot)
+    {
+        var result=snapshot.Replay();var g=result.Result.General;var s=result.Result.Specific;
+        string[] Line(string label,decimal? a,decimal? b)=>[label,N(a),N(b)];
+        decimal Gain(Account account)=>result.Result.Details.Where(x=>x.Event is OrdinaryEvent e&&e.Trade.Account==account).Sum(x=>x.Gain??0);
+        decimal Sold(Account account)=>result.Result.Details.Where(x=>x.Event is OrdinaryEvent e&&e.Trade.Account==account).Sum(x=>x.SaleCost??0);
+        var pages=new List<ReportPage>{new("外部入出庫・口座別まとめ表",result.Key.Name,"JPY","確認済み外部移管を含む参考値",
+            ["項目","一般口座","特定口座"],[
+                Line("期首数量",snapshot.General.Quantity,snapshot.Specific.Quantity),Line("期首円貨取得費",snapshot.General.YenCost,snapshot.Specific.YenCost),
+                Line("期末数量",g.Quantity,s.Quantity),Line("期末円貨取得費",g.YenCost,s.YenCost),
+                Line("1数量単位あたり参考単価（円）",g.Quantity==0?null:g.YenCost/g.Quantity,s.Quantity==0?null:s.YenCost/s.Quantity),
+                Line("期間内売却取得費（円）",Sold(Account.General),Sold(Account.Specific)),Line("期間内参考損益（円）",Gain(Account.General),Gain(Account.Specific))])};
+        foreach(var chunk in result.Result.Details.Chunk(4))
+        {
+            pages.Add(new("外部入出庫・取引明細",result.Key.Name,"JPY","一般・特定口座",["取引日・口座","取引数量・金額","残高・参考損益","原本・確認根拠"],
+                chunk.Select(x=>{
+                    var e=x.Event;string label,amount,evidence;
+                    if(e is ExternalTransferEvent t)
+                    {label=(t.Incoming?"外部入庫":"外部出庫")+" / "+AccountName(t.Account);amount="数量 "+N(t.Quantity)+"\n引継簿価 "+N(t.YenCost);evidence=t.LegEvidence+"\n取得費："+t.Evidence+"\n相手側："+t.CounterpartyEvidence;}
+                    else if(e is OrdinaryEvent o)
+                    {label=o.Trade.KindName+" / "+o.Trade.AccountName;amount="数量 "+N(o.Trade.Quantity)+"\n円貨 "+N(o.Trade.Yen);evidence=o.Evidence;}
+                    else throw new InvalidDataException("未対応の帳票イベントです。");
+                    return new[]{Day(e.Date)+"\n"+label+"\n行 "+e.Sequence,amount,"一般 "+N(x.General.Quantity)+" / "+N(x.General.YenCost)+"\n特定 "+N(x.Specific.Quantity)+" / "+N(x.Specific.YenCost)+"\n売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain),evidence};
+                }).ToArray()));
+        }
+        return Book(snapshot.CustomerCode,Period(result.Start,result.End),"外部入出庫を含む丸め前参考計算",pages);
+    }
     public static void SaveExcel(ReportBook book,string path)
     {
         if(!string.Equals(Path.GetExtension(path),".xlsx",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException(".xlsxを指定してください。");

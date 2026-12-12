@@ -21,7 +21,7 @@ public sealed class MainWindow : Window
     readonly TextBlock progress = new() { FontSize=15, Foreground=Brushes.White, Margin=new Thickness(28,14,20,14) };
     readonly TextBlock title = new() { FontSize=27, FontWeight=FontWeights.SemiBold, Margin=new Thickness(0,0,0,8), TextWrapping=TextWrapping.Wrap };
     readonly TextBlock guide = new() { FontSize=15, TextWrapping=TextWrapping.Wrap, Margin=new Thickness(0,0,0,20) };
-    readonly WrapPanel actions = new() { Orientation=Orientation.Horizontal, Margin=new Thickness(0,18,0,0) };
+    readonly WrapPanel actions = new() { Orientation=Orientation.Horizontal, Margin=new Thickness(0) };
     readonly ContentControl content = new();
     Preview? preview; bool demo;
     Selection? selection;
@@ -44,8 +44,9 @@ public sealed class MainWindow : Window
         var dock=new DockPanel(); var header=new Border { Background=new SolidColorBrush(Color.FromRgb(23,45,71)), Child=progress };
         DockPanel.SetDock(header,Dock.Top); dock.Children.Add(header);
         var scroll=new ScrollViewer { VerticalScrollBarVisibility=ScrollBarVisibility.Auto, Content=body };
-        dock.Children.Add(scroll); Content=dock;
-        body.Children.Add(title); body.Children.Add(guide); body.Children.Add(content); body.Children.Add(actions);
+        var footer=new Border{Child=actions,Background=Brushes.White,Padding=new Thickness(24,8,24,12),BorderBrush=Brushes.LightGray,BorderThickness=new Thickness(0,1,0,0)};
+        DockPanel.SetDock(footer,Dock.Bottom);dock.Children.Add(footer);dock.Children.Add(scroll); Content=dock;
+        body.Children.Add(title); body.Children.Add(guide); body.Children.Add(content);
         Home();
     }
     void Frame(int stage,string heading,string help)
@@ -55,17 +56,17 @@ public sealed class MainWindow : Window
     }
     Button Action(string label, Action run, bool primary=false)
     {
-        var b=new Button { Content=label, Padding=new Thickness(22,12,22,12), Margin=new Thickness(0,0,12,0), FontWeight=FontWeights.SemiBold,
+        var b=new Button { Content=label, Padding=new Thickness(22,12,22,12), Margin=new Thickness(0,0,8,6), FontWeight=FontWeights.SemiBold,
             Background=primary?new SolidColorBrush(Color.FromRgb(26,91,155)):Brushes.White, Foreground=primary?Brushes.White:Brushes.Black, MinHeight=44 };
         b.Click+=(_,_)=>run(); actions.Children.Add(b); return b;
     }
     void Home()
     {
         preview=null; demo=false; selection=null; openings.Clear(); requestZip=null; fxOverrides.Clear(); currentFx=null; fxNotice=""; customerCode=""; savedQuotes=[]; savedWorkId=null; continuationParent=null; savedWork=null;
-        Frame(1,"まず、取引台帳を選択してください","Excel原本は変更しません。読み込んだ銘柄・口座・明細を次の画面で確認できます。");
-        content.Content=new TextBlock { Text="対応：共通台帳規格1.0、旧MMF形式 .xlsx、全銘柄形式（通常取引の参考計算候補）\n特殊取引・申告用計算・印刷は開発中。参考計算結果はローカル保存できます。原本照合済みMMFの丸め前参考計算に対応。全銘柄形式は一部の通常取引のみ参考計算に対応します。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
+        Frame(1,"何から始めますか？","新規計算は取引台帳を選び、継続作業は保存履歴を開きます。台帳がない場合はChatGPT依頼ZIPを作成できます。");
+        content.Content=new TextBlock { Text="対応：共通台帳規格1.0、旧MMF形式 .xlsx、全銘柄形式（通常取引の参考計算候補）\n通常売買・確認済み円建て外部入出庫・外国債券の参考計算、ローカル保存、A4帳票に対応。申告用の確定計算ではありません。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
         Action("取引台帳を選ぶ",Choose,true); Action("ChatGPTで取引台帳を作成する",RequestPack); Action("サンプルで操作を試す",()=>{ demo=true; preview=new(Demo.Trades(),[]); ScopeStep(); });
-        Action("保存履歴を開く",SavedList);Action("特殊取引の保存履歴",ExternalSavedList);
+        Action("保存履歴を開く（通常・特殊）",SavedList);
     }
 
     void RequestPack()
@@ -282,30 +283,8 @@ public sealed class MainWindow : Window
             catch(Exception ex) when(ex is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="保存できませんでした。保存先・入力内容を確認してください。";}
             finally{actions.IsEnabled=true;}
         },true);
+        Action("A4まとめ表・明細／Excel",()=>{try{ReportPreview(ReferenceReports.BuildExternal(snapshot),()=>ExternalResults(snapshot));}catch(System.IO.InvalidDataException ex){status.Text=ex.Message;}});
         Action("確認入力へ戻る",()=>ExternalInput(snapshot.Preview,snapshot.Code,snapshot));Action("最初に戻る",Home);
-    }
-
-    async void ExternalSavedList()
-    {
-        Frame(1,"特殊取引の保存履歴","顧客・銘柄・対象期間を確認して復元します。通常計算の履歴とは分けて管理します。");
-        try
-        {
-            var items=await Task.Run(()=>workStore.ListExternal());
-            var panel=new StackPanel();var filter=new TextBox{MaxLength=80,Margin=new Thickness(0,0,0,8)};
-            panel.Children.Add(new TextBlock{Text="顧客識別コードで絞り込み"});panel.Children.Add(filter);
-            var list=Grid(items,("顧客コード","CustomerCode"),("銘柄","Security"),("開始日","Start"),("終了日","End"),("件数","Trades"),("保存日時 UTC","SavedAt"));list.SelectionMode=DataGridSelectionMode.Single;panel.Children.Add(list);content.Content=panel;
-            filter.TextChanged+=(_,_)=>list.ItemsSource=items.Where(x=>x.CustomerCode.Contains(filter.Text,StringComparison.OrdinalIgnoreCase)).ToArray();
-            var open=Action("選択履歴を復元する",async ()=>{
-                if(list.SelectedItem is not SavedExternal item)return;
-                if(MessageBox.Show(this,"顧客："+item.CustomerCode+"\n銘柄："+item.Security+"\n復元しますか？","顧客確認",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
-                Frame(1,"特殊取引履歴を復元しています","保存時点の入力・原本照合情報で再計算します。原本ファイル自体の再照合ではありません。");
-                try{var snapshot=await Task.Run(()=>workStore.LoadExternal(item.Id,item.CustomerCode));ExternalResults(snapshot);}
-                catch(Exception ex) when(ex is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException or System.Text.Json.JsonException){Frame(1,"復元できませんでした","保存情報の整合性を確認してください。");Action("履歴に戻る",ExternalSavedList,true);Action("最初に戻る",Home);}
-            },true);open.IsEnabled=false;list.SelectionChanged+=(_,_)=>open.IsEnabled=list.SelectedItem is SavedExternal;
-            Action("最初に戻る",Home);
-        }
-        catch(Exception ex) when(ex is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or ArgumentException or Microsoft.Data.Sqlite.SqliteException)
-        {Frame(1,"特殊取引履歴を読み込めませんでした","ローカル保存先を確認してください。");Action("最初に戻る",Home,true);}
     }
 
     void NativeCandidates(NativePreview p)
@@ -553,23 +532,24 @@ public sealed class MainWindow : Window
 
     async void SavedList()
     {
-        Frame(1,"保存履歴を開く","顧客識別コードと対象期間を確認し、復元する履歴を選んでください。保存時点の入力・為替で再計算します。");
+        Frame(1,"保存履歴を開く","通常・債券と外部入出庫を一つの一覧から選べます。顧客・種類・期間を確認して復元してください。");
         try
         {
-            var items=await Task.Run(()=>workStore.List());
+            var items=await Task.Run(()=>workStore.History());
             var panel=new StackPanel();
             var filter=new TextBox{Width=240,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,4,0,8)};
             panel.Children.Add(new TextBlock{Text="顧客識別コードで絞り込み"});panel.Children.Add(filter);
-            var list=Grid(items,("顧客コード","CustomerCode"),("保存日時 UTC","SavedAt"),("開始日","Start"),("終了日","End"),("取引件数","Trades"));
+            var list=Grid(items,("顧客コード","CustomerCode"),("種類","Category"),("銘柄","Security"),("保存日時 UTC","SavedAt"),("開始日","Start"),("終了日","End"),("取引件数","Trades"));
             list.SelectionMode=DataGridSelectionMode.Single;panel.Children.Add(list);content.Content=panel;
             filter.TextChanged+=(_,_)=>list.ItemsSource=items.Where(x=>x.CustomerCode.Contains(filter.Text,StringComparison.OrdinalIgnoreCase)).ToArray();
             var status=new TextBlock{Text=items.Count==0?"保存履歴がありません。":"",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,0)};panel.Children.Add(status);
             var open=Action("選択した履歴を復元する",async ()=>{
-                if(list.SelectedItem is not SavedWork item)return;
-                if(MessageBox.Show(this,"顧客："+item.CustomerCode+"\n対象期間："+item.Start+" ～ "+item.End+"\nこの保存履歴を開きますか？","顧客確認",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+                if(list.SelectedItem is not HistoryEntry item)return;
+                if(MessageBox.Show(this,"顧客："+item.CustomerCode+"\n種類："+item.Category+" / "+item.Security+"\n対象期間："+item.Start+" ～ "+item.End+"\nこの保存履歴を開きますか？","顧客確認",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
                 Frame(1,"保存履歴を復元しています","保存データの整合性と再計算結果を確認しています。");
                 try
                 {
+                    if(item.Special){var ext=await Task.Run(()=>workStore.LoadExternal(item.Id,item.CustomerCode));ExternalResults(ext);return;}
                     var snapshot=await Task.Run(()=>workStore.Load(item.Id,item.CustomerCode));
                     var result=snapshot.Replay();
                     savedWork=snapshot;savedWorkId=item.Id;continuationParent=snapshot.PreviousWorkId;
@@ -583,7 +563,7 @@ public sealed class MainWindow : Window
                 {Frame(1,"保存履歴を復元できませんでした","保存データの整合性または規格を確認してください。");Action("保存履歴へ戻る",SavedList,true);Action("最初に戻る",Home);}
             },true);
             open.IsEnabled=false;
-            list.SelectionChanged+=(_,_)=>open.IsEnabled=list.SelectedItem is SavedWork;
+            list.SelectionChanged+=(_,_)=>open.IsEnabled=list.SelectedItem is HistoryEntry;
             Action("最初に戻る",Home);
         }
         catch(Exception ex) when(ex is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or ArgumentException or Microsoft.Data.Sqlite.SqliteException)
@@ -617,10 +597,11 @@ public sealed class MainWindow : Window
         Action("計算結果へ戻る",back);
     }
 
-    void BasisComparison(ReferenceResult result,AccountSummary account)
+    void BasisComparison(ReferenceResult result,AccountSummary account,string? draftCode=null)
     {
         Frame(5,"既存VBAの商品別取得費との比較",account.Security+" / "+account.AccountName+"。既存VBA規則の再現試験です。申告不可。商品・証券会社・口数単位を原本で確認してください。");
         var panel=new StackPanel();content.Content=panel;
+        var reportCode=new TextBox{Text=draftCode??customerCode,MaxLength=80,IsReadOnly=customerCode.Length>0};panel.Children.Add(new TextBlock{Text="顧客識別コード（帳票用）"});panel.Children.Add(reportCode);
         var profiles=account.Key.Account==Account.General
             ?new[]{BasisProfile.GeneralShares,BasisProfile.GeneralFund10000,BasisProfile.GeneralMmf}
             :new[]{BasisProfile.NomuraSpecificShares,BasisProfile.NomuraSpecificMmf,BasisProfile.SbiSpecificMmf};
@@ -645,7 +626,7 @@ public sealed class MainWindow : Window
         var output=new StackPanel();panel.Children.Add(output);
         var error=new TextBlock{Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap};panel.Children.Add(error);
         BasisResult? reportResult=null;
-        var reportButton=Action("比較帳票の印刷・Excel",()=>{if(reportResult!=null && selection!=null)ReportPreview(ReferenceReports.BuildComparison(customerCode,selection.Start,selection.End,account,reportResult),()=>BasisComparison(result,account));});reportButton.IsEnabled=false;
+        var reportButton=Action("比較帳票の印刷・Excel",()=>{if(reportResult!=null && selection!=null)try{var draft=reportCode.Text;ReportPreview(ReferenceReports.BuildComparison(draft,selection.Start,selection.End,account,reportResult),()=>ReferenceResults(result,draft,account.Key));}catch(System.IO.InvalidDataException ex){error.Text=ex.Message;}});reportButton.IsEnabled=false;
         Action("商品別参考計算を実行",()=>{
             output.Children.Clear();error.Text="";reportResult=null;reportButton.IsEnabled=false;
             try
@@ -654,16 +635,16 @@ public sealed class MainWindow : Window
                     throw new System.IO.InvalidDataException("規則・単価単位・確認欄を入力してください。");
                 var input=result.Details.Where(x=>x.Security==account.Security&&x.Currency==account.Currency&&x.Fx.Trade.Account==account.Key.Account).Select(x=>x.Fx);
                 var calculated=VbaBasis.Run(account.Key,account.Opening,new(profiles[profile.SelectedIndex],q,d),input);
-                reportResult=calculated;reportButton.IsEnabled=customerCode.Length>0 && selection!=null;
+                reportResult=calculated;reportButton.IsEnabled=selection!=null;
                 output.Children.Add(new TextBlock{Text=$"基準数量 {q} あたりの期末参考単価：{calculated.ClosingUnit?.ToString()??"残高なし"} 円 / 円貨取得費 {calculated.YenCost} 円",FontWeight=FontWeights.Bold,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,6)});
                 output.Children.Add(Grid(calculated.Rows,("約定日","Date"),("受渡日","Receipt"),("取引","Kind"),("円貨額","YenAmount"),("譲渡単価","SaleUnit"),("譲渡取得費","SaleCost"),("参考損益","Gain"),("残高数量","Quantity"),("円貨簿価","YenCost")));
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException){error.Text=ex.Message;}
         },true);
-        Action("参考計算結果へ戻る",()=>ReferenceResults(result));
+        Action("参考計算結果へ戻る",()=>ReferenceResults(result,reportCode.Text,account.Key));
     }
 
-    void ReferenceResults(ReferenceResult result)
+    void ReferenceResults(ReferenceResult result,string? draftCode=null,AccountKey? selectedKey=null)
     {
         Frame(5,"参考取得費の計算結果","申告不可：移動平均法の丸め前参考値です。一般・特定を別表示します。税務丸め・特殊取引は限定対応です。参考計算結果の保存・A4帳票出力ができます。銘柄を選ぶとその銘柄のみ出力します。");
         var panel=new StackPanel();
@@ -682,17 +663,18 @@ public sealed class MainWindow : Window
         content.Content=panel;
 
         panel.Children.Add(new TextBlock{Text="顧客識別コード（氏名等ではなく事務所内の管理番号を推奨）",Margin=new Thickness(0,12,0,4)});
-        var code=new TextBox{Text=customerCode,MaxLength=80,Width=250,HorizontalAlignment=HorizontalAlignment.Left,IsReadOnly=continuationParent!=null || customerCode.Length>0};panel.Children.Add(code);
+        var code=new TextBox{Text=draftCode??customerCode,MaxLength=80,Width=250,HorizontalAlignment=HorizontalAlignment.Left,IsReadOnly=continuationParent!=null || customerCode.Length>0};panel.Children.Add(code);
         var saveStatus=new TextBlock{Text="保存先：このPCのローカルデータベース。暗号化なし。保存ごとに新しい履歴を作成します。",TextWrapping=TextWrapping.Wrap};panel.Children.Add(saveStatus);
         var saveButton=new Button{Content="顧客別に保存する",HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(12,8,12,8),Margin=new Thickness(0,6,0,0)};
         panel.Children.Add(saveButton);
-        var compare=Action("選択口座の商品別丸めを比較",()=>{if(accounts.SelectedItem is AccountSummary a)BasisComparison(result,a);});compare.IsEnabled=false;
+        var compare=Action("選択口座の商品別丸めを比較",()=>{if(accounts.SelectedItem is AccountSummary a)BasisComparison(result,a,code.Text);});compare.IsEnabled=false;
         accounts.SelectionChanged+=(_,_)=>compare.IsEnabled=accounts.SelectedItem is AccountSummary && preview?.Bond==null && continuationParent==null;
         Action("A4まとめ表・明細／Excel",()=>{
             try
             {
                 var chosen=(accounts.SelectedItem as AccountSummary)?.Key.Security;
-                ReportPreview(ReferenceReports.Build(code.Text,selection!.Start,selection.End,result,chosen),()=>ReferenceResults(result));
+                var draft=code.Text;var selected=(accounts.SelectedItem as AccountSummary)?.Key;
+                ReportPreview(ReferenceReports.Build(draft,selection!.Start,selection.End,result,chosen),()=>ReferenceResults(result,draft,selected));
             }
             catch(System.IO.InvalidDataException ex){saveStatus.Text=ex.Message;}
         });
@@ -712,7 +694,8 @@ public sealed class MainWindow : Window
             {saveStatus.Text="保存できませんでした。顧客コード・保存先・計算内容を確認してください。";}
             finally{saveButton.IsEnabled=true;actions.IsEnabled=true;code.IsReadOnly=continuationParent!=null || customerCode.Length>0;}
         };
-        Action("為替確認に戻る",FxReview,true);Action("期首入力に戻る",OpeningStep);Action("最初に戻る",Home);
+        if(selectedKey!=null)accounts.SelectedItem=result.Accounts.SingleOrDefault(x=>x.Key==selectedKey);
+        Action("為替確認に戻る",FxReview);Action("期首入力に戻る",OpeningStep);Action("最初に戻る",Home);
     }
 
     void Results()
@@ -738,5 +721,13 @@ public sealed class MainWindow : Window
         Click(1); if(step!=3) throw new InvalidOperationException();
         Click(1); if(step!=2) throw new InvalidOperationException();
         Click(1); if(step!=1) throw new InvalidOperationException();
+        if(actions.Children.OfType<Button>().Count(b=>b.Content.ToString()!.Contains("保存履歴"))!=1)throw new InvalidOperationException("history entry");
+        var sample=new ReportBook("smoke","2025-01-01 ～ 2025-12-31","reference",
+            [new("まとめ表","Synthetic","JPY","一般・特定",["項目","一般口座","特定口座"],[["数量","100","0"],["円貨取得費","10000","0"]])]);
+        var doc=ReportPrint.Create(sample);
+        if(doc.Pages.Count!=1||Math.Abs(doc.DocumentPaginator.PageSize.Width-793.7)>1)throw new InvalidOperationException("A4 layout");
+        ReportPreview(sample,Home);
+        if(step!=5||actions.Children.Count!=3||!((Button)actions.Children[0]).IsEnabled)throw new InvalidOperationException("report preview");
+        Click(2);if(step!=1)throw new InvalidOperationException("report back");
     }
 }
