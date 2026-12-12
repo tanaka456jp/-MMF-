@@ -1,0 +1,858 @@
+using Mmf.Core;
+using ClosedXML.Excel;
+static void Check(bool value,string name) { if(!value) throw new Exception(name); Console.WriteLine("PASS "+name); }
+static void Reject(Action a,string name) { try { a(); } catch(InvalidDataException) { Check(true,name); return; } throw new Exception(name); }
+if(args.Length==1 && args[0]=="--vba-parity-fixture"){VbaParityFixture.Write();return;}
+if(args.Length==2 && args[0]=="--print-fixture"){PrintFixture.Write(args[1]);return;}
+if(args.Length==2 && args[0]=="--audit-fixture"){AuditFixture.Write(args[1]);return;}
+if(args.Length==3 && args[0]=="--make-exchange-fixture")
+{
+    File.WriteAllText(args[1],"synthetic source only\n");
+    LedgerExchange.CreatePackage(args[2],[args[1]]);
+    return;
+}
+if(args.Length==3 && args[0]=="--verify-exchange-fixture")
+{
+    var p=LedgerReader.Read(args[1],RequestReference.Read(args[2]));
+    Check(p.RequestVerified && p.Issues.Count==0 && p.Trades.Count==1 && p.References.Count==1 && p.Trades[0].Quantity==100 && p.Trades[0].Yen==null,"Python generated workbook imported by C#");
+    return;
+}
+
+var trades=Demo.Trades();
+var general=Calculator.Calculate(new(0,0,0),trades.Take(3));
+Check(general[0].YenCost==15000 && general[1].YenCost==16510,"buy reinvest");
+Check(general[2].Quantity==90 && general[2].SaleCost==16510m*20/110 && general[2].Gain==2980-general[2].SaleCost,"sale");
+Check(Calculator.Calculate(new(0,0,0),trades.Skip(3))[0].Quantity==50,"specific");
+Reject(()=>Calculator.Calculate(new(0,0,0),trades),"mixed account rejected");
+Reject(()=>Calculator.Calculate(new(0,0,0),[trades[2]]),"negative rejected");
+Reject(()=>Calculator.Calculate(new(0,0,0),[trades[0] with {Rate=null}]),"missing fx rejected");
+Reject(()=>Calculator.Calculate(new(1,0,0),[]),"unconfirmed cost rejected");
+Reject(()=>Calculator.Calculate(new(0,0,0),[trades[0],trades[0]]),"duplicate rejected");
+var path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xlsx");
+try {
+    using(var wb=new XLWorkbook()) {
+        var ws=wb.AddWorksheet("SyntheticUSD"); ws.Cell("A2").Value="synthetic｜USD｜fixture";
+        string[] headers=["約定日","取引区分","買付数量","買付単価","売付数量","外貨約定額","円貨約定額","受渡日","原本の金額欄","備考","出典PDF","PDF頁"];
+        for(int i=0;i<headers.Length;i++) ws.Cell(5,i+1).Value=headers[i];
+        ws.Cell("A6").Value=new DateTime(2025,1,6); ws.Cell("B6").Value="買付"; ws.Cell("C6").Value=100; ws.Cell("F6").Value=100;
+        ws.Cell("J6").Value="一般口座（特定対象記載なし）／利金・分配金等からの振替";
+        ws.Cell("A7").Value=new DateTime(2025,1,7); ws.Cell("B7").Value="売付"; ws.Cell("E7").Value=10; ws.Cell("F7").Value=10; ws.Cell("J7").Value="特定口座";
+        ws.Cell("A8").Value=new DateTime(2025,1,8); ws.Cell("B8").Value="移管";
+        ws.Cell("A9").FormulaA1="1+1";
+        wb.SaveAs(path);
+    }
+    var before=System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path));
+    var p=LedgerReader.Read(path);
+    Check(p.Trades.Count==2 && p.Issues.Count==2,"read legacy and reject unsupported");
+    Check(p.Trades[0].Account==Account.General && p.Trades[1].Account==Account.Specific && p.Trades[0].Yen==null,"account and blank yen");
+    Check(before.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))),"source unchanged");
+} finally { File.Delete(path); }
+
+var key=new SecurityKey(trades[0].Security,"USD");
+var checkpoints=new[]{new Checkpoint(key,new(2025,1,31),180,30,150,0),new Checkpoint(key,new(2025,3,31),170,180,10,20)};
+var reference=Scope.Reconcile(key,trades,checkpoints);
+Check(reference.BeforeFirstTrade==30,"quarter reference");
+Reject(()=>Scope.Reconcile(key,trades,[checkpoints[0],checkpoints[1] with {Closing=171}]),"quarter mismatch");
+var full=new Preview(trades,[]){References=[reference]};
+var sel=Scope.Select(full,new(2025,2,1),new(2025,3,3),[key]);
+var req=Scope.Requirements(full,sel);
+Check(sel.Trades.Count==2 && req.Count==2 && req.All(x=>x.ReferenceTotal==180) && req[0].MinimumQuantity==10,"scope and nonzero opening reference");
+var entries=new Dictionary<AccountKey,Opening>{{req[0].Key,new(130,130,19500)},{req[1].Key,new(50,50,7500)}};
+Scope.ValidateOpenings(req,entries); Check(true,"both account opening validated");
+Reject(()=>Scope.ValidateOpenings(req,new Dictionary<AccountKey,Opening>()),"missing openings");
+entries[req[1].Key]=new(40,40,6000);
+Reject(()=>Scope.ValidateOpenings(req,entries),"opening sum mismatch");
+Reject(()=>Scope.Select(full,new(2025,3,4),new(2025,3,3),[key]),"inverted date");
+Reject(()=>Scope.Select(full,new(2025,1,6),new(2025,3,3),[]),"no selected security");
+
+var fxTrade=trades[0] with {Rate=null};
+var quote=new FxQuote(fxTrade.Date,"USD",151,149,150);
+var table=new FxTable([quote,quote]);
+Check(table.Resolve(fxTrade).Yen==15100 && table.Resolve(fxTrade with {Kind=Kind.Sell}).Yen==14900,"default TTS TTB");
+Check(table.Resolve(fxTrade,FxType.TTM).Rate==150 && table.Resolve(fxTrade,specified:152).Rate==152,"TTM and specified");
+Check(table.Resolve(fxTrade with {Yen=12345},specified:152).Yen==12345,"original yen priority");
+Check(table.Resolve(fxTrade with {Date=fxTrade.Date.AddDays(1)}).Issue!=null,"no silent previous rate");
+Reject(()=>new FxTable([quote,quote with {Tts=152}]),"conflicting quote rejected");
+Reject(()=>table.Resolve(fxTrade,specified:0),"invalid specified rejected");
+object?[] CurrencyHeader()=>[null,null,"米ドル（USD）",null,null,"豪ドル(AUD)",null,null];
+object?[] RateHeader()=>[null,null,"TTS","TTB","TTM","TTS","TTB","TTM"];
+object?[] Daily(DateTime day,decimal usd=151,decimal aud=98)=>[day,null,usd,usd-2,usd-1,aud,aud-4,aud-2];
+var annual=MurcAnnual.Parse([CurrencyHeader(),RateHeader(),Daily(new(2025,1,6))],2025);
+Check(annual.Count==2 && annual[1].Ttb==94,"annual headers row2");
+Check(MurcAnnual.Parse([CurrencyHeader(),[null],RateHeader(),Daily(new(2025,1,6))],2025).Count==2,"annual headers row3");
+Reject(()=>MurcAnnual.Parse([CurrencyHeader(),RateHeader(),RateHeader(),Daily(new(2025,1,6))],2025),"ambiguous headers");
+Reject(()=>MurcAnnual.Parse([CurrencyHeader(),RateHeader(),Daily(new(2025,1,6)),Daily(new(2025,1,6))],2025),"duplicate annual date");
+Reject(()=>MurcAnnual.Parse([CurrencyHeader(),RateHeader(),Daily(new(2024,1,6))],2025),"wrong year rejected");
+var appendix=MurcAnnual.Parse([CurrencyHeader(),RateHeader(),Daily(new(2024,8,7)),Daily(new(2024,12,30)),["年末集計"],Daily(new(2024,8,7),148.04m,98.12m)],2024);
+Check(appendix.First().Tts==148.04m && appendix[1].Ttb==94.12m,"2024 published appendix");
+Reject(()=>MurcAnnual.Parse([CurrencyHeader(),RateHeader(),Daily(new(2024,8,7)),Daily(new(2024,12,30)),["年末集計"],Daily(new(2024,8,7),148m,98m)],2024),"unverified appendix rejected");
+
+var exchangePath=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xlsx");
+var packPath=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".zip");
+try
+{
+    using(var book=LedgerExchange.Template(Guid.NewGuid()))
+    {
+        var ws=book.Worksheet(LedgerExchange.Transactions);
+        string[] values=["t1","s1","Synthetic MMF","MMF","GENERAL","2025-01-06","","BUY","USD","100","100","","0","0","sources/0001.pdf","1","1",""];
+        for(int i=0;i<values.Length;i++)ws.Cell(2,i+1).Value=values[i];
+        var b=book.Worksheet(LedgerExchange.Balances);
+        string[] balance=["s1","2025-03-31","ALL","100","0","100","0","sources/0001.pdf","1","2"];
+        for(int i=0;i<balance.Length;i++)b.Cell(2,i+1).Value=balance[i];
+        book.AddWorksheet("自由な表示様式");
+        book.SaveAs(exchangePath);
+        var p=LedgerReader.Read(exchangePath);
+        Check(p.Issues.Count==0 && p.Trades.Count==1 && p.References.Count==1 && p.Trades[0].Yen==null,"exchange standard and arbitrary display sheets");
+        ws.Cell(2,13).Clear();
+        Check(LedgerExchange.Read(book).Issues.Count>0,"exchange unknown fee blocks");
+        ws.Cell(2,13).Value="0";
+        ws.Cell(2,8).Value="TRANSFER_IN";
+        Check(LedgerExchange.Read(book).Issues.Count>0,"exchange unsupported transfer blocks");
+        ws.Cell(2,8).Value="BUY";
+        b.Cell(2,4).Value="101";
+        Check(LedgerExchange.Read(book).Issues.Count>0,"exchange balance mismatch");
+        b.Cell(2,4).Value="100";
+        ws.Cell(2,10).FormulaA1="50+50";
+        Check(LedgerExchange.Read(book).Issues.Count>0,"exchange formula rejected");
+        ws.Cell(2,10).Value="100";
+        for(int i=0;i<values.Length;i++)ws.Cell(3,i+1).Value=values[i];
+        Check(LedgerExchange.Read(book).Issues.Count>0,"exchange duplicate rejected");
+        ws.Row(3).Clear();
+        book.Worksheet(LedgerExchange.Meta).Cell(3,2).Value="9.0";
+        Check(LedgerExchange.Read(book).Issues.Count>0,"exchange unknown version rejected");
+    }
+    var hash=System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(exchangePath));
+    LedgerExchange.CreatePackage(packPath,[exchangePath]);
+    using(var zip=System.IO.Compression.ZipFile.OpenRead(packPath))
+    {
+        Check(new[]{"LedgerSchema_v1.json","LedgerGenerationRules.md","LedgerGenerator.py","LedgerValidator.py","LedgerTemplate_v1.xlsx","prompt.txt","request.json","sources/0001.xlsx"}.All(n=>zip.GetEntry(n)!=null),"exchange package entries");
+        using var source=zip.GetEntry("sources/0001.xlsx")!.Open();
+        Check(hash.SequenceEqual(System.Security.Cryptography.SHA256.HashData(source)),"exchange source exact bytes");
+    }
+    var requestReference= RequestReference.Read(packPath);
+    Check(requestReference.SourcePaths.SetEquals(["sources/0001.xlsx"]),"local request source verified");
+    Check(LedgerReader.Read(exchangePath,requestReference).Issues.Count>0,"wrong request id rejected");
+    using(var book=LedgerExchange.Template(requestReference.Id))
+    {
+        var ws=book.Worksheet(LedgerExchange.Issues);
+        string[] row=["sources/0001.pdf","1","1","synthetic"];
+        for(int i=0;i<row.Length;i++)ws.Cell(2,i+1).Value=row[i];
+        Check(LedgerExchange.Read(book,requestReference).Issues.Any(x=>x.Contains("存在しない原本")),"foreign source rejected");
+        ws.Row(2).Clear();
+        Check(LedgerExchange.Read(book,requestReference).Issues.Any(x=>x.Contains("一部")),"missing source rejected");
+    }
+    var tampered=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".zip");
+    try
+    {
+        File.Copy(packPath,tampered);
+        using(var zip=System.IO.Compression.ZipFile.Open(tampered,System.IO.Compression.ZipArchiveMode.Update))
+        {
+            var entry=zip.GetEntry("sources/0001.xlsx")!;
+            using var data=entry.Open();
+            data.WriteByte(0);
+        }
+        Reject(()=>RequestReference.Read(tampered),"tampered request source rejected");
+    } finally {File.Delete(tampered);}
+    Check(hash.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(exchangePath))),"exchange original unchanged");
+    Reject(()=>LedgerExchange.CreatePackage(packPath,[exchangePath]),"exchange refuses overwrite");
+}
+finally { File.Delete(exchangePath); File.Delete(packPath); }
+
+var nativePath=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xlsx");
+try
+{
+    using var book=new XLWorkbook();
+    void Row(IXLWorksheet sheet,int row,params string[] cells){for(int i=0;i<cells.Length;i++)sheet.Cell(row,i+1).Value=cells[i];}
+    var index=book.AddWorksheet(NativeLedger.Index);
+    Row(index,3,"銘柄コード","銘柄名（最終確認名）","台帳シート名","取引件数","期首数量（2025/1/1）","期末数量（2025/12/31）");
+    Row(index,4,"A","Synthetic A","A", "2","10","11");
+    Row(index,5,"B","Synthetic B","B","0","20","20");
+    var tx=book.AddWorksheet(NativeLedger.Integrated);
+    Row(tx,4,"通貨","銘柄コード","銘柄名","口座区分","約定日","取引区分","買付数量","買付単価","売付数量","外貨約定額","円貨約定額","受渡日","原本の金額欄","備考","出典PDF","PDF頁");
+    Row(tx,5,"JPY","A","Old A","一般口座","2025-01-06","買","2","100","","","200","2025-01-08","","","synthetic.pdf","1");
+    Row(tx,6,"JPY","A","Synthetic A","NISA","","お引出し","","","1","","","2025-01-09","","","synthetic.pdf","2");
+    var balances=book.AddWorksheet(NativeLedger.Holdings);
+    Row(balances,5,"基準日","銘柄コード","銘柄名","保有数量","原本数量","原本銘柄名","原本記載（参考）","出典PDF","PDF頁");
+    Row(balances,6,"2025-12-31","B","Synthetic B","20","20","Synthetic B","","synthetic.pdf","3");
+    Row(balances,7,"2025-01-01","A","Synthetic A","10","10","Synthetic A","","synthetic.pdf","1");
+    Row(balances,8,"2025-01-01","B","Synthetic B","20","20","Synthetic B","","synthetic.pdf","1");
+    Row(balances,9,"2025-12-31","A","Synthetic A","11","11","Synthetic A","","synthetic.pdf","3");
+    var check=book.AddWorksheet(NativeLedger.CheckSheet);
+    Row(check,5,"基準日","銘柄コード","前期残高","増減数量","原本期末残高","差異","判定");
+    Row(check,6,"2025-12-31","A","10","1","11");
+    Row(check,7,"2025-12-31","B","20","0","20");
+    check.Cell(6,6).FormulaA1="C6+D6-E6";
+    book.AddWorksheet("銘柄別重複明細");
+    book.SaveAs(nativePath);
+    var p=LedgerReader.Read(nativePath);
+    Check(p.Issues.Count==0 && p.Native?.Securities.Count==2 && p.Native.Rows.Count==2 && p.Native.Holdings.Count==4 && p.Trades.Count==0,"native catalog including zero trades and no tax inference");
+    Check(p.Native!.Rows[1].TradeDate==null && p.Native.Rows[1].SettlementDate==new DateOnly(2025,1,9) && p.Native.Rows[1].Account=="NISA" && p.Native.Rows[0].Currency=="JPY","native preserves dates and account");
+    Check(p.Native!.CheckComplete && p.Native.Checks.Count==2 && p.Native.Checks.All(x=>x.Matches),"native independent settlement reconciliation");
+    check.Cell(6,4).Value="2";
+    Check(NativeLedger.Read(book).Native?.CheckComplete==false,"native reported delta mismatch");
+    check.Cell(6,4).Value="1";
+    check.Row(7).Clear();
+    Check(NativeLedger.Read(book).Native?.CheckIssues.Any(x=>x.Contains("不足"))==true,"native missing nonzero checkpoint");
+    Row(check,7,"2025-12-31","B","20","0","20");
+    tx.Cell(5,7).Value="3";
+    Check(NativeLedger.Read(book).Native?.CheckComplete==false,"native independent quantity mismatch");
+    tx.Cell(5,7).Value="2";
+    index.Cell(4,4).Value="3";
+    Check(NativeLedger.Read(book).Issues.Count>0,"native counts mismatch rejected");
+    index.Cell(4,4).Value="2";
+    tx.Cell(5,7).FormulaA1="1+1";
+    Check(NativeLedger.Read(book).Issues.Count>0,"native formula rejected");
+}
+finally {File.Delete(nativePath);}
+
+var extendedHeader=new object?[]{null,null,"米ドル（USD）",null,null,"豪ドル(AUD)",null,null,"カナダドル(CAD)",null,null,"英ポンド(GBP)",null,null,"NZドル(NZD)",null,null};
+var extendedRates=new object?[]{null,null,"TTS","TTB","TTM","TTS","TTB","TTM","TTS","TTB","TTM","TTS","TTB","TTM","TTS","TTB","TTM"};
+object?[] ExtendedDaily(DateTime date,decimal cad=108.31m)=>[date,null,148.04m,146.04m,147.04m,98.12m,94.12m,96.12m,cad,105.11m,(cad+105.11m)/2m,190.77m,182.77m,186.77m,90.19m,86.19m,88.19m];
+var extended=MurcAnnual.Parse([extendedHeader,extendedRates,ExtendedDaily(new(2025,1,6))],2025);
+Check(extended.Count==5 && extended.Single(q=>q.Currency=="CAD").Tts==108.31m && extended.Single(q=>q.Currency=="GBP").Ttm==186.77m && extended.Single(q=>q.Currency=="NZD").Ttb==86.19m,"five supported FX currencies");
+var extendedTable=new FxTable(extended);
+Check(extendedTable.Resolve(fxTrade with {Currency="JPY",Yen=null,Rate=null}).Yen==fxTrade.ForeignAmount,"JPY needs no conversion");
+Reject(()=>extendedTable.Resolve(fxTrade with {Currency="JPY",Yen=null,Rate=null},specified:2),"JPY manual FX rejected");
+var corrected=MurcAnnual.Parse([extendedHeader,extendedRates,ExtendedDaily(new(2024,8,7),109m),ExtendedDaily(new(2024,12,30)),["年末集計"],ExtendedDaily(new(2024,8,7))],2024);
+Check(corrected.Single(q=>q.Date==new DateOnly(2024,8,7)&&q.Currency=="CAD").Tts==108.31m,"five-currency appendix correction");
+Reject(()=>MurcAnnual.Parse([extendedHeader,extendedRates,ExtendedDaily(new(2024,8,7),109m),ExtendedDaily(new(2024,12,30)),["年末集計"],ExtendedDaily(new(2024,8,7),110m)],2024),"nonmatching CAD appendix rejected");
+Check(new FxTable(annual).Resolve(fxTrade with {Currency="CAD",Yen=null,Rate=null}).Issue!=null,"missing CAD never inferred");
+
+var refTrades=new[]{
+    new Trade("Synthetic reference","USD",Account.General,new(2025,1,6),Kind.Buy,100,100,null,null,"ref",1),
+    new Trade("Synthetic reference","USD",Account.General,new(2025,1,7),Kind.Sell,40,40,null,null,"ref",2),
+};
+var refKey=new SecurityKey("Synthetic reference","USD");
+var refPoint=new Checkpoint(refKey,new(2025,1,31),80,20,100,40);
+var refPreview=new Preview(refTrades,[]){References=[Scope.Reconcile(refKey,refTrades,[refPoint])]};
+var refSelection=Scope.Select(refPreview,new(2025,1,6),new(2025,1,7),[refKey]);
+var refOpen=new Dictionary<AccountKey,Opening>{{new(refKey,Account.General),new(0,0,0)},{new(refKey,Account.Specific),new(20,20,2800)}};
+var refFx=new FxTable([new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)]);
+var refOverrides=new Dictionary<(string,int),FxOverride>();
+var referenceResult=ReferenceCalculation.Run(refPreview,refSelection,refOpen,refFx,refOverrides);
+Check(referenceResult.Accounts.Count==2 && referenceResult.Accounts[0].Quantity==60 && referenceResult.Accounts[0].YenCost==9000 && referenceResult.Accounts[0].SaleCost==6000 && referenceResult.Accounts[0].Gain==0 && referenceResult.Accounts[0].UnitCost==150,"reference complete calculation");
+Check(referenceResult.Accounts[1].Quantity==20 && referenceResult.Accounts[1].YenCost==2800 && referenceResult.Accounts[1].UnitCost==140 && referenceResult.Details.Count==2,"no-trade specific account retained");
+refOverrides[("ref",2)]=new(FxType.TTM,155);
+var overrideResult=ReferenceCalculation.Run(refPreview,refSelection,refOpen,refFx,refOverrides);
+Check(overrideResult.Accounts[0].Gain==200 && overrideResult.Details[1].FxSource=="指定レート" && refTrades[1].Yen==null,"manual fx reflected without source mutation");
+Reject(()=>ReferenceCalculation.Run(refPreview,refSelection,refOpen,new FxTable([]),refOverrides),"reference missing fx blocks all");
+Reject(()=>ReferenceCalculation.Run(refPreview with {References=[]},refSelection,refOpen,refFx,refOverrides),"reference no quantity evidence blocks");
+Reject(()=>ReferenceCalculation.Run(refPreview with {Issues=["synthetic issue"]},refSelection,refOpen,refFx,refOverrides),"reference unresolved input blocks");
+Reject(()=>ReferenceCalculation.Run(refPreview,refSelection with {Trades=[refTrades[0]]},refOpen,refFx,refOverrides),"reference edited selection rejected");
+Reject(()=>ReferenceCalculation.Run(refPreview with {RequestId=Guid.NewGuid()},refSelection,refOpen,refFx,refOverrides),"reference unverified request rejected");
+refOpen[new(refKey,Account.Specific)]=new(19,19,2660);
+Reject(()=>ReferenceCalculation.Run(refPreview,refSelection,refOpen,refFx,refOverrides),"reference opening mismatch rejected");
+
+refOpen[new(refKey,Account.Specific)]=new(20,20,2800);
+var storeDir=Path.Combine(Path.GetTempPath(),"mmf-store-"+Guid.NewGuid());
+var storePath=Path.Combine(storeDir,"fixture.sqlite");
+try
+{
+    var quotes=new FxQuote[]{new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)};
+    var snapshot=WorkSnapshot.Capture("customer-A",refPreview,refSelection,refOpen,quotes,refOverrides);
+    var store=new WorkStore(storePath);
+    var first=store.Save(snapshot);
+    var second=store.Save(snapshot with {CustomerCode="customer-B"});
+    var third=store.Save(snapshot);
+    var reopened=new WorkStore(storePath);
+    Check(reopened.List().Count==3 && first.Id!=third.Id,"sqlite append only history");
+    var loaded=reopened.Load(first.Id,"customer-A");
+    Check(loaded.Replay().Accounts.SequenceEqual(snapshot.Result.Accounts) && loaded.Replay().Details.SequenceEqual(snapshot.Result.Details),"sqlite exact decimal and calculation replay");
+    Check(loaded.Overrides.Single().Value.Specified==155 && loaded.Openings.Length==2 && loaded.Preview.Trades.SequenceEqual(refTrades),"sqlite restore input and override");
+    Reject(()=>reopened.Load(first.Id,"customer-B"),"sqlite customer isolation");
+    Check(reopened.Load(second.Id,"customer-B").CustomerCode=="customer-B","sqlite second customer restore");
+    Reject(()=>store.Save(snapshot with {Result=new ReferenceResult([],[])}),"sqlite inconsistent result rejected before write");
+    Check(reopened.List().Count==3,"sqlite failed save does not add record");
+    using(var db=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+storePath+";Pooling=False"))
+    {
+        db.Open();using var cmd=db.CreateCommand();cmd.CommandText="UPDATE work SET digest='invalid' WHERE id=$id";cmd.Parameters.AddWithValue("$id",first.Id.ToString("D"));cmd.ExecuteNonQuery();
+    }
+    Reject(()=>reopened.Load(first.Id,"customer-A"),"sqlite corrupted digest rejected");
+    Check(reopened.Load(third.Id,"customer-A").Replay().Accounts.Count==2,"sqlite other history preserved");
+}finally{if(Directory.Exists(storeDir))Directory.Delete(storeDir,true);}
+
+var carryDir=Path.Combine(Path.GetTempPath(),"mmf-carry-"+Guid.NewGuid());
+try
+{
+    var oldPreview=refPreview with {References=[Scope.Reconcile(refKey,refTrades,[refPoint with {Day=new DateOnly(2025,12,31)}])]};
+    var oldSelection=Scope.Select(oldPreview,new(2025,1,6),new(2025,1,7),[refKey]);
+    var oldSnapshot=WorkSnapshot.Capture("customer-A",oldPreview,oldSelection,refOpen,
+        [new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)],refOverrides);
+    var nextTrades=new[]{new Trade(refKey.Name,"USD",Account.General,new(2026,1,5),Kind.Sell,10,10,1600,null,"next",1)};
+    var nextPoint=new Checkpoint(refKey,new(2026,12,31),70,80,0,10);
+    var nextPreview=new Preview(nextTrades,[]){References=[Scope.Reconcile(refKey,nextTrades,[nextPoint])]};
+    var plan=AnnualContinuation.Prepare(oldSnapshot,nextPreview);
+    Check(plan.Openings[new(refKey,Account.General)]==new Opening(60,60,9000) && plan.Openings[new(refKey,Account.Specific)]==new Opening(20,20,2800),"carry both account opening values");
+    var carryStore=new WorkStore(Path.Combine(carryDir,"fixture.sqlite"));
+    var parent=carryStore.Save(oldSnapshot);
+    var child=WorkSnapshot.Capture("customer-A",nextPreview,plan.Selection,plan.Openings,[],new Dictionary<(string,int),FxOverride>()) with {PreviousWorkId=parent.Id};
+    Check(child.Result.Accounts[0].Quantity==50 && child.Result.Accounts[0].YenCost==7500 && child.Result.Accounts[0].Gain==100,"carry exact next year gain");
+    var savedChild=carryStore.Save(child);
+    Check(carryStore.Load(savedChild.Id,"customer-A").PreviousWorkId==parent.Id && carryStore.List().Count==2,"carry lineage and original history");
+    Reject(()=>AnnualContinuation.Prepare(oldSnapshot,oldPreview),"carry duplicate year rejected");
+    Reject(()=>AnnualContinuation.Prepare(oldSnapshot,nextPreview with {References=[nextPreview.References[0] with {BeforeFirstTrade=81}]}),"carry quantity mismatch rejected");
+    Reject(()=>AnnualContinuation.Prepare(oldSnapshot,nextPreview with {References=[nextPreview.References[0] with {LastCheckpoint=new DateOnly(2026,9,30)}]}),"carry partial year rejected");
+    Reject(()=>carryStore.Save(child with {CustomerCode="customer-B"}),"carry different customer rejected");
+    var altered=plan.Openings.ToDictionary(x=>x.Key,x=>x.Value);
+    altered[new(refKey,Account.General)]=new(60,60,9100);
+    var changed=WorkSnapshot.Capture("customer-A",nextPreview,plan.Selection,altered,[],new Dictionary<(string,int),FxOverride>()) with {PreviousWorkId=parent.Id};
+    Reject(()=>carryStore.Save(changed),"carry opening cost alteration rejected");
+    Check(carryStore.List().Count==2,"carry failed save leaves history unchanged");
+}finally{if(Directory.Exists(carryDir))Directory.Delete(carryDir,true);}
+
+var nativeStart=new DateOnly(2025,1,1);var nativeEnd=new DateOnly(2025,12,31);
+var candidateSecurities=new NativeSecurity[]{new("X","Synthetic fund","X",2,0,6),new("Y","Synthetic transfer","Y",1,0,1)};
+var candidateRows=new NativeTrade[]{
+    new("X","Synthetic fund","一般口座","JPY",new(2025,1,6),new(2025,1,8),"自動買付",10,100,null,null,1000,"","","synthetic.pdf","1",6),
+    new("X","Synthetic fund","一般口座","JPY",new(2025,2,3),new(2025,2,5),"自動解約",null,null,4,null,600,"","","synthetic.pdf","2",7),
+    new("Y","Synthetic transfer","一般口座","JPY",null,new(2025,2,5),"お預り",1,null,null,null,null,"","","synthetic.pdf","2",8)
+};
+var candidateHoldings=new NativeHolding[]{new(nativeStart,"X","Synthetic fund",0,"","","","synthetic.pdf","1"),new(nativeEnd,"X","Synthetic fund",6,"","","","synthetic.pdf","3")};
+var candidatePreview=new NativePreview(candidateSecurities,candidateRows,candidateHoldings){CheckComplete=true,Checks=[new(nativeEnd,"X",0,6,6,0,6,6),new(nativeEnd,"Y",0,1,1,0,1,1)]};
+var assessment=NativeCalculation.Assess(candidatePreview);
+Check(assessment[0].Eligible && !assessment[1].Eligible,"native candidate segregates whole unsupported security");
+Reject(()=>NativeCalculation.Prepare(candidatePreview,["X","Y"],true),"native special security never partially converted");
+Reject(()=>NativeCalculation.Prepare(candidatePreview,["X"],false),"native amount confirmation required");
+var candidate=NativeCalculation.Prepare(candidatePreview,["X"],true);
+var candidateKey=new SecurityKey("Synthetic fund [X]","JPY");
+var candidateSelection=Scope.Select(candidate,new(2025,1,6),new(2025,2,3),[candidateKey]);
+var candidateOpening=new Dictionary<AccountKey,Opening>{{new(candidateKey,Account.General),new(0,0,0)},{new(candidateKey,Account.Specific),new(0,0,0)}};
+var candidateResult=ReferenceCalculation.Run(candidate,candidateSelection,candidateOpening,new FxTable([]),new Dictionary<(string,int),FxOverride>());
+Check(candidate.IsNativeSubset && candidateResult.Accounts[0].Quantity==6 && candidateResult.Accounts[0].YenCost==600 && candidateResult.Accounts[0].Gain==200,"native JPY reference calculation");
+Reject(()=>NativeCalculation.Prepare(candidatePreview with {CheckComplete=false},["X"],true),"native unreconciled rejected");
+Reject(()=>NativeCalculation.Prepare(candidatePreview with {Rows=[candidateRows[0] with {Account="NISA（成長）"},candidateRows[1],candidateRows[2]]},["X"],true),"native NISA security rejected");
+Reject(()=>NativeCalculation.Prepare(candidatePreview with {Rows=[candidateRows[0] with {Note="移管"},candidateRows[1],candidateRows[2]]},["X"],true),"native transfer note rejected");
+Reject(()=>NativeCalculation.Prepare(candidatePreview with {Rows=[candidateRows[0] with {ForeignAmount=999},candidateRows[1],candidateRows[2]]},["X"],true),"native conflicting JPY amount rejected");
+
+candidateOpening[new(candidateKey,Account.General)]=new(0,0,0);
+Reject(()=>Scope.ValidateOpenings([new OpeningRequirement(new(candidateKey,Account.General),null,0)],new Dictionary<AccountKey,Opening>{{new(candidateKey,Account.General),new(1,100,101)}}),"JPY opening currency cost mismatch rejected");
+
+var eventKey=new SecurityKey("Synthetic corporate action","JPY");
+var evDay=new DateOnly(2025,6,1);
+var g0=new Opening(20,2000,2000);var s0=new Opening(100,12000,12000);
+var move=new TransferEvent(evDay,1,"confirmed transfer basis",Account.Specific,Account.General,40,4800,4800,"out line","in line");
+var moveResult=SpecialCalculation.Run(eventKey,g0,s0,[move]);
+Check(moveResult.General==new Opening(60,6800,6800) && moveResult.Specific==new Opening(60,7200,7200) &&
+    moveResult.Details[0].SaleCost==null && moveResult.Details[0].Gain==null,"special transfer no realization and basis conserved");
+var splitEvent=new SplitEvent(evDay.AddDays(1),1,"split evidence",2,1,120,120);
+var redeem=new RedemptionEvent(evDay.AddDays(2),1,"confirmed redemption proceeds",Account.General,120,8000,8000);
+var mixed=SpecialCalculation.Run(eventKey,g0,s0,[move,splitEvent,redeem]);
+Check(mixed.Details[1].General==new Opening(120,6800,6800) && mixed.Details[1].Specific==new Opening(120,7200,7200),"special split retains both costs");
+Check(mixed.General==new Opening(0,0,0) && mixed.Details[2].SaleCost==6800 && mixed.Details[2].Gain==1200,"special redemption full liquidation");
+var completeMove=move with {Quantity=100,ForeignCost=12000,YenCost=12000};
+Check(SpecialCalculation.Run(eventKey,g0,s0,[completeMove]).Specific==new Opening(0,0,0),"special full transfer clears source");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[move with {Quantity=101}]),"special excessive quantity rejected");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[move with {ForeignCost=0,YenCost=0}]),"special unknown transfer basis rejected");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[completeMove with {ForeignCost=11999,YenCost=11999}]),"special full transfer residual cost rejected");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[move with {To=Account.Specific}]),"special same account rejected");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[move with {InEvidence="out line"}]),"special duplicate leg evidence rejected");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[move,move with {Sequence=2,Evidence="another"}]),"special duplicate source rejected");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[move,splitEvent with {SpecificAfter=119}]),"special inconsistent split rejected");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[splitEvent,move]),"special chronology rejected");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[redeem with {Quantity=21}]),"special redemption oversell rejected");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[redeem with {Quantity=20,YenProceeds=0}]),"special unknown redemption proceeds rejected");
+var foreignKey=new SecurityKey("Synthetic MMF","USD");
+var foreignTransfer=move with {ForeignCost=40,YenCost=6100};
+var foreignMoved=SpecialCalculation.Run(foreignKey,new(20,20,3000),new(100,100,15000),[foreignTransfer]);
+Check(foreignMoved.General==new Opening(60,60,9100) && foreignMoved.Specific==new Opening(60,60,8900),"special independently confirmed foreign and yen basis");
+var ordinary=new OrdinaryEvent(evDay,1,"ordinary evidence",new Trade(eventKey.Name,"JPY",Account.Specific,evDay,Kind.Buy,10,1300,1300,null,"synthetic",1));
+var chronological=SpecialCalculation.Run(eventKey,g0,s0,[ordinary,move with {Sequence=2}]);
+Check(chronological.Specific==new Opening(70,8500,8500),"special ordinary and transfer sequence");
+
+var transferDate=new DateOnly(2025,7,1);
+var outLeg=new NativeTrade("X","Synthetic fund","特定口座","JPY",null,transferDate,"お引出し",null,null,40,null,null,"","","synthetic.pdf","1",100);
+var inLeg=new NativeTrade("X","Synthetic fund","一般口座","JPY",null,transferDate,"お預り",40,null,null,null,null,"","","synthetic.pdf","2",101);
+var transferFixture=candidatePreview with {Rows=[outLeg,inLeg]};
+var reviewed=TransferReviewService.Assess(transferFixture);
+Check(reviewed.Pairs.Count==1 && reviewed.Legs.All(x=>x.Status=="候補あり・未確定"),"transfer unique candidate remains unconfirmed");
+Check(TransferReviewService.Assess(transferFixture with {Rows=[outLeg,inLeg with {Account="特定口座"}]}).Pairs.Count==0,"transfer same account not paired");
+Check(TransferReviewService.Assess(transferFixture with {Rows=[outLeg,inLeg with {SettlementDate=transferDate.AddDays(1)}]}).Pairs.Count==0,"transfer different date not paired");
+Check(TransferReviewService.Assess(transferFixture with {Rows=[outLeg,inLeg with {Buy=41}]}).Pairs.Count==0,"transfer quantity mismatch not paired");
+Check(TransferReviewService.Assess(transferFixture with {Rows=[outLeg,inLeg,inLeg with {Row=102}]}).Pairs.Count==0,"transfer ambiguous multiple legs not paired");
+Check(TransferReviewService.Assess(transferFixture with {Rows=[outLeg,inLeg with {YenAmount=4800}]}).Pairs.Count==0,"transfer amount-bearing leg not paired");
+Check(TransferReviewService.Assess(transferFixture with {Rows=[outLeg,inLeg with {Row=100}]}).Pairs.Count==0,"transfer duplicate row blocked");
+Reject(()=>TransferReviewService.Confirm(transferFixture,100,101,transferDate,1,4800,4800,"basis document",false),"transfer confirmation required");
+Reject(()=>TransferReviewService.Confirm(transferFixture,100,101,transferDate,1,0,0,"basis document",true),"transfer unknown cost rejected");
+Reject(()=>TransferReviewService.Confirm(transferFixture,100,101,transferDate.AddDays(1),1,4800,4800,"basis document",true),"transfer mismatched date rejected");
+Reject(()=>TransferReviewService.Confirm(transferFixture with {CheckComplete=false},100,101,transferDate,1,4800,4800,"basis document",true),"transfer reconciliation required");
+var confirmedTransfer=TransferReviewService.Confirm(transferFixture,100,101,transferDate,1,4800,4800,"basis document",true);
+var confirmedResult=SpecialCalculation.Run(eventKey,g0,s0,[confirmedTransfer]);
+Check(confirmedResult.General==new Opening(60,6800,6800) && confirmedResult.Specific==new Opening(60,7200,7200) &&
+    confirmedResult.Details[0].Gain==null,"transfer confirmed candidate connects to special calculation");
+
+var singleLeg=transferFixture with {Rows=[inLeg]};
+var externalIn=TransferReviewService.ConfirmExternal(singleLeg,101,transferDate,101,4800,4800,"basis record","outside custody statement",true);
+var extInResult=SpecialCalculation.Run(eventKey,g0,s0,[externalIn]);
+Check(extInResult.General==new Opening(60,6800,6800) && extInResult.Specific==s0 && extInResult.Details[0].Gain==null,"external incoming confirmed basis");
+var externalOut=TransferReviewService.ConfirmExternal(transferFixture with {Rows=[outLeg]},100,transferDate,100,4800,4800,"out basis","outside incoming record",true);
+var extOutResult=SpecialCalculation.Run(eventKey,g0,s0,[externalOut]);
+Check(extOutResult.Specific==new Opening(60,7200,7200) && extOutResult.General==g0 && extOutResult.Details[0].Gain==null,"external outgoing confirmed basis");
+Reject(()=>TransferReviewService.ConfirmExternal(transferFixture,101,transferDate,101,4800,4800,"basis record","outside custody statement",true),"external cannot bypass internal candidate");
+Reject(()=>TransferReviewService.ConfirmExternal(singleLeg,101,transferDate,101,4800,4800,"basis record","",true),"external counterparty evidence required");
+Reject(()=>TransferReviewService.ConfirmExternal(singleLeg,101,transferDate,101,4800,4800,"basis record","outside custody statement",false),"external confirmation required");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[externalOut with {Quantity=101}]),"external excessive withdrawal rejected");
+Reject(()=>SpecialCalculation.Run(eventKey,g0,s0,[externalOut with {Quantity=100}]),"external full withdrawal residual basis rejected");
+var externalRows=new NativeTrade[]{inLeg with {Buy=40,Row=101},new("X","Synthetic fund","一般口座","JPY",transferDate.AddDays(1),transferDate.AddDays(2),"売",null,null,10,null,1500,"","","synthetic.pdf","3",102)};
+var externalPreview=new NativePreview([new("X","Synthetic fund","X",2,20,50)],externalRows,
+    [new(new(2025,1,1),"X","Synthetic fund",20,"","","","synthetic.pdf","1"),new(new(2025,12,31),"X","Synthetic fund",50,"","","","synthetic.pdf","4")])
+    {CheckComplete=true,Checks=[new(new(2025,12,31),"X",20,30,50,20,30,50)]};
+var externalInputs=new ExternalBasis[]{new(101,transferDate,4000,"confirmed basis record","confirmed external record")};
+var fullExternal=ExternalHistory.Run(externalPreview,"X",g0,new(0,0,0),externalInputs,true);
+Check(fullExternal.Result.General==new Opening(50,5000,5000) && fullExternal.Result.Details.Count==2 && fullExternal.Result.Details[1].Gain==500,"external full native history ordinary sale");
+Reject(()=>ExternalHistory.Run(externalPreview,"X",g0,new(0,0,0),[],true),"external full history missing basis rejected");
+Reject(()=>ExternalHistory.Run(externalPreview,"X",g0,new(0,0,0),[externalInputs[0],externalInputs[0]],true),"external full history duplicate basis rejected");
+Reject(()=>ExternalHistory.Run(externalPreview,"X",new(19,1900,1900),new(0,0,0),externalInputs,true),"external full history opening mismatch");
+Reject(()=>ExternalHistory.Run(externalPreview with {Securities=[externalPreview.Securities[0] with {Closing=51}]}, "X",g0,new(0,0,0),externalInputs,true),"external full history closing mismatch");
+Reject(()=>ExternalHistory.Run(externalPreview with {Rows=[externalRows[0],externalRows[1] with {Kind="償還"}]},"X",g0,new(0,0,0),externalInputs,true),"external full history unsupported transaction not skipped");
+
+var externalStoreDir=Path.Combine(Path.GetTempPath(),"mmf-external-"+Guid.NewGuid());
+try
+{
+    var extStore=new WorkStore(Path.Combine(externalStoreDir,"fixture.sqlite"));
+    var normalSaved=extStore.Save(WorkSnapshot.Capture("customer-A",refPreview,refSelection,refOpen,[new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)],refOverrides));
+    var extSnapshot=ExternalSnapshot.Capture("customer-A",externalPreview,"X",g0,new(0,0,0),externalInputs,true);
+    var extSaved=extStore.SaveExternal(extSnapshot);
+    var extReopen=new WorkStore(Path.Combine(externalStoreDir,"fixture.sqlite"));
+    Check(extReopen.ListExternal().Count==1 && extReopen.List().Count==1,"external and normal histories separated");
+    var extLoaded=extReopen.LoadExternal(extSaved.Id,"customer-A");
+    Check(extLoaded.Audit.SequenceEqual(extSnapshot.Audit) && extLoaded.Bases.SequenceEqual(externalInputs) && extLoaded.Replay().Result.General==new Opening(50,5000,5000),"external snapshot exact replay");
+    Reject(()=>extReopen.LoadExternal(extSaved.Id,"customer-B"),"external customer mismatch rejected");
+    Reject(()=>extStore.SaveExternal(extSnapshot with {Audit=[]}),"external altered result rejected");
+    Check(extStore.ListExternal().Count==1 && extReopen.Load(normalSaved.Id,"customer-A").Result.Accounts.Count==2,"external failure preserves normal and special history");
+    using(var db=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+Path.Combine(externalStoreDir,"fixture.sqlite")+";Pooling=False"))
+    {db.Open();using var cmd=db.CreateCommand();cmd.CommandText="UPDATE external_work SET digest='bad'";cmd.ExecuteNonQuery();}
+    Reject(()=>extReopen.LoadExternal(extSaved.Id,"customer-A"),"external corrupted digest rejected");
+}finally{if(Directory.Exists(externalStoreDir))Directory.Delete(externalStoreDir,true);}
+
+var bondRows=new NativeTrade[]{
+    new("B","Synthetic foreign bond","一般口座","USD",new(2025,1,6),new(2025,1,8),"募集",1000,98,null,985,null,"","","synthetic.pdf","1",201),
+    new("B","Synthetic foreign bond","一般口座","USD",null,new(2025,12,15),"償還",null,null,1000,1000,null,"","","synthetic.pdf","2",202)
+};
+var bondNative=new NativePreview([new("B","Synthetic foreign bond","B",2,0,0)],bondRows,
+    [new(new(2025,1,1),"B","Synthetic foreign bond",0,"","","","synthetic.pdf","1"),new(new(2025,12,31),"B","Synthetic foreign bond",0,"","","","synthetic.pdf","3")])
+    {CheckComplete=true,Checks=[new(new(2025,12,31),"B",0,0,0,0,0,0)]};
+var bondAmounts=new BondAmount[]{new(201,new(2025,1,6),980,null,"confirmed purchase consideration"),new(202,new(2025,12,15),1000,null,"confirmed redemption")};
+var bondPreview=BondPreparation.Prepare(bondNative,"B",bondAmounts,true);
+var bondKey=new SecurityKey("Synthetic foreign bond [B]","USD");
+var bondSelection=Scope.Select(bondPreview,new(2025,1,6),new(2025,12,15),[bondKey]);
+var bondOpen=new Dictionary<AccountKey,Opening>{{new(bondKey,Account.General),new(0,0,0)},{new(bondKey,Account.Specific),new(0,0,0)}};
+var bondQuotes=new FxQuote[]{new(new(2025,1,6),"USD",150,148,149),new(new(2025,12,15),"USD",152,150,151)};
+var bondOverrides=new Dictionary<(string,int),FxOverride>();
+var bondResult=ReferenceCalculation.Run(bondPreview,bondSelection,bondOpen,new FxTable(bondQuotes),bondOverrides);
+Check(bondResult.Accounts[0].Quantity==0 && bondResult.Accounts[0].YenCost==0 && bondResult.Accounts[0].SaleCost==147000 && bondResult.Accounts[0].Gain==3000,"bond confirmed consideration and redemption");
+Check(bondPreview.Trades[0].Quantity==1000 && bondPreview.Trades[0].ForeignAmount==980 && bondPreview.Bond!.Source.Rows[0].ForeignAmount==985,"bond nominal and consideration kept separate");
+Reject(()=>BondPreparation.Prepare(bondNative,"B",bondAmounts,false),"bond confirmation required");
+Reject(()=>BondPreparation.Prepare(bondNative,"B",[bondAmounts[0]],true),"bond all rows required");
+Reject(()=>BondPreparation.Prepare(bondNative,"B",[bondAmounts[0],bondAmounts[1] with {Date=new(2025,12,14)}],true),"bond unknown redemption date rejected");
+Reject(()=>BondPreparation.Prepare(bondNative,"B",[bondAmounts[0] with {Evidence=""},bondAmounts[1]],true),"bond basis evidence required");
+Reject(()=>BondPreparation.Prepare(bondNative with {Rows=[bondRows[0] with {YenAmount=147000},bondRows[1]]},"B",bondAmounts,true),"bond original yen requires confirmation");
+Reject(()=>BondPreparation.Prepare(bondNative with {Rows=[bondRows[0] with {Kind="利金"},bondRows[1]]},"B",bondAmounts,true),"bond coupon not acquisition");
+Reject(()=>ReferenceCalculation.Run(bondPreview with {Trades=[bondPreview.Trades[0] with {ForeignAmount=985},bondPreview.Trades[1]]},bondSelection,bondOpen,new FxTable(bondQuotes),bondOverrides),"bond edited consideration rejected");
+var bondStoreDir=Path.Combine(Path.GetTempPath(),"mmf-bond-"+Guid.NewGuid());
+try
+{
+    var bondSnapshot=WorkSnapshot.Capture("customer-bond",bondPreview,bondSelection,bondOpen,bondQuotes,bondOverrides);
+    var bondStore=new WorkStore(Path.Combine(bondStoreDir,"fixture.sqlite"));var bondSaved=bondStore.Save(bondSnapshot);
+    var bondRestored=bondStore.Load(bondSaved.Id,"customer-bond");
+    Check(bondRestored.Preview.Bond!.Amounts.SequenceEqual(bondAmounts) && bondRestored.Replay().Accounts[0].Gain==3000,"bond source and confirmation persisted and replayed");
+}finally{if(Directory.Exists(bondStoreDir))Directory.Delete(bondStoreDir,true);}
+
+var parityDay=new DateOnly(2025,1,6);
+FxResolution ParityFx(AccountKey k,Kind kind,decimal qty,decimal yen,int row,DateOnly day,DateOnly? receipt=null)
+{
+    var t=new Trade(k.Security.Name,k.Security.Currency,k.Account,day,kind,qty,qty,yen,null,"parity",row){Receipt=receipt};
+    return new FxTable([]).Resolve(t);
+}
+var parityKey=new AccountKey(new("synthetic MMF parity","USD"),Account.General);
+var parityRule=new BasisRule(BasisProfile.GeneralMmf,100,2);
+var parityRows=new[]{ParityFx(parityKey,Kind.Buy,300,400,1,parityDay,parityDay.AddDays(1)),ParityFx(parityKey,Kind.Sell,100,150,2,parityDay.AddDays(1),parityDay.AddDays(2))};
+var parity=VbaBasis.Run(parityKey,new(0,0,0),parityRule,parityRows);
+Check(parity.Rows[1].SaleUnit==133.34m&&parity.Rows[1].SaleCost==133.34m&&parity.Rows[1].Gain==16.66m&&parity.YenCost==266.68m&&parity.ClosingUnit==133.34m,"VBA general MMF parity");
+var parityFund=new AccountKey(new("synthetic fund parity","JPY"),Account.General);
+var parityFundResult=VbaBasis.Run(parityFund,new(0,0,0),new(BasisProfile.GeneralFund10000,10000,0),[ParityFx(parityFund,Kind.Buy,10003,10000,1,parityDay),ParityFx(parityFund,Kind.Sell,3,4,2,parityDay.AddDays(1))]);
+Check(parityFundResult.Rows[1].SaleUnit==9998&&parityFundResult.Rows[1].SaleCost==2.9994m&&parityFundResult.YenCost==9998,"VBA domestic fund parity");
+var paritySpecific=parityKey with {Account=Account.Specific};
+var sameDate=parityDay.AddDays(2);
+var parityNomura=VbaBasis.Run(paritySpecific,new(300,3,400),new(BasisProfile.NomuraSpecificMmf,100,2),
+    [ParityFx(paritySpecific,Kind.Buy,200,331,1,parityDay,sameDate),ParityFx(paritySpecific,Kind.Sell,100,150,2,parityDay,sameDate)]);
+Check(parityNomura.Rows[0].Trade.Kind==Kind.Sell&&parityNomura.Rows[0].SaleCost==133.34m&&parityNomura.YenCost==597.68m,"VBA Nomura MMF sell first parity");
+var paritySbi=VbaBasis.Run(paritySpecific,new(0,0,0),new(BasisProfile.SbiSpecificMmf,1,4),
+    [ParityFx(paritySpecific,Kind.Buy,9999,15000,1,parityDay),ParityFx(paritySpecific,Kind.Sell,5000,7600,2,parityDay.AddDays(1))]);
+Check(paritySbi.Rows[1].SaleUnit==1.5002m&&paritySbi.YenCost==7499.4998m&&paritySbi.Rows[1].Gain==99,"VBA SBI MMF parity");
+var parityShares=new AccountKey(new("synthetic shares parity","JPY"),Account.Specific);
+var shareResult=VbaBasis.Run(parityShares,new(100,1000,1000),new(BasisProfile.NomuraSpecificShares,1,0),
+    [ParityFx(parityShares,Kind.Sell,50,1200,1,parityDay,sameDate),ParityFx(parityShares,Kind.Buy,100,3000,2,parityDay,sameDate)]);
+Check(shareResult.Rows[0].Trade.Kind==Kind.Buy&&shareResult.Rows[1].SaleUnit==20&&shareResult.YenCost==3000,"VBA Nomura shares buy first parity");
+Reject(()=>VbaBasis.Run(parityKey,new(0,0,0),parityRule,[parityRows[0] with {Trade=parityRows[0].Trade with {Receipt=null}}]),"VBA profile missing receipt rejected");
+Reject(()=>VbaBasis.Run(parityKey,new(0,0,0),parityRule,[parityRows[0] with {Yen=400.01m}]),"VBA profile fractional confirmed yen rejected");
+Reject(()=>VbaBasis.Run(parityKey,new(0,0,0),new(BasisProfile.GeneralMmf,10,2),parityRows),"VBA unsupported quote rejected");
+Reject(()=>VbaBasis.Run(parityKey,new(0,0,0),new(BasisProfile.NomuraSpecificMmf,100,2),parityRows),"VBA account mismatch rejected");
+Reject(()=>VbaBasis.Run(paritySpecific,new(300,3,400),new(BasisProfile.NomuraSpecificMmf,100,2),
+    [ParityFx(paritySpecific,Kind.Buy,200,331,1,parityDay,sameDate),ParityFx(paritySpecific,Kind.Sell,100,150,2,parityDay.AddDays(1),sameDate)]),"VBA conflicting same-day receipt rejected");
+
+var reportDir=Path.Combine(Path.GetTempPath(),"mmf-report-"+Guid.NewGuid());
+Directory.CreateDirectory(reportDir);
+try
+{
+    var reportBook=ReferenceReports.Build("report-customer",refSelection.Start,refSelection.End,referenceResult);
+    Check(reportBook.Pages.Count==2 && reportBook.Pages[0].Headers.SequenceEqual(new[]{"項目","一般口座","特定口座"}),"report summary separates general and specific");
+    Check(reportBook.Pages[0].Rows.Single(x=>x[0]=="1数量単位あたり参考単価（円）").SequenceEqual(new[]{"1数量単位あたり参考単価（円）","150","140"}),"report separate unit costs");
+    Check(reportBook.Pages[1].Rows.Length==2 && reportBook.Pages[1].Rows[0][3].Contains("原本行 1"),"report trade source preserved");
+    var reportFile=Path.Combine(reportDir,"report.xlsx");ReferenceReports.SaveExcel(reportBook,reportFile);
+    using(var wb=new XLWorkbook(reportFile))
+    {
+        Check(wb.Worksheets.Count==2 && wb.Worksheet("P001").Cell("A1").GetString().Contains("申告不可"),"report workbook warning every page");
+        Check(wb.Worksheet("P001").PageSetup.PaperSize==XLPaperSize.A4Paper && wb.Worksheet("P001").PageSetup.PageOrientation==XLPageOrientation.Portrait,"report workbook A4 portrait");
+        Check(wb.Worksheet("P001").Cell("B12").GetString()=="150" && !wb.Worksheet("P001").Cell("B12").HasFormula,"report literal exact decimal");
+    }
+    bool reportExistsRejected=false;
+    try{ReferenceReports.SaveExcel(reportBook,reportFile);}catch(IOException){reportExistsRejected=true;}
+    Check(reportExistsRejected,"report no overwrite");
+    var comparisonBook=ReferenceReports.BuildComparison("report-customer",parityDay,parityDay.AddDays(1),
+        new AccountSummary(parityKey,new(0,0,0),200,2,266.666m,133.333m,16.667m),parity);
+    Check(comparisonBook.Mode.Contains("丸め比較") && comparisonBook.Pages[0].Rows.Any(x=>x[1]=="133.34"),"report comparison isolated");
+    Reject(()=>ReferenceReports.Build("",refSelection.Start,refSelection.End,referenceResult),"report customer required");
+}finally{Directory.Delete(reportDir,true);}
+
+var unifiedDir=Path.Combine(Path.GetTempPath(),"mmf-unified-"+Guid.NewGuid());
+try
+{
+    var unified=new WorkStore(Path.Combine(unifiedDir,"fixture.sqlite"));
+    var normal=unified.Save(WorkSnapshot.Capture("customer-A",refPreview,refSelection,refOpen,[new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)],refOverrides));
+    var externalSnapshot=ExternalSnapshot.Capture("customer-B",externalPreview,"X",g0,new(0,0,0),externalInputs,true);
+    var externalSaved=unified.SaveExternal(externalSnapshot);
+    var history=unified.History();
+    Check(history.Count==2&&history.Single(x=>x.Id==normal.Id).Special==false&&history.Single(x=>x.Id==externalSaved.Id).Special,"unified history typed identity");
+    Check(history.Single(x=>x.Special).CustomerCode=="customer-B"&&history.Single(x=>!x.Special).CustomerCode=="customer-A","unified customer isolation");
+    var externalBook=ReferenceReports.BuildExternal(externalSnapshot);
+    Check(externalBook.Pages.Count==2&&externalBook.Pages[0].Rows.Single(x=>x[0]=="期末円貨取得費")[1]=="5000","external report balances");
+    Check(externalBook.Pages[1].Rows[0][3].Contains("confirmed external record")&&externalBook.Pages[1].Rows[0][2].Contains("損益 —"),"external report evidence and no transfer gain");
+    var externalFile=Path.Combine(unifiedDir,"external.xlsx");ReferenceReports.SaveExcel(externalBook,externalFile);
+    using var externalWb=new XLWorkbook(externalFile);
+    Check(externalWb.Worksheets.Count==2&&externalWb.Worksheet("P002").Cell("D6").GetString().Contains("confirmed external record"),"external report Excel evidence");
+}finally{if(Directory.Exists(unifiedDir))Directory.Delete(unifiedDir,true);}
+
+var acceptanceDir=Path.Combine(Path.GetTempPath(),"mmf-acceptance-"+Guid.NewGuid());
+try
+{
+    var acceptanceStore=new WorkStore(Path.Combine(acceptanceDir,"fixture.sqlite"));
+    var accepted=acceptanceStore.Save(WorkSnapshot.Capture("private-marker-customer",refPreview,refSelection,refOpen,[new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)],refOverrides));
+    var verifiedAcceptance=LocalAcceptance.VerifySaved(acceptanceStore,accepted.Id,"private-marker-customer",false);
+    Check(verifiedAcceptance.Steps.Any(x=>x.Check=="SAVED_REPLAY"&&x.Status=="PASS")&&verifiedAcceptance.Steps.Any(x=>x.Check=="SYNTHETIC_EXCEL"&&x.Status=="PASS"),"local saved acceptance replay and synthetic export");
+    Check(!verifiedAcceptance.Text.Contains("private-marker")&&!verifiedAcceptance.Text.Contains("Synthetic reference")&&!verifiedAcceptance.Text.Contains("9000"),"local acceptance redacted");
+    Check(verifiedAcceptance.Steps.Any(x=>x.Check=="TAX_ACCEPTANCE"&&x.Status=="NOT_RUN"),"local acceptance never claims tax validation");
+    var wrongAcceptance=LocalAcceptance.VerifySaved(acceptanceStore,accepted.Id,"wrong-customer",false);
+    Check(wrongAcceptance.Steps.Any(x=>x.Status=="BLOCKED")&&!wrongAcceptance.Text.Contains("wrong-customer"),"local acceptance wrong customer redacted");
+    var extAcceptance=acceptanceStore.SaveExternal(ExternalSnapshot.Capture("private-external",externalPreview,"X",g0,new(0,0,0),externalInputs,true));
+    Check(LocalAcceptance.VerifySaved(acceptanceStore,extAcceptance.Id,"private-external",true).Steps.Any(x=>x.Check=="SYNTHETIC_EXCEL"&&x.Status=="PASS"),"local external acceptance");
+    var badPath=Path.Combine(acceptanceDir,"private-original.xlsx");File.WriteAllText(badPath,"not an xlsx");
+    var bad=LocalAcceptance.Inspect(badPath);
+    Check(bad.Steps.Any(x=>x.Status=="BLOCKED")&&!bad.Text.Contains("private-original")&&File.ReadAllText(badPath)=="not an xlsx","local invalid original unchanged and redacted");
+}finally{if(Directory.Exists(acceptanceDir))Directory.Delete(acceptanceDir,true);}
+
+var basisPersistTrades=parityRows.Select(x=>x.Trade).ToArray();
+var basisPersistPreview=new Preview(basisPersistTrades,[]){References=[new(parityKey.Security,new(2025,12,31),0)]};
+var basisPersistSelection=Scope.Select(basisPersistPreview,parityDay,parityDay.AddDays(1),[parityKey.Security]);
+var basisPersistOpen=new Dictionary<AccountKey,Opening>{{parityKey,new(0,0,0)},{paritySpecific,new(0,0,0)}};
+var basisPersistSnapshot=WorkSnapshot.Capture("basis-customer",basisPersistPreview,basisPersistSelection,basisPersistOpen,[],new Dictionary<(string,int),FxOverride>());
+var basisWithRule=basisPersistSnapshot.WithBasis(parityKey,parityRule,true);
+Check(basisWithRule.BasisComparisons.Single().YenCost==266.68m&&basisWithRule.Result.Accounts[0].YenCost!=266.68m,"basis saved separately from unrounded");
+Reject(()=>basisPersistSnapshot.WithBasis(parityKey,parityRule,false),"basis save requires confirmation");
+Reject(()=> (basisWithRule with {BasisComparisons=[basisWithRule.BasisComparisons[0] with {YenCost=266.67m}]}).Replay(),"basis tampered result rejected");
+Reject(()=> (basisWithRule with {BasisComparisons=[basisWithRule.BasisComparisons[0],basisWithRule.BasisComparisons[0]]}).Replay(),"basis duplicate account rejected");
+Reject(()=>AnnualContinuation.Prepare(basisWithRule,basisPersistPreview),"basis annual unrounded carry blocked");
+var basisStoreDir=Path.Combine(Path.GetTempPath(),"mmf-basis-"+Guid.NewGuid());
+try
+{
+    var basisStore=new WorkStore(Path.Combine(basisStoreDir,"fixture.sqlite"));
+    var plain=basisStore.Save(basisPersistSnapshot);
+    var savedBasis=basisStore.Save(basisWithRule);
+    var loadedBasis=basisStore.Load(savedBasis.Id,"basis-customer");
+    Check(loadedBasis.BasisComparisons.Single().Rows.SequenceEqual(basisWithRule.BasisComparisons.Single().Rows)&&loadedBasis.BasisComparisons.Single().ClosingUnit==133.34m,"basis persisted exact replay");
+    Check(basisStore.Load(plain.Id,"basis-customer").BasisComparisons.Length==0,"basis prior unrounded history retained");
+    Reject(()=>basisStore.Load(savedBasis.Id,"other-customer"),"basis customer isolation");
+    Check(LocalAcceptance.VerifySaved(basisStore,savedBasis.Id,"basis-customer",false).Steps.Any(x=>x.Check=="PRODUCT_BASIS_REPLAY"&&x.Status=="PASS"),"basis acceptance replay label");
+}finally{if(Directory.Exists(basisStoreDir))Directory.Delete(basisStoreDir,true);}
+
+var roundedNextRows=new[]{new Trade(parityKey.Security.Name,"USD",Account.General,new(2026,1,5),Kind.Sell,100,1,150,null,"rounded-next",1){Receipt=new(2026,1,7)}};
+var roundedNext=new Preview(roundedNextRows,[]){References=[new(parityKey.Security,new(2026,12,31),200)]};
+var roundedPlan=AnnualContinuation.Prepare(basisWithRule,roundedNext);
+Check(roundedPlan.BasisCarryOpenings.Single().YenCost==266.68m&&roundedPlan.Openings[parityKey].YenCost!=266.68m,"parallel basis and unrounded carry");
+var roundedDir=Path.Combine(Path.GetTempPath(),"mmf-rounded-carry-"+Guid.NewGuid());
+try
+{
+    var roundedStore=new WorkStore(Path.Combine(roundedDir,"fixture.sqlite"));
+    var roundedParent=roundedStore.Save(basisWithRule);
+    var roundedChild=WorkSnapshot.Capture("basis-customer",roundedNext,roundedPlan.Selection,roundedPlan.Openings,[],new Dictionary<(string,int),FxOverride>()).WithCarry(roundedParent.Id,roundedPlan.BasisCarryOpenings);
+    Check(roundedChild.BasisComparisons.Single().YenCost==133.34m&&roundedChild.BasisComparisons.Single().Rows[0].Gain==16.66m,"rounded next year gain");
+    var roundedSaved=roundedStore.Save(roundedChild);
+    Check(roundedStore.Load(roundedSaved.Id,"basis-customer").BasisCarryOpenings.Single().YenCost==266.68m,"rounded carry verified on restore");
+    Reject(()=>roundedStore.Save(roundedChild with {BasisCarryOpenings=[],BasisComparisons=[]}),"rounded carry cannot be dropped");
+    Reject(()=>AnnualContinuation.Prepare(basisWithRule,roundedNext with {Trades=[roundedNextRows[0] with {Receipt=null}]}),"rounded carry missing receipt rejected");
+    Reject(()=>AnnualContinuation.Prepare(basisWithRule,roundedNext with {Trades=[roundedNextRows[0] with {Receipt=new(2027,1,5)}]}),"rounded carry unsettled year rejected");
+    var yearly=BasisYears.Summarize(roundedChild.BasisComparisons.Single(),new(200,2,266.68m),true);
+    Check(yearly.Count==1&&yearly[0].AsOf==new DateOnly(2026,1,7)&&yearly[0].Gain==16.66m&&yearly[0].YenCost==133.34m,"yearly receipt basis");
+    var crossing=basisWithRule.BasisComparisons.Single() with {Rows=[basisWithRule.BasisComparisons[0].Rows[0] with {Trade=basisWithRule.BasisComparisons[0].Rows[0].Trade with {Date=new(2025,12,30),Receipt=new(2026,1,5)}}]};
+    var crossingYears=BasisYears.Summarize(crossing,new(0,0,0),true);
+    Check(crossingYears.Count==2&&crossingYears[0].AsOf==new DateOnly(2025,12,31)&&crossingYears[0].Quantity==0&&crossingYears[1].Quantity==300,"yearly receipt crosses year");
+}finally{if(Directory.Exists(roundedDir))Directory.Delete(roundedDir,true);}
+
+var zeroKey=parityKey.Security;
+var zeroPath=Path.Combine(Path.GetTempPath(),"mmf-zero-"+Guid.NewGuid()+".xlsx");
+try
+{
+    using(var wb=new XLWorkbook())
+    {
+        var ws=wb.AddWorksheet(zeroKey.Name);ws.Cell("A2").Value="synthetic｜USD｜fixture";
+        string[] heads=["約定日","取引区分","買付数量","買付単価","売付数量","外貨約定額","円貨約定額","受渡日","原本の金額欄","備考","出典PDF","PDF頁"];
+        for(int i=0;i<heads.Length;i++)ws.Cell(5,i+1).Value=heads[i];
+        var bal=wb.AddWorksheet("残高照合");string[] bh=["基準日","銘柄","通貨","期末数量（原本）","前期末数量","当期買付数量","当期売付数量"];
+        for(int i=0;i<bh.Length;i++)bal.Cell(5,i+1).Value=bh[i];
+        bal.Cell(6,1).Value=new DateTime(2026,12,31);bal.Cell(6,2).Value=zeroKey.Name;bal.Cell(6,3).Value="USD";
+        bal.Cell(6,4).Value=200;bal.Cell(6,5).Value=200;bal.Cell(6,6).Value=0;bal.Cell(6,7).Value=0;wb.SaveAs(zeroPath);
+    }
+    var zero=LedgerReader.Read(zeroPath);
+    Check(zero.Issues.Count==0&&zero.Trades.Count==0&&Scope.Keys(zero).SequenceEqual(new[]{zeroKey})&&zero.References.Single().NoTradeYear==2026,"zero trade legacy import and explicit balance");
+    var zp=AnnualContinuation.Prepare(basisWithRule,zero);
+    Check(zp.Selection.Start==new DateOnly(2026,1,1)&&zp.Selection.End==new DateOnly(2026,12,31)&&zp.Selection.Trades.Count==0,"zero trade annual scope");
+    var zdir=Path.Combine(Path.GetTempPath(),"mmf-zero-store-"+Guid.NewGuid());
+    try
+    {
+        var zstore=new WorkStore(Path.Combine(zdir,"fixture.sqlite"));var zparent=zstore.Save(basisWithRule);
+        var child=WorkSnapshot.Capture("basis-customer",zero,zp.Selection,zp.Openings,[],new Dictionary<(string,int),FxOverride>()).WithCarry(zparent.Id,zp.BasisCarryOpenings);
+        Check(child.Result.Accounts[0].Quantity==200&&child.Result.Accounts[0].YenCost==basisWithRule.Result.Accounts[0].YenCost&&child.BasisComparisons.Single().YenCost==266.68m,"zero year preserves both bases");
+        var saved=zstore.Save(child);var restored=zstore.Load(saved.Id,"basis-customer");
+        Check(restored.BasisComparisons.Single().Rows.Length==0&&restored.Result.Details.Count==0,"zero year replay");
+        var report=ReferenceReports.BuildComparison(restored.CustomerCode,restored.Start,restored.End,restored.Result.Accounts[0],restored.BasisComparisons.Single().Result(),restored.BasisCarryOpenings.Single());
+        Check(report.Pages[0].Rows.Single(x=>x[0]=="期首円貨取得費")[1]=="266.68","carried report correct rounded opening");
+        var yr=BasisYears.Summarize(restored.BasisComparisons.Single(),new(200,2,266.68m),true,restored.End);
+        Check(yr.Single().YenCost==266.68m&&yr.Single().Gain==0&&yr.Single().AsOf==new DateOnly(2026,12,31),"zero year summary");
+        var second=zero with {References=[zero.References.Single() with {NoTradeYear=2027,LastCheckpoint=new(2027,12,31)}]};
+        Check(AnnualContinuation.Prepare(restored,second).BasisCarryOpenings.Single().YenCost==266.68m,"zero year consecutive carry");
+    }finally{if(Directory.Exists(zdir))Directory.Delete(zdir,true);}
+    Reject(()=>Scope.Reconcile(zeroKey,[],[new(zeroKey,new(2026,12,31),200,null,0,0)]),"zero trade missing opening evidence rejected");
+    Reject(()=>Scope.Reconcile(zeroKey,[],[new(zeroKey,new(2026,12,31),200,200,1,1)]),"zero trade nonzero turnover rejected");
+    Reject(()=>Scope.Select(zero,new(2025,1,1),new(2025,12,31),[zeroKey]),"zero trade wrong year rejected");
+}finally{File.Delete(zeroPath);}
+
+var addedKey=new SecurityKey("Synthetic new MMF","AUD");
+var addedTrade=new Trade(addedKey.Name,addedKey.Currency,Account.General,new(2026,1,6),Kind.Buy,100,100,9800,null,"new-source",1){Receipt=new(2026,1,8)};
+var addedRef=Scope.Reconcile(addedKey,[addedTrade],[new(addedKey,new(2026,12,31),100,0,100,0)]);
+var retainedRef=Scope.Reconcile(parityKey.Security,[],[new(parityKey.Security,new(2026,12,31),200,200,0,0)]);
+var addedPreview=new Preview([addedTrade],[]){References=[retainedRef,addedRef]};
+var addedPlan=AnnualContinuation.Prepare(basisWithRule,addedPreview);
+Check(addedPlan.Selection.Keys.SequenceEqual(new[]{parityKey.Security,addedKey})&&addedPlan.Openings.Count==4&&addedPlan.Openings[new(addedKey,Account.General)]==new Opening(0,0,0),"new security zero opening alongside inactive retained");
+Check(addedPlan.BasisCarryOpenings.Single().YenCost==266.68m,"new security preserves old rounded basis");
+Reject(()=>AnnualContinuation.Prepare(basisWithRule,addedPreview with {References=[retainedRef,addedRef with {ExplicitOpeningQuantity=false}]}),"new security inferred zero rejected");
+Reject(()=>AnnualContinuation.Prepare(basisWithRule,addedPreview with {References=[retainedRef,addedRef with {BeforeFirstTrade=1}]}),"new security nonzero opening rejected");
+Reject(()=>AnnualContinuation.Prepare(basisWithRule,addedPreview with {References=[addedRef]}),"missing prior security rejected");
+Reject(()=>AnnualContinuation.Prepare(basisWithRule,addedPreview with {References=[retainedRef,addedRef,addedRef]}),"duplicate annual reference rejected");
+var addedDir=Path.Combine(Path.GetTempPath(),"mmf-added-"+Guid.NewGuid());
+try
+{
+    var addedStore=new WorkStore(Path.Combine(addedDir,"fixture.sqlite"));var addedParent=addedStore.Save(basisWithRule);
+    var addedChild=WorkSnapshot.Capture("basis-customer",addedPreview,addedPlan.Selection,addedPlan.Openings,[],new Dictionary<(string,int),FxOverride>()).WithCarry(addedParent.Id,addedPlan.BasisCarryOpenings);
+    Check(addedChild.Result.Accounts.Single(x=>x.Key==new AccountKey(addedKey,Account.General)).YenCost==9800,"new security calculated");
+    var addedWithBasis=addedChild.WithBasis(new(addedKey,Account.General),new(BasisProfile.GeneralMmf,100,2),true);
+    Check(addedWithBasis.BasisComparisons.Length==2&&addedWithBasis.BasisComparisons.Single(x=>x.Key.Security==addedKey).YenCost==9800,"new zero opening product rule saved");
+    Reject(()=>addedWithBasis.WithBasis(parityKey,parityRule,true),"inherited rule locked");
+    var addedSaved=addedStore.Save(addedWithBasis);
+    Check(addedStore.Load(addedSaved.Id,"basis-customer").BasisComparisons.Length==2,"new security replay lineage");
+    var dispose=new Trade(addedKey.Name,addedKey.Currency,Account.General,new(2027,1,5),Kind.Sell,100,100,10000,null,"dispose",1){Receipt=new(2027,1,7)};
+    var disposePreview=new Preview([dispose],[]){References=[Scope.Reconcile(addedKey,[dispose],[new(addedKey,new(2027,12,31),0,100,0,100)]),Scope.Reconcile(parityKey.Security,[],[new(parityKey.Security,new(2027,12,31),200,200,0,0)])]};
+    var disposePlan=AnnualContinuation.Prepare(addedWithBasis,disposePreview);
+    var disposeChild=WorkSnapshot.Capture("basis-customer",disposePreview,disposePlan.Selection,disposePlan.Openings,[],new Dictionary<(string,int),FxOverride>()).WithCarry(addedSaved.Id,disposePlan.BasisCarryOpenings);
+    Check(disposeChild.BasisComparisons.Single(x=>x.Key.Security==addedKey).YenCost==0&&disposeChild.BasisComparisons.Single(x=>x.Key.Security==addedKey).Rows[0].Gain==200,"new security later fully sold");
+    var disposeSaved=addedStore.Save(disposeChild);
+    Check(addedStore.Load(disposeSaved.Id,"basis-customer").Result.Accounts.Single(x=>x.Key==new AccountKey(addedKey,Account.General)).Quantity==0,"disposed security remains in history");
+}finally{if(Directory.Exists(addedDir))Directory.Delete(addedDir,true);}
+
+var nativeAnnualPrior=WorkSnapshot.Capture("native-annual",candidate,candidateSelection,candidateOpening,[],new Dictionary<(string,int),FxOverride>());
+var nativeAnnualNextDay=new DateOnly(2026,12,31);
+var nativeAnnualTrade=candidateRows[0] with {TradeDate=new(2026,1,6),SettlementDate=new(2026,1,8),Kind="売",Buy=null,Sell=2,YenAmount=300,Row=1};
+var nativeAnnualSource=new NativePreview(
+    [new("X","Synthetic fund","X",1,6,4)],
+    [nativeAnnualTrade],
+    [new(nativeEnd,"X","Synthetic fund",6,"","","","synthetic.pdf","1"),new(nativeAnnualNextDay,"X","Synthetic fund",4,"","","","synthetic.pdf","2")])
+    {CheckComplete=true,Checks=[new(nativeAnnualNextDay,"X",6,-2,4,6,-2,4)]};
+var nativeAnnualNext=NativeCalculation.PrepareNext(nativeAnnualPrior,nativeAnnualSource,true);
+var nativeAnnualPlan=AnnualContinuation.Prepare(nativeAnnualPrior,nativeAnnualNext);
+Check(nativeAnnualPlan.Openings[new(candidateKey,Account.General)]==new Opening(6,600,600),"native annual original code basis");
+Reject(()=>NativeCalculation.PrepareNext(nativeAnnualPrior,nativeAnnualSource,false),"native annual confirmation required");
+Reject(()=>NativeCalculation.PrepareNext(nativeAnnualPrior,nativeAnnualSource with {Securities=[nativeAnnualSource.Securities[0] with {Name="renamed"}]},true),"native annual name change blocked");
+Reject(()=>NativeCalculation.PrepareNext(nativeAnnualPrior,nativeAnnualSource with {Rows=[nativeAnnualTrade with {Currency="USD"}]},true),"native annual currency change blocked");
+Reject(()=>AnnualContinuation.Prepare(nativeAnnualPrior,nativeAnnualNext with {NativeEvidence=null}),"native annual old provenance blocked");
+Reject(()=>AnnualContinuation.Prepare(nativeAnnualPrior,nativeAnnualNext with {Trades=[nativeAnnualNext.Trades[0] with {Yen=301}]}),"native annual converted amount tamper blocked");
+var partialSource=nativeAnnualSource with {Holdings=[nativeAnnualSource.Holdings[0],nativeAnnualSource.Holdings[1] with {Date=new(2026,9,30)}],Checks=[new(new(2026,9,30),"X",6,-2,4,6,-2,4)]};
+Reject(()=>AnnualContinuation.Prepare(nativeAnnualPrior,NativeCalculation.PrepareNext(nativeAnnualPrior,partialSource,true)),"native annual partial year blocked");
+var naDir=Path.Combine(Path.GetTempPath(),"mmf-native-annual-"+Guid.NewGuid());
+try
+{
+    var naStore=new WorkStore(Path.Combine(naDir,"fixture.sqlite"));var naParent=naStore.Save(nativeAnnualPrior);
+    var naChild=WorkSnapshot.Capture("native-annual",nativeAnnualNext,nativeAnnualPlan.Selection,nativeAnnualPlan.Openings,[],new Dictionary<(string,int),FxOverride>()).WithCarry(naParent.Id,nativeAnnualPlan.BasisCarryOpenings);
+    Check(naChild.Result.Accounts[0].YenCost==400&&naChild.Result.Accounts[0].Gain==100,"native annual next year sale");
+    var naSaved=naStore.Save(naChild);var naRestored=naStore.Load(naSaved.Id,"native-annual");
+    Check(naRestored.Preview.NativeEvidence!.Identities.Single().Code=="X","native annual provenance saved and replayed");
+    var zeroNative=new NativePreview([new("X","Synthetic fund","X",0,4,4)],[],
+        [new(nativeAnnualNextDay,"X","Synthetic fund",4,"","","","synthetic.pdf","1"),new(new(2027,12,31),"X","Synthetic fund",4,"","","","synthetic.pdf","2")])
+        {CheckComplete=true,Checks=[new(new(2027,12,31),"X",4,0,4,4,0,4)]};
+    var zeroNativeNext=NativeCalculation.PrepareNext(naRestored,zeroNative,true);
+    var zeroNativePlan=AnnualContinuation.Prepare(naRestored,zeroNativeNext);
+    var zeroNativeChild=WorkSnapshot.Capture("native-annual",zeroNativeNext,zeroNativePlan.Selection,zeroNativePlan.Openings,[],new Dictionary<(string,int),FxOverride>()).WithCarry(naSaved.Id,zeroNativePlan.BasisCarryOpenings);
+    Check(zeroNativeChild.Result.Accounts[0].YenCost==400&&zeroNativeChild.Result.Details.Count==0,"native annual inactive retained from prior currency");
+    var zeroNativeSaved=naStore.Save(zeroNativeChild);
+    Check(naStore.Load(zeroNativeSaved.Id,"native-annual").Result.Accounts[0].Quantity==4,"native annual inactive replay");
+    Reject(()=>NativeCalculation.PrepareNext(naRestored,zeroNative with {Checks=[]},true),"native annual inactive missing check rejected");
+}finally{if(Directory.Exists(naDir))Directory.Delete(naDir,true);}
+
+var e2eDir=Path.Combine(Path.GetTempPath(),"mmf-e2e-"+Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(e2eDir);
+try
+{
+    var e2ePath=Path.Combine(e2eDir,"synthetic.xlsx");
+    AuditFixture.Write(e2ePath);
+    var beforeE2e=System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(e2ePath));
+    var dryAudit=OfflineAudit.Run(e2ePath);
+    Check(dryAudit.Steps.Any(s=>s.Check=="JPY_ZERO_OPENING_DRY_RUN"&&s.Status=="PASS")&&dryAudit.Steps.Any(s=>s.Check=="ALL_ORDINARY_CALCULATED"&&s.Status=="NOT_RUN"),"offline audit calculates only explicit JPY zero opening");
+    Check(dryAudit.Steps.Any(s=>s.Check=="TAX_ACCEPTANCE"&&s.Status=="NOT_RUN")&&!dryAudit.Text.Contains("Synthetic domestic")&&!dryAudit.Text.Contains("2000"),"offline audit private values omitted");
+    var imported=LedgerReader.Read(e2ePath);
+    Check(imported.Issues.Count==0&&imported.Native?.CheckComplete==true&&imported.Native.Checks.Count==2,"E2E native file import and independent quantities");
+    var prepared=NativeCalculation.Prepare(imported.Native!,["A","B"],true);
+    var rangeE2e=Scope.DateRange(prepared);
+    var selectedE2e=Scope.Select(prepared,rangeE2e.Start,rangeE2e.End,Scope.Keys(prepared));
+    var openE2e=Scope.Requirements(prepared,selectedE2e).ToDictionary(x=>x.Key,_=>new Opening(0,0,0));
+    var quotesE2e=new FxQuote[]{new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,9),"USD",154,152,153)};
+    var overridesE2e=new Dictionary<(string,int),FxOverride>{{(prepared.Trades.Single(x=>x.Row==8).Source,8),new(FxType.TTM,153)}};
+    var snapshotE2e=WorkSnapshot.Capture("synthetic-e2e",prepared,selectedE2e,openE2e,quotesE2e,overridesE2e);
+    var kA=new SecurityKey("Synthetic USD MMF [A]","USD");var kB=new SecurityKey("Synthetic domestic [B]","JPY");
+    var aGeneral=snapshotE2e.Result.Accounts.Single(x=>x.Key==new AccountKey(kA,Account.General));
+    var aSpecific=snapshotE2e.Result.Accounts.Single(x=>x.Key==new AccountKey(kA,Account.Specific));
+    var bGeneral=snapshotE2e.Result.Accounts.Single(x=>x.Key==new AccountKey(kB,Account.General));
+    Check(aGeneral.Quantity==200&&aGeneral.YenCost==30000&&aGeneral.Gain==300&&aSpecific.Quantity==50&&aSpecific.YenCost==7500,"E2E independent USD expected values");
+    Check(bGeneral.Quantity==10&&bGeneral.YenCost==1000&&bGeneral.Gain==200,"E2E independent JPY expected values");
+    var basisE2e=snapshotE2e.WithBasis(aGeneral.Key,new(BasisProfile.GeneralMmf,100,2),true);
+    Check(basisE2e.BasisComparisons.Single().ClosingUnit==15000&&basisE2e.BasisComparisons.Single().Rows[1].Gain==300,"E2E product basis");
+    var storeE2e=new WorkStore(Path.Combine(e2eDir,"synthetic.sqlite"));var savedE2e=storeE2e.Save(basisE2e);
+    var restoredE2e=new WorkStore(Path.Combine(e2eDir,"synthetic.sqlite")).Load(savedE2e.Id,"synthetic-e2e");
+    Check(restoredE2e.Result.Details.Count==5&&restoredE2e.BasisComparisons.Length==1&&restoredE2e.Preview.NativeEvidence!.Identities.Length==2,"E2E restore source and calculations");
+    var bookE2e=ReferenceReports.Build(restoredE2e.CustomerCode,restoredE2e.Start,restoredE2e.End,restoredE2e.Replay());
+    var xlsxE2e=Path.Combine(e2eDir,"report.xlsx");ReferenceReports.SaveExcel(bookE2e,xlsxE2e);
+    using(var wb=new XLWorkbook(xlsxE2e))
+    {
+        Check(wb.Worksheets.Count==5&&wb.Worksheets.All(w=>w.PageSetup.PageOrientation==XLPageOrientation.Portrait&&w.PageSetup.PaperSize==XLPaperSize.A4Paper),"E2E A4 workbook pages");
+        Check(wb.Worksheet("P001").Cell("B12").GetString()=="150"&&wb.Worksheet("P001").Cell("C12").GetString()=="150","E2E general specific unit cost cells");
+        Check(wb.Worksheet("P002").Cell("D7").GetString().Contains("原本行 8")&&wb.Worksheet("P002").Cell("B7").GetString().Contains("指定レート"),"E2E exported source and override");
+    }
+    Check(LocalAcceptance.Inspect(e2ePath).Steps.Any(x=>x.Check=="QUANTITY_CHECK"&&x.Status=="PASS")&&LocalAcceptance.VerifySaved(storeE2e,savedE2e.Id,"synthetic-e2e",false).Steps.Any(x=>x.Check=="PRODUCT_BASIS_REPLAY"&&x.Status=="PASS"),"E2E privacy diagnostic");
+    var originalAudit=LocalAcceptance.VerifyOriginal(storeE2e,savedE2e.Id,"synthetic-e2e",false,e2ePath);
+    Check(originalAudit.Steps.Any(x=>x.Check=="SOURCE_FACTS_MATCH"&&x.Status=="PASS")&&originalAudit.Steps.Any(x=>x.Check=="REFERENCE_CALCULATION"&&x.Status=="PASS")&&originalAudit.Steps.Any(x=>x.Check=="PRODUCT_BASIS_REPLAY"&&x.Status=="PASS"),"original reimport and basis replay");
+    Check(originalAudit.Steps.Any(x=>x.Check=="OPENING_AND_AMOUNT_EVIDENCE"&&x.Status=="NOT_RUN")&&!originalAudit.Text.Contains("synthetic-e2e")&&!originalAudit.Text.Contains("Synthetic USD MMF")&&!originalAudit.Text.Contains("30000"),"original diagnostic redaction and evidence distinction");
+    var modifiedE2e=Path.Combine(e2eDir,"modified.xlsx");
+    using(var wb=new XLWorkbook(e2ePath)){wb.Worksheet(NativeLedger.Integrated).Cell("G9").Value="2001";wb.SaveAs(modifiedE2e);}
+    var changedAudit=LocalAcceptance.VerifyOriginal(storeE2e,savedE2e.Id,"synthetic-e2e",false,modifiedE2e);
+    Check(changedAudit.Steps.Any(x=>x.Check=="SOURCE_FACTS_MATCH"&&x.Status=="BLOCKED")&&changedAudit.Steps.Any(x=>x.Check=="REFERENCE_CALCULATION"&&x.Status=="NOT_RUN"),"original money modification blocked despite matching quantity");
+    var wrongOriginal=LocalAcceptance.VerifyOriginal(storeE2e,savedE2e.Id,"wrong-customer",false,e2ePath);
+    Check(wrongOriginal.Steps.Any(x=>x.Status=="BLOCKED")&&!wrongOriginal.Text.Contains("wrong-customer"),"original wrong customer blocked and redacted");
+    Check(beforeE2e.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(e2ePath))),"E2E original unchanged throughout");
+    Console.WriteLine("MMF_SYNTHETIC_END_TO_END=PASS");
+}finally{Directory.Delete(e2eDir,true);}
+
+var roundingDay=new DateOnly(2025,2,3);
+var roundingKey=new AccountKey(new("synthetic fractional FX MMF","USD"),Account.General);
+var roundingTrade=new Trade(roundingKey.Security.Name,"USD",Account.General,roundingDay,Kind.Buy,100,1.01m,null,null,"rounding",1){Receipt=roundingDay.AddDays(2)};
+var roundingFx=new FxTable([]).Resolve(roundingTrade,specified:150m);
+var roundingRule=new BasisRule(BasisProfile.GeneralMmf,100,2);
+Check(roundingFx.Yen==151.5m,"fractional FX original calculation unchanged");
+Reject(()=>VbaBasis.Run(roundingKey,new(0,0,0),roundingRule,[roundingFx]),"fractional default blocks");
+var floorRule=roundingRule with {ConversionRounding=YenRounding.Truncate};
+var nearestRule=roundingRule with {ConversionRounding=YenRounding.NearestAwayFromZero};
+var ceilingRule=roundingRule with {ConversionRounding=YenRounding.Ceiling};
+Check(VbaBasis.Run(roundingKey,new(0,0,0),floorRule,[roundingFx]).YenCost==151m,"explicit floor conversion");
+Check(VbaBasis.Run(roundingKey,new(0,0,0),nearestRule,[roundingFx]).YenCost==152m,"explicit half up conversion");
+var roundLow=new FxTable([]).Resolve(roundingTrade,specified:149m);
+Check(VbaBasis.Run(roundingKey,new(0,0,0),ceilingRule,[roundLow]).YenCost==151m&&VbaBasis.Run(roundingKey,new(0,0,0),nearestRule,[roundLow]).YenCost==150m,"explicit ceiling differs from nearest");
+Reject(()=>VbaBasis.Run(roundingKey,new(0,0,0),nearestRule,[new FxTable([]).Resolve(roundingTrade with {Yen=151.5m})]),"fractional original yen never rounded");
+Reject(()=>VbaBasis.Run(roundingKey,new(0,0,0),floorRule,[new FxTable([]).Resolve(roundingTrade with {ForeignAmount=.001m},specified:150m)]),"rounded zero rejected");
+Reject(()=>VbaBasis.Run(roundingKey,new(0,0,0),nearestRule,[roundingFx with {Yen=151.6m}]),"unreproducible conversion blocked");
+var roundingPreview=new Preview([roundingTrade],[]){References=[Scope.Reconcile(roundingKey.Security,[roundingTrade],[new(roundingKey.Security,new(2025,12,31),100,0,100,0)])]};
+var roundingSelection=Scope.Select(roundingPreview,roundingDay,roundingDay,[roundingKey.Security]);
+var roundingOpen=Scope.Requirements(roundingPreview,roundingSelection).ToDictionary(x=>x.Key,_=>new Opening(0,0,0));
+var roundingSnapshot=WorkSnapshot.Capture("synthetic-rounding",roundingPreview,roundingSelection,roundingOpen,[],new Dictionary<(string,int),FxOverride>{{("rounding",1),new(FxType.TTS,150)}}).WithBasis(roundingKey,nearestRule,true);
+Check(roundingSnapshot.Result.Accounts[0].YenCost==151.5m&&roundingSnapshot.BasisComparisons[0].Rows[0].BeforeYenRounding==151.5m&&roundingSnapshot.BasisComparisons[0].YenCost==152m,"fractional reference and rounded stored separately");
+var roundingDir=Path.Combine(Path.GetTempPath(),"mmf-rounding-"+Guid.NewGuid());
+try
+{
+    var roundingStore=new WorkStore(Path.Combine(roundingDir,"fixture.sqlite"));var saved=roundingStore.Save(roundingSnapshot);
+    var restored=roundingStore.Load(saved.Id,"synthetic-rounding");
+    Check(restored.BasisComparisons[0].Rule.ConversionRounding==YenRounding.NearestAwayFromZero&&restored.BasisComparisons[0].Rows[0].BeforeYenRounding==151.5m,"rounding rule and audit replay");
+    var report=ReferenceReports.BuildComparison(restored.CustomerCode,restored.Start,restored.End,restored.Result.Accounts[0],restored.BasisComparisons[0].Result());
+    Check(report.Pages[0].Scope.Contains("四捨五入")&&report.Pages[1].Rows[0][1].Contains("換算前 151.5"),"rounding report discloses mode and original");
+}finally{if(Directory.Exists(roundingDir))Directory.Delete(roundingDir,true);}
+
+var strictGeneral=nearestRule with {RequireVbaEvidence=true};
+Check(VbaBasis.Run(roundingKey,new(0,0,0),strictGeneral,[roundingFx]).YenCost==152m,"VBA evidence general ROUND reference");
+Reject(()=>VbaBasis.Run(roundingKey,new(0,0,0),floorRule with {RequireVbaEvidence=true},[roundingFx]),"VBA evidence general rejects truncate");
+var strictSpecificKey=roundingKey with {Account=Account.Specific};
+var strictSpecificRule=new BasisRule(BasisProfile.NomuraSpecificMmf,100,2){RequireVbaEvidence=true};
+var strictSpecificTrade=roundingTrade with {Account=Account.Specific};
+Reject(()=>VbaBasis.Run(strictSpecificKey,new(0,0,0),strictSpecificRule,[new FxTable([]).Resolve(strictSpecificTrade,specified:100)]),"VBA evidence specific rejects integer inferred amount");
+Check(VbaBasis.Run(strictSpecificKey,new(0,0,0),strictSpecificRule,[new FxTable([]).Resolve(strictSpecificTrade with {Yen=152})]).YenCost==152m,"VBA evidence specific original yen");
+var strictSnapshot=roundingSnapshot.WithBasis(roundingKey,strictGeneral,true);
+var unitEntry=GeneralUnitList.Build(strictSnapshot).Single();
+Check(unitEntry.Unit==152m&&unitEntry.Quote==100&&unitEntry.AsOf==roundingDay.AddDays(2)&&unitEntry.Status.Contains("VBA入力条件確認"),"general unit list strict saved receipt date");
+var incompleteUnit=GeneralUnitList.Build(basisPersistSnapshot).Single();
+Check(incompleteUnit.Unit==null&&incompleteUnit.YenCost==null&&incompleteUnit.Status=="商品別規則未保存","general unit list never substitutes raw value");
+var generalReport=ReferenceReports.BuildGeneralUnits(strictSnapshot);
+Check(generalReport.Pages.Count==1&&generalReport.Pages[0].Rows[0][2].Contains("単価 152")&&generalReport.Pages[0].Rows[0][2].Contains("基準数量 100"),"general unit report explicit quote");
+
+var layoutDir=Path.Combine(Path.GetTempPath(),"mmf-layout-"+Guid.NewGuid());
+Directory.CreateDirectory(layoutDir);
+try
+{
+    var layoutPage=new ReportPage("まとめ表","Synthetic","JPY","一般・特定",["項目","一般口座","特定口座"],[["数量","123456789012345.123456789","0"]]);
+    var layoutDetail=new ReportPage("明細","Synthetic","JPY","一般",["取引","金額","残高","出典"],
+        [["2025-01-06","100","100",string.Concat(Enumerable.Repeat("原本出典",25))+"\nENDMARK"]]);
+    var layoutBook=new ReportBook("synthetic","2025-01-01 ～ 2025-12-31","reference",[layoutPage,layoutDetail]);
+    var layoutFile=Path.Combine(layoutDir,"layout.xlsx");ReferenceReports.SaveExcel(layoutBook,layoutFile);
+    using(var wb=new XLWorkbook(layoutFile))
+    {
+        var s=wb.Worksheet("P001");
+        Check(s.Cell("B6").Style.Alignment.Horizontal==XLAlignmentHorizontalValues.Right&&s.Cell("B6").GetString()=="123456789012345.123456789","layout numeric right alignment exact text");
+        Check(s.Column(1).Width>s.Column(2).Width&&s.Cell("B6").Style.Font.FontSize==11,"layout wider label and increased font");
+        var detail=wb.Worksheet("P002");
+        Check(detail.Row(6).Height>105&&detail.Cell("D6").GetString().EndsWith("ENDMARK"),"layout long Japanese source wraps without truncation");
+    }
+    var excessive=layoutBook with {Pages=[layoutDetail with {Rows=[["2025-01-06","100","100",new string('原',4000)]]}]};
+    var rejectedPath=Path.Combine(layoutDir,"rejected.xlsx");
+    Reject(()=>ReferenceReports.SaveExcel(excessive,rejectedPath),"layout excessive page rejected");
+    Check(!File.Exists(rejectedPath),"layout failed export never publishes partial workbook");
+    Check(ReferenceReports.ProfileLabel(BasisProfile.GeneralMmf)=="外貨MMF・一般","layout Japanese profile");
+}finally{Directory.Delete(layoutDir,true);}
+
+var expectedStrict=new ExpectedBasis(roundingKey,strictSnapshot.Start,strictSnapshot.End,roundingDay.AddDays(2),true,100,2,100,152,152,0,0);
+var expectedPass=LocalAcceptance.CompareExpected(strictSnapshot,expectedStrict,true);
+Check(expectedPass.Steps.Any(x=>x.Check=="INDEPENDENT_VALUES_MATCH"&&x.Status=="PASS"),"independent expected exact values");
+Check(!expectedPass.Text.Contains("synthetic-rounding")&&!expectedPass.Text.Contains("152")&&expectedPass.Steps.Any(x=>x.Check=="TAX_ACCEPTANCE"&&x.Status=="NOT_RUN"),"independent diagnostic excludes amounts and tax claim");
+var expectedWrong=LocalAcceptance.CompareExpected(strictSnapshot,expectedStrict with {YenCost=151,Unit=151},true);
+Check(expectedWrong.Steps.Any(x=>x.Check=="EXPECTED_YEN_COST"&&x.Status=="BLOCKED")&&expectedWrong.Steps.Any(x=>x.Check=="EXPECTED_UNIT"&&x.Status=="BLOCKED")&&expectedWrong.Steps.Any(x=>x.Check=="INDEPENDENT_VALUES_MATCH"&&x.Status=="BLOCKED"),"independent mismatches detected");
+Check(LocalAcceptance.CompareExpected(strictSnapshot,expectedStrict with {Quote=1},true).Steps.Any(x=>x.Check=="INDEPENDENT_INPUT_CONTEXT"&&x.Status=="BLOCKED"),"independent wrong quote blocked");
+Check(LocalAcceptance.CompareExpected(strictSnapshot,expectedStrict with {AsOf=roundingDay},true).Steps.Any(x=>x.Check=="AS_OF_DATE"&&x.Status=="BLOCKED"),"independent wrong date blocked");
+Check(LocalAcceptance.CompareExpected(strictSnapshot,expectedStrict,false).Steps.Any(x=>x.Check=="INDEPENDENT_INPUT_CONTEXT"&&x.Status=="BLOCKED"),"independent confirmation required");
+Check(LocalAcceptance.CompareExpected(roundingSnapshot with {BasisComparisons=[]},expectedStrict,true).Steps.Any(x=>x.Check=="INDEPENDENT_INPUT_CONTEXT"&&x.Status=="BLOCKED"),"independent missing basis blocked");
+var expectedParity=new ExpectedBasis(parityKey,basisWithRule.Start,basisWithRule.End,parityDay.AddDays(1),false,100,2,200,266.68m,133.34m,133.34m,16.66m);
+Check(LocalAcceptance.CompareExpected(basisWithRule,expectedParity,true).Steps.Any(x=>x.Check=="INDEPENDENT_VALUES_MATCH"&&x.Status=="PASS"),"independent sale cost and gain exact");
+Check(LocalAcceptance.CompareExpected(basisWithRule,expectedParity with {Gain=16.65m},true).Steps.Any(x=>x.Check=="EXPECTED_GAIN"&&x.Status=="BLOCKED"),"independent gain mismatch");
+
+using(var sqliteSecurityConnection=new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:"))
+{
+    sqliteSecurityConnection.Open();
+    using var cmd=sqliteSecurityConnection.CreateCommand();
+    cmd.CommandText="SELECT sqlite_version()";
+    var nativeVersion=Convert.ToString(cmd.ExecuteScalar(),System.Globalization.CultureInfo.InvariantCulture);
+    Check(Version.TryParse(nativeVersion,out var parsedNativeVersion)&&parsedNativeVersion>=new Version(3,53,3),"SQLite actual native version security floor");
+    Console.WriteLine("MMF_SQLITE_NATIVE_VERSION="+nativeVersion);
+}
+
+Check(!SqliteRuntime.IsSupported("3.53.2")&&!SqliteRuntime.IsSupported("invalid")&&!SqliteRuntime.IsSupported(null),"SQLite startup guard rejects old or unknown versions");
+Check(SqliteRuntime.IsSupported("3.53.3")&&SqliteRuntime.IsSupported("3.54.0"),"SQLite startup guard accepts security floor");
+Check(SqliteRuntime.IsSupported(SqliteRuntime.Verify()),"SQLite startup guard actual runtime");

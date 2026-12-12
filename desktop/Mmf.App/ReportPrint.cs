@@ -1,0 +1,107 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
+using System.Printing;
+using Mmf.Core;
+namespace Mmf.App;
+
+public static class ReportPrint
+{
+    const double Width=793.7008,Height=1122.5197,Margin=45;
+    public static FixedDocument Create(ReportBook book)
+    {
+        var document=new FixedDocument();
+        document.DocumentPaginator.PageSize=new Size(Width,Height);
+        for(int i=0;i<book.Pages.Count;i++)
+        {
+            var model=book.Pages[i];
+            var fixedPage=new FixedPage{Width=Width,Height=Height,Background=Brushes.White};
+            var panel=new StackPanel{Width=Width-2*Margin};
+            TextBlock Text(string value,double size=13,bool bold=false)=>new(){Text=value,FontFamily=new FontFamily("Yu Gothic UI"),FontSize=size,
+                Foreground=Brushes.Black,TextWrapping=TextWrapping.Wrap,FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,Margin=new Thickness(0,0,0,6)};
+            panel.Children.Add(Text(ReportBook.Warning,15,true));panel.Children.Add(Text(model.Heading,22,true));
+            panel.Children.Add(Text("顧客："+book.Customer+" / "+book.Period));
+            panel.Children.Add(Text(model.Security+" / "+model.Currency,15,true));
+            panel.Children.Add(Text(book.Mode+" / "+model.Scope,12));
+            void AddRow(string[] values,bool header)
+            {
+                var grid=new Grid();
+                var widths=ReferenceReports.ColumnWidths(values.Length);
+                for(int c=0;c<values.Length;c++)grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(widths[c],GridUnitType.Star)});
+                for(int c=0;c<values.Length;c++)
+                {
+                    var cell=Text(values[c],12,header);cell.Margin=new Thickness(0);
+                    if(header)cell.Foreground=Brushes.White;
+                    else if(ReferenceReports.NumericColumn(values.Length,c))cell.TextAlignment=TextAlignment.Right;
+                    var border=new Border{Child=cell,BorderBrush=Brushes.LightGray,BorderThickness=new Thickness(.5),Padding=new Thickness(7),
+                        Background=header?new SolidColorBrush(Color.FromRgb(24,51,78)):Brushes.White};
+                    Grid.SetColumn(border,c);grid.Children.Add(border);
+                }
+                panel.Children.Add(grid);
+            }
+            AddRow(model.Headers,true);foreach(var row in model.Rows)AddRow(row,false);
+            panel.Children.Add(Text(ReportBook.Warning+" / "+(i+1)+" / "+book.Pages.Count,12));
+            panel.Measure(new Size(Width-2*Margin,double.PositiveInfinity));
+            if(panel.DesiredSize.Height>Height-2*Margin)
+                throw new System.IO.InvalidDataException("帳票の文字量がA4に収まりません。対象銘柄・出典の長さを確認し、Excel出力を使用してください。");
+            FixedPage.SetLeft(panel,Margin);FixedPage.SetTop(panel,Margin);fixedPage.Children.Add(panel);
+            var pageContent=new PageContent();((System.Windows.Markup.IAddChild)pageContent).AddChild(fixedPage);document.Pages.Add(pageContent);
+        }
+        return document;
+    }
+    // Test-only file serialization of the same FixedDocument used by the real
+    // PrintDialog. No spool queue, driver selection, or physical print is invoked.
+    internal static void WriteSyntheticXps(ReportBook book,string path)
+    {
+        if(book.Customer!="SYNPRINT"||book.Mode!="SYNTHETIC PRINT"||book.Pages.Count!=6||
+            !string.Equals(System.IO.Path.GetExtension(path),".xps",StringComparison.OrdinalIgnoreCase))
+            throw new System.IO.InvalidDataException("合成帳票のXPS試験専用です。");
+        var full=System.IO.Path.GetFullPath(path);
+        if(System.IO.File.Exists(full))throw new System.IO.IOException("既存ファイルは上書きしません。");
+        var temp=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(full)!,Guid.NewGuid().ToString("N")+".xps");
+        try
+        {
+            var document=Create(book);
+            using(var xps=new System.Windows.Xps.Packaging.XpsDocument(temp,System.IO.FileAccess.ReadWrite))
+            {
+                var writer=System.Windows.Xps.Packaging.XpsDocument.CreateXpsDocumentWriter(xps);
+                writer.Write(document.DocumentPaginator);
+            }
+            using(var check=new System.Windows.Xps.Packaging.XpsDocument(temp,System.IO.FileAccess.Read))
+            {
+                var sequence=check.GetFixedDocumentSequence()??throw new System.IO.InvalidDataException("XPSの固定ページがありません。");
+                var paginator=sequence.DocumentPaginator;
+                paginator.ComputePageCount();
+                if(paginator.PageCount!=6)throw new System.IO.InvalidDataException("XPSのページ数が一致しません。");
+                for(int i=0;i<paginator.PageCount;i++)
+                {
+                    using var page=paginator.GetPage(i);
+                    if(Math.Abs(page.Size.Width-Width)>1||Math.Abs(page.Size.Height-Height)>1)
+                        throw new System.IO.InvalidDataException("XPSがA4縦ではありません。");
+                }
+            }
+            System.IO.File.Move(temp,full,false);
+        }
+        finally{if(System.IO.File.Exists(temp))System.IO.File.Delete(temp);}
+    }
+    public static void Print(FixedDocument document)
+    {
+        var dialog=new PrintDialog();
+        if(dialog.ShowDialog()!=true)return;
+        var ticket=dialog.PrintTicket??new PrintTicket();
+        ticket.PageMediaSize=new PageMediaSize(PageMediaSizeName.ISOA4);
+        ticket.PageOrientation=PageOrientation.Portrait;
+        var queue=dialog.PrintQueue??throw new System.IO.InvalidDataException("プリンターを選択してください。");
+        var validation=queue.MergeAndValidatePrintTicket(queue.DefaultPrintTicket,ticket);
+        var validated=validation.ValidatedPrintTicket;
+        if(validated.PageMediaSize?.PageMediaSizeName!=PageMediaSizeName.ISOA4 || validated.PageOrientation!=PageOrientation.Portrait)
+            throw new System.IO.InvalidDataException("A4縦に対応したプリンターを選択してください。");
+        var area=queue.GetPrintCapabilities(validated).PageImageableArea;
+        if(area==null||area.OriginWidth>Margin||area.OriginHeight>Margin||
+            area.OriginWidth+area.ExtentWidth<Width-Margin||area.OriginHeight+area.ExtentHeight<Height-Margin)
+            throw new System.IO.InvalidDataException("印刷可能範囲が不足しています。別のA4プリンターを選択してください。");
+        dialog.PrintTicket=validated;
+        dialog.PrintDocument(document.DocumentPaginator,"有価証券取得費・検証用");
+    }
+}

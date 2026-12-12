@@ -51,7 +51,8 @@ class GrossReconciliation(unittest.TestCase):
                          "delta = grossBuy - grossSell",
                          "Abs(grossBuy - MMF銘柄_数値(balance.Cells(r, 6).Value2))",
                          "Abs(grossSell - MMF銘柄_数値(balance.Cells(r, 7).Value2))",
-                         "Abs(delta - CDbl(balance.Cells(r, 8).Value2))",
+                         "sourceDelta = CDbl(balance.Cells(r, 8).Value2)",
+                         "Abs(delta - sourceDelta)",
                          "Abs(expected - MMF銘柄_数値(balance.Cells(r, 5).Value2))"):
             self.assertIn(fragment, RECON)
 

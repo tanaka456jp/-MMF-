@@ -14,6 +14,9 @@ on:
       - 'project.json'
       - 'target/**'
       - 'tests/**'
+      - 'scripts/Test-MmfExcel.ps1'
+      - 'scripts/Test-MmfExcelReadiness.ps1'
+      - '.github/workflows/mmf-excel-smoke.yml'
       - '.github/workflows/mmf-print.yml'
   pull_request:
     paths:
@@ -29,6 +32,9 @@ on:
       - 'project.json'
       - 'target/**'
       - 'tests/**'
+      - 'scripts/Test-MmfExcel.ps1'
+      - 'scripts/Test-MmfExcelReadiness.ps1'
+      - '.github/workflows/mmf-excel-smoke.yml'
       - '.github/workflows/mmf-print.yml'
 permissions:
   contents: read

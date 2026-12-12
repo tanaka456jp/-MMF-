@@ -1,0 +1,163 @@
+using Microsoft.Data.Sqlite;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Globalization;
+namespace Mmf.Core;
+
+public record StoredOpening(AccountKey Key,Opening Value);
+public record StoredOverride(string Source,int Row,FxOverride Value);
+public record WorkSnapshot(int Version,string CustomerCode,Preview Preview,DateOnly Start,DateOnly End,
+    SecurityKey[] Keys,StoredOpening[] Openings,FxQuote[] Quotes,StoredOverride[] Overrides,ReferenceResult Result)
+{
+    public const int CurrentVersion=1;
+    public Guid? PreviousWorkId {get;init;}
+    public StoredBasis[] BasisComparisons {get;init;}=[];
+    public BasisCarry[] BasisCarryOpenings {get;init;}=[];
+    public WorkSnapshot WithCarry(Guid parent,BasisCarry[] carries)
+    {
+        if(PreviousWorkId!=null||BasisComparisons.Length!=0||BasisCarryOpenings.Length!=0)throw new InvalidDataException("既存履歴の引継ぎ情報は変更できません。");
+        var source=Replay();
+        var computed=carries.Select(c=>StoredBasis.Calculate(source,c.Key,c.Rule,c.YenCost)).ToArray();
+        return this with {PreviousWorkId=parent,BasisCarryOpenings=carries.ToArray(),BasisComparisons=computed};
+    }
+    public bool CanSetBasis(AccountKey key)=>Result.Accounts.Any(a=>a.Key==key)&&
+        (PreviousWorkId==null||(!BasisCarryOpenings.Any(c=>c.Key==key)&&Result.Accounts.Any(a=>a.Key==key&&a.Opening==new Opening(0,0,0))));
+    public WorkSnapshot WithBasis(AccountKey key,BasisRule rule,bool confirmed)
+    {
+        if(!confirmed||Preview.Bond!=null||!CanSetBasis(key))throw new InvalidDataException("商品・口座・単位を確認してください。引継ぎ済み規則や非ゼロ期首の未設定口座は変更できません。");
+        var source=Replay();var basis=StoredBasis.Calculate(source,key,rule);
+        return this with {BasisComparisons=BasisComparisons.Where(x=>x.Key!=key).Append(basis).ToArray()};
+    }
+    public static WorkSnapshot Capture(string customer,Preview preview,Selection selection,IReadOnlyDictionary<AccountKey,Opening> openings,
+        IEnumerable<FxQuote> quotes,IReadOnlyDictionary<(string Source,int Row),FxOverride> overrides)
+    {
+        customer=Customer(customer);
+        var needed=selection.Trades.Select(t=>(t.Date,t.Currency)).ToHashSet();
+        var selectedQuotes=quotes.Where(q=>needed.Contains((q.Date,q.Currency))).Distinct().ToArray();
+        var selectedIds=selection.Trades.Select(t=>(t.Source,t.Row)).ToHashSet();
+        var selectedOverrides=overrides.Where(x=>selectedIds.Contains(x.Key)).ToDictionary(x=>x.Key,x=>x.Value);
+        var result=ReferenceCalculation.Run(preview,selection,openings,new FxTable(selectedQuotes),selectedOverrides);
+        return new(CurrentVersion,customer,preview,selection.Start,selection.End,selection.Keys.ToArray(),
+            openings.Select(x=>new StoredOpening(x.Key,x.Value)).ToArray(),selectedQuotes,
+            selectedOverrides.Select(x=>new StoredOverride(x.Key.Source,x.Key.Row,x.Value)).ToArray(),result);
+    }
+    public static string Customer(string value)
+    {
+        var code=value.Trim();
+        if(code.Length is <1 or >80 || code.Any(char.IsControl))throw new InvalidDataException("顧客識別コードを1～80文字で入力してください。");
+        return code;
+    }
+    public Selection Selection()=>Scope.Select(Preview,Start,End,Keys);
+    public Dictionary<AccountKey,Opening> OpeningMap()=>Openings.ToDictionary(x=>x.Key,x=>x.Value);
+    public Dictionary<(string Source,int Row),FxOverride> OverrideMap()=>Overrides.ToDictionary(x=>(x.Source,x.Row),x=>x.Value);
+    public ReferenceResult Replay()
+    {
+        if(Version!=CurrentVersion || Customer(CustomerCode)!=CustomerCode)
+            throw new InvalidDataException("未対応の保存データ規格です。");
+        var computed=ReferenceCalculation.Run(Preview,Selection(),OpeningMap(),new FxTable(Quotes),OverrideMap());
+        if(!computed.Accounts.SequenceEqual(Result.Accounts) || !computed.Details.SequenceEqual(Result.Details))
+            throw new InvalidDataException("保存結果と再計算結果が一致しません。");
+        if(BasisComparisons.Length>0 && (Preview.Bond!=null || BasisComparisons.Select(x=>x.Key).Distinct().Count()!=BasisComparisons.Length))
+            throw new InvalidDataException("商品別比較履歴の対象または重複を確認してください。");
+        if(BasisCarryOpenings.Select(c=>c.Key).Distinct().Count()!=BasisCarryOpenings.Length ||
+            (PreviousWorkId==null&&BasisCarryOpenings.Length!=0) ||
+            (PreviousWorkId!=null&&!BasisCarryOpenings.Select(c=>c.Key).ToHashSet().IsSubsetOf(BasisComparisons.Select(b=>b.Key))))
+            throw new InvalidDataException("商品別引継ぎ情報が不一致です。");
+        foreach(var basis in BasisComparisons)
+        {
+            var carry=BasisCarryOpenings.SingleOrDefault(c=>c.Key==basis.Key);
+            if(carry!=null&&(carry.Rule!=basis.Rule||carry.Quantity!=computed.Accounts.Single(a=>a.Key==basis.Key).Opening.Quantity))
+                throw new InvalidDataException("商品別引継ぎ数量・規則が不一致です。");
+            if(PreviousWorkId!=null&&carry==null&&!computed.Accounts.Any(a=>a.Key==basis.Key&&a.Opening==new Opening(0,0,0)))
+                throw new InvalidDataException("新規商品別計算には期首取得費ゼロが必要です。");
+            basis.Verify(computed,carry?.YenCost);
+        }
+        return computed;
+    }
+}
+public record SavedWork(Guid Id,string CustomerCode,string SavedAt,string Start,string End,int Trades);
+public sealed partial class WorkStore
+{
+    const int MaxPayload=40_000_000;
+    readonly string path;
+    public WorkStore(string path){this.path=Path.GetFullPath(path);}
+    public static string DefaultPath=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MmfDesktop","work-v1.sqlite");
+    SqliteConnection Open()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var connection=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=path,Mode=SqliteOpenMode.ReadWriteCreate,Pooling=false}.ToString());
+        try
+        {
+            connection.Open();
+            using var transaction=connection.BeginTransaction();
+            using var cmd=connection.CreateCommand();cmd.Transaction=transaction;
+            cmd.CommandText="PRAGMA user_version";
+            var version=Convert.ToInt32(cmd.ExecuteScalar(),CultureInfo.InvariantCulture);
+            if(version==0)
+            {
+                cmd.CommandText="SELECT count(*) FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'";
+                if(Convert.ToInt64(cmd.ExecuteScalar(),CultureInfo.InvariantCulture)!=0)throw new InvalidDataException("既存の未知のデータベースを変更しません。");
+                cmd.CommandText="CREATE TABLE work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL); CREATE INDEX work_customer ON work(customer,saved_at); PRAGMA user_version=1;";
+                cmd.ExecuteNonQuery();
+            }
+            else if(version!=1)throw new InvalidDataException("未対応の保存データベース規格です。");
+            cmd.CommandText="CREATE TABLE IF NOT EXISTS external_work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, security TEXT NOT NULL, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL); CREATE INDEX IF NOT EXISTS external_work_customer ON external_work(customer,saved_at);";
+            cmd.ExecuteNonQuery();
+            transaction.Commit();
+            return connection;
+        }
+        catch {connection.Dispose();throw;}
+    }
+    public SavedWork Save(WorkSnapshot snapshot)
+    {
+        _=snapshot.Replay();
+        if(snapshot.PreviousWorkId is Guid parent)
+            AnnualContinuation.Verify(Load(parent,snapshot.CustomerCode),snapshot);
+        var payload=JsonSerializer.SerializeToUtf8Bytes(snapshot);
+        if(payload.Length>MaxPayload)throw new InvalidDataException("保存データが容量上限を超えています。");
+        var item=new SavedWork(Guid.NewGuid(),snapshot.CustomerCode,DateTimeOffset.UtcNow.ToString("O",CultureInfo.InvariantCulture),
+            snapshot.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),snapshot.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),snapshot.Result.Details.Count);
+        using var db=Open();using var tx=db.BeginTransaction();using var cmd=db.CreateCommand();cmd.Transaction=tx;
+        cmd.CommandText="INSERT INTO work(id,customer,saved_at,start_day,end_day,trade_count,payload,digest) VALUES($id,$customer,$saved,$start,$end,$count,$data,$digest)";
+        cmd.Parameters.AddWithValue("$id",item.Id.ToString("D"));
+        cmd.Parameters.AddWithValue("$customer",item.CustomerCode);cmd.Parameters.AddWithValue("$saved",item.SavedAt);
+        cmd.Parameters.AddWithValue("$start",item.Start);cmd.Parameters.AddWithValue("$end",item.End);cmd.Parameters.AddWithValue("$count",item.Trades);
+        cmd.Parameters.Add("$data",SqliteType.Blob).Value=payload;cmd.Parameters.AddWithValue("$digest",Convert.ToHexString(SHA256.HashData(payload)));
+        cmd.ExecuteNonQuery();tx.Commit();return item;
+    }
+    public IReadOnlyList<SavedWork> List()
+    {
+        using var db=Open();using var cmd=db.CreateCommand();
+        cmd.CommandText="SELECT id,customer,saved_at,start_day,end_day,trade_count FROM work ORDER BY saved_at DESC,id";
+        using var reader=cmd.ExecuteReader();var items=new List<SavedWork>();
+        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),reader.GetInt32(5)));
+        return items;
+    }
+    public WorkSnapshot Load(Guid id,string customer)
+    {
+        var current=LoadOne(id,customer);var result=current;var seen=new HashSet<Guid>{id};
+        while(current.PreviousWorkId is Guid parent)
+        {
+            if(!seen.Add(parent)||seen.Count>100)throw new InvalidDataException("年度引継ぎ履歴が循環または上限超過です。");
+            var prior=LoadOne(parent,customer);AnnualContinuation.Verify(prior,current);current=prior;
+        }
+        return result;
+    }
+    WorkSnapshot LoadOne(Guid id,string customer)
+    {
+        using var db=Open();using var cmd=db.CreateCommand();
+        cmd.CommandText="SELECT customer,start_day,end_day,trade_count,payload,digest FROM work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
+        cmd.Parameters.AddWithValue("$id",id.ToString("D"));cmd.Parameters.AddWithValue("$customer",WorkSnapshot.Customer(customer));cmd.Parameters.AddWithValue("$max",MaxPayload);
+        using var reader=cmd.ExecuteReader();
+        if(!reader.Read())throw new InvalidDataException("指定された顧客・保存履歴が見つかりません。");
+        var bytes=(byte[])reader.GetValue(4);
+        if(Convert.ToHexString(SHA256.HashData(bytes))!=reader.GetString(5))throw new InvalidDataException("保存データのハッシュが一致しません。");
+        WorkSnapshot snapshot;
+        try{snapshot=JsonSerializer.Deserialize<WorkSnapshot>(bytes)??throw new InvalidDataException("保存データがありません。");}
+        catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
+        if(snapshot.CustomerCode!=reader.GetString(0) || snapshot.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(1) ||
+            snapshot.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2) || snapshot.Result.Details.Count!=reader.GetInt32(3))
+            throw new InvalidDataException("保存履歴の情報が一致しません。");
+        _=snapshot.Replay();return snapshot;
+    }
+}

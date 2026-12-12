@@ -1,6 +1,6 @@
 # Windows desktop Excel only. Run in an isolated, interactive test account.
 # Uses the versioned template only; never accepts a client workbook path.
-param()
+param([switch]$FxOnly)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -17,6 +17,13 @@ $sourceFixture = $null
 $stage = 'copy'
 try {
     Copy-Item -LiteralPath $template -Destination $copy
+    if ($FxOnly) {
+        # Verify the byte-for-byte copy before opening or compiling it.
+        $stage = 'FX initial template hash'
+        Write-Output 'FX_STAGE=INITIAL_HASH'
+        $compiledHash = (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash
+        if ($compiledHash -ne $hash) { throw 'FX initial working copy hash differs from template' }
+    }
     $stage = 'Excel COM startup'
     $excel = New-Object -ComObject Excel.Application
     $excel.Visible = $false
@@ -70,6 +77,77 @@ try {
     $compile.Execute()
     if ($compile.Enabled) { throw 'Compile did not complete' }
     Write-Output 'VBA_COMPILE=PASS'
+    if ($FxOnly) {
+        # The initial versioned-template copy is already isolated. Do not save
+        # or reopen it merely to run the FX test; discard all changes on close.
+        $stage = 'FX verify isolated working copy'
+        Write-Output 'FX_STAGE=ISOLATION'
+        $stage = 'FX isolation writable'
+        Write-Output 'FX_STAGE=ISOLATION_WRITABLE'
+        if ($book.ReadOnly) { throw 'FX working copy is read-only' }
+        $stage = 'FX isolation exact file identity'
+        Write-Output 'FX_STAGE=ISOLATION_PATH'
+        # Windows may expose the same temporary file via an 8.3 path in
+        # GetTempPath and a long path in Excel.FullName. Canonicalize both
+        # existing paths with the Windows API; do not rely on names or hashes
+        # alone, or allow a workbook outside the exact working-copy path.
+        Add-Type -TypeDefinition @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class MmfFxPathIdentity {
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true, ExactSpelling=true)]
+    private static extern uint GetLongPathNameW(string path, StringBuilder output, uint size);
+    public static string Canonical(string path) {
+        string full = System.IO.Path.GetFullPath(path);
+        var buffer = new StringBuilder(32768);
+        uint length = GetLongPathNameW(full, buffer, (uint)buffer.Capacity);
+        if (length == 0 || length >= (uint)buffer.Capacity)
+            throw new InvalidOperationException("Cannot canonicalize existing test path");
+        return buffer.ToString();
+    }
+}
+'@
+        $expectedPath = [MmfFxPathIdentity]::Canonical([string]$copy)
+        $actualPath = [MmfFxPathIdentity]::Canonical([string]$book.FullName)
+        if (-not [string]::Equals($expectedPath, $actualPath, [StringComparison]::OrdinalIgnoreCase)) { throw 'FX test workbook path differs from working copy' }
+        # Compilation may modify the disposable working file. Its provenance
+        # was verified before Excel opened it; the original template hash is
+        # checked again in finally. Never require the live open file to hash
+        # identically to the pre-compilation template.
+        # Count workbooks inside native VBA, not PowerShell collection adaptation.
+        # The guarded self-test performs fixture writes, policy checks, public
+        # acquisition, six rate comparisons and cache reuse checks.
+        $stage = 'FX invoke annual acquisition VBA'
+        Write-Output 'FX_STAGE=INVOKE_NATIVE_ACCEPTANCE'
+        $fxMacro = "'" + $book.Name + "'!ModuleMMFFX.MMFAutoFXPublicSelfTest"
+        $fxResult = [string]$excel.Run($fxMacro)
+        if ($fxResult -cne 'PASS') {
+            if ($fxResult -cmatch '^FX_FAILURE=[a-z_]+; (VBA_ERROR=-?[0-9]+|COUNT=[0-9]+)(; FX_YEAR=[0-9]{4})?(; FX_SOURCE=(wrong_year|duplicate_date|descending_date|rate_error|appendix_mismatch),[0-9]+,[0-9]+,[0-9]{4})?(; FX_DETAIL=[0-9,WBAHLEX/]{1,400})?(; FX_REFERENCE=[1-6])?(; FX_LAYOUT=[0-9]+,[0-9]+,[0-9]+:[.ESBMUACNX/]{1,323})?$') {
+                $stage = $fxResult
+                Write-Output $fxResult
+            }
+            throw 'Native public FX acceptance failed'
+        }
+        $stage = 'FX discard unsaved working copy'
+        Write-Output 'FX_STAGE=DISCARD'
+        $book.Close($false)
+        $book = $null
+        # The disposable compiled copy may have changed during compilation.
+        # The versioned template is never opened and must remain byte-identical.
+        if ((Get-FileHash -LiteralPath $template -Algorithm SHA256).Hash -ne $hash) { throw 'Compiled synthetic base hash changed' }
+        Write-Output 'AUTO_FX_PUBLIC_REFERENCE=PASS'
+    
+        return
+    }
+    $stage = 'synthetic hidden worksheet copy'
+    $hiddenCopyMacro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFHiddenCopySyntheticSelfTest"
+    $hiddenCopyResult = [string]$excel.Run($hiddenCopyMacro)
+    if ($hiddenCopyResult -cne 'PASS') {
+        if ($hiddenCopyResult -cmatch '^FAIL_[a-z]+_-?[0-9]+$') { $stage += ': ' + $hiddenCopyResult }
+        throw 'Hidden worksheet copy regression failed'
+    }
+    Write-Output 'HIDDEN_WORKSHEET_COPY=PASS'
     $stage = 'synthetic transfer chronology'
     # Invoke the source-exported self-test; no ledger or personal data used.
     $transfer = $project.components | Where-Object { $_.name -eq 'ModuleMMFTransfer' }
@@ -77,7 +155,14 @@ try {
     $match = [regex]::Match($transferText, '(?m)^Public Function (MMF[^\r\n(]+)\(\) As String\s*$')
     if (-not $match.Success) { throw 'Synthetic self-test entry point missing' }
     $macro = "'" + $book.Name + "'!ModuleMMFTransfer." + $match.Groups[1].Value
-    if ([string]$excel.Run($macro) -cne 'PASS') { throw 'Synthetic chronology self-test failed' }
+    $transferResult = [string]$excel.Run($macro)
+    if ($transferResult -cne 'PASS') {
+        # Fixed labels and error numbers only. Never emit COM descriptions or worksheet data.
+        if ($transferResult -cmatch '^FAIL\|(arithmetic|summary|history|append|boundary|save|carry|projection|chain|integratedsummary|readback|copyroute|liquidation|accountseparation|reject)\|-?[0-9]+$') {
+            $stage = 'synthetic transfer chronology: ' + $transferResult
+        }
+        throw 'Synthetic chronology self-test failed'
+    }
     Write-Output 'TRANSFER_CHRONOLOGY=PASS'
     $stage = 'build macro-enabled source fixture outside VBA execution'
     Write-Output 'TRANSFER_XLSM_FIXTURE=START'
@@ -205,8 +290,20 @@ try {
     $excel.AutomationSecurity = 3
     $excel.EnableEvents = $false
     $activeMenu = $book.ActiveSheet
-    if ($activeMenu.Shapes.Count -ne 8) { throw 'Startup menu did not open with its eight actions' }
-    foreach ($action in @('Import','Index','Review','Opening','Check','Carry','Current','Next')) {
+    if ($activeMenu.Shapes.Count -lt 9) { throw 'Startup menu actions are missing' }
+    foreach ($action in @('Import','Index','Opening','Check','Advanced')) {
+        if ([int]$activeMenu.Shapes.Item('MMF_Start' + $action).Visible -ne -1) { throw 'Normal startup action is hidden' }
+    }
+    foreach ($action in @('Review','Carry','Current','Next')) {
+        if ([int]$activeMenu.Shapes.Item('MMF_Start' + $action).Visible -ne 0) { throw 'Advanced startup action is visible by default' }
+    }
+    $excel.Run(([string]$activeMenu.Shapes.Item('MMF_StartAdvanced').OnAction)) | Out-Null
+    foreach ($action in @('Review','Carry','Current','Next')) {
+        if ([int]$activeMenu.Shapes.Item('MMF_Start' + $action).Visible -ne -1) { throw 'Advanced startup action did not expand' }
+    }
+    $excel.Run(([string]$activeMenu.Shapes.Item('MMF_StartAdvanced').OnAction)) | Out-Null
+    if ([int]$activeMenu.Shapes.Item('MMF_StartCurrent').Visible -ne 0) { throw 'Advanced startup action did not collapse' }
+    foreach ($action in @('Import','Index','Review','Opening','Check','Carry','Current','Next','Advanced')) {
         $menuButton = $activeMenu.Shapes.Item('MMF_Start' + $action)
         $link = [string]$menuButton.OnAction
         if (-not $link.StartsWith(("'" + $book.Name + "'!"), [StringComparison]::Ordinal)) {
@@ -606,6 +703,56 @@ try {
         Write-Output ('DELTA_MIXED_' + $step.Name.ToUpperInvariant() + '=PASS')
     }
     if ((Get-FileHash -LiteralPath $mixedBase -Algorithm SHA256).Hash -ne $mixedBaseHash) { throw 'Mixed base file hash changed' }
+
+    # Scoped full-history chain: parsed-shape fixture, actual copy, reopen, second copy.
+    # The original staging files remain byte-identical on disk.
+    $scopedInput = Join-Path $work 'smoke-scoped-base.xlsm'
+    if (Test-Path -LiteralPath $scopedInput) { throw 'Scoped base already exists' }
+    Copy-Item -LiteralPath $mixedBase -Destination $scopedInput
+    $scopedBaseHash = (Get-FileHash -LiteralPath $scopedInput -Algorithm SHA256).Hash
+    foreach ($stepNo in @(1, 2)) {
+        Write-Output ('DELTA_SCOPED_' + $stepNo + '=START')
+        $stage = 'synthetic scoped export ' + $stepNo
+        $scopedInputHash = (Get-FileHash -LiteralPath $scopedInput -Algorithm SHA256).Hash
+        $excel.AutomationSecurity = 1
+        $book = $excel.Workbooks.Open($scopedInput, 0, $false)
+        $excel.AutomationSecurity = 3
+        if ($book.ReadOnly) { throw 'Scoped working copy unexpectedly read-only' }
+        $macro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaSyntheticScopedExportSelfTest"
+        $result = [string]$excel.Run($macro, [int]$stepNo)
+        if ($result -cmatch '^FAIL_[a-z]+_-?[0-9]+$') {
+            $stage = 'scoped ' + $result
+            throw 'Scoped export regression failed'
+        }
+        if ([string]::IsNullOrWhiteSpace($result) -or $result.StartsWith('FAIL_')) { throw 'Invalid scoped export result' }
+        $scopedOutput = [IO.Path]::GetFullPath($result)
+        if (-not $scopedOutput.StartsWith($work + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Scoped output outside isolated directory' }
+        if ($scopedOutput -eq $scopedInput -or -not (Test-Path -LiteralPath $scopedOutput -PathType Leaf)) { throw 'Scoped output missing' }
+        $book.Close($false)
+        $book = $null
+        if ((Get-FileHash -LiteralPath $scopedInput -Algorithm SHA256).Hash -ne $scopedInputHash) { throw 'Scoped input hash changed' }
+        $scopedOutputHash = (Get-FileHash -LiteralPath $scopedOutput -Algorithm SHA256).Hash
+        $stage = 'synthetic scoped read-only verification ' + $stepNo
+        $excel.AutomationSecurity = 1
+        $book = $excel.Workbooks.Open($scopedOutput, 0, $true)
+        $excel.AutomationSecurity = 3
+        if (-not $book.ReadOnly) { throw 'Scoped staged copy must be read-only' }
+        $macro = "'" + $book.Name + "'!ModuleMMFSecurities.MMFDeltaSyntheticScopedReadSelfTest"
+        $result = [string]$excel.Run($macro, [int]$stepNo)
+        if ($result -cne 'PASS') {
+            if ($result -cmatch '^FAIL_-?[0-9]+$') { $stage += ': ' + $result }
+            throw 'Scoped read-only verification failed'
+        }
+        $book.Close($false)
+        $book = $null
+        if ((Get-FileHash -LiteralPath $scopedOutput -Algorithm SHA256).Hash -ne $scopedOutputHash) { throw 'Scoped output hash changed' }
+        $scopedInput = $scopedOutput
+        Write-Output ('DELTA_SCOPED_' + $stepNo + '=PASS')
+    }
+    if ((Get-FileHash -LiteralPath (Join-Path $work 'smoke-scoped-base.xlsm') -Algorithm SHA256).Hash -ne $scopedBaseHash) { throw 'Scoped original base hash changed' }
+    if ((Get-FileHash -LiteralPath $mixedBase -Algorithm SHA256).Hash -ne $mixedBaseHash) { throw 'Mixed base file hash changed after scoped chain' }
+
+
 } catch {
     # Never log worksheet contents, paths from client data, or raw COM messages.
     throw ('MMF Excel smoke failed at stage: ' + $stage + '; HRESULT: ' + $_.Exception.HResult)
