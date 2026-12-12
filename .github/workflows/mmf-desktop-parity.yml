@@ -28,6 +28,17 @@ jobs:
           dotnet desktop/Mmf.Tests/bin/Release/net10.0/Mmf.Tests.dll --vba-parity-fixture | Out-File -Encoding utf8 parity-expected.txt
           if ($LASTEXITCODE -ne 0) { throw 'CSharp parity fixture failed' }
           if (@(Get-Content parity-expected.txt).Count -ne 20) { throw 'Wrong fixture count' }
+      - name: Generate synthetic print workbook
+        shell: powershell
+        run: |
+          dotnet desktop/Mmf.Tests/bin/Release/net10.0/Mmf.Tests.dll --print-fixture synthetic-print.xlsx
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path synthetic-print.xlsx)) { throw 'Print fixture failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-print-workbook
+          path: synthetic-print.xlsx
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: synthetic-parity-values
@@ -59,3 +70,40 @@ jobs:
         shell: powershell
         run: |
           & .\desktop\parity\Test-Parity.ps1 -BaselineRoot .\vba-baseline -ExpectedFile .\parity-input\parity-expected.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: synthetic-print-workbook
+          path: print-input
+      - name: Export synthetic CSharp Excel report as PDF
+        shell: powershell
+        run: |
+          & .\desktop\parity\Export-SyntheticPdf.ps1 -FixtureDirectory .\print-input
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-excel-pdf
+          path: print-input/synthetic-print.pdf
+          if-no-files-found: error
+          retention-days: 7
+  pdf-structure:
+    needs: excel
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: synthetic-excel-pdf
+          path: print-input
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pymupdf==1.26.5
+      - run: python desktop/parity/check_pdf.py print-input/synthetic-print.pdf print-pages
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-print-pages
+          path: print-pages
+          if-no-files-found: error
+          retention-days: 7
