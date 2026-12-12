@@ -677,6 +677,9 @@ public sealed class MainWindow : Window
         var yenModes=Enum.GetValues<YenRounding>();
         var yenMode=new ComboBox{ItemsSource=yenModes.Select(m=>new BasisRule(BasisProfile.GeneralMmf,1,0){ConversionRounding=m}.ConversionLabel).ToArray(),SelectedIndex=0};
         panel.Children.Add(new TextBlock{Text="円貨換算額に小数円がある場合の処理（参考比較）"});panel.Children.Add(yenMode);
+        var vbaEvidence=new CheckBox{Content="既存VBAの円貨額入力条件も適用（一般：四捨五入、外貨特定：確認済み円貨額）",Margin=new Thickness(0,6,0,0)};
+        panel.Children.Add(vbaEvidence);
+        vbaEvidence.Checked+=(_,_)=>{if(account.Key.Account==Account.General&&account.Currency!="JPY")yenMode.SelectedItem=new BasisRule(BasisProfile.GeneralMmf,1,0){ConversionRounding=YenRounding.NearestAwayFromZero}.ConversionLabel;};
         var confirm=new CheckBox{Content="商品・口座・口数単位・証券会社・円貨換算端数処理・期首取得費・原本順を確認しました",Margin=new Thickness(0,12,0,0)};panel.Children.Add(confirm);
         var info=new TextBlock{Text="初期設定は整数円のみ。換算額の端数処理を明示選択すると比較できます（税務上の方式は未確定）。原本円貨額は丸めません。受渡日未保存の履歴は再取込してください。",TextWrapping=TextWrapping.Wrap};panel.Children.Add(info);
         var output=new StackPanel();panel.Children.Add(output);
@@ -708,6 +711,7 @@ public sealed class MainWindow : Window
         quote.SelectionChanged+=(_,_)=>InvalidateComparison();
         digits.SelectionChanged+=(_,_)=>InvalidateComparison();
         yenMode.SelectionChanged+=(_,_)=>InvalidateComparison();
+        vbaEvidence.Checked+=(_,_)=>InvalidateComparison();vbaEvidence.Unchecked+=(_,_)=>InvalidateComparison();
         confirm.Checked+=(_,_)=>InvalidateComparison();
         confirm.Unchecked+=(_,_)=>InvalidateComparison();
         void DisplayBasis(BasisResult calculated)
@@ -724,7 +728,7 @@ public sealed class MainWindow : Window
                 if(confirm.IsChecked!=true||profile.SelectedIndex<0||quote.SelectedItem is not int q||digits.SelectedItem is not int d)
                     throw new System.IO.InvalidDataException("規則・単価単位・確認欄を入力してください。");
                 var input=result.Details.Where(x=>x.Security==account.Security&&x.Currency==account.Currency&&x.Fx.Trade.Account==account.Key.Account).Select(x=>x.Fx);
-                var calculated=VbaBasis.Run(account.Key,account.Opening,new BasisRule(profiles[profile.SelectedIndex],q,d){ConversionRounding=yenModes[yenMode.SelectedIndex]},input);
+                var calculated=VbaBasis.Run(account.Key,account.Opening,new BasisRule(profiles[profile.SelectedIndex],q,d){ConversionRounding=yenModes[yenMode.SelectedIndex],RequireVbaEvidence=vbaEvidence.IsChecked==true},input);
                 DisplayBasis(calculated);
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException){error.Text=ex.Message;}
@@ -733,11 +737,11 @@ public sealed class MainWindow : Window
         if(stored!=null)
         {
             profile.SelectedIndex=Array.IndexOf(profiles,stored.Rule.Profile);
-            quote.SelectedItem=stored.Rule.Quote;digits.SelectedItem=stored.Rule.Decimals;yenMode.SelectedIndex=Array.IndexOf(yenModes,stored.Rule.ConversionRounding);
+            quote.SelectedItem=stored.Rule.Quote;digits.SelectedItem=stored.Rule.Decimals;vbaEvidence.IsChecked=stored.Rule.RequireVbaEvidence;yenMode.SelectedIndex=Array.IndexOf(yenModes,stored.Rule.ConversionRounding);
             confirm.IsChecked=true;DisplayBasis(stored.Result());
             var carried=savedWork!.BasisCarryOpenings.SingleOrDefault(c=>c.Key==account.Key);
             var yearOpening=carried==null?account.Opening:account.Opening with {YenCost=carried.YenCost};
-            if(carried!=null){profile.IsEnabled=false;quote.IsEnabled=false;digits.IsEnabled=false;yenMode.IsEnabled=false;confirm.IsEnabled=false;saveBasis.IsEnabled=false;actions.Children.OfType<Button>().Single(b=>b.Content.ToString()=="商品別参考計算を実行").IsEnabled=false;}
+            if(carried!=null){profile.IsEnabled=false;quote.IsEnabled=false;digits.IsEnabled=false;yenMode.IsEnabled=false;vbaEvidence.IsEnabled=false;confirm.IsEnabled=false;saveBasis.IsEnabled=false;actions.Children.OfType<Button>().Single(b=>b.Content.ToString()=="商品別参考計算を実行").IsEnabled=false;}
             output.Children.Add(new TextBlock{Text="年次参考集計（約定日基準）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,8,0,4)});
             output.Children.Add(Grid(BasisYears.Summarize(stored,yearOpening,false,selection?.End),("基準日","AsOf"),("区分","Status"),("数量","Quantity"),("円貨簿価","YenCost"),("売却取得費","SaleCost"),("参考損益","Gain")));
             if(stored.Rows.All(x=>x.Receipt.HasValue)){output.Children.Add(new TextBlock{Text="年次参考集計（受渡日基準）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,8,0,4)});output.Children.Add(Grid(BasisYears.Summarize(stored,yearOpening,true,selection?.End),("基準日","AsOf"),("区分","Status"),("数量","Quantity"),("円貨簿価","YenCost"),("売却取得費","SaleCost"),("参考損益","Gain")));}
@@ -746,6 +750,15 @@ public sealed class MainWindow : Window
         Action("参考計算結果へ戻る",()=>ReferenceResults(result,reportCode.Text,account.Key));
     }
 
+    void GeneralUnitsScreen(WorkSnapshot snapshot,Action back)
+    {
+        Frame(5,"一般口座の取得単価一覧","保存済み商品別参考値のみ。未設定の銘柄は単価空欄です。基準数量・日付・円貨額条件を確認してください。申告不可。");
+        var panel=new StackPanel();content.Content=panel;
+        panel.Children.Add(Grid(GeneralUnitList.Build(snapshot),("銘柄","Security"),("通貨","Currency"),("基準日","AsOf"),("数量","Quantity"),("円貨取得費","YenCost"),("基準数量","Quote"),("小数桁","Decimals"),("参考取得単価","Unit"),("状態","Status")));
+        var error=new TextBlock{TextWrapping=TextWrapping.Wrap};panel.Children.Add(error);
+        Action("A4一覧・Excel",()=>{try{ReportPreview(ReferenceReports.BuildGeneralUnits(snapshot),()=>GeneralUnitsScreen(snapshot,back));}catch(System.IO.InvalidDataException ex){error.Text=ex.Message;}},true);
+        Action("計算結果へ戻る",back);
+    }
     void ReferenceResults(ReferenceResult result,string? draftCode=null,AccountKey? selectedKey=null)
     {
         Frame(5,"参考取得費の計算結果","申告不可：移動平均法の丸め前参考値です。一般・特定を別表示します。税務丸め・特殊取引は限定対応です。参考計算結果の保存・A4帳票出力ができます。銘柄を選ぶとその銘柄のみ出力します。");
@@ -781,6 +794,12 @@ public sealed class MainWindow : Window
             }
             catch(System.IO.InvalidDataException ex){saveStatus.Text=ex.Message;}
         });
+        var generalUnits=Action("一般口座の取得単価一覧",()=>{
+            if(savedWork is not WorkSnapshot snapshot)return;
+            try{GeneralUnitsScreen(snapshot,()=>ReferenceResults(result,code.Text,(accounts.SelectedItem as AccountSummary)?.Key));}
+            catch(System.IO.InvalidDataException ex){saveStatus.Text=ex.Message;}
+        });
+        generalUnits.IsEnabled=savedWork!=null;
         var verifySaved=Action("保存済み計算の検証",()=>{if(savedWorkId is Guid id)SavedAcceptance(id,customerCode,false,()=>ReferenceResults(result,code.Text,(accounts.SelectedItem as AccountSummary)?.Key));});
         verifySaved.IsEnabled=savedWorkId!=null;
         var append=Action("翌年の台帳を追加する",BeginAnnual);append.IsEnabled=savedWorkId!=null && (preview?.IsNativeSubset!=true||preview?.NativeEvidence!=null);
@@ -794,7 +813,7 @@ public sealed class MainWindow : Window
                 if(snapshot.CustomerCode!=WorkSnapshot.Customer(codeValue))throw new System.IO.InvalidDataException("顧客コードが一致しません。");
                 var saved=await Task.Run(()=>workStore.Save(snapshot));
                 customerCode=saved.CustomerCode;code.Text=customerCode; savedWorkId=saved.Id;savedWork=snapshot;
-                append.IsEnabled=preview?.IsNativeSubset!=true||preview?.NativeEvidence!=null;verifySaved.IsEnabled=true;
+                append.IsEnabled=preview?.IsNativeSubset!=true||preview?.NativeEvidence!=null;verifySaved.IsEnabled=true;generalUnits.IsEnabled=true;
                 saveStatus.Text="保存しました："+customerCode+" / "+saved.Id.ToString("D");
                 if(snapshot.BasisComparisons.Length>0)ReferenceResults(snapshot.Result,customerCode,(accounts.SelectedItem as AccountSummary)?.Key);
             }

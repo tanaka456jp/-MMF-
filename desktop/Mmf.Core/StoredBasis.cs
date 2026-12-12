@@ -51,3 +51,22 @@ public static class BasisYears
         return result;
     }
 }
+
+public record GeneralUnitEntry(string Security,string Currency,DateOnly? AsOf,decimal Quantity,decimal? YenCost,int? Quote,int? Decimals,decimal? Unit,string Status);
+public static class GeneralUnitList
+{
+    public static IReadOnlyList<GeneralUnitEntry> Build(WorkSnapshot snapshot)
+    {
+        var result=snapshot.Replay();
+        return result.Accounts.Where(a=>a.Key.Account==Account.General).Select(a=>{
+            var b=snapshot.BasisComparisons.SingleOrDefault(x=>x.Key==a.Key);
+            if(b==null)return new GeneralUnitEntry(a.Security,a.Currency,null,a.Quantity,null,null,null,null,"商品別規則未保存");
+            var receipt=b.Rows.All(x=>x.Receipt.HasValue);
+            var asOf=b.Rows.Length==0?snapshot.End:receipt?b.Rows.Max(x=>x.Receipt!.Value):b.Rows.Max(x=>x.Date);
+            var dateStatus=b.Rows.Length==0?"無取引・対象終了日":receipt?"最終受渡日":"最終約定日（受渡未確認）";
+            return new GeneralUnitEntry(a.Security,a.Currency,asOf,b.Quantity,b.YenCost,b.Rule.Quote,b.Rule.Decimals,
+                VbaBasis.ClosingUnit(b.Quantity,b.YenCost,b.Rule),
+                dateStatus+" / "+(b.Rule.RequireVbaEvidence?"VBA入力条件確認":"比較条件")+" / "+b.Rule.ConversionLabel);
+        }).ToArray();
+    }
+}

@@ -5,6 +5,7 @@ public enum BasisProfile { GeneralShares, NomuraSpecificShares, GeneralFund10000
 public enum YenRounding { RequireInteger, Truncate, NearestAwayFromZero, Ceiling }
 public record BasisRule(BasisProfile Profile,int Quote,int Decimals)
 {
+    public bool RequireVbaEvidence {get;init;}
     public YenRounding ConversionRounding {get;init;}=YenRounding.RequireInteger;
     public string ConversionLabel=>ConversionRounding switch {
         YenRounding.RequireInteger=>"整数円のみ",YenRounding.Truncate=>"換算額切捨て",
@@ -43,6 +44,11 @@ public static class VbaBasis
     {
         Need(value>=0&&value<=Max&&decimal.Truncate(value*scale)==value*scale,"数量・確定円貨額・小数桁が既存VBA仕様の範囲外です。");
     }
+    public static decimal? ClosingUnit(decimal q,decimal y,BasisRule rule)
+    {
+        Number(q);Number(y,rule.CostScale);Need((q==0)==(y==0),"残高数量と取得費を確認してください。");
+        return q==0?null:Unit(q,y,rule);
+    }
     static decimal Unit(decimal q,decimal y,BasisRule rule)
     {
         var scaled=y*rule.Quote*rule.Scale;
@@ -54,6 +60,17 @@ public static class VbaBasis
     {
         var value=x.Yen??throw new InvalidDataException("円貨額が未確認です。");
         if(value<=0||value>Max)throw new InvalidDataException("円貨額が範囲外です。");
+        if(rule.RequireVbaEvidence)
+        {
+            if(x.Trade.Account==Account.Specific&&x.Trade.Currency!="JPY"&&x.Trade.Yen==null)
+                throw new InvalidDataException("既存VBAの特定口座方式には資料で確認した円貨額が必要です。");
+            if(x.Trade.Account==Account.General&&x.Trade.Currency!="JPY"&&x.Trade.Yen==null)
+            {
+                if(rule.ConversionRounding!=YenRounding.NearestAwayFromZero||x.Rate is not decimal verifiedRate||verifiedRate<=0||
+                    x.Trade.ForeignAmount*verifiedRate!=value||(x.Source!="指定レート"&&x.Source!="MURC年次公表値"))
+                    throw new InvalidDataException("既存VBAの一般口座換算は確認済みレートと四捨五入を指定してください。");
+            }
+        }
         if(decimal.Truncate(value)==value)return value;
         // Only explicit, reproducible conversion results may be rounded. Never change
         // original yen amounts or JPY transactions.

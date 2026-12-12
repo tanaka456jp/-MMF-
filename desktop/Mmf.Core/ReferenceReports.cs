@@ -66,7 +66,7 @@ public static class ReferenceReports
         var key=account.Key.Security;var rule=result.Rule;
         if(carry!=null&&(carry.Key!=account.Key||carry.Rule!=rule||carry.Quantity!=account.Opening.Quantity))throw new InvalidDataException("商品別帳票の引継ぎ情報が一致しません。");
         var openingYen=carry?.YenCost??account.Opening.YenCost;
-        var scope=account.AccountName+" / "+rule.Profile+" / 基準数量 "+rule.Quote+" / 小数 "+rule.Decimals+" 桁 / "+rule.ConversionLabel;
+        var scope=account.AccountName+" / "+rule.Profile+" / 基準数量 "+rule.Quote+" / 小数 "+rule.Decimals+" 桁 / "+rule.ConversionLabel+(rule.RequireVbaEvidence?" / VBA入力条件確認":" / 比較条件");
         var pages=new List<ReportPage>{
             new("商品別取得費・比較表",key.Name,key.Currency,scope,["項目","既存VBA方式の参考値"],[
                 ["期首数量",N(account.Opening.Quantity)],["期首円貨取得費",N(openingYen)],["期末数量",N(result.Quantity)],
@@ -80,6 +80,16 @@ public static class ReferenceReports
                     x.Trade.Source+"\n原本行 "+x.Trade.Row}).ToArray()));
         }
         return Book(customer,Period(start,end),rule.ConversionRounding==YenRounding.RequireInteger?"既存VBA商品別丸め比較・通常参考計算とは別":"選択式円貨換算端数処理・商品別参考比較",pages);
+    }
+    public static ReportBook BuildGeneralUnits(WorkSnapshot snapshot)
+    {
+        var pages=new List<ReportPage>();
+        foreach(var chunk in GeneralUnitList.Build(snapshot).Chunk(5))
+            pages.Add(new("一般口座・商品別参考取得単価一覧","選択銘柄","各銘柄の通貨","基準数量あたり・特定口座は含めません",
+                ["銘柄・通貨","基準日・数量","取得費・単価（円）","計算条件・状態"],
+                chunk.Select(x=>new[]{x.Security+"\n"+x.Currency,Day(x.AsOf)+"\n数量 "+N(x.Quantity),
+                    "簿価 "+N(x.YenCost)+"\n単価 "+N(x.Unit)+"\n基準数量 "+N(x.Quote)+"\n小数桁 "+N(x.Decimals),x.Status}).ToArray()));
+        return Book(snapshot.CustomerCode,Period(snapshot.Start,snapshot.End),"保存済み一般口座・商品別参考値",pages);
     }
     public static ReportBook BuildExternal(ExternalSnapshot snapshot)
     {

@@ -799,3 +799,19 @@ try
     var report=ReferenceReports.BuildComparison(restored.CustomerCode,restored.Start,restored.End,restored.Result.Accounts[0],restored.BasisComparisons[0].Result());
     Check(report.Pages[0].Scope.Contains("四捨五入")&&report.Pages[1].Rows[0][1].Contains("換算前 151.5"),"rounding report discloses mode and original");
 }finally{if(Directory.Exists(roundingDir))Directory.Delete(roundingDir,true);}
+
+var strictGeneral=nearestRule with {RequireVbaEvidence=true};
+Check(VbaBasis.Run(roundingKey,new(0,0,0),strictGeneral,[roundingFx]).YenCost==152m,"VBA evidence general ROUND reference");
+Reject(()=>VbaBasis.Run(roundingKey,new(0,0,0),floorRule with {RequireVbaEvidence=true},[roundingFx]),"VBA evidence general rejects truncate");
+var strictSpecificKey=roundingKey with {Account=Account.Specific};
+var strictSpecificRule=new BasisRule(BasisProfile.NomuraSpecificMmf,100,2){RequireVbaEvidence=true};
+var strictSpecificTrade=roundingTrade with {Account=Account.Specific};
+Reject(()=>VbaBasis.Run(strictSpecificKey,new(0,0,0),strictSpecificRule,[new FxTable([]).Resolve(strictSpecificTrade,specified:100)]),"VBA evidence specific rejects integer inferred amount");
+Check(VbaBasis.Run(strictSpecificKey,new(0,0,0),strictSpecificRule,[new FxTable([]).Resolve(strictSpecificTrade with {Yen=152})]).YenCost==152m,"VBA evidence specific original yen");
+var strictSnapshot=roundingSnapshot.WithBasis(roundingKey,strictGeneral,true);
+var unitEntry=GeneralUnitList.Build(strictSnapshot).Single();
+Check(unitEntry.Unit==152m&&unitEntry.Quote==100&&unitEntry.AsOf==roundingDay.AddDays(2)&&unitEntry.Status.Contains("VBA入力条件確認"),"general unit list strict saved receipt date");
+var incompleteUnit=GeneralUnitList.Build(basisPersistSnapshot).Single();
+Check(incompleteUnit.Unit==null&&incompleteUnit.YenCost==null&&incompleteUnit.Status=="商品別規則未保存","general unit list never substitutes raw value");
+var generalReport=ReferenceReports.BuildGeneralUnits(strictSnapshot);
+Check(generalReport.Pages.Count==1&&generalReport.Pages[0].Rows[0][2].Contains("単価 152")&&generalReport.Pages[0].Rows[0][2].Contains("基準数量 100"),"general unit report explicit quote");
