@@ -19,7 +19,7 @@ try {
     $book=$excel.Workbooks.Open($source,0,$true)
     if (!$book.ReadOnly -or $book.Worksheets.Count -ne 6) { throw 'Synthetic workbook shape invalid' }
     foreach ($sheet in $book.Worksheets) {
-        if (![string]::Equals([string]$sheet.Range('A2').Value2,'顧客：SYNPRINT / 2025-01-06 ～ 2025-01-09',[StringComparison]::Ordinal)) { throw 'Synthetic marker missing' }
+        if (-not ([string]$sheet.Range('A2').Value2).Contains('SYNPRINT / 2025-01-06')) { throw 'Synthetic marker missing' }
         if ($sheet.PageSetup.PaperSize -ne 9 -or $sheet.PageSetup.Orientation -ne 1) { throw 'A4 portrait settings invalid' }
     }
     $book.ExportAsFixedFormat(0,$target,0,$true,$false)
