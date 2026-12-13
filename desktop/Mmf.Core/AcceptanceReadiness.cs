@@ -71,9 +71,9 @@ public static class AcceptanceReadiness
         return new([
             new("READINESS_LIST",items.Count>0?"PASS":"BLOCKED"),
             new("READINESS_ORDINARY_CANDIDATES",Flag(ordinary.Length>0)),
-            new("READINESS_OPENING_RANGES",ordinary.Length==0?"NOT_RUN":ordinary.Any(x=>x.OpeningMaximum.HasValue&&x.OpeningMaximum<x.OpeningMinimum)?"BLOCKED":"PASS"),
+            new("READINESS_OPENING_RANGES",ordinary.Any(x=>x.OpeningMaximum.HasValue&&x.OpeningMaximum<x.OpeningMinimum)?"BLOCKED":Flag(ordinary.Length>0&&ordinary.All(x=>x.OpeningMaximum.HasValue))),
             new("READINESS_ALL_OPENING_QUANTITIES_UNIQUE",Flag(ordinary.Length>0&&ordinary.All(x=>x.OpeningMaximum.HasValue&&x.OpeningMinimum==x.OpeningMaximum))),
-            new("READINESS_NO_POSITIVE_OPENING_COST_REQUIRED",Flag(ordinary.Length>0&&ordinary.All(x=>x.OpeningMaximum==0))),
+            new("READINESS_ALL_OPENING_UPPER_BOUNDS_ZERO",Flag(ordinary.Length>0&&ordinary.All(x=>x.OpeningMaximum==0))),
             new("READINESS_NO_PUBLIC_FX_REQUIRED",Flag(ordinary.Length>0&&ordinary.All(x=>x.PublicFxRequired==0))),
             new("READINESS_NO_STRICT_SPECIFIC_YEN_GAP",Flag(ordinary.Length>0&&ordinary.All(x=>x.SpecificYenMissing==0))),
             new("OPENING_AND_AMOUNT_EVIDENCE","NOT_RUN"),new("TAX_ACCEPTANCE","NOT_RUN")

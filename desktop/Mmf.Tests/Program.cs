@@ -254,6 +254,10 @@ var refTrades=new[]{
 var refKey=new SecurityKey("Synthetic reference","USD");
 var refPoint=new Checkpoint(refKey,new(2025,1,31),80,20,100,40);
 var refPreview=new Preview(refTrades,[]){References=[Scope.Reconcile(refKey,refTrades,[refPoint])]};
+var rangeChecklist=AcceptanceReadiness.Build(refPreview);
+Check(rangeChecklist.Count==2&&rangeChecklist.All(x=>x.OpeningMinimum==0&&x.OpeningMaximum==20)&&rangeChecklist.All(x=>x.NextAction.Contains("期首取得費")),"readiness nonunique positive opening requires evidence");
+var unknownChecklist=AcceptanceReadiness.Anonymous(AcceptanceReadiness.Build(refPreview with {References=[]}));
+Check(unknownChecklist.Steps.Any(x=>x.Check=="READINESS_OPENING_RANGES"&&x.Status=="NOT_RUN"),"readiness unknown opening range not reported as pass");
 var refSelection=Scope.Select(refPreview,new(2025,1,6),new(2025,1,7),[refKey]);
 var refOpen=new Dictionary<AccountKey,Opening>{{new(refKey,Account.General),new(0,0,0)},{new(refKey,Account.Specific),new(20,20,2800)}};
 var refFx=new FxTable([new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)]);
