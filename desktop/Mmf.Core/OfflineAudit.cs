@@ -70,7 +70,7 @@ public static class OfflineAudit
                             prepared.Add(NativeCalculation.Prepare(n,[candidate.Code],true));
                     }
                     else if(Scope.Keys(p).Length>0)prepared.Add(p);
-                    int tried=0,passed=0,catalogTried=0,catalogPassed=0,quantityTried=0,quantityPassed=0,unique=0,snapshotPassed=0,reportPassed=0,independentPassed=0;
+                    int tried=0,passed=0,catalogTried=0,catalogPassed=0,quantityTried=0,quantityPassed=0,unique=0,snapshotPassed=0,reportPassed=0,independentPassed=0,sqlitePassed=0;
                     bool skipped=p.Native is NativePreview native&&NativeCalculation.Assess(native).Any(c=>!c.Eligible);
                     foreach(var preview in prepared)
                     {
@@ -125,8 +125,10 @@ public static class OfflineAudit
                                     if(catalogOnly)catalogPassed++;else passed++;
                                     if(IndependentAverageAudit.Matches(rows,openings,result,t=>t.Yen))independentPassed++;
                                     // Separate diagnostic from the successful reference
-                                    // calculation. No customer DB/file is created.
+                                    // calculation. No on-disk customer DB/file is created.
                                     var snapshot=WorkSnapshot.Capture("LOCAL-AUDIT",preview,selection,openings,[],new Dictionary<(string,int),FxOverride>());
+                                    try{if(WorkStore.VerifyMemoryRoundTrip(snapshot))sqlitePassed++;}
+                                    catch(Exception ex) when(ex is Microsoft.Data.Sqlite.SqliteException or InvalidDataException or IOException or ArgumentException or InvalidOperationException or OverflowException or System.Text.Json.JsonException){}
                                     var bytes=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(snapshot);
                                     try
                                     {
@@ -153,6 +155,7 @@ public static class OfflineAudit
                     Add("JPY_INDEPENDENT_AVERAGE_ROWS",calculated==0?"NOT_RUN":status(independentPassed==calculated));
                     Add("JPY_SNAPSHOT_MEMORY_REPLAY",calculated==0?"NOT_RUN":status(snapshotPassed==calculated));
                     Add("JPY_REAL_VALUE_EXCEL_MEMORY",calculated==0?"NOT_RUN":status(reportPassed==calculated));
+                    Add("JPY_SQLITE_MEMORY_ROUND_TRIP",calculated==0?"NOT_RUN":status(sqlitePassed==calculated));
                     Add("REAL_SQLITE_SAVE","NOT_RUN");
                 }
             }

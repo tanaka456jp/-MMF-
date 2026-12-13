@@ -751,6 +751,7 @@ try
     Check(dryAudit.Steps.Any(s=>s.Check=="JPY_SNAPSHOT_MEMORY_REPLAY"&&s.Status=="PASS")&&dryAudit.Steps.Any(s=>s.Check=="JPY_REAL_VALUE_EXCEL_MEMORY"&&s.Status=="PASS"),"offline JPY in-memory actual value snapshot and workbook round trip");
     Check(dryAudit.Steps.Any(s=>s.Check=="REAL_SQLITE_SAVE"&&s.Status=="NOT_RUN")&&dryAudit.Steps.Any(s=>s.Check=="PRINT_VISUAL"&&s.Status=="NOT_RUN"),"offline memory verification is not SQLite or physical print");
     Check(dryAudit.Steps.Any(s=>s.Check=="JPY_INDEPENDENT_AVERAGE_ROWS"&&s.Status=="PASS"),"offline JPY alternate calculation checked");
+    Check(dryAudit.Steps.Any(s=>s.Check=="JPY_SQLITE_MEMORY_ROUND_TRIP"&&s.Status=="PASS"),"offline JPY actual SQLite in memory");
     var catalogZeroPath=Path.Combine(e2eDir,"catalog-zero.xlsx");
     using(var wb=new XLWorkbook(e2ePath))
     {
@@ -766,6 +767,7 @@ try
         nonEmpty.WriteByte(1);
         Reject(()=>ReferenceReports.WriteExcel(new ReportBook("synthetic","synthetic","synthetic",[]),nonEmpty),"memory export refuses nonempty stream");
     }
+    Check(catalogAudit.Steps.Any(s=>s.Check=="JPY_SQLITE_MEMORY_ROUND_TRIP"&&s.Status=="PASS"),"catalog zero actual SQLite in memory");
     var fxAuditMissing=OfflineFxAudit.Run(e2ePath,e2eDir);
     Check(fxAuditMissing.Steps.Any(x=>x.Check=="FX_ANNUAL_FILES"&&x.Status=="BLOCKED")&&fxAuditMissing.Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="BLOCKED"),"offline FX missing public files blocked");
     Check(fxAuditMissing.Steps.Any(x=>x.Check=="ORIGINAL_UNCHANGED"&&x.Status=="PASS")&&fxAuditMissing.Steps.Any(x=>x.Check=="TAX_ACCEPTANCE"&&x.Status=="NOT_RUN")&&!fxAuditMissing.Text.Contains("Synthetic USD"),"offline FX privacy and unchanged source");
@@ -822,6 +824,7 @@ try
     var fxAuditGood=OfflineFxAudit.Run(e2ePath,e2eDir);
     Check(fxAuditGood.Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXACT_DAY_DIRECTION_AMOUNT"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXPLICIT_ZERO_OPENING_DRY_RUN"&&x.Status=="PASS"),"offline FX exact day direction and zero-opening calculation");
     Check(fxAuditGood.Steps.Any(s=>s.Check=="FX_INDEPENDENT_AVERAGE_ROWS"&&s.Status=="PASS"),"offline FX alternate calculation checked");
+    Check(fxAuditGood.Steps.Any(s=>s.Check=="FX_SQLITE_MEMORY_ROUND_TRIP"&&s.Status=="PASS"),"offline FX actual SQLite in memory");
     RateFixture(false);
     Check(OfflineFxAudit.Run(e2ePath,e2eDir).Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="BLOCKED"),"offline FX never substitutes previous day");
     var imported=LedgerReader.Read(e2ePath);

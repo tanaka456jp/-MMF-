@@ -50,7 +50,7 @@ public static class OfflineFxAudit
                 if(rows.Length==0)
                 {
                     Add("FX_ANNUAL_FILES","NOT_RUN");Add("FX_PUBLIC_COVERAGE","NOT_RUN");
-                    Add("FX_EXACT_DAY_DIRECTION_AMOUNT","NOT_RUN");Add("FX_EXPLICIT_ZERO_OPENING_DRY_RUN","NOT_RUN");Add("FX_INDEPENDENT_AVERAGE_ROWS","NOT_RUN");
+                    Add("FX_EXACT_DAY_DIRECTION_AMOUNT","NOT_RUN");Add("FX_EXPLICIT_ZERO_OPENING_DRY_RUN","NOT_RUN");Add("FX_INDEPENDENT_AVERAGE_ROWS","NOT_RUN");Add("FX_SQLITE_MEMORY_ROUND_TRIP","NOT_RUN");
                 }
                 else
                 {
@@ -80,7 +80,7 @@ public static class OfflineFxAudit
                     return rate is >0&&x.Rate==rate&&x.Yen==t.ForeignAmount*rate&&x.Issue==null&&x.Type==(t.Kind==Kind.Sell?FxType.TTB:FxType.TTS);
                 });
                 Add("FX_EXACT_DAY_DIRECTION_AMOUNT",State(consistent));
-                int tried=0,passed=0,independentPassed=0;
+                int tried=0,passed=0,independentPassed=0,sqlitePassed=0;
                 foreach(var preview in prepared)
                 foreach(var key in Scope.Keys(preview).Where(k=>k.Currency!="JPY"))
                 {
@@ -113,12 +113,19 @@ public static class OfflineFxAudit
                         {
                             passed++;
                             if(IndependentAverageAudit.Matches(trades,openings,result,t=>table.Resolve(t).Yen))independentPassed++;
+                            try
+                            {
+                                var snapshot=WorkSnapshot.Capture("LOCAL-AUDIT",preview,selection,openings,quotes,new Dictionary<(string,int),FxOverride>());
+                                if(WorkStore.VerifyMemoryRoundTrip(snapshot))sqlitePassed++;
+                            }
+                            catch(Exception ex) when(ex is Microsoft.Data.Sqlite.SqliteException or InvalidDataException or IOException or ArgumentException or InvalidOperationException or OverflowException or System.Text.Json.JsonException){}
                         }
                     }
                     catch(Exception ex) when(ex is InvalidDataException or ArgumentException or InvalidOperationException or OverflowException){}
                 }
                 Add("FX_EXPLICIT_ZERO_OPENING_DRY_RUN",tried==0?"NOT_RUN":State(tried==passed));
                 Add("FX_INDEPENDENT_AVERAGE_ROWS",passed==0?"NOT_RUN":State(independentPassed==passed));
+                Add("FX_SQLITE_MEMORY_ROUND_TRIP",passed==0?"NOT_RUN":State(sqlitePassed==passed));
                 }
             }
             finally{Add("ORIGINAL_UNCHANGED",State(before.SequenceEqual(Hash())));}

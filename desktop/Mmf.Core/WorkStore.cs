@@ -80,15 +80,48 @@ public sealed partial class WorkStore
 {
     const int MaxPayload=40_000_000;
     readonly string path;
+    readonly string? memoryConnectionString;
     public WorkStore(string path){this.path=Path.GetFullPath(path);}
+    private WorkStore(string name,string memoryConnectionString)
+    {
+        path=name;this.memoryConnectionString=memoryConnectionString;
+    }
+    // Exercise the same schema, transactions, digest, payload limits, list,
+    // customer filter and replay as the regular file store. The named shared
+    // memory database exists only while the nonpooled anchor remains open.
+    public static bool VerifyMemoryRoundTrip(WorkSnapshot snapshot)
+    {
+        if(snapshot.PreviousWorkId!=null)throw new InvalidDataException("単独履歴のメモリ検証です。");
+        var name="mmf-audit-"+Guid.NewGuid().ToString("N");
+        var cs=new SqliteConnectionStringBuilder{DataSource=name,Mode=SqliteOpenMode.Memory,Cache=SqliteCacheMode.Shared,Pooling=false}.ToString();
+        using var anchor=new SqliteConnection(cs);anchor.Open();
+        var store=new WorkStore(name,cs);
+        if(store.List().Count!=0)return false;
+        var saved=store.Save(snapshot);
+        var listed=store.List();
+        if(listed.Count!=1||listed[0]!=saved)return false;
+        var restored=store.Load(saved.Id,snapshot.CustomerCode);
+        var replayed=restored.Replay();
+        if(restored.CustomerCode!=snapshot.CustomerCode||restored.Start!=snapshot.Start||restored.End!=snapshot.End||
+            !restored.Openings.SequenceEqual(snapshot.Openings)||!restored.Quotes.SequenceEqual(snapshot.Quotes)||
+            !restored.Overrides.SequenceEqual(snapshot.Overrides)||
+            !replayed.Accounts.SequenceEqual(snapshot.Result.Accounts)||!replayed.Details.SequenceEqual(snapshot.Result.Details))return false;
+        var wrong=snapshot.CustomerCode=="LOCAL-AUDIT-OTHER"?"LOCAL-AUDIT-OTHER-2":"LOCAL-AUDIT-OTHER";
+        try{_=store.Load(saved.Id,wrong);return false;}
+        catch(InvalidDataException){return true;}
+    }
     public static string DefaultPath=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MmfDesktop","work-v1.sqlite");
     SqliteConnection Open()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var connection=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=path,Mode=SqliteOpenMode.ReadWriteCreate,Pooling=false}.ToString());
+        if(memoryConnectionString==null)Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var connection=new SqliteConnection(memoryConnectionString??new SqliteConnectionStringBuilder{DataSource=path,Mode=SqliteOpenMode.ReadWriteCreate,Pooling=false}.ToString());
         try
         {
             connection.Open();
+            if(memoryConnectionString!=null)
+            {
+                using var temp=connection.CreateCommand();temp.CommandText="PRAGMA temp_store=MEMORY";temp.ExecuteNonQuery();
+            }
             using var transaction=connection.BeginTransaction();
             using var cmd=connection.CreateCommand();cmd.Transaction=transaction;
             cmd.CommandText="PRAGMA user_version";
