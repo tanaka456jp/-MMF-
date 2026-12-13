@@ -583,31 +583,66 @@ public sealed class MainWindow : Window
         },true).IsEnabled=!ranges.Values.Any(x=>x.Impossible);
         Action("明細に戻る",Review);
     }
+    int[] NeededFxYears()=>selection!.Trades.Where(t=>t.Currency!="JPY"&&t.Yen==null&&t.Rate==null)
+        .Select(t=>t.Date.Year).Distinct().Order().ToArray();
+
     void PendingFx()
     {
-        if(selection!.Trades.Count==0&&!demo){currentFx=new FxTable([]);savedQuotes=[];fxNotice="無取引のため為替換算不要です。";FxReview();return;}
+        if(NeededFxYears().Length==0&&!demo){currentFx=new FxTable([]);savedQuotes=[];fxNotice="公表為替の取得が必要な取引はありません。原本円貨額または指定レートを確認してください。";FxReview();return;}
         Frame(5,"期首入力の確認が完了しました","年次為替を確認し、選択した銘柄の参考計算へ進みます。計算後に顧客別保存・商品別比較・帳票出力ができます。正式申告には使用できません。");
         content.Content=new TextBlock { Text="入力は現在の画面内だけで保持しています。終了すると失われます。",TextWrapping=TextWrapping.Wrap };
-        Action("年次為替を取得・確認する",()=>AcquireFx(),true); Action("期首入力に戻る",OpeningStep); Action("最初に戻る",Home);
+        Action("年次為替を取得・確認する",()=>AcquireFx(),true);
+        Action("保存済み年次為替ファイルを読み込む",ChooseLocalFx);
+        Action("期首入力に戻る",OpeningStep); Action("最初に戻る",Home);
+    }
+
+    void ApplyLoadedFx(IReadOnlyDictionary<int,IReadOnlyList<FxQuote>> loaded,int[] requested,string notice)
+    {
+        // Failed or unrequested years must not silently use previous cache values.
+        // Unrelated cached years remain available for a later separate selection.
+        foreach(var year in requested)
+        {
+            if(loaded.TryGetValue(year,out var values))fxCache[year]=values;
+            else fxCache.Remove(year);
+        }
+        savedQuotes=loaded.Values.SelectMany(v=>v).ToArray();
+        currentFx=new FxTable(savedQuotes);
+        fxNotice=notice;
+        FxReview();
     }
 
     async void AcquireFx(bool refresh=false)
     {
         Frame(5,"年次為替を取得しています","MURCの公表ファイルだけを取得します。取引明細・顧客情報は送信しません。");
-        var rows=selection!.Trades;
-        var errors=new List<int>();
-        using var client=new System.Net.Http.HttpClient {Timeout=TimeSpan.FromSeconds(30)};
-        foreach(int year in rows.Where(t=>t.Currency!="JPY" && t.Yen==null && t.Rate==null).Select(t=>t.Date.Year).Distinct().Order())
-        {
-            if(!refresh && fxCache.ContainsKey(year))continue;
-            try {fxCache[year]=await MurcAnnual.FetchAsync(client,year);}
-            catch(Exception ex) when(ex is System.Net.Http.HttpRequestException or OperationCanceledException or System.IO.IOException or System.IO.InvalidDataException or FormatException or ArgumentException or OverflowException)
-            {fxCache.Remove(year);errors.Add(year);}
-        }
-        savedQuotes=fxCache.Values.SelectMany(v=>v).ToArray();
-        currentFx=new FxTable(savedQuotes);
-        fxNotice=errors.Count==0?"公表値を取得・確認しました（同一起動中の年次キャッシュを使用）。":"取得できなかった年："+string.Join("、",errors)+"。該当日の公表値は未取得です。確認済み指定レートを入力できます。";
-        FxReview();
+        var requested=NeededFxYears();
+        var cached=requested.Where(y=>!refresh&&fxCache.ContainsKey(y)).ToDictionary(y=>y,y=>fxCache[y]);
+        using var stop=new System.Threading.CancellationTokenSource();
+        var panel=new StackPanel();
+        var status=new TextBlock{Text="公表為替を取得中（通信全体25秒の中止設定）",TextWrapping=TextWrapping.Wrap};panel.Children.Add(status);
+        var cancel=new Button{Content="取得を中止",HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(12,6,12,6),Margin=new Thickness(0,8,0,0)};
+        panel.Children.Add(cancel);content.Content=panel;
+        cancel.Click+=(_,_)=>{stop.Cancel();cancel.IsEnabled=false;status.Text="中止処理中…";};
+        using var client=new System.Net.Http.HttpClient{Timeout=TimeSpan.FromSeconds(30)};
+        var loaded=await Task.Run(()=>FxYearAcquisition.Load(requested,cached,
+            (year,token)=>MurcAnnual.FetchAsync(client,year,token).GetAwaiter().GetResult(),stop.Token,true));
+        cancel.IsEnabled=false;
+        var missing=requested.Where(y=>!loaded.ContainsKey(y)).ToArray();
+        ApplyLoadedFx(loaded,requested,missing.Length==0?"公表値を取得・確認しました（起動中のキャッシュを含む）。":
+            "未取得年："+string.Join("、",missing)+"。通信中止・エラーまたは未取得です。年次ファイル読込・再取得・指定レートを使用できます。");
+    }
+
+    async void ChooseLocalFx()
+    {
+        var folder=new OpenFolderDialog{Title="公表元から取得した murc_年.xls のフォルダを選択"};
+        if(folder.ShowDialog(this)!=true)return;
+        if(MessageBox.Show(this,"公表元MURCから取得した未編集の年次xlsであることを確認しましたか？ファイルの真正性はソフトだけでは確認できません。","年次為替の確認",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+        var requested=NeededFxYears();
+        Frame(5,"保存済み年次為替を確認しています","年・日付・通貨・見出し・数値の整合性を検査します。元ファイルは変更しません。");
+        var loaded=await Task.Run(()=>FxYearAcquisition.Load(requested,new Dictionary<int,IReadOnlyList<FxQuote>>(),
+            (year,_)=>MurcAnnual.ReadFile(folder.FolderName,year),default,false));
+        var missing=requested.Where(y=>!loaded.ContainsKey(y)).ToArray();
+        ApplyLoadedFx(loaded,requested,missing.Length==0?"選択した年次ファイルを読み込みました。原本の公表元を確認済みとして扱います。":
+            "未読込年："+string.Join("、",missing)+"。ファイル名・年・形式を確認してください。未読込年は旧キャッシュで補完しません。");
     }
     void FxReview()
     {
@@ -673,7 +708,7 @@ public sealed class MainWindow : Window
             catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException){error.Text=ex.Message;}
         },true);
         calculate.IsEnabled=missing==0;
-        Action("公表値を再取得する",()=>AcquireFx(true)); Action("期首入力に戻る",OpeningStep);
+        Action("公表値を再取得する",()=>AcquireFx(true)); Action("保存済み年次為替ファイルを読み込む",ChooseLocalFx); Action("期首入力に戻る",OpeningStep);
     }
 
 

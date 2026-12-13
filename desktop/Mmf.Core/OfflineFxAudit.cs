@@ -6,11 +6,7 @@ namespace Mmf.Core;
 public static class OfflineFxAudit
 {
     public static AcceptanceResult Run(string path,string directory,string? requestZip=null)=>
-        RunCore(path,requestZip,year=>{
-            using var input=File.OpenRead(Path.Combine(directory,$"murc_{year}.xls"));
-            if(input.Length<=0||input.Length>5_000_000)throw new InvalidDataException("Rate file size.");
-            return MurcAnnual.Read(input,year);
-        });
+        RunCore(path,requestZip,year=>MurcAnnual.ReadFile(directory,year));
     // Call on a background thread. Only a public annual URL is requested;
     // no ledger identifier, date within a year, quantity or amount is transmitted.
     public static AcceptanceResult RunPublic(string path,HttpClient client,string? requestZip=null,CancellationToken cancellationToken=default)

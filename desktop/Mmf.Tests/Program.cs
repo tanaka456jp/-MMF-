@@ -776,6 +776,21 @@ try
         wb.SaveAs(rateFixture);File.Copy(rateFixture,rateInput,true);
     }
     RateFixture(true);
+    var publicFileBefore=System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(rateInput));
+    var selectedYearFiles=FxYearAcquisition.Load([2025,2026],new Dictionary<int,IReadOnlyList<FxQuote>>(),
+        (year,_)=>MurcAnnual.ReadFile(e2eDir,year),default,false);
+    Check(selectedYearFiles.Count==1&&selectedYearFiles.ContainsKey(2025)&&!selectedYearFiles.ContainsKey(2026),"local annual selection missing year stays missing");
+    Check(publicFileBefore.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(rateInput))),"local annual file unchanged");
+    var cachedFixture=selectedYearFiles[2025];
+    var cachedYear=FxYearAcquisition.Load([2025],selectedYearFiles,(_,_)=>throw new Exception("should not fetch"),default,true);
+    Check(cachedYear.Count==1,"selected annual cache avoids unnecessary request");
+    var badYear=FxYearAcquisition.Load([2026],new Dictionary<int,IReadOnlyList<FxQuote>>(),(_,_)=>cachedFixture,default,false);
+    Check(badYear.Count==0,"annual acquisition wrong year rejected");
+    int publicRequests=0;
+    var failedYears=FxYearAcquisition.Load([2025,2026],new Dictionary<int,IReadOnlyList<FxQuote>>(),(_,_)=>{
+        publicRequests++;throw new HttpRequestException("synthetic failure");
+    },default,true);
+    Check(failedYears.Count==0&&publicRequests==1,"normal FX acquisition stops after network failure");
     using(var handler=new PublicFxFixtureHandler(File.ReadAllBytes(rateInput)))
     using(var client=new HttpClient(handler))
     {

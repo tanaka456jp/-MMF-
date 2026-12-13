@@ -105,6 +105,14 @@ public static class MurcAnnual
         data.Position=0;
         return Read(data,year);
     }
+    // User-selected local public annual file, never written by this reader.
+    public static IReadOnlyList<FxQuote> ReadFile(string directory,int year)
+    {
+        _=Address(year);
+        using var input=File.OpenRead(Path.Combine(directory,$"murc_{year}.xls"));
+        if(input.Length<=0||input.Length>5_000_000)throw new InvalidDataException("年次為替ファイルのサイズが不正です。");
+        return Read(input,year);
+    }
     public static IReadOnlyList<FxQuote> Read(Stream stream,int year)
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
