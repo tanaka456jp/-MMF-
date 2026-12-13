@@ -24,6 +24,25 @@ jobs:
       - run: python -m pip install openpyxl==3.1.5
       - name: ChatGPT request package round trip (synthetic only)
         run: python desktop/Mmf.Tests/exchange_roundtrip.py
+      - name: Windows isolated disk audit (synthetic only)
+        shell: powershell
+        run: |
+          dotnet run --project desktop/Mmf.Tests -c Release -- --audit-fixture synthetic-audit.xlsx
+          if ($LASTEXITCODE -ne 0) { throw 'Synthetic audit fixture failed' }
+          dotnet publish desktop/Mmf.Audit -c Release -r win-x64 --self-contained true -o audit-win
+          if ($LASTEXITCODE -ne 0) { throw 'Audit publish failed' }
+          New-Item -ItemType Directory -Path private-audit-test | Out-Null
+          $output = & ./audit-win/Mmf.Audit.exe --disk-dir private-audit-test synthetic-audit.xlsx
+          if ($LASTEXITCODE -ne 0) { throw 'Disk audit failed' }
+          $steps = ($output | Out-String | ConvertFrom-Json).Steps
+          if (($steps | Where-Object Check -eq REAL_SQLITE_SAVE).Status -ne 'PASS' -or ($steps | Where-Object Check -eq ORIGINAL_UNCHANGED).Status -ne 'PASS' -or ($steps | Where-Object Check -eq TAX_ACCEPTANCE).Status -ne 'NOT_RUN' -or @(Get-ChildItem -Force private-audit-test).Count -ne 0) { throw 'Disk audit acceptance failed' }
+          Write-Output 'MMF_WINDOWS_DISK_AUDIT=PASS'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mmf-offline-audit-win-x64
+          path: audit-win
+          if-no-files-found: error
+          retention-days: 7
       - run: dotnet build desktop/Mmf.App -c Release
       - name: WPF navigation smoke
         shell: powershell
