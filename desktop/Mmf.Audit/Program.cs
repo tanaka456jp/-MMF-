@@ -45,13 +45,18 @@ try
         return all?0:1;
     }
     AcceptanceResult result;
-    if(args.Length is 3 or 4 && args[0]=="--fx-dir")
+    if(args.Length is 2 or 3 && args[0]=="--fx-public")
+    {
+        using var client=new HttpClient{Timeout=TimeSpan.FromSeconds(30)};
+        result=OfflineFxAudit.RunPublic(args[1],client,args.Length==3?args[2]:null);
+    }
+    else if(args.Length is 3 or 4 && args[0]=="--fx-dir")
         result=OfflineFxAudit.Run(args[2],args[1],args.Length==4?args[3]:null);
     else if(args.Length is 1 or 2)
         result=OfflineAudit.Run(args[0],args.Length==2?args[1]:null);
     else
     {
-        Console.Error.WriteLine("Usage: Mmf.Audit ledger.xlsx [request.zip] OR --fx-dir directory ledger.xlsx [request.zip]");
+        Console.Error.WriteLine("Usage: Mmf.Audit ledger.xlsx [request.zip] OR --fx-dir directory ledger.xlsx [request.zip] OR --fx-public ledger.xlsx [request.zip]");
         return 2;
     }
     Console.WriteLine(result.Text);

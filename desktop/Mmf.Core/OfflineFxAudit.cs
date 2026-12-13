@@ -5,7 +5,17 @@ namespace Mmf.Core;
 // consideration, applicable FX policy, or tax treatment. No ledger data leaves this process.
 public static class OfflineFxAudit
 {
-    public static AcceptanceResult Run(string path,string directory,string? requestZip=null)
+    public static AcceptanceResult Run(string path,string directory,string? requestZip=null)=>
+        RunCore(path,requestZip,year=>{
+            using var input=File.OpenRead(Path.Combine(directory,$"murc_{year}.xls"));
+            if(input.Length<=0||input.Length>5_000_000)throw new InvalidDataException("Rate file size.");
+            return MurcAnnual.Read(input,year);
+        });
+    // Call on a background thread. Only a public annual URL is requested;
+    // no ledger identifier, date within a year, quantity or amount is transmitted.
+    public static AcceptanceResult RunPublic(string path,HttpClient client,string? requestZip=null)=>
+        RunCore(path,requestZip,year=>MurcAnnual.FetchAsync(client,year).GetAwaiter().GetResult());
+    static AcceptanceResult RunCore(string path,string? requestZip,Func<int,IReadOnlyList<FxQuote>> load)
     {
         var steps=new List<AcceptanceStep>();
         void Add(string check,string status)=>steps.Add(new(check,status));
@@ -35,15 +45,8 @@ public static class OfflineFxAudit
                 var quotes=new List<FxQuote>();bool filesOk=true;
                 foreach(var year in need.Select(t=>t.Date.Year).Distinct().Order())
                 {
-                    var file=Path.Combine(directory,$"murc_{year}.xls");
-                    if(!File.Exists(file)){filesOk=false;continue;}
-                    try
-                    {
-                        using var input=File.OpenRead(file);
-                        if(input.Length<=0||input.Length>5_000_000)throw new InvalidDataException("Rate file size.");
-                        quotes.AddRange(MurcAnnual.Read(input,year));
-                    }
-                    catch(Exception ex) when(ex is IOException or ArgumentException or InvalidDataException or FormatException or OverflowException or NotSupportedException)
+                    try{quotes.AddRange(load(year));}
+                    catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or FormatException or OverflowException or NotSupportedException or HttpRequestException or OperationCanceledException)
                     {filesOk=false;}
                 }
                 Add("FX_ANNUAL_FILES",need.Length==0?"NOT_RUN":State(filesOk));

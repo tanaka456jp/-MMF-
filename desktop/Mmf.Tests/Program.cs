@@ -776,6 +776,15 @@ try
         wb.SaveAs(rateFixture);File.Copy(rateFixture,rateInput,true);
     }
     RateFixture(true);
+    using(var handler=new PublicFxFixtureHandler(File.ReadAllBytes(rateInput)))
+    using(var client=new HttpClient(handler))
+    {
+        var online=OfflineFxAudit.RunPublic(e2ePath,client);
+        Check(online.Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="PASS")&&online.Steps.Any(x=>x.Check=="FX_EXPLICIT_ZERO_OPENING_DRY_RUN"&&x.Status=="PASS"),"public FX audit integration with exact-day fixture");
+        Check(handler.Requests.SequenceEqual(new[]{MurcAnnual.Address(2025).AbsoluteUri}),"public FX audit requests only annual URL");
+        handler.Fail=true;
+        Check(OfflineFxAudit.RunPublic(e2ePath,client).Steps.Any(x=>x.Check=="FX_ANNUAL_FILES"&&x.Status=="BLOCKED"),"public FX audit network failure blocks");
+    }
     var fxAuditGood=OfflineFxAudit.Run(e2ePath,e2eDir);
     Check(fxAuditGood.Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXACT_DAY_DIRECTION_AMOUNT"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXPLICIT_ZERO_OPENING_DRY_RUN"&&x.Status=="PASS"),"offline FX exact day direction and zero-opening calculation");
     RateFixture(false);

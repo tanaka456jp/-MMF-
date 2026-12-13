@@ -86,22 +86,47 @@ public sealed class MainWindow : Window
 
     void AcceptanceScreen()
     {
-        Frame(1,"実務資料のローカル検証","原本を変更せず、取込・数量照合を検証します。計算は通常の操作で確定入力して保存後に確認します。原本・金額・ファイル名・顧客コードは検証結果に含めません。");
+        Frame(1,"実務資料のローカル検証","原本を変更せず、取込・数量照合・通常外貨取引の為替を検証します。公表為替の取得時は年次ファイルだけを要求し、原本・顧客情報・金額は送信しません。税務確定計算とは別の検証です。");
         var panel=new StackPanel();content.Content=panel;
+        var useZip=new CheckBox{Content="共通台帳規格の依頼ZIPも照合する",Margin=new Thickness(0,0,0,8)};panel.Children.Add(useZip);
         var output=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MinHeight=220,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};panel.Children.Add(output);
-        Action("原本台帳を検証する",async ()=>{
+        async Task Verify(int mode)
+        {
             var open=new OpenFileDialog{Filter="Excel (*.xlsx)|*.xlsx",CheckFileExists=true};
             if(open.ShowDialog(this)!=true)return;
-            actions.IsEnabled=false;
+            string? zip=null,folder=null;
+            if(useZip.IsChecked==true)
+            {
+                var request=new OpenFileDialog{Filter="依頼ZIP (*.zip)|*.zip",CheckFileExists=true};
+                if(request.ShowDialog(this)!=true)return;zip=request.FileName;
+            }
+            if(mode==2)
+            {
+                var files=new OpenFolderDialog{Title="murc_年.xls を保存したフォルダを選択"};
+                if(files.ShowDialog(this)!=true)return;folder=files.FolderName;
+            }
+            actions.IsEnabled=false;useZip.IsEnabled=false;
+            output.Text=mode==1?"公表為替を取得して検証中…":"検証中…";
             try
             {
-                var result=await Task.Run(()=>LocalAcceptance.Inspect(open.FileName));
+                var result=await Task.Run(()=>{
+                    if(mode==1)
+                    {
+                        using var client=new System.Net.Http.HttpClient{Timeout=TimeSpan.FromSeconds(30)};
+                        return OfflineFxAudit.RunPublic(open.FileName,client,zip);
+                    }
+                    if(mode==2)return OfflineFxAudit.Run(open.FileName,folder!,zip);
+                    return OfflineAudit.Run(open.FileName,zip);
+                });
                 output.Text=result.Text;
             }
             catch(Exception){output.Text="検証を完了できませんでした。";}
-            finally{actions.IsEnabled=true;}
-        },true);
-        Action("検証結果をコピー",()=>{if(output.Text.Length>0)Clipboard.SetText(output.Text);});
+            finally{actions.IsEnabled=true;useZip.IsEnabled=true;}
+        }
+        Action("原本台帳を検証する",async ()=>await Verify(0),true);
+        Action("公表為替を取得して外貨取引を検証",async ()=>await Verify(1));
+        Action("保存済み年次為替ファイルで検証",async ()=>await Verify(2));
+        Action("検証結果をコピー",()=>{if(output.Text.StartsWith("{",StringComparison.Ordinal))Clipboard.SetText(output.Text);});
         Action("最初に戻る",Home);
     }
     void SavedAcceptance(Guid id,string customer,bool external,Action back)
