@@ -784,6 +784,13 @@ try
         Check(handler.Requests.SequenceEqual(new[]{MurcAnnual.Address(2025).AbsoluteUri}),"public FX audit requests only annual URL");
         handler.Fail=true;
         Check(OfflineFxAudit.RunPublic(e2ePath,client).Steps.Any(x=>x.Check=="FX_ANNUAL_FILES"&&x.Status=="BLOCKED"),"public FX audit network failure blocks");
+        handler.Fail=false;handler.CancelResponse=true;
+        var cancelled=OfflineFxAudit.RunPublic(e2ePath,client);
+        Check(cancelled.Steps.Any(x=>x.Check=="FX_DOWNLOAD_COMPLETED"&&x.Status=="BLOCKED")&&cancelled.Steps.Any(x=>x.Check=="ORIGINAL_UNCHANGED"&&x.Status=="PASS"),"public FX cancelled response returns blocked diagnostic");
+        using var preCancelled=new CancellationTokenSource();preCancelled.Cancel();
+        var countBefore=handler.Requests.Count;
+        var stopped=OfflineFxAudit.RunPublic(e2ePath,client,cancellationToken:preCancelled.Token);
+        Check(handler.Requests.Count==countBefore&&stopped.Steps.Any(x=>x.Check=="FX_DOWNLOAD_COMPLETED"&&x.Status=="BLOCKED"),"public FX pre-cancel makes no request");
     }
     var fxAuditGood=OfflineFxAudit.Run(e2ePath,e2eDir);
     Check(fxAuditGood.Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXACT_DAY_DIRECTION_AMOUNT"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXPLICIT_ZERO_OPENING_DRY_RUN"&&x.Status=="PASS"),"offline FX exact day direction and zero-opening calculation");

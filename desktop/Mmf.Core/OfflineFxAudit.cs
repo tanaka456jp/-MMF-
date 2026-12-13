@@ -13,9 +13,20 @@ public static class OfflineFxAudit
         });
     // Call on a background thread. Only a public annual URL is requested;
     // no ledger identifier, date within a year, quantity or amount is transmitted.
-    public static AcceptanceResult RunPublic(string path,HttpClient client,string? requestZip=null)=>
-        RunCore(path,requestZip,year=>MurcAnnual.FetchAsync(client,year).GetAwaiter().GetResult());
-    static AcceptanceResult RunCore(string path,string? requestZip,Func<int,IReadOnlyList<FxQuote>> load)
+    public static AcceptanceResult RunPublic(string path,HttpClient client,string? requestZip=null,CancellationToken cancellationToken=default)
+    {
+        // The total download budget is shared by all annual requests. The
+        // individual request budget covers the response body as well as headers.
+        using var budget=CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budget.CancelAfter(TimeSpan.FromSeconds(25));
+        return RunCore(path,requestZip,year=>{
+            using var single=CancellationTokenSource.CreateLinkedTokenSource(budget.Token);
+            single.CancelAfter(TimeSpan.FromSeconds(8));
+            return MurcAnnual.FetchAsync(client,year,single.Token).GetAwaiter().GetResult();
+        },budget.Token,true);
+    }
+    static AcceptanceResult RunCore(string path,string? requestZip,Func<int,IReadOnlyList<FxQuote>> load,
+        CancellationToken cancellationToken=default,bool online=false)
     {
         var steps=new List<AcceptanceStep>();
         void Add(string check,string status)=>steps.Add(new(check,status));
@@ -40,15 +51,25 @@ public static class OfflineFxAudit
                 else prepared.Add(p);
                 var rows=prepared.SelectMany(x=>x.Trades).Where(t=>t.Currency!="JPY").ToArray();
                 Add("FX_LEDGER_IMPORT", "PASS");
-                if(rows.Length==0){Add("FX_PUBLIC_COVERAGE","NOT_RUN");return Finish();}
+                if(rows.Length==0)
+                {
+                    Add("FX_ANNUAL_FILES","NOT_RUN");Add("FX_PUBLIC_COVERAGE","NOT_RUN");
+                    Add("FX_EXACT_DAY_DIRECTION_AMOUNT","NOT_RUN");Add("FX_EXPLICIT_ZERO_OPENING_DRY_RUN","NOT_RUN");
+                }
+                else
+                {
                 var need=rows.Where(t=>t.Yen==null&&t.Rate==null).ToArray();
                 var quotes=new List<FxQuote>();bool filesOk=true;
                 foreach(var year in need.Select(t=>t.Date.Year).Distinct().Order())
                 {
+                    if(cancellationToken.IsCancellationRequested){filesOk=false;break;}
                     try{quotes.AddRange(load(year));}
-                    catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or FormatException or OverflowException or NotSupportedException or HttpRequestException or OperationCanceledException)
+                    catch(OperationCanceledException){filesOk=false; if(online)break;}
+                    catch(HttpRequestException){filesOk=false; if(online)break;}
+                    catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or FormatException or OverflowException or NotSupportedException)
                     {filesOk=false;}
                 }
+                if(online)Add("FX_DOWNLOAD_COMPLETED",need.Length==0?"NOT_RUN":State(filesOk&&!cancellationToken.IsCancellationRequested));
                 Add("FX_ANNUAL_FILES",need.Length==0?"NOT_RUN":State(filesOk));
                 var table=new FxTable(quotes);
                 var resolved=rows.Select(t=>table.Resolve(t)).ToArray();
@@ -96,6 +117,7 @@ public static class OfflineFxAudit
                     catch(Exception ex) when(ex is InvalidDataException or ArgumentException or InvalidOperationException or OverflowException){}
                 }
                 Add("FX_EXPLICIT_ZERO_OPENING_DRY_RUN",tried==0?"NOT_RUN":State(tried==passed));
+                }
             }
             finally{Add("ORIGINAL_UNCHANGED",State(before.SequenceEqual(Hash())));}
         }

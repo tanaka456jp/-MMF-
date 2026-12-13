@@ -90,6 +90,10 @@ public sealed class MainWindow : Window
         var panel=new StackPanel();content.Content=panel;
         var useZip=new CheckBox{Content="共通台帳規格の依頼ZIPも照合する",Margin=new Thickness(0,0,0,8)};panel.Children.Add(useZip);
         var output=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MinHeight=220,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};panel.Children.Add(output);
+        var cancel=new Button{Content="為替取得を中止",IsEnabled=false,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,8,0,0),Padding=new Thickness(10,6,10,6)};
+        panel.Children.Add(cancel);
+        System.Threading.CancellationTokenSource? active=null;
+        cancel.Click+=(_,_)=>{active?.Cancel();cancel.IsEnabled=false;output.Text="為替取得の中止処理中…";};
         async Task Verify(int mode)
         {
             var open=new OpenFileDialog{Filter="Excel (*.xlsx)|*.xlsx",CheckFileExists=true};
@@ -106,14 +110,16 @@ public sealed class MainWindow : Window
                 if(files.ShowDialog(this)!=true)return;folder=files.FolderName;
             }
             actions.IsEnabled=false;useZip.IsEnabled=false;
-            output.Text=mode==1?"公表為替を取得して検証中…":"検証中…";
+            using var stop=new System.Threading.CancellationTokenSource();
+            active=stop;cancel.IsEnabled=mode==1;
+            output.Text=mode==1?"公表為替を取得して検証中…（取得全体の上限25秒）":"検証中…";
             try
             {
                 var result=await Task.Run(()=>{
                     if(mode==1)
                     {
                         using var client=new System.Net.Http.HttpClient{Timeout=TimeSpan.FromSeconds(30)};
-                        return OfflineFxAudit.RunPublic(open.FileName,client,zip);
+                        return OfflineFxAudit.RunPublic(open.FileName,client,zip,stop.Token);
                     }
                     if(mode==2)return OfflineFxAudit.Run(open.FileName,folder!,zip);
                     return OfflineAudit.Run(open.FileName,zip);
@@ -121,7 +127,7 @@ public sealed class MainWindow : Window
                 output.Text=result.Text;
             }
             catch(Exception){output.Text="検証を完了できませんでした。";}
-            finally{actions.IsEnabled=true;useZip.IsEnabled=true;}
+            finally{active=null;cancel.IsEnabled=false;actions.IsEnabled=true;useZip.IsEnabled=true;}
         }
         Action("原本台帳を検証する",async ()=>await Verify(0),true);
         Action("公表為替を取得して外貨取引を検証",async ()=>await Verify(1));
