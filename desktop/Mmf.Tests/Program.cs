@@ -735,6 +735,29 @@ try
     var fxAuditMissing=OfflineFxAudit.Run(e2ePath,e2eDir);
     Check(fxAuditMissing.Steps.Any(x=>x.Check=="FX_ANNUAL_FILES"&&x.Status=="BLOCKED")&&fxAuditMissing.Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="BLOCKED"),"offline FX missing public files blocked");
     Check(fxAuditMissing.Steps.Any(x=>x.Check=="ORIGINAL_UNCHANGED"&&x.Status=="PASS")&&fxAuditMissing.Steps.Any(x=>x.Check=="TAX_ACCEPTANCE"&&x.Status=="NOT_RUN")&&!fxAuditMissing.Text.Contains("Synthetic USD"),"offline FX privacy and unchanged source");
+    // ExcelDataReader detects the workbook format by bytes; the synthetic
+    // workbook is OOXML, not a claim to reproduce the public BIFF file format.
+    var rateFixture=Path.Combine(e2eDir,"rate-fixture.xlsx");
+    var rateInput=Path.Combine(e2eDir,"murc_2025.xls");
+    void RateFixture(bool includeSellDay)
+    {
+        using var wb=new XLWorkbook();var sheet=wb.AddWorksheet("synthetic");
+        sheet.Cell("C1").Value="USD";sheet.Cell("F1").Value="AUD";
+        for(int j=0;j<6;j++)sheet.Cell(2,j+3).Value=new[]{"TTS","TTB","TTM"}[j%3];
+        void DayRow(int row,DateTime day)
+        {
+            sheet.Cell(row,1).Value=day;
+            for(int j=0;j<6;j++)sheet.Cell(row,j+3).Value=new[]{150,148,149,98,94,96}[j];
+        }
+        DayRow(3,new(2025,1,6));
+        if(includeSellDay)DayRow(4,new(2025,1,9));
+        wb.SaveAs(rateFixture);File.Copy(rateFixture,rateInput,true);
+    }
+    RateFixture(true);
+    var fxAuditGood=OfflineFxAudit.Run(e2ePath,e2eDir);
+    Check(fxAuditGood.Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXACT_DAY_DIRECTION_AMOUNT"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXPLICIT_ZERO_OPENING_DRY_RUN"&&x.Status=="PASS"),"offline FX exact day direction and zero-opening calculation");
+    RateFixture(false);
+    Check(OfflineFxAudit.Run(e2ePath,e2eDir).Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="BLOCKED"),"offline FX never substitutes previous day");
     var imported=LedgerReader.Read(e2ePath);
     Check(imported.Issues.Count==0&&imported.Native?.CheckComplete==true&&imported.Native.Checks.Count==2,"E2E native file import and independent quantities");
     var prepared=NativeCalculation.Prepare(imported.Native!,["A","B"],true);
