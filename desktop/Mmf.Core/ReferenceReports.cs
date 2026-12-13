@@ -150,61 +150,77 @@ public static class ReferenceReports
         {
             using(var wb=new XLWorkbook())
             {
-                int pageNumber=0;
-                foreach(var page in book.Pages)
-                {
-                    pageNumber++;
-                    var ws=wb.AddWorksheet("P"+pageNumber.ToString("000",CultureInfo.InvariantCulture));
-                    int cols=page.Headers.Length;var widths=ColumnWidths(cols);
-                    const double font=11;
-                    void Banner(int row,string value,double height)
-                    {
-                        var range=ws.Range(row,1,row,cols);range.Merge();
-                        ws.Cell(row,1).Value=value;ws.Row(row).Height=TextHeight(value,widths.Sum(),row==1?15:font,height);
-                        range.Style.Alignment.WrapText=true;
-                    }
-                    Banner(1,ReportBook.Warning+" | "+page.Heading,30);
-                    Banner(2,"顧客："+book.Customer+" / "+book.Period,34);
-                    Banner(3,page.Security+" / "+page.Currency,40);
-                    Banner(4,book.Mode+" / "+page.Scope,40);
-                    for(int i=0;i<cols;i++)
-                    {
-                        ws.Column(i+1).Width=widths[i];
-                        ws.Cell(5,i+1).Value=page.Headers[i];
-                    }
-                    ws.Row(5).Height=page.Headers.Select((value,i)=>TextHeight(value,widths[i],font,25)).Max();
-                    var header=ws.Range(5,1,5,cols);header.Style.Fill.BackgroundColor=XLColor.FromHtml("#18334E");header.Style.Font.FontColor=XLColor.White;header.Style.Font.Bold=true;
-                    for(int row=0;row<page.Rows.Length;row++)
-                    {
-                        if(page.Rows[row].Length!=cols)throw new InvalidDataException("帳票列数が不正です。");
-                        for(int c=0;c<cols;c++)
-                        {
-                            // Literal strings: preserve decimal precision, never interpret formula-like sources.
-                            var cell=ws.Cell(row+6,c+1);cell.Value=page.Rows[row][c];
-                            if(NumericColumn(cols,c))cell.Style.Alignment.Horizontal=XLAlignmentHorizontalValues.Right;
-                        }
-                        ws.Row(row+6).Height=page.Rows[row].Select((value,i)=>TextHeight(value,widths[i],font,cols==4?76:30)).Max();
-                    }
-                    int last=5+page.Rows.Length;
-                    var data=ws.Range(1,1,last,cols);data.Style.Font.FontName="Yu Gothic UI";data.Style.Font.FontSize=font;
-                    data.Style.Alignment.WrapText=true;data.Style.Alignment.Vertical=XLAlignmentVerticalValues.Center;
-                    ws.Range(1,1,1,cols).Style.Font.Bold=true;ws.Range(1,1,1,cols).Style.Font.FontSize=15;
-                    ws.Range(6,1,last,cols).Style.Border.InsideBorder=XLBorderStyleValues.Thin;
-                    ws.Range(6,1,last,cols).Style.Border.OutsideBorder=XLBorderStyleValues.Thin;
-                    Banner(last+1,"検証用・申告不可 / 数値は精度保持の文字列 / "+pageNumber+" / "+book.Pages.Count,28);
-                    // Reject extreme pages rather than shrink a dense page to illegible print.
-                    if(Enumerable.Range(1,last+1).Sum(r=>ws.Row(r).Height)>850)
-                        throw new InvalidDataException("帳票の文字量が多いためA4で判読可能な範囲を超えます。対象銘柄・原本出典を確認してください。");
-                    ws.PageSetup.PaperSize=XLPaperSize.A4Paper;
-                    ws.PageSetup.PageOrientation=XLPageOrientation.Portrait;
-                    ws.PageSetup.FitToPages(1,1);
-                    ws.PageSetup.PrintAreas.Add(ws.Range(1,1,last+1,cols).RangeAddress.ToString());
-                    ws.SheetView.FreezeRows(5);
-                }
+                PopulateExcel(book,wb);
                 wb.SaveAs(temp);
             }
             File.Move(temp,full,false);
         }
         finally{if(File.Exists(temp))File.Delete(temp);}
     }
+    // Same worksheet population as the file export; no temporary customer file.
+    public static void WriteExcel(ReportBook book,Stream destination)
+    {
+        if(!destination.CanWrite||!destination.CanSeek||destination.Length!=0||destination.Position!=0)
+            throw new InvalidDataException("空の書込可能ストリームが必要です。");
+        using var wb=new XLWorkbook();
+        PopulateExcel(book,wb);
+        wb.SaveAs(destination);
+    }
+    static void PopulateExcel(ReportBook book,XLWorkbook wb)
+    {
+        if(book.Pages.Count is <1 or >500)throw new InvalidDataException("帳票ページ数を確認してください。");
+        int pageNumber=0;
+        foreach(var page in book.Pages)
+        {
+            pageNumber++;
+            var ws=wb.AddWorksheet("P"+pageNumber.ToString("000",CultureInfo.InvariantCulture));
+            int cols=page.Headers.Length;var widths=ColumnWidths(cols);
+            const double font=11;
+            void Banner(int row,string value,double height)
+            {
+                var range=ws.Range(row,1,row,cols);range.Merge();
+                ws.Cell(row,1).Value=value;ws.Row(row).Height=TextHeight(value,widths.Sum(),row==1?15:font,height);
+                range.Style.Alignment.WrapText=true;
+            }
+            Banner(1,ReportBook.Warning+" | "+page.Heading,30);
+            Banner(2,"顧客："+book.Customer+" / "+book.Period,34);
+            Banner(3,page.Security+" / "+page.Currency,40);
+            Banner(4,book.Mode+" / "+page.Scope,40);
+            for(int i=0;i<cols;i++)
+            {
+                ws.Column(i+1).Width=widths[i];
+                ws.Cell(5,i+1).Value=page.Headers[i];
+            }
+            ws.Row(5).Height=page.Headers.Select((value,i)=>TextHeight(value,widths[i],font,25)).Max();
+            var header=ws.Range(5,1,5,cols);header.Style.Fill.BackgroundColor=XLColor.FromHtml("#18334E");header.Style.Font.FontColor=XLColor.White;header.Style.Font.Bold=true;
+            for(int row=0;row<page.Rows.Length;row++)
+            {
+                if(page.Rows[row].Length!=cols)throw new InvalidDataException("帳票列数が不正です。");
+                for(int c=0;c<cols;c++)
+                {
+                    // Literal strings: preserve decimal precision, never interpret formula-like sources.
+                    var cell=ws.Cell(row+6,c+1);cell.Value=page.Rows[row][c];
+                    if(NumericColumn(cols,c))cell.Style.Alignment.Horizontal=XLAlignmentHorizontalValues.Right;
+                }
+                ws.Row(row+6).Height=page.Rows[row].Select((value,i)=>TextHeight(value,widths[i],font,cols==4?76:30)).Max();
+            }
+            int last=5+page.Rows.Length;
+            var data=ws.Range(1,1,last,cols);data.Style.Font.FontName="Yu Gothic UI";data.Style.Font.FontSize=font;
+            data.Style.Alignment.WrapText=true;data.Style.Alignment.Vertical=XLAlignmentVerticalValues.Center;
+            ws.Range(1,1,1,cols).Style.Font.Bold=true;ws.Range(1,1,1,cols).Style.Font.FontSize=15;
+            ws.Range(6,1,last,cols).Style.Border.InsideBorder=XLBorderStyleValues.Thin;
+            ws.Range(6,1,last,cols).Style.Border.OutsideBorder=XLBorderStyleValues.Thin;
+            Banner(last+1,"検証用・申告不可 / 数値は精度保持の文字列 / "+pageNumber+" / "+book.Pages.Count,28);
+            // Reject extreme pages rather than shrink a dense page to illegible print.
+            if(Enumerable.Range(1,last+1).Sum(r=>ws.Row(r).Height)>850)
+                throw new InvalidDataException("帳票の文字量が多いためA4で判読可能な範囲を超えます。対象銘柄・原本出典を確認してください。");
+            ws.PageSetup.PaperSize=XLPaperSize.A4Paper;
+            ws.PageSetup.PageOrientation=XLPageOrientation.Portrait;
+            ws.PageSetup.FitToPages(1,1);
+            ws.PageSetup.PrintAreas.Add(ws.Range(1,1,last+1,cols).RangeAddress.ToString());
+            ws.SheetView.FreezeRows(5);
+        }
+
+    }
+
 }

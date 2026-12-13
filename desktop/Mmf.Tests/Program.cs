@@ -745,6 +745,8 @@ try
     Check(dryAudit.Steps.Any(s=>s.Check=="JPY_ZERO_OPENING_DRY_RUN"&&s.Status=="PASS")&&dryAudit.Steps.Any(s=>s.Check=="ALL_ORDINARY_CALCULATED"&&s.Status=="NOT_RUN"),"offline audit calculates only explicit JPY zero opening");
     Check(dryAudit.Steps.Any(s=>s.Check=="TAX_ACCEPTANCE"&&s.Status=="NOT_RUN")&&!dryAudit.Text.Contains("Synthetic domestic")&&!dryAudit.Text.Contains("2000"),"offline audit private values omitted");
     Check(dryAudit.Steps.Any(s=>s.Check=="OPENING_QUANTITY_FEASIBILITY"&&s.Status=="PASS")&&dryAudit.Steps.Any(s=>s.Check=="ALL_ACCOUNT_SPLITS_UNIQUE"&&s.Status=="PASS"),"offline independent opening split feasibility");
+    Check(dryAudit.Steps.Any(s=>s.Check=="JPY_SNAPSHOT_MEMORY_REPLAY"&&s.Status=="PASS")&&dryAudit.Steps.Any(s=>s.Check=="JPY_REAL_VALUE_EXCEL_MEMORY"&&s.Status=="PASS"),"offline JPY in-memory actual value snapshot and workbook round trip");
+    Check(dryAudit.Steps.Any(s=>s.Check=="REAL_SQLITE_SAVE"&&s.Status=="NOT_RUN")&&dryAudit.Steps.Any(s=>s.Check=="PRINT_VISUAL"&&s.Status=="NOT_RUN"),"offline memory verification is not SQLite or physical print");
     var catalogZeroPath=Path.Combine(e2eDir,"catalog-zero.xlsx");
     using(var wb=new XLWorkbook(e2ePath))
     {
@@ -754,6 +756,12 @@ try
     var catalogAudit=OfflineAudit.Run(catalogZeroPath);
     Check(catalogAudit.Steps.Any(s=>s.Check=="JPY_CATALOG_ZERO_DRY_RUN"&&s.Status=="PASS")&&catalogAudit.Steps.Any(s=>s.Check=="JPY_ZERO_OPENING_DRY_RUN"&&s.Status=="NOT_RUN"),"offline catalog zero separate from explicit holding");
     Check(catalogAudit.Steps.Any(s=>s.Check=="ALL_ORDINARY_CALCULATED"&&s.Status=="NOT_RUN")&&catalogAudit.Steps.Any(s=>s.Check=="OPENING_AND_AMOUNT_EVIDENCE"&&s.Status=="NOT_RUN"),"catalog zero never upgrades evidence");
+    Check(catalogAudit.Steps.Any(s=>s.Check=="JPY_SNAPSHOT_MEMORY_REPLAY"&&s.Status=="PASS")&&catalogAudit.Steps.Any(s=>s.Check=="JPY_REAL_VALUE_EXCEL_MEMORY"&&s.Status=="PASS"),"catalog zero memory replay and actual value workbook");
+    using(var nonEmpty=new MemoryStream())
+    {
+        nonEmpty.WriteByte(1);
+        Reject(()=>ReferenceReports.WriteExcel(new ReportBook("synthetic","synthetic","synthetic",[]),nonEmpty),"memory export refuses nonempty stream");
+    }
     var fxAuditMissing=OfflineFxAudit.Run(e2ePath,e2eDir);
     Check(fxAuditMissing.Steps.Any(x=>x.Check=="FX_ANNUAL_FILES"&&x.Status=="BLOCKED")&&fxAuditMissing.Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="BLOCKED"),"offline FX missing public files blocked");
     Check(fxAuditMissing.Steps.Any(x=>x.Check=="ORIGINAL_UNCHANGED"&&x.Status=="PASS")&&fxAuditMissing.Steps.Any(x=>x.Check=="TAX_ACCEPTANCE"&&x.Status=="NOT_RUN")&&!fxAuditMissing.Text.Contains("Synthetic USD"),"offline FX privacy and unchanged source");

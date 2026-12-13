@@ -22,6 +22,29 @@ public static class OfflineAudit
         return source.CheckComplete&&source.CheckIssues.Count==0&&security.Opening==0&&
             checks.Length>0&&checks[0].Prior==0&&checks[0].ReportedPrior==0&&checks.All(c=>c.Matches);
     }
+    // Validate a private real-value report and persisted snapshot representation
+    // entirely in memory. This is not a test of the on-disk SQLite database or PDF.
+    static bool CheckExcel(ReportBook book)
+    {
+        using var stream=new MemoryStream();
+        ReferenceReports.WriteExcel(book,stream);
+        stream.Position=0;
+        using var wb=new ClosedXML.Excel.XLWorkbook(stream);
+        if(wb.Worksheets.Count!=book.Pages.Count)return false;
+        for(int i=0;i<book.Pages.Count;i++)
+        {
+            var page=book.Pages[i];var ws=wb.Worksheet(i+1);
+            if(ws.PageSetup.PaperSize!=ClosedXML.Excel.XLPaperSize.A4Paper||
+                ws.PageSetup.PageOrientation!=ClosedXML.Excel.XLPageOrientation.Portrait||
+                ws.Cell(1,1).GetString()!=ReportBook.Warning+" | "+page.Heading)return false;
+            for(int c=0;c<page.Headers.Length;c++)
+                if(ws.Cell(5,c+1).HasFormula||ws.Cell(5,c+1).GetString()!=page.Headers[c])return false;
+            for(int row=0;row<page.Rows.Length;row++)
+                for(int c=0;c<page.Headers.Length;c++)
+                    if(ws.Cell(row+6,c+1).HasFormula||ws.Cell(row+6,c+1).GetString()!=page.Rows[row][c])return false;
+        }
+        return true;
+    }
     public static AcceptanceResult Run(string path,string? requestZip=null)
     {
         var steps=new List<AcceptanceStep>();
@@ -47,7 +70,7 @@ public static class OfflineAudit
                             prepared.Add(NativeCalculation.Prepare(n,[candidate.Code],true));
                     }
                     else if(Scope.Keys(p).Length>0)prepared.Add(p);
-                    int tried=0,passed=0,catalogTried=0,catalogPassed=0,quantityTried=0,quantityPassed=0,unique=0;
+                    int tried=0,passed=0,catalogTried=0,catalogPassed=0,quantityTried=0,quantityPassed=0,unique=0,snapshotPassed=0,reportPassed=0;
                     bool skipped=p.Native is NativePreview native&&NativeCalculation.Assess(native).Any(c=>!c.Eligible);
                     foreach(var preview in prepared)
                     {
@@ -97,9 +120,27 @@ public static class OfflineAudit
                                     if(a.Quantity!=qty||Math.Abs(a.YenCost+a.SaleCost-buys)>0.00000001m||
                                         Math.Abs(a.Gain+a.SaleCost-sales)>0.00000001m)ok=false;
                                 }
-                                if(ok){if(catalogOnly)catalogPassed++;else passed++;}
+                                if(ok)
+                                {
+                                    if(catalogOnly)catalogPassed++;else passed++;
+                                    // Separate diagnostic from the successful reference
+                                    // calculation. No customer DB/file is created.
+                                    var snapshot=WorkSnapshot.Capture("LOCAL-AUDIT",preview,selection,openings,[],new Dictionary<(string,int),FxOverride>());
+                                    var bytes=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(snapshot);
+                                    try
+                                    {
+                                        if(bytes.Length>40_000_000)throw new InvalidDataException("Snapshot size.");
+                                        var restored=System.Text.Json.JsonSerializer.Deserialize<WorkSnapshot>(bytes)??throw new InvalidDataException("Snapshot.");
+                                        var replayed=restored.Replay();
+                                        if(!replayed.Accounts.SequenceEqual(result.Accounts)||!replayed.Details.SequenceEqual(result.Details))continue;
+                                        snapshotPassed++;
+                                        var book=ReferenceReports.Build(restored.CustomerCode,restored.Start,restored.End,replayed);
+                                        if(CheckExcel(book))reportPassed++;
+                                    }
+                                    finally{System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes);}
+                                }
                             }
-                            catch(Exception ex) when(ex is InvalidDataException or ArgumentException or InvalidOperationException or OverflowException){}
+                            catch(Exception ex) when(ex is InvalidDataException or ArgumentException or InvalidOperationException or OverflowException or IOException or System.Text.Json.JsonException or NotSupportedException){}
                         }
                     }
                     Add("OPENING_QUANTITY_FEASIBILITY",quantityTried==0?"NOT_RUN":status(quantityTried==quantityPassed));
@@ -107,6 +148,10 @@ public static class OfflineAudit
                     Add("JPY_ZERO_OPENING_DRY_RUN",tried==0?"NOT_RUN":status(tried==passed));
                     Add("JPY_CATALOG_ZERO_DRY_RUN",catalogTried==0?"NOT_RUN":status(catalogTried==catalogPassed));
                     Add("ALL_ORDINARY_CALCULATED",tried==0||skipped?"NOT_RUN":status(tried==passed));
+                    int calculated=passed+catalogPassed;
+                    Add("JPY_SNAPSHOT_MEMORY_REPLAY",calculated==0?"NOT_RUN":status(snapshotPassed==calculated));
+                    Add("JPY_REAL_VALUE_EXCEL_MEMORY",calculated==0?"NOT_RUN":status(reportPassed==calculated));
+                    Add("REAL_SQLITE_SAVE","NOT_RUN");
                 }
             }
             finally{Add("ORIGINAL_UNCHANGED",status(hash.SequenceEqual(Hash(path))));}
