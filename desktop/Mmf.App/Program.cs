@@ -90,6 +90,9 @@ public sealed class MainWindow : Window
         var panel=new StackPanel();content.Content=panel;
         var useZip=new CheckBox{Content="共通台帳規格の依頼ZIPも照合する",Margin=new Thickness(0,0,0,8)};panel.Children.Add(useZip);
         var output=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MinHeight=220,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};panel.Children.Add(output);
+        AcceptanceResult? latest=null;
+        void ClearResult(){latest=null;output.Clear();}
+        useZip.Checked+=(_,_)=>ClearResult();useZip.Unchecked+=(_,_)=>ClearResult();
         var cancel=new Button{Content="為替取得を中止",IsEnabled=false,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,8,0,0),Padding=new Thickness(10,6,10,6)};
         panel.Children.Add(cancel);
         System.Threading.CancellationTokenSource? active=null;
@@ -109,7 +112,7 @@ public sealed class MainWindow : Window
                 var files=new OpenFolderDialog{Title="murc_年.xls を保存したフォルダを選択"};
                 if(files.ShowDialog(this)!=true)return;folder=files.FolderName;
             }
-            actions.IsEnabled=false;useZip.IsEnabled=false;
+            latest=null;actions.IsEnabled=false;useZip.IsEnabled=false;
             using var stop=new System.Threading.CancellationTokenSource();
             active=stop;cancel.IsEnabled=mode==1;
             output.Text=mode==1?"公表為替を取得して検証中…（取得全体の上限25秒）":"検証中…";
@@ -124,7 +127,7 @@ public sealed class MainWindow : Window
                     if(mode==2)return OfflineFxAudit.Run(open.FileName,folder!,zip);
                     return OfflineAudit.Run(open.FileName,zip);
                 });
-                output.Text=result.Text;
+                latest=result;output.Text=AcceptancePresentation.Japanese(result);
             }
             catch(Exception){output.Text="検証を完了できませんでした。";}
             finally{active=null;cancel.IsEnabled=false;actions.IsEnabled=true;useZip.IsEnabled=true;}
@@ -132,7 +135,7 @@ public sealed class MainWindow : Window
         Action("原本台帳を検証する",async ()=>await Verify(0),true);
         Action("公表為替を取得して外貨取引を検証",async ()=>await Verify(1));
         Action("保存済み年次為替ファイルで検証",async ()=>await Verify(2));
-        Action("検証結果をコピー",()=>{if(output.Text.StartsWith("{",StringComparison.Ordinal))Clipboard.SetText(output.Text);});
+        Action("匿名の検証結果をコピー",()=>{if(latest!=null)Clipboard.SetText(latest.Text);});
         Action("最初に戻る",Home);
     }
     void SavedAcceptance(Guid id,string customer,bool external,Action back)
@@ -141,6 +144,10 @@ public sealed class MainWindow : Window
         var panel=new StackPanel();content.Content=panel;
         var output=new TextBox{IsReadOnly=true,MinHeight=220,TextWrapping=TextWrapping.Wrap};panel.Children.Add(output);
         var useZip=new CheckBox{Content="共通台帳規格の依頼ZIPも照合する",Margin=new Thickness(0,8,0,4)};panel.Children.Add(useZip);
+        AcceptanceResult? latest=null;
+        void ClearResult(){latest=null;output.Clear();}
+        void ShowResult(AcceptanceResult result){latest=result;output.Text=AcceptancePresentation.Japanese(result);}
+        useZip.Checked+=(_,_)=>ClearResult();useZip.Unchecked+=(_,_)=>ClearResult();
         Action("原本台帳と保存計算を照合する",async ()=>{
             var open=new OpenFileDialog{Filter="Excel (*.xlsx)|*.xlsx",CheckFileExists=true};
             if(open.ShowDialog(this)!=true)return;
@@ -150,19 +157,19 @@ public sealed class MainWindow : Window
                 var request=new OpenFileDialog{Filter="依頼ZIP (*.zip)|*.zip",CheckFileExists=true};
                 if(request.ShowDialog(this)!=true)return;zip=request.FileName;
             }
-            actions.IsEnabled=false;useZip.IsEnabled=false;
-            try{output.Text=(await Task.Run(()=>LocalAcceptance.VerifyOriginal(workStore,id,customer,external,open.FileName,zip))).Text;}
+            ClearResult();actions.IsEnabled=false;useZip.IsEnabled=false;
+            try{ShowResult(await Task.Run(()=>LocalAcceptance.VerifyOriginal(workStore,id,customer,external,open.FileName,zip)));}
             catch(Exception){output.Text="原本照合を完了できませんでした。";}
             finally{actions.IsEnabled=true;useZip.IsEnabled=true;}
         },true);
         Action("保存済み計算を検証する",async ()=>{
-            actions.IsEnabled=false;
-            try{output.Text=(await Task.Run(()=>LocalAcceptance.VerifySaved(workStore,id,customer,external))).Text;}
+            ClearResult();actions.IsEnabled=false;
+            try{ShowResult(await Task.Run(()=>LocalAcceptance.VerifySaved(workStore,id,customer,external)));}
             catch(Exception){output.Text="検証を完了できませんでした。";}
             finally{actions.IsEnabled=true;}
         },true);
         if(!external)Action("別資料の取得費・単価と照合する",async ()=>{
-            actions.IsEnabled=false;
+            ClearResult();actions.IsEnabled=false;
             try
             {
                 var snapshot=await Task.Run(()=>workStore.Load(id,customer));
@@ -171,7 +178,7 @@ public sealed class MainWindow : Window
             catch(Exception){output.Text="保存履歴を読み込めませんでした。";}
             finally{actions.IsEnabled=true;}
         });
-        Action("検証結果をコピー",()=>{if(output.Text.Length>0)Clipboard.SetText(output.Text);});
+        Action("匿名の検証結果をコピー",()=>{if(latest!=null)Clipboard.SetText(latest.Text);});
         Action("計算結果へ戻る",back);
     }
 
@@ -200,20 +207,23 @@ public sealed class MainWindow : Window
         }
         var confirmed=new CheckBox{Content="同じ期間・口座・基準数量の別資料で数値を確認しました",Margin=new Thickness(0,8,0,8)};panel.Children.Add(confirmed);
         var output=new TextBox{IsReadOnly=true,MinHeight=120,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};panel.Children.Add(output);
+        AcceptanceResult? latest=null;
+        void Invalidate(){latest=null;output.Clear();confirmed.IsChecked=false;}
+        foreach(var field in fields.Values)field.TextChanged+=(_,_)=>Invalidate();
+        date.SelectedDateChanged+=(_,_)=>Invalidate();
+        receipt.Checked+=(_,_)=>Invalidate();receipt.Unchecked+=(_,_)=>Invalidate();
+        confirmed.Unchecked+=(_,_)=>{latest=null;output.Clear();};
         void Context()
         {
-            var b=basis[choose.SelectedIndex];
+            if(choose.SelectedIndex<0)return;
+            latest=null;var b=basis[choose.SelectedIndex];
             info.Text="保存済み規則："+ReferenceReports.ProfileLabel(b.Rule.Profile)+" / 基準数量 "+b.Rule.Quote+" / 小数 "+b.Rule.Decimals+" 桁 / "+b.Rule.ConversionLabel;
             foreach(var f in fields.Values)f.Clear();date.SelectedDate=null;confirmed.IsChecked=false;output.Clear();
         }
         choose.SelectionChanged+=(_,_)=>Context();Context();
-        decimal Parse(string key)
-        {
-            if(!decimal.TryParse(fields[key].Text.Trim(),System.Globalization.NumberStyles.AllowLeadingSign|System.Globalization.NumberStyles.AllowDecimalPoint,System.Globalization.CultureInfo.InvariantCulture,out var n))
-                throw new System.IO.InvalidDataException("数値は半角で、桁区切りなしで入力してください。");
-            return n;
-        }
+        decimal Parse(string key)=>AcceptancePresentation.ParseExact(fields[key].Text);
         Action("独立値との照合を実行",()=>{
+            latest=null;output.Clear();
             try
             {
                 if(date.SelectedDate==null||confirmed.IsChecked!=true)throw new System.IO.InvalidDataException("別資料の基準日と確認欄を入力してください。");
@@ -221,11 +231,11 @@ public sealed class MainWindow : Window
                 if(quote!=decimal.Truncate(quote)||digits!=decimal.Truncate(digits)||quote is <1 or >10000||digits is <0 or >4)throw new System.IO.InvalidDataException("基準数量・小数桁を確認してください。");
                 decimal? unit=string.IsNullOrWhiteSpace(fields["取得単価（残高ゼロなら空欄）"].Text)?null:Parse("取得単価（残高ゼロなら空欄）");
                 var expected=new ExpectedBasis(basis[choose.SelectedIndex].Key,snapshot.Start,snapshot.End,DateOnly.FromDateTime(date.SelectedDate.Value),receipt.IsChecked==true,(int)quote,(int)digits,Parse("残高数量"),Parse("円貨取得費"),unit,Parse("期間内譲渡取得費"),Parse("期間内譲渡損益"));
-                output.Text=LocalAcceptance.CompareExpected(snapshot,expected,true).Text;
+                latest=LocalAcceptance.CompareExpected(snapshot,expected,true);output.Text=AcceptancePresentation.Japanese(latest);
             }
             catch(System.IO.InvalidDataException ex){output.Text=ex.Message;}
         },true);
-        Action("検証結果をコピー",()=>{if(output.Text.StartsWith("{",StringComparison.Ordinal))Clipboard.SetText(output.Text);});
+        Action("匿名の検証結果をコピー",()=>{if(latest!=null)Clipboard.SetText(latest.Text);});
         Action("戻る",back);
     }
     void RequestPack()

@@ -943,6 +943,12 @@ try
 
 var expectedStrict=new ExpectedBasis(roundingKey,strictSnapshot.Start,strictSnapshot.End,roundingDay.AddDays(2),true,100,2,100,152,152,0,0);
 var expectedPass=LocalAcceptance.CompareExpected(strictSnapshot,expectedStrict,true);
+var japaneseAcceptance=AcceptancePresentation.Japanese(expectedPass);
+Check(japaneseAcceptance.Contains("合格　別資料の取得費・損益との一致")&&japaneseAcceptance.Contains("未実施・対象外　税務上の受入")&&!japaneseAcceptance.Contains("INDEPENDENT_VALUES_MATCH"),"acceptance presentation Japanese and incomplete tax status");
+Check(AcceptancePresentation.Japanese(new AcceptanceResult([new("PRIVATE-MARKER","PRIVATE-STATUS")])).Contains("要確認　未分類の検証項目")&&!AcceptancePresentation.Japanese(new AcceptanceResult([new("PRIVATE-MARKER","PRIVATE-STATUS")])).Contains("PRIVATE"),"acceptance presentation unknown labels never echoed");
+Check(AcceptancePresentation.ParseExact(" +000152.000 ")==152m&&AcceptancePresentation.ParseExact("-.125")==-0.125m,"independent exact decimal accepts redundant zeroes");
+Reject(()=>AcceptancePresentation.ParseExact("0.12345678901234567890123456789"),"independent exact decimal rejects silent rounding");
+Reject(()=>AcceptancePresentation.ParseExact("1,000"),"independent exact decimal rejects grouped values");
 Check(expectedPass.Steps.Any(x=>x.Check=="INDEPENDENT_VALUES_MATCH"&&x.Status=="PASS"),"independent expected exact values");
 Check(!expectedPass.Text.Contains("synthetic-rounding")&&!expectedPass.Text.Contains("152")&&expectedPass.Steps.Any(x=>x.Check=="TAX_ACCEPTANCE"&&x.Status=="NOT_RUN"),"independent diagnostic excludes amounts and tax claim");
 var expectedWrong=LocalAcceptance.CompareExpected(strictSnapshot,expectedStrict with {YenCost=151,Unit=151},true);
