@@ -90,9 +90,30 @@ Check(MurcAnnual.Parse([CurrencyHeader(),[null],RateHeader(),Daily(new(2025,1,6)
 Reject(()=>MurcAnnual.Parse([CurrencyHeader(),RateHeader(),RateHeader(),Daily(new(2025,1,6))],2025),"ambiguous headers");
 Reject(()=>MurcAnnual.Parse([CurrencyHeader(),RateHeader(),Daily(new(2025,1,6)),Daily(new(2025,1,6))],2025),"duplicate annual date");
 Reject(()=>MurcAnnual.Parse([CurrencyHeader(),RateHeader(),Daily(new(2024,1,6))],2025),"wrong year rejected");
-var appendix=MurcAnnual.Parse([CurrencyHeader(),RateHeader(),Daily(new(2024,8,7)),Daily(new(2024,12,30)),["年末集計"],Daily(new(2024,8,7),148.04m,98.12m)],2024);
-Check(appendix.First().Tts==148.04m && appendix[1].Ttb==94.12m,"2024 published appendix");
-Reject(()=>MurcAnnual.Parse([CurrencyHeader(),RateHeader(),Daily(new(2024,8,7)),Daily(new(2024,12,30)),["年末集計"],Daily(new(2024,8,7),148m,98m)],2024),"unverified appendix rejected");
+// Full public reference fixture, independent of the parser's dictionary.
+var publicCorrection="USD:148.04:146.04|EUR:162.20:159.20|CAD:108.31:105.11|GBP:190.77:182.77|CHF:173.10:171.30|DKK:21.83:21.23|NOK:13.77:13.17|SEK:14.36:13.56|AUD:98.12:94.12|NZD:90.19:86.19|HKD:19.29:18.43|SGD:111.78:110.12|SAR:40.03:38.43|AED:40.78:39.42|CNY:20.83:20.23|THB:4.22:4.06|INR:1.91:1.61|PKR:0.68:0.38|KWD:489.94:473.94|QAR:41.08:39.72|IDR:1.03:0.79|MXN:8.53:6.53|KRW:10.91:10.51|PHP:2.70:2.42|ZAR:9.45:6.45|CZK:6.49:6.25|RUB:1.97:1.47|HUF:0.42:0.38|PLN:38.46:36.06|TRY:6.88:1.88".Split('|').Select(x=>x.Split(':')).ToArray();
+var correctionCodes=publicCorrection.Select(x=>x[0]).Append("MYR").ToArray();
+object?[] CorrectionHeader()=>new object?[]{null,null}.Concat(correctionCodes.SelectMany(c=>new object?[]{c,null,null})).ToArray();
+object?[] CorrectionTypes()=>new object?[]{null,null}.Concat(correctionCodes.SelectMany(_=>new object?[]{"TTS","TTB","TTM"})).ToArray();
+object?[] CorrectionRow(DateTime day,bool wrong=false,bool binary=false)
+{
+    var result=new List<object?>{day,"水"};
+    foreach(var c in publicCorrection)
+    {
+        var t=decimal.Parse(c[1],System.Globalization.CultureInfo.InvariantCulture);var b=decimal.Parse(c[2],System.Globalization.CultureInfo.InvariantCulture);
+        if(wrong&&c[0]=="EUR")t+=1;
+        result.Add(t);result.Add(b);result.Add(binary?(object)((double)(t+b)/2d+0.00000000000001d):(t+b)/2m);
+    }
+    result.AddRange(new object?[]{"unquoted","unquoted","unquoted"});return result.ToArray();
+}
+var correctionDate=new DateTime(2024,8,7);
+var yearEndCorrection=new DateTime(2024,12,31);
+var appendix=MurcAnnual.Parse([CorrectionHeader(),CorrectionTypes(),CorrectionRow(correctionDate,true),CorrectionRow(yearEndCorrection),[null,"年間平均"],CorrectionRow(correctionDate,false,true)],2024);
+Check(appendix.First().Tts==148.04m&&appendix.Single(x=>x.Currency=="AUD"&&x.Date==new DateOnly(2024,8,7)).Ttb==94.12m,"2024 published appendix full reference and column B average");
+Reject(()=>MurcAnnual.Parse([CorrectionHeader(),CorrectionTypes(),CorrectionRow(correctionDate,true),CorrectionRow(yearEndCorrection),["年間平均"],CorrectionRow(correctionDate,true)],2024),"unverified appendix rejected even when supported five currencies match");
+Reject(()=>MurcAnnual.Parse([CorrectionHeader(),CorrectionTypes(),CorrectionRow(correctionDate,true),CorrectionRow(yearEndCorrection),["other footer"],CorrectionRow(correctionDate)],2024),"2024 correction requires annual average");
+Reject(()=>MurcAnnual.Parse([CurrencyHeader(),RateHeader(),Daily(correctionDate),Daily(yearEndCorrection),["年間平均"],Daily(correctionDate,148.04m,98.12m)],2024),"2024 correction incomplete currency evidence rejected");
+Check(MurcAnnual.Parse([CorrectionHeader(),CorrectionTypes(),CorrectionRow(correctionDate,false,true),CorrectionRow(yearEndCorrection)],2024).First().Tts==148.04m,"2024 normalized final row without appendix");
 
 var exchangePath=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xlsx");
 var packPath=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".zip");

@@ -20,7 +20,7 @@ try
                 all&=ok;
             }
             catch(Exception ex) when(ex is HttpRequestException or IOException or InvalidDataException or ArgumentException or FormatException or OverflowException or OperationCanceledException)
-            {Console.WriteLine($"PUBLIC_FX_{year}=BLOCKED");all=false;}
+            {Console.WriteLine($"PUBLIC_FX_{year}=BLOCKED");Console.WriteLine($"PUBLIC_FX_DETAIL_{year}={ex.GetType().Name}: {ex.Message}");all=false;}
         }
         return all?0:1;
     }
