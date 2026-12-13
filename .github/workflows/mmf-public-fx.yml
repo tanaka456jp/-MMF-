@@ -1,0 +1,21 @@
+name: MMF public FX source validation (no customer data)
+on:
+  push:
+    branches: ['feature/csharp-desktop-20261211']
+    paths: ['desktop/Mmf.Core/Fx.cs','desktop/Mmf.Audit/**','.github/workflows/mmf-public-fx.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-source:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Fetch and validate eight public annual files only
+        run: dotnet run --project desktop/Mmf.Audit -c Release -- --public-fx-check

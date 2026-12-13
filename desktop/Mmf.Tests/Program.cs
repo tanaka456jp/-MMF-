@@ -732,6 +732,9 @@ try
     var catalogAudit=OfflineAudit.Run(catalogZeroPath);
     Check(catalogAudit.Steps.Any(s=>s.Check=="JPY_CATALOG_ZERO_DRY_RUN"&&s.Status=="PASS")&&catalogAudit.Steps.Any(s=>s.Check=="JPY_ZERO_OPENING_DRY_RUN"&&s.Status=="NOT_RUN"),"offline catalog zero separate from explicit holding");
     Check(catalogAudit.Steps.Any(s=>s.Check=="ALL_ORDINARY_CALCULATED"&&s.Status=="NOT_RUN")&&catalogAudit.Steps.Any(s=>s.Check=="OPENING_AND_AMOUNT_EVIDENCE"&&s.Status=="NOT_RUN"),"catalog zero never upgrades evidence");
+    var fxAuditMissing=OfflineFxAudit.Run(e2ePath,e2eDir);
+    Check(fxAuditMissing.Steps.Any(x=>x.Check=="FX_ANNUAL_FILES"&&x.Status=="BLOCKED")&&fxAuditMissing.Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="BLOCKED"),"offline FX missing public files blocked");
+    Check(fxAuditMissing.Steps.Any(x=>x.Check=="ORIGINAL_UNCHANGED"&&x.Status=="PASS")&&fxAuditMissing.Steps.Any(x=>x.Check=="TAX_ACCEPTANCE"&&x.Status=="NOT_RUN")&&!fxAuditMissing.Text.Contains("Synthetic USD"),"offline FX privacy and unchanged source");
     var imported=LedgerReader.Read(e2ePath);
     Check(imported.Issues.Count==0&&imported.Native?.CheckComplete==true&&imported.Native.Checks.Count==2,"E2E native file import and independent quantities");
     var prepared=NativeCalculation.Prepare(imported.Native!,["A","B"],true);
