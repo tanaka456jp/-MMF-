@@ -744,6 +744,12 @@ try
     var e2ePath=Path.Combine(e2eDir,"synthetic.xlsx");
     AuditFixture.Write(e2ePath);
     var beforeE2e=System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(e2ePath));
+    var readiness=AcceptanceReadiness.Read(e2ePath);
+    Check(readiness.Count(x=>x.Ordinary)==4&&readiness.Where(x=>x.Ordinary).All(x=>x.OpeningMinimum==0&&x.OpeningMaximum==0),"readiness explicit zero opening account ranges");
+    Check(readiness.Any(x=>x.Currency=="USD"&&x.Account=="一般口座"&&x.PublicFxRequired>0)&&readiness.Any(x=>x.Currency=="USD"&&x.Account=="特定口座"&&x.SpecificYenMissing>0),"readiness FX and strict specific evidence separated");
+    var readinessAnonymous=AcceptanceReadiness.Anonymous(readiness);
+    Check(readinessAnonymous.Steps.Any(x=>x.Check=="READINESS_LIST"&&x.Status=="PASS")&&!readinessAnonymous.Text.Contains("Synthetic")&&readinessAnonymous.Steps.Any(x=>x.Check=="TAX_ACCEPTANCE"&&x.Status=="NOT_RUN"),"readiness anonymous output never approves tax");
+    Reject(()=>AcceptanceReadiness.Build(new Preview([],["invalid"])),"readiness refuses unresolved source");
     var dryAudit=OfflineAudit.Run(e2ePath);
     Check(dryAudit.Steps.Any(s=>s.Check=="JPY_ZERO_OPENING_DRY_RUN"&&s.Status=="PASS")&&dryAudit.Steps.Any(s=>s.Check=="ALL_ORDINARY_CALCULATED"&&s.Status=="NOT_RUN"),"offline audit calculates only explicit JPY zero opening");
     Check(dryAudit.Steps.Any(s=>s.Check=="TAX_ACCEPTANCE"&&s.Status=="NOT_RUN")&&!dryAudit.Text.Contains("Synthetic domestic")&&!dryAudit.Text.Contains("2000"),"offline audit private values omitted");

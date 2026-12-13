@@ -118,6 +118,11 @@ public sealed class MainWindow : Window
             output.Text=mode==1?"公表為替を取得して検証中…（取得全体の上限25秒）":"検証中…";
             try
             {
+                if(mode==3)
+                {
+                    var checklist=await Task.Run(()=>AcceptanceReadiness.Read(open.FileName,zip));
+                    ReadinessScreen(checklist);return;
+                }
                 var result=await Task.Run(()=>{
                     if(mode==1)
                     {
@@ -133,9 +138,34 @@ public sealed class MainWindow : Window
             finally{active=null;cancel.IsEnabled=false;actions.IsEnabled=true;useZip.IsEnabled=true;}
         }
         Action("原本台帳を検証する",async ()=>await Verify(0),true);
+        Action("計算前に必要な資料を確認する",async ()=>await Verify(3));
         Action("公表為替を取得して外貨取引を検証",async ()=>await Verify(1));
         Action("保存済み年次為替ファイルで検証",async ()=>await Verify(2));
         Action("匿名の検証結果をコピー",()=>{if(latest!=null)Clipboard.SetText(latest.Text);});
+        Action("最初に戻る",Home);
+    }
+    void ReadinessScreen(IReadOnlyList<ReadinessItem> items)
+    {
+        Frame(2,"計算前に必要な資料","銘柄・口座ごとの必要資料を確認します。数量範囲は取引順から求めた参考範囲です。口座配分・取得費・税務上の適用為替は確定していません。この一覧は端末内だけで表示します。");
+        var panel=new StackPanel();content.Content=panel;
+        var ordinary=items.Where(x=>x.Ordinary).ToArray();
+        panel.Children.Add(new TextBlock{Text="通常計算候補の口座 "+ordinary.Length+" 件／通常計算候補外の銘柄 "+items.Count(x=>!x.Ordinary)+" 件",
+            TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)});
+        var grid=Grid(ordinary,("銘柄","Security"),("通貨","Currency"),("口座","Account"),("取引件数","Trades"),
+            ("期首最小","OpeningMinimum"),("期首最大","OpeningMaximum"),("期首根拠","OpeningEvidence"),
+            ("公表為替対象件数","PublicFxRequired"),("厳格特定・円貨額不足件数","SpecificYenMissing"),("必要資料・操作","NextAction"));
+        panel.Children.Add(grid);
+        var details=new TextBlock{Text="対象口座を選択すると必要資料が表示されます。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,12)};
+        panel.Children.Add(details);
+        grid.SelectionMode=DataGridSelectionMode.Single;
+        grid.SelectionChanged+=(_,_)=>{details.Text=grid.SelectedItem is ReadinessItem item?item.NextAction:"対象口座を選択すると必要資料が表示されます。";};
+        if(items.Any(x=>!x.Ordinary))
+        {
+            panel.Children.Add(new TextBlock{Text="通常計算候補外（別途確認・特殊取引対応が必要）",TextWrapping=TextWrapping.Wrap});
+            panel.Children.Add(Grid(items.Where(x=>!x.Ordinary).ToArray(),("銘柄","Security"),("取引件数","Trades"),("理由","NextAction")));
+        }
+        Action("匿名の検証結果をコピー",()=>Clipboard.SetText(AcceptanceReadiness.Anonymous(items).Text));
+        Action("ローカル検証へ戻る",AcceptanceScreen,true);
         Action("最初に戻る",Home);
     }
     void SavedAcceptance(Guid id,string customer,bool external,Action back)
