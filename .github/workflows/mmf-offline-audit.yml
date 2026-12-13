@@ -24,6 +24,13 @@ jobs:
         run: |
           ./audit-linux/Mmf.Audit synthetic.xlsx > result.json
           python -c 'import json; d={x["Check"]:x["Status"] for x in json.load(open("result.json"))["Steps"]}; assert d["IMPORT"]==d["QUANTITY_CHECK"]==d["JPY_ZERO_OPENING_DRY_RUN"]==d["ORIGINAL_UNCHANGED"]=="PASS"; assert d["ALL_ORDINARY_CALCULATED"]==d["TAX_ACCEPTANCE"]=="NOT_RUN"'
+      - name: Verify explicit disk round trip and cleanup using synthetic data only
+        run: |
+          mkdir private-audit-test
+          ./audit-linux/Mmf.Audit --disk-dir private-audit-test synthetic.xlsx > disk-result.json
+          python -c 'import json,pathlib; d={x["Check"]:x["Status"] for x in json.load(open("disk-result.json"))["Steps"]}; baseline={x["Check"]:x["Status"] for x in json.load(open("result.json"))["Steps"]}; assert d["REAL_SQLITE_SAVE"]==d["ORIGINAL_UNCHANGED"]=="PASS"; assert baseline["REAL_SQLITE_SAVE"]==d["TAX_ACCEPTANCE"]=="NOT_RUN"; assert not list(pathlib.Path("private-audit-test").iterdir())'
+          if ./audit-linux/Mmf.Audit --disk-dir missing-private-folder synthetic.xlsx > blocked-result.json; then exit 1; fi
+          python -c 'import json,pathlib; d={x["Check"]:x["Status"] for x in json.load(open("blocked-result.json"))["Steps"]}; assert d["REAL_SQLITE_SAVE"]=="BLOCKED"; assert d["ORIGINAL_UNCHANGED"]=="PASS"; assert not pathlib.Path("missing-private-folder").exists()'
       - uses: actions/upload-artifact@v4
         with:
           name: mmf-offline-audit-linux-x64
