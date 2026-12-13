@@ -36,6 +36,15 @@ try
                 var matched=expected.All(x=>Match(x.Day,"USD",x.UsTts,x.UsTtb)&&Match(x.Day,"AUD",x.AuTts,x.AuTtb));
                 Console.WriteLine($"PUBLIC_FX_CHECKPOINT_{year}="+(expected.Length==0?"NOT_RUN":matched?"PASS":"BLOCKED"));
                 ok&=matched;
+                foreach(var currency in MurcAnnual.SupportedCurrencies)
+                {
+                    bool integration=false;
+                    try{integration=PublicFxIntegration.Verify(year,currency,q);}
+                    catch(Exception ex) when(ex is InvalidDataException or ArgumentException or InvalidOperationException or OverflowException or IOException or Microsoft.Data.Sqlite.SqliteException)
+                    {Console.WriteLine($"PUBLIC_FX_INTEGRATION_DETAIL_{year}_{currency}={ex.GetType().Name}: {ex.Message}");}
+                    Console.WriteLine($"PUBLIC_FX_INTEGRATION_{year}_{currency}="+(integration?"PASS":"BLOCKED"));
+                    ok&=integration;
+                }
                 Console.WriteLine($"PUBLIC_FX_{year}="+(ok?"PASS":"BLOCKED"));
                 all&=ok;
             }

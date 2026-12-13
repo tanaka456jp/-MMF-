@@ -942,6 +942,12 @@ try
 }finally{Directory.Delete(layoutDir,true);}
 
 var expectedStrict=new ExpectedBasis(roundingKey,strictSnapshot.Start,strictSnapshot.End,roundingDay.AddDays(2),true,100,2,100,152,152,0,0);
+var publicIntegrationFixture=new FxQuote[]{
+    new(new(2025,1,6),"USD",151.03m,149.03m,150.03m),
+    new(new(2025,1,7),"USD",152.11m,150.11m,151.11m),
+    new(new(2025,1,8),"USD",153.13m,151.13m,152.13m)};
+Check(PublicFxIntegration.Verify(2025,"USD",publicIntegrationFixture),"public FX full synthetic integration including strict rules and reports");
+Check(!PublicFxIntegration.Verify(2025,"USD",publicIntegrationFixture.Take(2).ToArray()),"public FX integration needs three distinct dates");
 var expectedPass=LocalAcceptance.CompareExpected(strictSnapshot,expectedStrict,true);
 var japaneseAcceptance=AcceptancePresentation.Japanese(expectedPass);
 Check(japaneseAcceptance.Contains("合格　別資料の取得費・損益との一致")&&japaneseAcceptance.Contains("未実施・対象外　税務上の受入")&&!japaneseAcceptance.Contains("INDEPENDENT_VALUES_MATCH"),"acceptance presentation Japanese and incomplete tax status");
