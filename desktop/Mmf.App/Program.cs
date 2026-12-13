@@ -488,8 +488,9 @@ public sealed class MainWindow : Window
     {
         savedWorkId=null;savedWork=null;
         if(continuationParent!=null){CarryConfirmation();return;}
-        Frame(4,"開始時点の口座別残高を入力してください","対象開始日の直前の数量・外貨簿価・円貨簿価を入力します。日本円取引の外貨簿価欄には円貨簿価と同額を入力してください。ゼロも明記。原本参考数量は口座合計です。");
+        Frame(4,"開始時点の口座別残高を入力してください","対象開始日の直前の数量・取得費を入力します。円建ては円貨取得費だけで入力できます。数量の範囲は収録売買順に基づく目安で、実際の口座内訳は原本で確認してください。");
         var reqs=Scope.Requirements(preview!,selection!);
+        var ranges=Scope.OpeningRanges(reqs).ToDictionary(x=>x.Key);
         var panel=new StackPanel();
         var inputs=new List<(OpeningRequirement Req,TextBox Qty,TextBox Fx,TextBox Yen)>();
         TextBox Field(StackPanel container,string label,decimal? value) {
@@ -504,14 +505,40 @@ public sealed class MainWindow : Window
             var old=openings.GetValueOrDefault(key);
             if(demo && old==null) old=new(0,0,0);
             panel.Children.Add(new TextBlock { Text=key.Security.Name+" / "+(key.Account==Account.General?"一般口座":"特定口座"),FontWeight=FontWeights.Bold,Margin=new Thickness(0,14,0,4) });
-            panel.Children.Add(new TextBlock { Text="原本合計参考数量："+(req.ReferenceTotal?.ToString()??"未確認")+"　売却に必要な最小数量（未記録移管なしの場合）："+req.MinimumQuantity,TextWrapping=TextWrapping.Wrap });
+            var range=ranges[key];
+            var interval=range.Impossible?"成立しない・未記録移管などを確認":range.UniqueQuantity.HasValue?"計算上の候補 "+range.UniqueQuantity.Value:
+                range.Minimum+" ～ "+(range.Maximum?.ToString()??"上限未確認");
+            panel.Children.Add(new TextBlock { Text="原本合計参考数量："+(req.ReferenceTotal?.ToString()??"未確認")+"　この口座の数量範囲："+interval,TextWrapping=TextWrapping.Wrap,
+                Foreground=range.Impossible?Brushes.DarkRed:Brushes.Black });
             var row=new StackPanel { Orientation=Orientation.Horizontal,Margin=new Thickness(0,5,0,0) };
-            var q=Field(row,"数量",old?.Quantity); var f=Field(row,"外貨簿価",old?.ForeignCost); var y=Field(row,"円貨簿価",old?.YenCost);
+            var q=Field(row,"数量",old?.Quantity);
+            TextBox f,y;
+            if(key.Security.Currency=="JPY"){y=Field(row,"円貨取得費",old?.YenCost);f=y;}
+            else{f=Field(row,"外貨取得費",old?.ForeignCost);y=Field(row,"円貨取得費",old?.YenCost);}
             panel.Children.Add(row); inputs.Add((req,q,f,y));
         }
         var confirm=new CheckBox { Content="期首の数量・簿価・口座配分を確認しました",Margin=new Thickness(0,18,0,0),IsChecked=demo || openings.Count==reqs.Count };
         panel.Children.Add(confirm);
+        foreach(var input in inputs)
+            foreach(var box in new[]{input.Qty,input.Fx,input.Yen}.Distinct())
+                box.TextChanged+=(_,_)=>confirm.IsChecked=false;
+        var assist=new Button{Content="一意に絞れる数量・ゼロ残高の空欄を補助入力",HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(10,6,10,6),Margin=new Thickness(0,8,0,0),
+            IsEnabled=!ranges.Values.Any(x=>x.Impossible)&&ranges.Values.Any(x=>x.UniqueQuantity.HasValue)};
+        panel.Children.Add(assist);
         var error=new TextBlock { Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,10,0,0) };panel.Children.Add(error);
+        assist.Click+=(_,_)=>{
+            int filled=0;
+            void Fill(TextBox box,decimal value){if(string.IsNullOrWhiteSpace(box.Text)){box.Text=value.ToString(System.Globalization.CultureInfo.InvariantCulture);filled++;}}
+            foreach(var input in inputs)
+            {
+                if(ranges[input.Req.Key].UniqueQuantity is not decimal qty)continue;
+                Fill(input.Qty,qty);
+                if(qty==0&&decimal.TryParse(input.Qty.Text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var entered)&&entered==0)
+                {Fill(input.Fx,0);Fill(input.Yen,0);}
+            }
+            confirm.IsChecked=false;
+            error.Text=filled==0?"補助入力する空欄はありません。既存入力は変更していません。":"数量候補・ゼロ残高の空欄のみ入力しました。必ず原本と照合してください。";
+        };
         content.Content=panel;
         Action(demo?"サンプルを計算する":"入力内容を確認する",()=>{
             try {
@@ -522,13 +549,13 @@ public sealed class MainWindow : Window
                 openings=next;
                 if(demo) Results(); else PendingFx();
             } catch(System.IO.InvalidDataException ex) { error.Text=ex.Message; }
-        },true);
+        },true).IsEnabled=!ranges.Values.Any(x=>x.Impossible);
         Action("明細に戻る",Review);
     }
     void PendingFx()
     {
         if(selection!.Trades.Count==0&&!demo){currentFx=new FxTable([]);savedQuotes=[];fxNotice="無取引のため為替換算不要です。";FxReview();return;}
-        Frame(5,"期首入力の確認が完了しました","年次為替を確認し、原本照合済みMMFの丸め前参考計算へ進みます。申告用税務計算・保存は未完成です。");
+        Frame(5,"期首入力の確認が完了しました","年次為替を確認し、選択した銘柄の参考計算へ進みます。計算後に顧客別保存・商品別比較・帳票出力ができます。正式申告には使用できません。");
         content.Content=new TextBlock { Text="入力は現在の画面内だけで保持しています。終了すると失われます。",TextWrapping=TextWrapping.Wrap };
         Action("年次為替を取得・確認する",()=>AcquireFx(),true); Action("期首入力に戻る",OpeningStep); Action("最初に戻る",Home);
     }

@@ -10,6 +10,11 @@ public record QuantityReference(SecurityKey Key,DateOnly LastCheckpoint,decimal 
 }
 public record Selection(DateOnly Start,DateOnly End,IReadOnlyList<SecurityKey> Keys,IReadOnlyList<Trade> Trades);
 public record OpeningRequirement(AccountKey Key,decimal? ReferenceTotal,decimal MinimumQuantity);
+public record OpeningRange(AccountKey Key,decimal Minimum,decimal? Maximum)
+{
+    public bool Impossible=>Maximum.HasValue&&Maximum.Value<Minimum;
+    public decimal? UniqueQuantity=>Maximum==Minimum?Minimum:null;
+}
 public static class Scope
 {
     static SecurityKey Key(Trade t)=>new(t.Security,t.Currency);
@@ -85,6 +90,25 @@ public static class Scope
             }
         }
         return list;
+    }
+    // Quantity-only feasibility under the recorded trade order. This does not
+    // certify the actual account allocation or the acquisition cost.
+    public static IReadOnlyList<OpeningRange> OpeningRanges(IReadOnlyList<OpeningRequirement> requirements)
+    {
+        var ranges=new List<OpeningRange>();
+        foreach(var group in requirements.GroupBy(x=>x.Key.Security))
+        {
+            var pair=group.ToArray();
+            if(pair.Length!=2||pair.Count(x=>x.Key.Account==Account.General)!=1||pair.Count(x=>x.Key.Account==Account.Specific)!=1||
+                pair.Any(x=>x.MinimumQuantity<0)||pair[0].ReferenceTotal!=pair[1].ReferenceTotal)
+                throw new InvalidDataException("口座別期首数量の照合条件が不正です。");
+            foreach(var req in pair)
+            {
+                var other=pair.Single(x=>x.Key!=req.Key);
+                ranges.Add(new(req.Key,req.MinimumQuantity,req.ReferenceTotal-other.MinimumQuantity));
+            }
+        }
+        return ranges;
     }
     public static void ValidateOpenings(IReadOnlyList<OpeningRequirement> requirements,IReadOnlyDictionary<AccountKey,Opening> entries)
     {
