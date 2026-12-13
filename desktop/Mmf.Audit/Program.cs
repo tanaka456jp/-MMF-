@@ -16,6 +16,26 @@ try
                 var q=await MurcAnnual.FetchAsync(client,year);
                 var ok=q.Select(x=>x.Currency).ToHashSet().SetEquals(MurcAnnual.SupportedCurrencies)&&q.Select(x=>x.Date).Distinct().Count()>=200;
                 _=new FxTable(q);
+                // Independent daily/year-end checkpoints from pinned VBA be4764c,
+                // originally verified against MURC daily or year-end HTML.
+                var checkpoints=new (DateOnly Day,decimal UsTts,decimal UsTtb,decimal AuTts,decimal AuTtb)[]{
+                    (new(2019,12,30),110.56m,108.56m,78.52m,74.52m),
+                    (new(2020,12,30),104.5m,102.5m,80.84m,76.84m),
+                    (new(2021,12,30),116.02m,114.02m,85.42m,81.42m),
+                    (new(2022,12,30),133.7m,131.7m,91.57m,87.57m),
+                    (new(2023,12,29),142.83m,140.83m,98.94m,94.94m),
+                    (new(2024,12,30),159.18m,157.18m,100.5m,96.5m),
+                    (new(2024,8,7),148.04m,146.04m,98.12m,94.12m),
+                    (new(2025,12,30),157.56m,155.56m,106.82m,102.82m)};
+                bool Match(DateOnly day,string currency,decimal tts,decimal ttb)
+                {
+                    var rate=q.SingleOrDefault(x=>x.Date==day&&x.Currency==currency);
+                    return rate!=null&&rate.Tts==tts&&rate.Ttb==ttb&&rate.Ttm==(tts+ttb)/2m;
+                }
+                var expected=checkpoints.Where(x=>x.Day.Year==year).ToArray();
+                var matched=expected.All(x=>Match(x.Day,"USD",x.UsTts,x.UsTtb)&&Match(x.Day,"AUD",x.AuTts,x.AuTtb));
+                Console.WriteLine($"PUBLIC_FX_CHECKPOINT_{year}="+(expected.Length==0?"NOT_RUN":matched?"PASS":"BLOCKED"));
+                ok&=matched;
                 Console.WriteLine($"PUBLIC_FX_{year}="+(ok?"PASS":"BLOCKED"));
                 all&=ok;
             }

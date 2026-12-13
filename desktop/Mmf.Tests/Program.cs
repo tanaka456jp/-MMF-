@@ -241,9 +241,10 @@ Check(extended.Count==5 && extended.Single(q=>q.Currency=="CAD").Tts==108.31m &&
 var extendedTable=new FxTable(extended);
 Check(extendedTable.Resolve(fxTrade with {Currency="JPY",Yen=null,Rate=null}).Yen==fxTrade.ForeignAmount,"JPY needs no conversion");
 Reject(()=>extendedTable.Resolve(fxTrade with {Currency="JPY",Yen=null,Rate=null},specified:2),"JPY manual FX rejected");
-var corrected=MurcAnnual.Parse([extendedHeader,extendedRates,ExtendedDaily(new(2024,8,7),109m),ExtendedDaily(new(2024,12,30)),["年末集計"],ExtendedDaily(new(2024,8,7))],2024);
-Check(corrected.Single(q=>q.Date==new DateOnly(2024,8,7)&&q.Currency=="CAD").Tts==108.31m,"five-currency appendix correction");
-Reject(()=>MurcAnnual.Parse([extendedHeader,extendedRates,ExtendedDaily(new(2024,8,7),109m),ExtendedDaily(new(2024,12,30)),["年末集計"],ExtendedDaily(new(2024,8,7),110m)],2024),"nonmatching CAD appendix rejected");
+Reject(()=>MurcAnnual.Parse([extendedHeader,extendedRates,ExtendedDaily(new(2024,8,7),109m),ExtendedDaily(new(2024,12,31)),["年間平均"],ExtendedDaily(new(2024,8,7))],2024),"five-currency appendix lacks full public evidence");
+Check(appendix.Single(q=>q.Date==new DateOnly(2024,8,7)&&q.Currency=="CAD").Tts==108.31m,"full reference CAD appendix correction");
+var wrongCad=CorrectionRow(correctionDate);wrongCad[2+Array.IndexOf(correctionCodes,"CAD")*3]=110m;
+Reject(()=>MurcAnnual.Parse([CorrectionHeader(),CorrectionTypes(),CorrectionRow(correctionDate,true),CorrectionRow(yearEndCorrection),["年間平均"],wrongCad],2024),"nonmatching CAD full appendix rejected");
 Check(new FxTable(annual).Resolve(fxTrade with {Currency="CAD",Yen=null,Rate=null}).Issue!=null,"missing CAD never inferred");
 
 var refTrades=new[]{
