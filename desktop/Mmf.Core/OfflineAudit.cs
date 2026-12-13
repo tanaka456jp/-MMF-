@@ -45,7 +45,39 @@ public static class OfflineAudit
         }
         return true;
     }
-    public static AcceptanceResult Run(string path,string? requestZip=null)
+    // Explicitly opt-in only. The caller must select a private, nonsynchronised local folder.
+    // Never use the production database. A fresh directory is removed on normal completion.
+    static bool VerifyDiskRoundTrip(WorkSnapshot snapshot,string directory)
+    {
+        var root=Path.GetFullPath(directory);
+        if(!Directory.Exists(root))throw new DirectoryNotFoundException("Private audit directory must already exist.");
+        var folder=Path.Combine(root,"mmf-private-audit-"+Guid.NewGuid().ToString("N"));
+        if(Directory.Exists(folder)||File.Exists(folder))throw new IOException("Audit directory collision.");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var path=Path.Combine(folder,"audit.sqlite");
+            var first=new WorkStore(path);
+            if(first.List().Count!=0)return false;
+            var saved=first.Save(snapshot);
+            if(!File.Exists(path)||new FileInfo(path).Length==0)return false;
+            // WorkStore uses non-pooled connections, so this opens the physical
+            // database again after Save has committed and closed its connection.
+            var second=new WorkStore(path);
+            var listed=second.List();
+            if(listed.Count!=1||listed[0]!=saved)return false;
+            var restored=second.Load(saved.Id,snapshot.CustomerCode);
+            var replayed=restored.Replay();
+            if(restored.CustomerCode!=snapshot.CustomerCode||restored.Start!=snapshot.Start||restored.End!=snapshot.End||
+                !restored.Openings.SequenceEqual(snapshot.Openings)||!restored.Quotes.SequenceEqual(snapshot.Quotes)||
+                !restored.Overrides.SequenceEqual(snapshot.Overrides)||
+                !replayed.Accounts.SequenceEqual(snapshot.Result.Accounts)||!replayed.Details.SequenceEqual(snapshot.Result.Details))return false;
+            try{_=second.Load(saved.Id,snapshot.CustomerCode+"-OTHER");return false;}
+            catch(InvalidDataException){return true;}
+        }
+        finally{Directory.Delete(folder,true);}
+    }
+    public static AcceptanceResult Run(string path,string? requestZip=null,string? diskDirectory=null)
     {
         var steps=new List<AcceptanceStep>();
         void Add(string check,string status)=>steps.Add(new(check,status));
@@ -70,7 +102,7 @@ public static class OfflineAudit
                             prepared.Add(NativeCalculation.Prepare(n,[candidate.Code],true));
                     }
                     else if(Scope.Keys(p).Length>0)prepared.Add(p);
-                    int tried=0,passed=0,catalogTried=0,catalogPassed=0,quantityTried=0,quantityPassed=0,unique=0,snapshotPassed=0,reportPassed=0,independentPassed=0,sqlitePassed=0;
+                    int tried=0,passed=0,catalogTried=0,catalogPassed=0,quantityTried=0,quantityPassed=0,unique=0,snapshotPassed=0,reportPassed=0,independentPassed=0,sqlitePassed=0,diskPassed=0;
                     bool skipped=p.Native is NativePreview native&&NativeCalculation.Assess(native).Any(c=>!c.Eligible);
                     foreach(var preview in prepared)
                     {
@@ -124,11 +156,16 @@ public static class OfflineAudit
                                 {
                                     if(catalogOnly)catalogPassed++;else passed++;
                                     if(IndependentAverageAudit.Matches(rows,openings,result,t=>t.Yen))independentPassed++;
-                                    // Separate diagnostic from the successful reference
-                                    // calculation. No on-disk customer DB/file is created.
+                                    // Separate diagnostics from the successful reference calculation.
+                                    // The default mode never creates an on-disk customer database.
                                     var snapshot=WorkSnapshot.Capture("LOCAL-AUDIT",preview,selection,openings,[],new Dictionary<(string,int),FxOverride>());
                                     try{if(WorkStore.VerifyMemoryRoundTrip(snapshot))sqlitePassed++;}
                                     catch(Exception ex) when(ex is Microsoft.Data.Sqlite.SqliteException or InvalidDataException or IOException or ArgumentException or InvalidOperationException or OverflowException or System.Text.Json.JsonException){}
+                                    if(diskDirectory!=null)
+                                    {
+                                        try{if(VerifyDiskRoundTrip(snapshot,diskDirectory))diskPassed++;}
+                                        catch(Exception ex) when(ex is Microsoft.Data.Sqlite.SqliteException or InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or OverflowException or System.Text.Json.JsonException){}
+                                    }
                                     var bytes=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(snapshot);
                                     try
                                     {
@@ -156,7 +193,7 @@ public static class OfflineAudit
                     Add("JPY_SNAPSHOT_MEMORY_REPLAY",calculated==0?"NOT_RUN":status(snapshotPassed==calculated));
                     Add("JPY_REAL_VALUE_EXCEL_MEMORY",calculated==0?"NOT_RUN":status(reportPassed==calculated));
                     Add("JPY_SQLITE_MEMORY_ROUND_TRIP",calculated==0?"NOT_RUN":status(sqlitePassed==calculated));
-                    Add("REAL_SQLITE_SAVE","NOT_RUN");
+                    Add("REAL_SQLITE_SAVE",diskDirectory==null||calculated==0?"NOT_RUN":status(diskPassed==calculated));
                 }
             }
             finally{Add("ORIGINAL_UNCHANGED",status(hash.SequenceEqual(Hash(path))));}
