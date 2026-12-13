@@ -50,7 +50,7 @@ public static class OfflineFxAudit
                 if(rows.Length==0)
                 {
                     Add("FX_ANNUAL_FILES","NOT_RUN");Add("FX_PUBLIC_COVERAGE","NOT_RUN");
-                    Add("FX_EXACT_DAY_DIRECTION_AMOUNT","NOT_RUN");Add("FX_EXPLICIT_ZERO_OPENING_DRY_RUN","NOT_RUN");
+                    Add("FX_EXACT_DAY_DIRECTION_AMOUNT","NOT_RUN");Add("FX_EXPLICIT_ZERO_OPENING_DRY_RUN","NOT_RUN");Add("FX_INDEPENDENT_AVERAGE_ROWS","NOT_RUN");
                 }
                 else
                 {
@@ -80,7 +80,7 @@ public static class OfflineFxAudit
                     return rate is >0&&x.Rate==rate&&x.Yen==t.ForeignAmount*rate&&x.Issue==null&&x.Type==(t.Kind==Kind.Sell?FxType.TTB:FxType.TTS);
                 });
                 Add("FX_EXACT_DAY_DIRECTION_AMOUNT",State(consistent));
-                int tried=0,passed=0;
+                int tried=0,passed=0,independentPassed=0;
                 foreach(var preview in prepared)
                 foreach(var key in Scope.Keys(preview).Where(k=>k.Currency!="JPY"))
                 {
@@ -94,7 +94,8 @@ public static class OfflineFxAudit
                         var selection=Scope.Select(preview,trades.Min(t=>t.Date),trades.Max(t=>t.Date),[key]);
                         var requirements=Scope.Requirements(preview,selection);
                         if(requirements.Any(q=>q.ReferenceTotal!=0||q.MinimumQuantity!=0))continue;
-                        var result=ReferenceCalculation.Run(preview,selection,requirements.ToDictionary(q=>q.Key,_=>new Opening(0,0,0)),table,new Dictionary<(string,int),FxOverride>());
+                        var openings=requirements.ToDictionary(q=>q.Key,_=>new Opening(0,0,0));
+                        var result=ReferenceCalculation.Run(preview,selection,openings,table,new Dictionary<(string,int),FxOverride>());
                         bool ok=result.Details.Count==trades.Length;
                         foreach(var account in result.Accounts)
                         {
@@ -108,11 +109,16 @@ public static class OfflineFxAudit
                                 Math.Abs(account.Gain+account.SaleCost-sales)>0.00000001m||
                                 account.ForeignCost<0||account.ForeignCost>foreignBuys)ok=false;
                         }
-                        if(ok)passed++;
+                        if(ok)
+                        {
+                            passed++;
+                            if(IndependentAverageAudit.Matches(trades,openings,result,t=>table.Resolve(t).Yen))independentPassed++;
+                        }
                     }
                     catch(Exception ex) when(ex is InvalidDataException or ArgumentException or InvalidOperationException or OverflowException){}
                 }
                 Add("FX_EXPLICIT_ZERO_OPENING_DRY_RUN",tried==0?"NOT_RUN":State(tried==passed));
+                Add("FX_INDEPENDENT_AVERAGE_ROWS",passed==0?"NOT_RUN":State(independentPassed==passed));
                 }
             }
             finally{Add("ORIGINAL_UNCHANGED",State(before.SequenceEqual(Hash())));}

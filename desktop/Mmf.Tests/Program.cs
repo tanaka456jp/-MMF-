@@ -259,6 +259,9 @@ var refOpen=new Dictionary<AccountKey,Opening>{{new(refKey,Account.General),new(
 var refFx=new FxTable([new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)]);
 var refOverrides=new Dictionary<(string,int),FxOverride>();
 var referenceResult=ReferenceCalculation.Run(refPreview,refSelection,refOpen,refFx,refOverrides);
+Check(IndependentAverageAudit.Matches(refSelection.Trades,refOpen,referenceResult,t=>refFx.Resolve(t).Yen),"independent retained-basis calculation");
+var tamperedRows=referenceResult.Details.Select(x=>x.Fx.Trade.Kind==Kind.Sell?x with {Balance=x.Balance with {SaleCost=x.Balance.SaleCost+1,Gain=x.Balance.Gain-1}}:x).ToArray();
+Check(!IndependentAverageAudit.Matches(refSelection.Trades,refOpen,referenceResult with {Details=tamperedRows},t=>refFx.Resolve(t).Yen),"independent audit rejects changed sale cost even with unchanged proceeds");
 Check(referenceResult.Accounts.Count==2 && referenceResult.Accounts[0].Quantity==60 && referenceResult.Accounts[0].YenCost==9000 && referenceResult.Accounts[0].SaleCost==6000 && referenceResult.Accounts[0].Gain==0 && referenceResult.Accounts[0].UnitCost==150,"reference complete calculation");
 Check(referenceResult.Accounts[1].Quantity==20 && referenceResult.Accounts[1].YenCost==2800 && referenceResult.Accounts[1].UnitCost==140 && referenceResult.Details.Count==2,"no-trade specific account retained");
 refOverrides[("ref",2)]=new(FxType.TTM,155);
@@ -747,6 +750,7 @@ try
     Check(dryAudit.Steps.Any(s=>s.Check=="OPENING_QUANTITY_FEASIBILITY"&&s.Status=="PASS")&&dryAudit.Steps.Any(s=>s.Check=="ALL_ACCOUNT_SPLITS_UNIQUE"&&s.Status=="PASS"),"offline independent opening split feasibility");
     Check(dryAudit.Steps.Any(s=>s.Check=="JPY_SNAPSHOT_MEMORY_REPLAY"&&s.Status=="PASS")&&dryAudit.Steps.Any(s=>s.Check=="JPY_REAL_VALUE_EXCEL_MEMORY"&&s.Status=="PASS"),"offline JPY in-memory actual value snapshot and workbook round trip");
     Check(dryAudit.Steps.Any(s=>s.Check=="REAL_SQLITE_SAVE"&&s.Status=="NOT_RUN")&&dryAudit.Steps.Any(s=>s.Check=="PRINT_VISUAL"&&s.Status=="NOT_RUN"),"offline memory verification is not SQLite or physical print");
+    Check(dryAudit.Steps.Any(s=>s.Check=="JPY_INDEPENDENT_AVERAGE_ROWS"&&s.Status=="PASS"),"offline JPY alternate calculation checked");
     var catalogZeroPath=Path.Combine(e2eDir,"catalog-zero.xlsx");
     using(var wb=new XLWorkbook(e2ePath))
     {
@@ -817,6 +821,7 @@ try
     }
     var fxAuditGood=OfflineFxAudit.Run(e2ePath,e2eDir);
     Check(fxAuditGood.Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXACT_DAY_DIRECTION_AMOUNT"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXPLICIT_ZERO_OPENING_DRY_RUN"&&x.Status=="PASS"),"offline FX exact day direction and zero-opening calculation");
+    Check(fxAuditGood.Steps.Any(s=>s.Check=="FX_INDEPENDENT_AVERAGE_ROWS"&&s.Status=="PASS"),"offline FX alternate calculation checked");
     RateFixture(false);
     Check(OfflineFxAudit.Run(e2ePath,e2eDir).Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="BLOCKED"),"offline FX never substitutes previous day");
     var imported=LedgerReader.Read(e2ePath);
