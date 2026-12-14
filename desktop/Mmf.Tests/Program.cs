@@ -441,6 +441,24 @@ Reject(()=>ExternalHistory.Run(externalPreview,"X",new(19,1900,1900),new(0,0,0),
 Reject(()=>ExternalHistory.Run(externalPreview with {Securities=[externalPreview.Securities[0] with {Closing=51}]}, "X",g0,new(0,0,0),externalInputs,true),"external full history closing mismatch");
 Reject(()=>ExternalHistory.Run(externalPreview with {Rows=[externalRows[0],externalRows[1] with {Kind="償還"}]},"X",g0,new(0,0,0),externalInputs,true),"external full history unsupported transaction not skipped");
 
+var internalRows=new NativeTrade[]{outLeg,inLeg,externalRows[1] with {YenAmount=1500}};
+var internalPreview=new NativePreview([new("X","Synthetic fund","X",3,120,110)],internalRows,
+    [new(new(2025,1,1),"X","Synthetic fund",120,"","","","synthetic.pdf","1"),new(new(2025,12,31),"X","Synthetic fund",110,"","","","synthetic.pdf","4")])
+    {CheckComplete=true,Checks=[new(new(2025,12,31),"X",120,-10,110,120,-10,110)]};
+var internalInputs=new InternalBasis[]{new(100,101,transferDate,4800,4800,"confirmed internal basis")};
+var fullInternal=InternalHistory.Run(internalPreview,"X",g0,s0,internalInputs,true);
+Check(fullInternal.Result.Details.Count==2&&fullInternal.Result.Details[0].Gain==null&&fullInternal.Result.General.Quantity==50&&fullInternal.Result.Specific.Quantity==60&&fullInternal.Result.Details[1].Gain==1500m-6800m/60m*10m,"internal full native history transfer then sale");
+Reject(()=>InternalHistory.Run(internalPreview,"X",g0,s0,[],true),"internal missing pair rejected");
+Reject(()=>InternalHistory.Run(internalPreview,"X",g0,s0,[internalInputs[0],internalInputs[0]],true),"internal duplicate pair rejected");
+Reject(()=>InternalHistory.Run(internalPreview,"X",g0,s0,internalInputs,false),"internal confirmation required");
+Reject(()=>InternalHistory.Run(internalPreview,"X",g0,s0,[internalInputs[0] with {YenCost=0}],true),"internal missing basis rejected");
+Reject(()=>InternalHistory.Run(internalPreview with {Checks=[new(new(2025,12,31),"X",120,-9,111,120,-9,111)]},"X",g0,s0,internalInputs,true),"internal independent checkpoint mismatch rejected");
+Reject(()=>InternalHistory.Run(internalPreview with {Rows=[outLeg,inLeg,internalRows[2] with {TradeDate=transferDate}]},"X",g0,s0,internalInputs,true),"internal unsettled overlapping trade rejected");
+var internalForeign=internalPreview with {Rows=internalRows.Select(t=>t with {Currency="USD",ForeignAmount=t.Kind=="売"?10:null}).ToArray()};
+var foreignInternal=InternalHistory.Run(internalForeign,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],true);
+Check(foreignInternal.Key.Currency=="USD"&&foreignInternal.Result.General.Quantity==50&&foreignInternal.Result.Specific==new Opening(60,60,7200),"internal foreign explicit yen and foreign basis");
+Reject(()=>InternalHistory.Run(internalForeign with {Rows=internalForeign.Rows.Select(t=>t with {YenAmount=null}).ToArray()},"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],true),"internal foreign missing actual yen amount rejected");
+
 var externalStoreDir=Path.Combine(Path.GetTempPath(),"mmf-external-"+Guid.NewGuid());
 try
 {
