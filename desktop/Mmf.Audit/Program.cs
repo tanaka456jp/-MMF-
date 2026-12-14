@@ -4,7 +4,7 @@ Console.OutputEncoding=new UTF8Encoding(false);
 try
 {
     SqliteRuntime.Verify();
-    if(args.Length==1&&args[0]=="--public-fx-check")
+    if((args.Length==1&&args[0]=="--public-fx-check")||(args.Length==2&&args[0]=="--public-fx-check-dir"))
     {
         // Fixed public-only range; no ledger path or customer facts are accepted.
         using var client=new HttpClient{Timeout=TimeSpan.FromSeconds(45)};
@@ -13,7 +13,7 @@ try
         {
             try
             {
-                var q=await MurcAnnual.FetchAsync(client,year);
+                var q=args.Length==2?MurcAnnual.ReadFile(args[1],year):await MurcAnnual.FetchAsync(client,year);
                 var ok=q.Select(x=>x.Currency).ToHashSet().SetEquals(MurcAnnual.SupportedCurrencies)&&q.Select(x=>x.Date).Distinct().Count()>=200;
                 _=new FxTable(q);
                 // Independent daily/year-end checkpoints from pinned VBA be4764c,
@@ -63,13 +63,15 @@ try
         using var client=new HttpClient{Timeout=TimeSpan.FromSeconds(30)};
         result=OfflineFxAudit.RunPublic(args[1],client,args.Length==3?args[2]:null);
     }
+    else if(args.Length is 4 or 5 && args[0]=="--fx-disk-dir")
+        result=OfflineFxAudit.Run(args[3],args[1],args.Length==5?args[4]:null,args[2]);
     else if(args.Length is 3 or 4 && args[0]=="--fx-dir")
         result=OfflineFxAudit.Run(args[2],args[1],args.Length==4?args[3]:null);
     else if(args.Length is 1 or 2)
         result=OfflineAudit.Run(args[0],args.Length==2?args[1]:null);
     else
     {
-        Console.Error.WriteLine("Usage: Mmf.Audit ledger.xlsx [request.zip] OR --fx-dir directory ledger.xlsx [request.zip] OR --fx-public ledger.xlsx [request.zip] OR --readiness ledger.xlsx [request.zip] OR --disk-dir private-local-directory ledger.xlsx [request.zip]");
+        Console.Error.WriteLine("Usage: Mmf.Audit ledger.xlsx [request.zip] OR --fx-dir directory ledger.xlsx [request.zip] OR --fx-public ledger.xlsx [request.zip] OR --readiness ledger.xlsx [request.zip] OR --disk-dir private-local-directory ledger.xlsx [request.zip] OR --fx-disk-dir public-fx-directory private-local-directory ledger.xlsx [request.zip]");
         return 2;
     }
     Console.WriteLine(result.Text);
