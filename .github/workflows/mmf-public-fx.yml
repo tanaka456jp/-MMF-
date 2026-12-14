@@ -17,16 +17,12 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Fetch fixed public annual files only
+      - name: Fetch and validate fixed public annual files via existing CSharp HTTP reader
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path public-fx | Out-Null
-          foreach ($year in 2019..2026) {
-            $file = Join-Path public-fx "murc_$year.xls"
-            Invoke-WebRequest -Uri "https://www.murc-kawasesouba.jp/fx/xls/murc_$year.xls" -OutFile $file -TimeoutSec 45
-            $size = (Get-Item -LiteralPath $file).Length
-            if ($size -le 0 -or $size -gt 5000000) { throw 'Invalid public FX file length' }
-          }
+          dotnet run --project desktop/Mmf.Audit -c Release -- --public-fx-export public-fx
+          if ($LASTEXITCODE -ne 0) { throw 'Public FX export failed' }
       - name: Validate exact saved bytes with production reader and independent checkpoints
         run: dotnet run --project desktop/Mmf.Audit -c Release -- --public-fx-check-dir public-fx
       - name: FX disk and Excel regression using synthetic ledger only
