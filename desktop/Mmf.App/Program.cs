@@ -549,10 +549,10 @@ public sealed class MainWindow : Window
         },true).IsEnabled=p.CheckComplete&&pairs.Length>0&&legs.All(x=>x.Status=="候補あり・未確定");
         Action("原本確認へ戻る",()=>NativeStep(p));Action("最初に戻る",Home);
     }
-    void InternalResults(InternalFxResult calculation,NativePreview p,string code,Opening general,Opening specific,IReadOnlyList<InternalBasis> bases,IReadOnlyList<FxQuote> quotes,string? existingCustomer=null)
+    void InternalResults(InternalFxResult calculation,NativePreview p,string code,Opening general,Opening specific,IReadOnlyList<InternalBasis> bases,IReadOnlyList<FxQuote> quotes,string? existingCustomer=null,string? draftCustomer=null)
     {
         var result=calculation.History;
-        Frame(5,"内部移管を含む参考計算結果","申告不可 / "+result.Key.Name+" / "+result.Start+" ～ "+result.End+"。原本数量照合済み。顧客別保存に対応。印刷は未対応です。");
+        Frame(5,"内部移管を含む参考計算結果","申告不可 / "+result.Key.Name+" / "+result.Start+" ～ "+result.End+"。原本数量照合済み。顧客別保存・A4参考帳票に対応します。");
         var panel=new StackPanel();content.Content=panel;
         panel.Children.Add(Grid(new[]{new {Account="一般口座",result.Result.General.Quantity,result.Result.General.ForeignCost,result.Result.General.YenCost},new {Account="特定口座",result.Result.Specific.Quantity,result.Result.Specific.ForeignCost,result.Result.Specific.YenCost}},
             ("口座","Account"),("期末数量","Quantity"),("外貨取得費","ForeignCost"),("円貨取得費","YenCost")));
@@ -563,7 +563,7 @@ public sealed class MainWindow : Window
             panel.Children.Add(new TextBlock{Text="適用為替・円貨額の根拠（参考計算）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,12,0,0)});
             panel.Children.Add(Grid(calculation.Rates,("原本行","Trade.Row"),("約定日","Trade.Date"),("通貨","Trade.Currency"),("区分","Type"),("レート","Rate"),("円貨額","Yen"),("出典","Source")));
         }
-        var customer=new TextBox{Text=existingCustomer??"",MaxLength=80,IsReadOnly=existingCustomer!=null,Width=240,HorizontalAlignment=HorizontalAlignment.Left};
+        var customer=new TextBox{Text=draftCustomer??existingCustomer??"",MaxLength=80,IsReadOnly=existingCustomer!=null,Width=240,HorizontalAlignment=HorizontalAlignment.Left};
         panel.Children.Add(new TextBlock{Text="顧客識別コード（ローカル保存・暗号化なし）",Margin=new Thickness(0,12,0,0)});
         panel.Children.Add(customer);
         var status=new TextBlock{TextWrapping=TextWrapping.Wrap};panel.Children.Add(status);
@@ -578,6 +578,15 @@ public sealed class MainWindow : Window
             catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or UnauthorizedAccessException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="保存できませんでした。顧客コード・保存先・入力を確認してください。";}
             finally{actions.IsEnabled=true;}
         },true);
+        Action("A4まとめ表・明細／Excel",()=>{
+            try
+            {
+                var draft=WorkSnapshot.Customer(customer.Text);
+                var snapshot=InternalSnapshot.Capture(draft,p,code,general,specific,bases,quotes,true);
+                ReportPreview(ReferenceReports.BuildInternal(snapshot),()=>InternalResults(calculation,p,code,general,specific,bases,quotes,customer.IsReadOnly?draft:existingCustomer,draft));
+            }
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException or ArgumentException){status.Text=ex.Message;}
+        });
         Action("確認入力へ戻る",()=>InternalInput(p,code,general,specific,bases,quotes,customer.IsReadOnly?customer.Text:existingCustomer));
         Action("最初に戻る",Home);
     }
@@ -1323,6 +1332,15 @@ public sealed class MainWindow : Window
         ((StackPanel)content.Content).Children.OfType<CheckBox>().Single().IsChecked=true;
         ClickLabel("確認済み内部移管を参考計算する");
         if(step!=5||((StackPanel)content.Content).Children.OfType<DataGrid>().Count()!=2)throw new InvalidOperationException("internal transfer result");
+        ((StackPanel)content.Content).Children.OfType<TextBox>().Single().Text="synthetic-move";
+        ClickLabel("A4まとめ表・明細／Excel");
+        if(step!=5||!((Button)actions.Children[0]).IsEnabled||
+            ((StackPanel)content.Content).Children.OfType<DocumentViewer>().Single().Document is not System.Windows.Documents.FixedDocument moveDoc||
+            moveDoc.Pages.Count!=2||Math.Abs(moveDoc.DocumentPaginator.PageSize.Height-1122.52)>1)
+            throw new InvalidOperationException("internal transfer A4 report");
+        ClickLabel("計算結果へ戻る");
+        if(((StackPanel)content.Content).Children.OfType<TextBox>().Single().Text!="synthetic-move")
+            throw new InvalidOperationException("internal report customer draft preserved");
         ClickLabel("確認入力へ戻る");
         if(step!=4||!Fields((StackPanel)content.Content).Select(x=>x.Text).SequenceEqual(values)||((StackPanel)content.Content).Children.OfType<CheckBox>().Single().IsChecked==true)
             throw new InvalidOperationException("internal transfer back preserves fields without confirmation");
