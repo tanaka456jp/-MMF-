@@ -821,6 +821,10 @@ try
         var online=OfflineFxAudit.RunPublic(e2ePath,client);
         Check(online.Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="PASS")&&online.Steps.Any(x=>x.Check=="FX_EXPLICIT_ZERO_OPENING_DRY_RUN"&&x.Status=="PASS"),"public FX audit integration with exact-day fixture");
         Check(handler.Requests.SequenceEqual(new[]{MurcAnnual.Address(2025).AbsoluteUri}),"public FX audit requests only annual URL");
+        var fetched=MurcAnnual.FetchWithBytesAsync(client,2025).GetAwaiter().GetResult();
+        Check(fetched.Bytes.SequenceEqual(File.ReadAllBytes(rateInput)),"public FX retained source bytes exactly");
+        Check(fetched.Quotes.SequenceEqual(MurcAnnual.ReadFile(e2eDir,2025)),"public FX retained bytes reparse to identical quotes");
+        Check(handler.Requests.Count==2&&handler.Requests.All(x=>x==MurcAnnual.Address(2025).AbsoluteUri),"public FX source retention makes exactly one additional annual request");
         handler.Fail=true;
         Check(OfflineFxAudit.RunPublic(e2ePath,client).Steps.Any(x=>x.Check=="FX_ANNUAL_FILES"&&x.Status=="BLOCKED"),"public FX audit network failure blocks");
         handler.Fail=false;handler.CancelResponse=true;
@@ -835,6 +839,13 @@ try
     Check(fxAuditGood.Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXACT_DAY_DIRECTION_AMOUNT"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXPLICIT_ZERO_OPENING_DRY_RUN"&&x.Status=="PASS"),"offline FX exact day direction and zero-opening calculation");
     Check(fxAuditGood.Steps.Any(s=>s.Check=="FX_INDEPENDENT_AVERAGE_ROWS"&&s.Status=="PASS"),"offline FX alternate calculation checked");
     Check(fxAuditGood.Steps.Any(s=>s.Check=="FX_SQLITE_MEMORY_ROUND_TRIP"&&s.Status=="PASS"),"offline FX actual SQLite in memory");
+    Check(fxAuditGood.Steps.Any(s=>s.Check=="FX_REAL_VALUE_EXCEL_MEMORY"&&s.Status=="PASS"),"offline FX actual value Excel replay");
+    Check(fxAuditGood.Steps.Any(s=>s.Check=="FX_REAL_SQLITE_SAVE"&&s.Status=="NOT_RUN"),"offline FX disk audit opt-in only");
+    var diskAuditDir=Path.Combine(e2eDir,"fx-disk-audit");
+    Directory.CreateDirectory(diskAuditDir);
+    var diskAudit=OfflineFxAudit.Run(e2ePath,e2eDir,diskDirectory:diskAuditDir);
+    Check(diskAudit.Steps.Any(s=>s.Check=="FX_REAL_SQLITE_SAVE"&&s.Status=="PASS")&&!Directory.EnumerateFileSystemEntries(diskAuditDir).Any(),"offline FX disk round trip and cleanup");
+    Check(OfflineFxAudit.Run(e2ePath,e2eDir,diskDirectory:Path.Combine(diskAuditDir,"absent")).Steps.Any(s=>s.Check=="FX_REAL_SQLITE_SAVE"&&s.Status=="BLOCKED"),"offline FX disk unavailable blocked");
     RateFixture(false);
     Check(OfflineFxAudit.Run(e2ePath,e2eDir).Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="BLOCKED"),"offline FX never substitutes previous day");
     var imported=LedgerReader.Read(e2ePath);
