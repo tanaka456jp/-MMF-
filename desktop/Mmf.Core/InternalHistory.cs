@@ -1,0 +1,80 @@
+namespace Mmf.Core;
+
+// Only same-owner, explicitly confirmed carryover basis. Not a tax determination.
+// Foreign ordinary trades require actual confirmed yen amounts in the ledger.
+public record InternalBasis(int OutRow,int InRow,DateOnly Date,decimal ForeignCost,decimal YenCost,string BasisEvidence);
+public static class InternalHistory
+{
+    public static ExternalHistoryResult Run(NativePreview p,string code,Opening general,Opening specific,
+        IEnumerable<InternalBasis> confirmedPairs,bool confirmed)
+    {
+        void Need(bool ok,string message){if(!ok)throw new InvalidDataException(message);}
+        Need(confirmed&&p.CheckComplete&&p.CheckIssues.Count==0&&p.Checks.All(x=>x.Matches),
+            "同一所有者・取得費引継ぎの適否・原本金額・日付・順序を確認してください。");
+        var securities=p.Securities.Where(x=>x.Code==code).ToArray();
+        Need(securities.Length==1,"銘柄を一意に選択してください。");
+        var s=securities.Single();
+        var rows=p.Rows.Where(x=>x.Code==code).ToArray();
+        var dates=p.Holdings.Select(x=>x.Date).Distinct().Order().ToArray();
+        var currencies=rows.Select(x=>x.Currency).Distinct().ToArray();
+        Need(rows.Length>0&&rows.Length==s.TradeCount&&rows.Select(x=>x.Row).Distinct().Count()==rows.Length&&
+            rows.All(x=>x.Row>0&&!string.IsNullOrWhiteSpace(x.Source)&&!string.IsNullOrWhiteSpace(x.Page))&&
+            dates.Length>=2&&currencies.Length==1,"全明細・期間・通貨・出典を確認してください。");
+        var currency=currencies.Single();
+        Need(currency=="JPY"||MurcAnnual.SupportedCurrencies.Contains(currency),"未対応通貨です。");
+        Need(s.Opening.HasValue&&s.Closing.HasValue&&general.Quantity+specific.Quantity==s.Opening,"原本期首数量が一致しません。");
+        var legs=rows.Where(x=>x.Kind is "お預り" or "お引出し").Select(x=>x.Row).ToHashSet();
+        var candidates=TransferReviewService.Assess(p).Pairs.Where(x=>x.Code==code).ToArray();
+        var input=confirmedPairs.ToArray();
+        var consumed=input.SelectMany(x=>new[]{x.OutRow,x.InRow}).ToArray();
+        Need(legs.Count>0&&consumed.Length==consumed.Distinct().Count()&&legs.SetEquals(consumed)&&
+            candidates.Length==input.Length,"すべての入出庫を一意の内部移管として確認してください。");
+        var key=new SecurityKey(s.Name+" ["+s.Code+"]",currency);
+        var events=new List<SecurityEvent>();
+        foreach(var x in input)
+        {
+            var pair=candidates.SingleOrDefault(y=>y.OutRow==x.OutRow&&y.InRow==x.InRow);
+            Need(pair!=null,"一意の移管候補ではありません。");
+            Need((pair!.Out.TradeDate==null||pair.Out.TradeDate==x.Date)&&(pair.In.TradeDate==null||pair.In.TradeDate==x.Date),
+                "移管日と原本約定日の相違を確認してください。");
+            events.Add(TransferReviewService.Confirm(p,x.OutRow,x.InRow,x.Date,Math.Min(x.OutRow,x.InRow),x.ForeignCost,x.YenCost,x.BasisEvidence,confirmed));
+        }
+        foreach(var t in rows)
+        {
+            InvalidDataException Error(string msg)=>new($"{t.Row}行：{msg}");
+            if(t.SettlementDate is not DateOnly settlement||settlement<=dates[0]||settlement>dates[^1])throw Error("受渡日・収録期間を確認");
+            if(legs.Contains(t.Row))continue;
+            if(t.TradeDate is not DateOnly day||day<=dates[0]||day>settlement)throw Error("約定日を確認");
+            // Avoid inventing the order between a transfer and an unsettled trade.
+            if(input.Any(x=>x.Date>=day&&x.Date<=settlement))throw Error("移管日と約定・受渡期間が重複。別途確認");
+            var account=t.Account switch {"一般口座"=>Account.General,"特定口座"=>Account.Specific,_=>throw Error("未対応口座")};
+            var kind=t.Kind switch {"買" or "買付" or "自動買付" or "定期買付"=>Kind.Buy,"再投資" or "累投"=>Kind.Reinvest,
+                "売" or "売付" or "売却" or "自動解約"=>Kind.Sell,_=>throw Error("未対応特殊取引")};
+            var note=t.Note.Replace("利金・分配金等からの振替","",StringComparison.Ordinal);
+            if(new[]{"移管","振替","分割","併合","交換","現物","出庫","入庫","訂正","取消","資本払戻","元本払戻"}.Any(note.Contains))throw Error("特殊取引の備考");
+            var buy=t.Buy??0;var sell=t.Sell??0;
+            var foreign=currency=="JPY"?t.YenAmount:t.ForeignAmount;
+            if((kind==Kind.Sell?(sell<=0||buy!=0):(buy<=0||sell!=0))||t.YenAmount is null or <=0||foreign is null or <=0||
+                (currency=="JPY"&&t.ForeignAmount!=null&&t.ForeignAmount!=t.YenAmount))throw Error("数量・確認済み取引額不明");
+            string evidence=$"{NativeLedger.Integrated} / {t.Source} / p.{t.Page} / row {t.Row}";
+            var trade=new Trade(key.Name,currency,account,day,kind,kind==Kind.Sell?sell:buy,foreign.Value,t.YenAmount,null,evidence,t.Row);
+            events.Add(new OrdinaryEvent(day,t.Row,evidence,trade));
+        }
+        Need(events.Count+input.Length==rows.Length,"未処理明細があります。");
+        // Independently reconcile every settlement checkpoint against raw rows,
+        // not the tax/contract-date cost calculation.
+        var checkpoints=p.Checks.Where(x=>x.Code==code).OrderBy(x=>x.Date).ToArray();
+        Need(checkpoints.Length==dates.Length-1&&checkpoints.Select(x=>x.Date).SequenceEqual(dates.Skip(1)),"原本残高照合期間が不足しています。");
+        decimal prior=s.Opening!.Value;
+        var from=dates[0];
+        foreach(var cp in checkpoints)
+        {
+            var delta=rows.Where(x=>x.SettlementDate>from&&x.SettlementDate<=cp.Date).Sum(x=>(x.Buy??0)-(x.Sell??0));
+            Need(cp.Prior==prior&&cp.Delta==delta&&cp.Closing==prior+delta,"期間別原本残高が一致しません。");
+            prior=cp.Closing;from=cp.Date;
+        }
+        var result=SpecialCalculation.Run(key,general,specific,events.OrderBy(x=>x.Date).ThenBy(x=>x.Sequence));
+        Need(prior==s.Closing&&result.General.Quantity+result.Specific.Quantity==s.Closing,"計算後の数量が原本期末と一致しません。");
+        return new(key,dates[0],dates[^1],result);
+    }
+}
