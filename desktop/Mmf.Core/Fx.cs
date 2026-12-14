@@ -90,6 +90,9 @@ public static class MurcAnnual
         return new($"https://www.murc-kawasesouba.jp/fx/xls/murc_{year}.xls");
     }
     public static async Task<IReadOnlyList<FxQuote>> FetchAsync(HttpClient client,int year,CancellationToken token=default)
+        =>(await FetchWithBytesAsync(client,year,token)).Quotes;
+    // Return the exact validated source bytes, without a second HTTP request.
+    public static async Task<(IReadOnlyList<FxQuote> Quotes,byte[] Bytes)> FetchWithBytesAsync(HttpClient client,int year,CancellationToken token=default)
     {
         using var response=await client.GetAsync(Address(year),HttpCompletionOption.ResponseHeadersRead,token);
         response.EnsureSuccessStatusCode();
@@ -103,7 +106,8 @@ public static class MurcAnnual
             data.Write(buffer,0,n);
         }
         data.Position=0;
-        return Read(data,year);
+        var quotes=Read(data,year);
+        return (quotes,data.ToArray());
     }
     // User-selected local public annual file, never written by this reader.
     public static IReadOnlyList<FxQuote> ReadFile(string directory,int year)
