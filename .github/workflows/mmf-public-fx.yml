@@ -17,5 +17,43 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Fetch and validate eight public annual files only
-        run: dotnet run --project desktop/Mmf.Audit -c Release -- --public-fx-check
+      - name: Fetch fixed public annual files only
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path public-fx | Out-Null
+          foreach ($year in 2019..2026) {
+            $file = Join-Path public-fx "murc_$year.xls"
+            Invoke-WebRequest -Uri "https://www.murc-kawasesouba.jp/fx/xls/murc_$year.xls" -OutFile $file -TimeoutSec 45
+            $size = (Get-Item -LiteralPath $file).Length
+            if ($size -le 0 -or $size -gt 5000000) { throw 'Invalid public FX file length' }
+          }
+      - name: Validate exact saved bytes with production reader and independent checkpoints
+        run: dotnet run --project desktop/Mmf.Audit -c Release -- --public-fx-check-dir public-fx
+      - name: FX disk and Excel regression using synthetic ledger only
+        shell: pwsh
+        run: |
+          dotnet run --project desktop/Mmf.Tests -c Release -- --audit-fixture synthetic.xlsx
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture failed' }
+          New-Item -ItemType Directory -Path private-audit-test | Out-Null
+          $result = dotnet run --project desktop/Mmf.Audit -c Release -- --fx-disk-dir public-fx private-audit-test synthetic.xlsx
+          if ($LASTEXITCODE -ne 0) { throw 'FX disk audit failed' }
+          $steps = ($result | Out-String | ConvertFrom-Json).Steps
+          foreach ($check in @('FX_PUBLIC_COVERAGE','FX_EXACT_DAY_DIRECTION_AMOUNT','FX_EXPLICIT_ZERO_OPENING_DRY_RUN','FX_INDEPENDENT_AVERAGE_ROWS','FX_REAL_SQLITE_SAVE','FX_REAL_VALUE_EXCEL_MEMORY','ORIGINAL_UNCHANGED')) {
+            if (($steps | Where-Object Check -eq $check).Status -ne 'PASS') { throw "Failed: $check" }
+          }
+          if (($steps | Where-Object Check -eq TAX_ACCEPTANCE).Status -ne 'NOT_RUN' -or @(Get-ChildItem -Force private-audit-test).Count -ne 0) { throw 'Isolation failed' }
+      - name: Create public-only provenance manifest
+        shell: pwsh
+        run: |
+          $files = @(foreach ($year in 2019..2026) {
+            $name = "murc_$year.xls"
+            $file = Join-Path public-fx $name
+            @{ name=$name; source="https://www.murc-kawasesouba.jp/fx/xls/$name"; bytes=(Get-Item -LiteralPath $file).Length; sha256=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() }
+          })
+          @{ commit=$env:GITHUB_SHA; run=$env:GITHUB_RUN_ID; acquired_utc=[DateTime]::UtcNow.ToString('o'); files=$files } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath public-fx/manifest.json -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mmf-public-fx-2019-2026
+          path: public-fx
+          if-no-files-found: error
+          retention-days: 7
