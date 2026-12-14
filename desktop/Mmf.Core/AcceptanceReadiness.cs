@@ -63,6 +63,44 @@ public static class AcceptanceReadiness
         else Ordinary(source);
         return items;
     }
+    // Explicitly requested private local workbook; not a calculation or approved evidence.
+    // Never overwrite an existing file, including the original ledger.
+    public static void ExportLocal(string sourcePath,string outputPath,string? requestZip=null)
+    {
+        if(!string.Equals(Path.GetExtension(outputPath),".xlsx",StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("確認資料の保存先はxlsxを指定してください。");
+        if(File.Exists(outputPath))throw new InvalidDataException("既存ファイルを上書きしません。");
+        byte[] Hash(){using var f=File.OpenRead(sourcePath);return System.Security.Cryptography.SHA256.HashData(f);}
+        var before=Hash();
+        var items=Read(sourcePath,requestZip);
+        using var wb=new ClosedXML.Excel.XLWorkbook();
+        var sheet=wb.AddWorksheet("期首資料確認");
+        sheet.Cell(1,1).Value="顧客情報を含むローカル確認用・申告用ではありません。外部送信禁止。";
+        sheet.Cell(2,1).Value="空欄は未確認。期首数量の範囲は参考値であり、取得費・口座配分を確定しません。";
+        string[] headings=["銘柄","通貨","口座","取引件数","期首数量下限","期首数量上限","期首根拠","公表為替対象件数","厳格特定円貨額不足件数","確認事項","確認済期首数量","確認済期首取得費（外貨）","確認済期首取得費（円）","資料名・備考"];
+        for(int col=0;col<headings.Length;col++)sheet.Cell(4,col+1).Value=headings[col];
+        string Num(decimal? n)=>n?.ToString(System.Globalization.CultureInfo.InvariantCulture)??"";
+        for(int i=0;i<items.Count;i++)
+        {
+            var x=items[i];
+            string[] cells=[x.Security,x.Currency,x.Account,Num(x.Trades),Num(x.OpeningMinimum),Num(x.OpeningMaximum),x.OpeningEvidence,Num(x.PublicFxRequired),Num(x.SpecificYenMissing),x.NextAction];
+            for(int col=0;col<cells.Length;col++)sheet.Cell(i+5,col+1).Value=cells[col];
+        }
+        sheet.Range(4,1,4,headings.Length).Style.Font.Bold=true;
+        sheet.SheetView.FreezeRows(4);
+        sheet.Columns(1,headings.Length).Width=20;
+        sheet.Column(1).Width=40;sheet.Column(7).Width=38;sheet.Column(10).Width=65;
+        sheet.Column(10).Style.Alignment.WrapText=true;
+        using var bytes=new MemoryStream();wb.SaveAs(bytes);
+        if(!before.SequenceEqual(Hash()))throw new InvalidDataException("原本が変更されたため確認表を保存しません。");
+        bool created=false;
+        try
+        {
+            using var output=new FileStream(outputPath,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+            created=true;bytes.Position=0;bytes.CopyTo(output);
+        }
+        catch{if(created)File.Delete(outputPath);throw;}
+    }
     // Only fixed labels; no names, quantities, amounts, dates, or counts.
     public static AcceptanceResult Anonymous(IReadOnlyList<ReadinessItem> items)
     {
