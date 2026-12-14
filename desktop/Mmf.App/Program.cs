@@ -447,7 +447,7 @@ public sealed class MainWindow : Window
         Action("原本確認へ戻る",()=>NativeStep(p));Action("最初に戻る",Home);
     }
 
-    void InternalInput(NativePreview p,string code,Opening? previousGeneral=null,Opening? previousSpecific=null,IReadOnlyList<InternalBasis>? previous=null)
+    void InternalInput(NativePreview p,string code,Opening? previousGeneral=null,Opening? previousSpecific=null,IReadOnlyList<InternalBasis>? previous=null,IReadOnlyList<FxQuote>? previousQuotes=null)
     {
         var security=p.Securities.Single(x=>x.Code==code);
         var rows=p.Rows.Where(x=>x.Code==code).ToArray();
@@ -455,7 +455,7 @@ public sealed class MainWindow : Window
         var pairs=review.Pairs.Where(x=>x.Code==code).ToArray();
         var legs=review.Legs.Where(x=>x.Code==code).ToArray();
         bool jpy=rows.All(x=>x.Currency=="JPY");
-        Frame(4,"内部移管の取得費を確認する",security.Name+" / 全収録期間・参考計算。移管元と移管先の同一所有者・引継ぎの適否を資料で確認してください。外貨取引は確認済み円貨額が必要です。");
+        Frame(4,"内部移管の取得費を確認する",security.Name+" / 全収録期間・参考計算。移管元と移管先の同一所有者・引継ぎの適否を資料で確認してください。外貨売買は原本円貨額を優先し、空欄の場合は確認済みの当日公表為替を使用します。移管取得費は自動算定しません。");
         var panel=new StackPanel();content.Content=panel;
         panel.Children.Add(Grid(pairs,("移管日候補","Settlement"),("移管元","From"),("移管先","To"),("数量","Quantity"),("出庫行","OutRow"),("入庫行","InRow")));
         panel.Children.Add(Grid(rows,("原本行","Row"),("約定日","TradeDate"),("受渡日","SettlementDate"),("区分","Kind"),("口座","Account"),("外貨額","ForeignAmount"),("円貨額","YenAmount"),("出典","Source"),("頁","Page")));
@@ -490,26 +490,79 @@ public sealed class MainWindow : Window
         var confirm=new CheckBox{Content=new TextBlock{Text="同一所有者・取得費引継ぎの適否、移管日、全明細の金額・手数料・取引順を根拠資料で確認しました",TextWrapping=TextWrapping.Wrap},Margin=new Thickness(0,12,0,0)};
         panel.Children.Add(confirm);
         var error=new TextBlock{Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap};panel.Children.Add(error);
+        int[] years=[];
+        string? yearsIssue=null;
+        try{years=InternalHistory.RequiredYears(p,code);}
+        catch(System.IO.InvalidDataException ex){yearsIssue=ex.Message;error.Text=yearsIssue;}
+        var quotes=previousQuotes?.ToArray()??Array.Empty<FxQuote>();
+        bool loaded=years.All(y=>quotes.Any(q=>q.Date.Year==y))&&yearsIssue==null;
+        var rateStatus=new TextBlock{Text=yearsIssue??(years.Length==0?"年次為替の取得は不要です。":loaded?"取得済み年次為替を保持しています。":"必要な年次為替："+string.Join("、",years)),TextWrapping=TextWrapping.Wrap};
+        panel.Children.Add(rateStatus);
+        if(years.Length>0)
+        {
+            var tools=new StackPanel{Orientation=Orientation.Horizontal};
+            var acquire=new Button{Content="公表為替を自動取得",Padding=new Thickness(8),Margin=new Thickness(0,4,8,4)};
+            var local=new Button{Content="年次為替ファイルを読込",Padding=new Thickness(8),Margin=new Thickness(0,4,8,4)};
+            var cancel=new Button{Content="中止",Padding=new Thickness(8),IsEnabled=false};
+            tools.Children.Add(acquire);tools.Children.Add(local);tools.Children.Add(cancel);panel.Children.Add(tools);
+            System.Threading.CancellationTokenSource? active=null;
+            cancel.Click+=(_,_)=>{active?.Cancel();cancel.IsEnabled=false;};
+            async Task Load(string? folder)
+            {
+                quotes=[];loaded=false;confirm.IsChecked=false;
+                acquire.IsEnabled=false;local.IsEnabled=false;actions.IsEnabled=false;
+                using var stop=new System.Threading.CancellationTokenSource();
+                active=stop;cancel.IsEnabled=true;rateStatus.Text="年次公表為替を確認しています。";
+                try
+                {
+                    using var client=new System.Net.Http.HttpClient{Timeout=TimeSpan.FromSeconds(30)};
+                    var result=await Task.Run(()=>FxYearAcquisition.Load(years,new Dictionary<int,IReadOnlyList<FxQuote>>(),
+                        (year,token)=>folder==null?MurcAnnual.FetchAsync(client,year,token).GetAwaiter().GetResult():MurcAnnual.ReadFile(folder,year),stop.Token,folder==null));
+                    if(!stop.IsCancellationRequested&&years.All(result.ContainsKey))
+                    {
+                        quotes=result.Values.SelectMany(x=>x).ToArray();loaded=true;
+                        rateStatus.Text="必要年の公表為替を取得しました。買付・再投資TTS、売却TTBを適用します。原本円貨額は優先します。";
+                    }
+                    else rateStatus.Text="未取得・中止の年があります。再取得または年次ファイルを読み込んでください。旧データは補完しません。";
+                }
+                catch(Exception){rateStatus.Text="為替を取得できませんでした。";}
+                finally{active=null;cancel.IsEnabled=false;acquire.IsEnabled=true;local.IsEnabled=true;actions.IsEnabled=true;}
+            }
+            acquire.Click+=async (_,_)=>await Load(null);
+            local.Click+=async (_,_)=>{
+                var folder=new OpenFolderDialog{Title="公表元から取得した murc_年.xls のフォルダを選択"};
+                if(folder.ShowDialog(this)!=true)return;
+                if(MessageBox.Show(this,"MURCから取得した未編集の公表ファイルですか？真正性はソフトだけでは確認できません。","年次為替の確認",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+                await Load(folder.FolderName);
+            };
+        }
         Action("確認済み内部移管を参考計算する",()=>{
             try
             {
                 var general=new Opening(Num(g.Q),Num(g.Fx),Num(g.Y));var specific=new Opening(Num(s.Q),Num(s.Fx),Num(s.Y));
                 var bases=inputs.Select(x=>new InternalBasis(x.Pair.OutRow,x.Pair.InRow,x.Pair.Settlement??throw new System.IO.InvalidDataException("移管日不明"),Num(x.Fx),Num(x.Yen),x.Evidence.Text.Trim())).ToArray();
-                var result=InternalHistory.Run(p,code,general,specific,bases,confirm.IsChecked==true);
-                InternalResults(result,()=>InternalInput(p,code,general,specific,bases));
+                if(!loaded)throw new System.IO.InvalidDataException(yearsIssue??"必要年の公表為替を取得してください。");
+                var result=InternalHistory.RunWithFx(p,code,general,specific,bases,confirm.IsChecked==true,new FxTable(quotes));
+                InternalResults(result,()=>InternalInput(p,code,general,specific,bases,quotes));
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException or ArgumentException){error.Text=ex.Message;}
         },true).IsEnabled=p.CheckComplete&&pairs.Length>0&&legs.All(x=>x.Status=="候補あり・未確定");
         Action("原本確認へ戻る",()=>NativeStep(p));Action("最初に戻る",Home);
     }
-    void InternalResults(ExternalHistoryResult result,Action back)
+    void InternalResults(InternalFxResult calculation,Action back)
     {
+        var result=calculation.History;
         Frame(5,"内部移管を含む参考計算結果","申告不可 / "+result.Key.Name+" / "+result.Start+" ～ "+result.End+"。原本数量照合済み。保存・印刷には未対応です。");
         var panel=new StackPanel();content.Content=panel;
         panel.Children.Add(Grid(new[]{new {Account="一般口座",result.Result.General.Quantity,result.Result.General.ForeignCost,result.Result.General.YenCost},new {Account="特定口座",result.Result.Specific.Quantity,result.Result.Specific.ForeignCost,result.Result.Specific.YenCost}},
             ("口座","Account"),("期末数量","Quantity"),("外貨取得費","ForeignCost"),("円貨取得費","YenCost")));
         panel.Children.Add(Grid(result.Result.Details.Select(x=>new {x.Event.Date,x.Event.Sequence,Kind=x.Event is TransferEvent t?(t.From==Account.General?"一般 → 特定":"特定 → 一般"):((OrdinaryEvent)x.Event).Trade.KindName,General=x.General.Quantity,GeneralCost=x.General.YenCost,Specific=x.Specific.Quantity,SpecificCost=x.Specific.YenCost,x.SaleCost,x.Gain,x.Event.Evidence}).ToArray(),
             ("日付","Date"),("原本行","Sequence"),("区分","Kind"),("一般数量","General"),("一般簿価","GeneralCost"),("特定数量","Specific"),("特定簿価","SpecificCost"),("売却取得費","SaleCost"),("参考損益","Gain"),("根拠","Evidence")));
+        if(calculation.Rates.Count>0)
+        {
+            panel.Children.Add(new TextBlock{Text="適用為替・円貨額の根拠（参考計算）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,12,0,0)});
+            panel.Children.Add(Grid(calculation.Rates,("原本行","Trade.Row"),("約定日","Trade.Date"),("通貨","Trade.Currency"),("区分","Type"),("レート","Rate"),("円貨額","Yen"),("出典","Source")));
+        }
         Action("確認入力へ戻る",back,true);Action("最初に戻る",Home);
     }
 
