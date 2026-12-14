@@ -1,12 +1,18 @@
 namespace Mmf.Core;
 
 // Only same-owner, explicitly confirmed carryover basis. Not a tax determination.
-// Foreign ordinary trades require actual confirmed yen amounts in the ledger.
+// Ordinary foreign trades use explicit ledger yen first, otherwise exact-day confirmed public FX.
 public record InternalBasis(int OutRow,int InRow,DateOnly Date,decimal ForeignCost,decimal YenCost,string BasisEvidence);
+public record InternalFxResult(ExternalHistoryResult History,IReadOnlyList<FxResolution> Rates);
 public static class InternalHistory
 {
+    public static int[] RequiredYears(NativePreview p,string code)=>p.Rows.Where(t=>t.Code==code&&t.Kind is not ("お預り" or "お引出し")&&t.Currency!="JPY"&&t.YenAmount==null)
+        .Select(t=>(t.TradeDate??throw new InvalidDataException("約定日を確認してください。")).Year).Distinct().Order().ToArray();
     public static ExternalHistoryResult Run(NativePreview p,string code,Opening general,Opening specific,
-        IEnumerable<InternalBasis> confirmedPairs,bool confirmed)
+        IEnumerable<InternalBasis> confirmedPairs,bool confirmed)=>
+        RunWithFx(p,code,general,specific,confirmedPairs,confirmed,new FxTable([])).History;
+    public static InternalFxResult RunWithFx(NativePreview p,string code,Opening general,Opening specific,
+        IEnumerable<InternalBasis> confirmedPairs,bool confirmed,FxTable table)
     {
         void Need(bool ok,string message){if(!ok)throw new InvalidDataException(message);}
         Need(confirmed&&p.CheckComplete&&p.CheckIssues.Count==0&&p.Checks.All(x=>x.Matches),
@@ -30,7 +36,7 @@ public static class InternalHistory
         Need(legs.Count>0&&consumed.Length==consumed.Distinct().Count()&&legs.SetEquals(consumed)&&
             candidates.Length==input.Length,"すべての入出庫を一意の内部移管として確認してください。");
         var key=new SecurityKey(s.Name+" ["+s.Code+"]",currency);
-        var events=new List<SecurityEvent>();
+        var events=new List<SecurityEvent>();var rates=new List<FxResolution>();
         foreach(var x in input)
         {
             var pair=candidates.SingleOrDefault(y=>y.OutRow==x.OutRow&&y.InRow==x.InRow);
@@ -54,11 +60,14 @@ public static class InternalHistory
             if(new[]{"移管","振替","分割","併合","交換","現物","出庫","入庫","訂正","取消","資本払戻","元本払戻"}.Any(note.Contains))throw Error("特殊取引の備考");
             var buy=t.Buy??0;var sell=t.Sell??0;
             var foreign=currency=="JPY"?t.YenAmount:t.ForeignAmount;
-            if((kind==Kind.Sell?(sell<=0||buy!=0):(buy<=0||sell!=0))||t.YenAmount is null or <=0||foreign is null or <=0||
+            if((kind==Kind.Sell?(sell<=0||buy!=0):(buy<=0||sell!=0))||t.YenAmount is <=0||foreign is null or <=0||
                 (currency=="JPY"&&t.ForeignAmount!=null&&t.ForeignAmount!=t.YenAmount))throw Error("数量・確認済み取引額不明");
             string evidence=$"{NativeLedger.Integrated} / {t.Source} / p.{t.Page} / row {t.Row}";
             var trade=new Trade(key.Name,currency,account,day,kind,kind==Kind.Sell?sell:buy,foreign.Value,t.YenAmount,null,evidence,t.Row);
-            events.Add(new OrdinaryEvent(day,t.Row,evidence,trade));
+            var resolved=table.Resolve(trade);
+            if(resolved.Issue!=null||resolved.Yen is not >0)throw Error("当日の公表為替または原本円貨額を確認してください。");
+            rates.Add(resolved);
+            events.Add(new OrdinaryEvent(day,t.Row,evidence,trade with {Yen=resolved.Yen}));
         }
         Need(events.Count+input.Length==rows.Length,"未処理明細があります。");
         // Independently reconcile every settlement checkpoint against raw rows,
@@ -75,6 +84,6 @@ public static class InternalHistory
         }
         var result=SpecialCalculation.Run(key,general,specific,events.OrderBy(x=>x.Date).ThenBy(x=>x.Sequence));
         Need(prior==s.Closing&&result.General.Quantity+result.Specific.Quantity==s.Closing,"計算後の数量が原本期末と一致しません。");
-        return new(key,dates[0],dates[^1],result);
+        return new(new(key,dates[0],dates[^1],result),rates.OrderBy(x=>x.Trade.Date).ThenBy(x=>x.Trade.Row).ToArray());
     }
 }
