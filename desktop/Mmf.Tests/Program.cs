@@ -490,6 +490,20 @@ try
     using(var db=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+Path.Combine(externalStoreDir,"fixture.sqlite")+";Pooling=False"))
     {db.Open();using var cmd=db.CreateCommand();cmd.CommandText="UPDATE external_work SET digest='bad'";cmd.ExecuteNonQuery();}
     Reject(()=>extReopen.LoadExternal(extSaved.Id,"customer-A"),"external corrupted digest rejected");
+    var moveSnapshot=InternalSnapshot.Capture("customer-A",missingInternalYen,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],
+        [new(internalFxDay,"USD",151,149,150),new(internalFxDay.AddDays(5),"USD",160,158,159)],true);
+    Check(moveSnapshot.Quotes.Length==1&&moveSnapshot.Rates.Single().Yen==1490,"internal snapshot only applied date quotes");
+    var moveSaved=extStore.SaveInternal(moveSnapshot);
+    var moveLoaded=extReopen.LoadInternal(moveSaved.Id,"customer-A");
+    Check(moveLoaded.Bases.SequenceEqual(moveSnapshot.Bases)&&moveLoaded.Rates.SequenceEqual(moveSnapshot.Rates)&&moveLoaded.Details.SequenceEqual(moveSnapshot.Details)&&moveLoaded.Replay().History.Result.Specific==new Opening(60,60,7200),"internal exact persisted FX and transfer replay");
+    Check(extReopen.History().Count==3&&extReopen.History().Single(x=>x.Id==moveSaved.Id).Category=="内部移管","unified history retains existing categories");
+    Reject(()=>extReopen.LoadInternal(moveSaved.Id,"customer-B"),"internal customer mismatch rejected");
+    Reject(()=>extStore.SaveInternal(moveSnapshot with {Details=[]}),"internal changed calculation rejected");
+    Reject(()=>extStore.SaveInternal(moveSnapshot with {Quotes=[]}),"internal absent saved FX rejected");
+    Check(extReopen.ListInternal().Count==1&&extReopen.List().Count==1&&extReopen.ListExternal().Count==1,"internal failures preserve all histories");
+    using(var db=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+Path.Combine(externalStoreDir,"fixture.sqlite")+";Pooling=False"))
+    {db.Open();using var cmd=db.CreateCommand();cmd.CommandText="UPDATE internal_work SET digest='bad'";cmd.ExecuteNonQuery();}
+    Reject(()=>extReopen.LoadInternal(moveSaved.Id,"customer-A"),"internal corrupted digest rejected");
 }finally{if(Directory.Exists(externalStoreDir))Directory.Delete(externalStoreDir,true);}
 
 var bondRows=new NativeTrade[]{
