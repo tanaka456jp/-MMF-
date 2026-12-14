@@ -461,7 +461,7 @@ public sealed class MainWindow : Window
         Action("原本確認へ戻る",()=>NativeStep(p));Action("最初に戻る",Home);
     }
 
-    void InternalInput(NativePreview p,string code,Opening? previousGeneral=null,Opening? previousSpecific=null,IReadOnlyList<InternalBasis>? previous=null,IReadOnlyList<FxQuote>? previousQuotes=null,string? previousCustomer=null)
+    void InternalInput(NativePreview p,string code,Opening? previousGeneral=null,Opening? previousSpecific=null,IReadOnlyList<InternalBasis>? previous=null,IReadOnlyList<FxQuote>? previousQuotes=null,string? previousCustomer=null,IReadOnlyList<InternalRateOverride>? previousOverrides=null)
     {
         var security=p.Securities.Single(x=>x.Code==code);
         var rows=p.Rows.Where(x=>x.Code==code).ToArray();
@@ -504,6 +504,36 @@ public sealed class MainWindow : Window
         var confirm=new CheckBox{Content=new TextBlock{Text="同一所有者・取得費引継ぎの適否、移管日、全明細の金額・手数料・取引順を根拠資料で確認しました",TextWrapping=TextWrapping.Wrap},Margin=new Thickness(0,12,0,0)};
         panel.Children.Add(confirm);
         var error=new TextBlock{Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap};panel.Children.Add(error);
+        var eligible=rows.Where(t=>t.Kind is not ("お預り" or "お引出し")&&t.Currency!="JPY"&&t.YenAmount==null).ToArray();
+        var editors=new StackPanel();
+        var rateFields=eligible.Select(t=>{
+            var old=previousOverrides?.SingleOrDefault(x=>x.Row==t.Row);
+            editors.Children.Add(new TextBlock{Text="原本 "+t.Row+"行 / "+t.TradeDate+" / "+t.Kind+" / "+t.Currency,FontWeight=FontWeights.Bold,Margin=new Thickness(0,6,0,0)});
+            var line=new StackPanel{Orientation=Orientation.Horizontal};editors.Children.Add(line);
+            var type=new ComboBox{ItemsSource=new[]{"自動","TTS","TTB","TTM"},Width=95,Margin=new Thickness(0,4,8,4),SelectedItem=old==null?"自動":old.Type.ToString()};
+            line.Children.Add(type);
+            var rate=Field(line,"指定レート（任意）",F(old?.Specified));
+            var evidence=Field(editors,"指定根拠資料",old?.Evidence??"");
+            evidence.Width=400;
+            void Changed()
+            {
+                rate.IsEnabled=evidence.IsEnabled=type.SelectedIndex>0;
+                confirm.IsChecked=false;
+            }
+            type.SelectionChanged+=(_,_)=>Changed();
+            rate.TextChanged+=(_,_)=>confirm.IsChecked=false;
+            evidence.TextChanged+=(_,_)=>confirm.IsChecked=false;
+            Changed();
+            return (Row:t.Row,Type:type,Rate:rate,Evidence:evidence);
+        }).ToArray();
+        if(rateFields.Length>0)
+        {
+            var expander=new Expander{Header="個別為替指定（TTM・TTS・TTB・指定レート）",Content=editors,IsExpanded=previousOverrides?.Count>0};
+            panel.Children.Add(expander);
+            panel.Children.Add(new TextBlock{Text="初期設定は買付TTS・売却TTBです。個別指定には根拠資料が必要です。指定レートを入力した明細は年次為替不要です。",TextWrapping=TextWrapping.Wrap});
+        }
+        InternalRateOverride[] Choices()=>rateFields.Where(x=>x.Type.SelectedIndex>0).Select(x=>new InternalRateOverride(x.Row,
+            Enum.Parse<FxType>((string)x.Type.SelectedItem),string.IsNullOrWhiteSpace(x.Rate.Text)?null:Num(x.Rate),x.Evidence.Text.Trim())).ToArray();
         int[] years=[];
         string? yearsIssue=null;
         try{years=InternalHistory.RequiredYears(p,code);}
@@ -512,7 +542,7 @@ public sealed class MainWindow : Window
         bool loaded=years.All(y=>quotes.Any(q=>q.Date.Year==y))&&yearsIssue==null;
         var rateStatus=new TextBlock{Text=yearsIssue??(years.Length==0?"年次為替の取得は不要です。":loaded?"取得済み年次為替を保持しています。":"必要な年次為替："+string.Join("、",years)),TextWrapping=TextWrapping.Wrap};
         panel.Children.Add(rateStatus);
-        if(years.Length>0)
+        if(eligible.Length>0)
         {
             var tools=new StackPanel{Orientation=Orientation.Horizontal};
             var acquire=new Button{Content="公表為替を自動取得",Padding=new Thickness(8),Margin=new Thickness(0,4,8,4)};
@@ -523,24 +553,28 @@ public sealed class MainWindow : Window
             cancel.Click+=(_,_)=>{active?.Cancel();cancel.IsEnabled=false;};
             async Task Load(string? folder)
             {
-                quotes=[];loaded=false;confirm.IsChecked=false;
+                int[] requested;
+                try{requested=InternalHistory.RequiredYears(p,code,Choices());}
+                catch(System.IO.InvalidDataException ex){rateStatus.Text=ex.Message;return;}
+                if(requested.Length==0){rateStatus.Text="全明細の公表為替取得は不要です。";return;}
+                quotes=[];confirm.IsChecked=false;editors.IsEnabled=false;
                 acquire.IsEnabled=false;local.IsEnabled=false;actions.IsEnabled=false;
                 using var stop=new System.Threading.CancellationTokenSource();
                 active=stop;cancel.IsEnabled=true;rateStatus.Text="年次公表為替を確認しています。";
                 try
                 {
                     using var client=new System.Net.Http.HttpClient{Timeout=TimeSpan.FromSeconds(30)};
-                    var result=await Task.Run(()=>FxYearAcquisition.Load(years,new Dictionary<int,IReadOnlyList<FxQuote>>(),
+                    var result=await Task.Run(()=>FxYearAcquisition.Load(requested,new Dictionary<int,IReadOnlyList<FxQuote>>(),
                         (year,token)=>folder==null?MurcAnnual.FetchAsync(client,year,token).GetAwaiter().GetResult():MurcAnnual.ReadFile(folder,year),stop.Token,folder==null));
-                    if(!stop.IsCancellationRequested&&years.All(result.ContainsKey))
+                    if(!stop.IsCancellationRequested&&requested.All(result.ContainsKey))
                     {
-                        quotes=result.Values.SelectMany(x=>x).ToArray();loaded=true;
+                        quotes=result.Values.SelectMany(x=>x).ToArray();
                         rateStatus.Text="必要年の公表為替を取得しました。買付・再投資TTS、売却TTBを適用します。原本円貨額は優先します。";
                     }
                     else rateStatus.Text="未取得・中止の年があります。再取得または年次ファイルを読み込んでください。旧データは補完しません。";
                 }
                 catch(Exception){rateStatus.Text="為替を取得できませんでした。";}
-                finally{active=null;cancel.IsEnabled=false;acquire.IsEnabled=true;local.IsEnabled=true;actions.IsEnabled=true;}
+                finally{active=null;cancel.IsEnabled=false;acquire.IsEnabled=true;local.IsEnabled=true;actions.IsEnabled=true;editors.IsEnabled=true;}
             }
             acquire.Click+=async (_,_)=>await Load(null);
             local.Click+=async (_,_)=>{
@@ -555,15 +589,17 @@ public sealed class MainWindow : Window
             {
                 var general=new Opening(Num(g.Q),Num(g.Fx),Num(g.Y));var specific=new Opening(Num(s.Q),Num(s.Fx),Num(s.Y));
                 var bases=inputs.Select(x=>new InternalBasis(x.Pair.OutRow,x.Pair.InRow,x.Pair.Settlement??throw new System.IO.InvalidDataException("移管日不明"),Num(x.Fx),Num(x.Yen),x.Evidence.Text.Trim())).ToArray();
-                if(!loaded)throw new System.IO.InvalidDataException(yearsIssue??"必要年の公表為替を取得してください。");
-                var result=InternalHistory.RunWithFx(p,code,general,specific,bases,confirm.IsChecked==true,new FxTable(quotes));
-                InternalResults(result,p,code,general,specific,bases,quotes,previousCustomer);
+                var choices=Choices();
+                var required=InternalHistory.RequiredYears(p,code,choices);
+                if(required.Any(y=>!quotes.Any(q=>q.Date.Year==y)))throw new System.IO.InvalidDataException("必要年の公表為替を取得してください。");
+                var result=InternalHistory.RunWithFx(p,code,general,specific,bases,confirm.IsChecked==true,new FxTable(quotes),choices);
+                InternalResults(result,p,code,general,specific,bases,quotes,previousCustomer,overrides:choices);
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException or ArgumentException){error.Text=ex.Message;}
         },true).IsEnabled=p.CheckComplete&&pairs.Length>0&&legs.All(x=>x.Status=="候補あり・未確定");
         Action("原本確認へ戻る",()=>NativeStep(p));Action("最初に戻る",Home);
     }
-    void InternalResults(InternalFxResult calculation,NativePreview p,string code,Opening general,Opening specific,IReadOnlyList<InternalBasis> bases,IReadOnlyList<FxQuote> quotes,string? existingCustomer=null,string? draftCustomer=null)
+    void InternalResults(InternalFxResult calculation,NativePreview p,string code,Opening general,Opening specific,IReadOnlyList<InternalBasis> bases,IReadOnlyList<FxQuote> quotes,string? existingCustomer=null,string? draftCustomer=null,IReadOnlyList<InternalRateOverride>? overrides=null)
     {
         var result=calculation.History;
         Frame(5,"内部移管を含む参考計算結果","申告不可 / "+result.Key.Name+" / "+result.Start+" ～ "+result.End+"。原本数量照合済み。顧客別保存・A4参考帳票に対応します。");
@@ -586,7 +622,7 @@ public sealed class MainWindow : Window
             try
             {
                 var name=WorkSnapshot.Customer(customer.Text);
-                var saved=await Task.Run(()=>workStore.SaveInternal(InternalSnapshot.Capture(name,p,code,general,specific,bases,quotes,true)));
+                var saved=await Task.Run(()=>workStore.SaveInternal(InternalSnapshot.Capture(name,p,code,general,specific,bases,quotes,true,overrides)));
                 customer.Text=saved.CustomerCode;customer.IsReadOnly=true;status.Text="新しい内部移管履歴を保存しました。";
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or UnauthorizedAccessException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="保存できませんでした。顧客コード・保存先・入力を確認してください。";}
@@ -596,12 +632,12 @@ public sealed class MainWindow : Window
             try
             {
                 var draft=WorkSnapshot.Customer(customer.Text);
-                var snapshot=InternalSnapshot.Capture(draft,p,code,general,specific,bases,quotes,true);
-                ReportPreview(ReferenceReports.BuildInternal(snapshot),()=>InternalResults(calculation,p,code,general,specific,bases,quotes,customer.IsReadOnly?draft:existingCustomer,draft));
+                var snapshot=InternalSnapshot.Capture(draft,p,code,general,specific,bases,quotes,true,overrides);
+                ReportPreview(ReferenceReports.BuildInternal(snapshot),()=>InternalResults(calculation,p,code,general,specific,bases,quotes,customer.IsReadOnly?draft:existingCustomer,draft,overrides));
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException or ArgumentException){status.Text=ex.Message;}
         });
-        Action("確認入力へ戻る",()=>InternalInput(p,code,general,specific,bases,quotes,customer.IsReadOnly?customer.Text:existingCustomer));
+        Action("確認入力へ戻る",()=>InternalInput(p,code,general,specific,bases,quotes,customer.IsReadOnly?customer.Text:existingCustomer,overrides));
         Action("最初に戻る",Home);
     }
 
@@ -1027,7 +1063,7 @@ public sealed class MainWindow : Window
                     if(item.Internal)
                     {
                         var move=await Task.Run(()=>workStore.LoadInternal(item.Id,item.CustomerCode));
-                        InternalResults(move.Replay(),move.Preview,move.Code,move.General,move.Specific,move.Bases,move.Quotes,move.CustomerCode);return;
+                        InternalResults(move.Replay(),move.Preview,move.Code,move.General,move.Specific,move.Bases,move.Quotes,move.CustomerCode,overrides:move.Overrides);return;
                     }
                     if(item.Special){var ext=await Task.Run(()=>workStore.LoadExternal(item.Id,item.CustomerCode));ExternalResults(ext,item.Id);return;}
                     var snapshot=await Task.Run(()=>workStore.Load(item.Id,item.CustomerCode));
