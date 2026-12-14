@@ -458,6 +458,20 @@ var internalForeign=internalPreview with {Rows=internalRows.Select(t=>t with {Cu
 var foreignInternal=InternalHistory.Run(internalForeign,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],true);
 Check(foreignInternal.Key.Currency=="USD"&&foreignInternal.Result.General.Quantity==50&&foreignInternal.Result.Specific==new Opening(60,60,7200),"internal foreign explicit yen and foreign basis");
 Reject(()=>InternalHistory.Run(internalForeign with {Rows=internalForeign.Rows.Select(t=>t with {YenAmount=null}).ToArray()},"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],true),"internal foreign missing actual yen amount rejected");
+var missingInternalYen=internalForeign with {Rows=internalForeign.Rows.Select(t=>t with {YenAmount=null}).ToArray()};
+var internalFxDay=transferDate.AddDays(1);
+var publicInternalQuotes=new FxTable([new(internalFxDay,"USD",151,149,150)]);
+Check(InternalHistory.RequiredYears(missingInternalYen,"X").SequenceEqual(new[]{2025}),"internal FX required years only ordinary missing yen");
+var publicInternal=InternalHistory.RunWithFx(missingInternalYen,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],true,publicInternalQuotes);
+Check(publicInternal.Rates.Count==1&&publicInternal.Rates[0].Type==FxType.TTB&&publicInternal.Rates[0].Rate==149&&publicInternal.Rates[0].Yen==1490&&publicInternal.Rates[0].Source=="MURC年次公表値","internal public sell exact TTB provenance");
+Check(publicInternal.History.Result.Details[0].Gain==null&&publicInternal.History.Result.Details[1].Gain==1490m-6800m/60m*10m,"internal public FX disposal after carryover");
+var explicitInternal=InternalHistory.RunWithFx(internalForeign,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],true,publicInternalQuotes);
+Check(explicitInternal.Rates.Single().Yen==1500&&explicitInternal.Rates.Single().Rate==null&&explicitInternal.Rates.Single().Source=="原本円貨額","internal original yen overrides public FX");
+Reject(()=>InternalHistory.RunWithFx(missingInternalYen,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],true,new FxTable([new(internalFxDay.AddDays(-1),"USD",151,149,150)])),"internal FX no previous day substitute");
+var internalBuy=missingInternalYen with {Securities=[missingInternalYen.Securities[0] with {Closing=130}],Rows=missingInternalYen.Rows.Select(t=>t.Kind=="売"?t with {Kind="買",Buy=10,Sell=null}:t).ToArray(),Checks=[new(new(2025,12,31),"X",120,10,130,120,10,130)]};
+var boughtInternal=InternalHistory.RunWithFx(internalBuy,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],true,publicInternalQuotes);
+Check(boughtInternal.Rates.Single().Type==FxType.TTS&&boughtInternal.Rates.Single().Yen==1510&&boughtInternal.History.Result.General.YenCost==8310,"internal public buy exact TTS");
+
 
 var externalStoreDir=Path.Combine(Path.GetTempPath(),"mmf-external-"+Guid.NewGuid());
 try
