@@ -3,16 +3,31 @@ namespace Mmf.Core;
 // Only same-owner, explicitly confirmed carryover basis. Not a tax determination.
 // Ordinary foreign trades use explicit ledger yen first, otherwise exact-day confirmed public FX.
 public record InternalBasis(int OutRow,int InRow,DateOnly Date,decimal ForeignCost,decimal YenCost,string BasisEvidence);
+public record InternalRateOverride(int Row,FxType Type,decimal? Specified,string Evidence);
 public record InternalFxResult(ExternalHistoryResult History,IReadOnlyList<FxResolution> Rates);
 public static class InternalHistory
 {
-    public static int[] RequiredYears(NativePreview p,string code)=>p.Rows.Where(t=>t.Code==code&&t.Kind is not ("お預り" or "お引出し")&&t.Currency!="JPY"&&t.YenAmount==null)
-        .Select(t=>(t.TradeDate??throw new InvalidDataException("約定日を確認してください。")).Year).Distinct().Order().ToArray();
+    static bool EligibleRate(NativeTrade t)=>t.Kind is not ("お預り" or "お引出し")&&t.Currency!="JPY"&&t.YenAmount==null;
+    static Dictionary<int,InternalRateOverride> OverrideMap(NativePreview p,string code,IEnumerable<InternalRateOverride>? overrides)
+    {
+        var items=(overrides??[]).ToArray();
+        var eligible=p.Rows.Where(t=>t.Code==code&&EligibleRate(t)).Select(t=>t.Row).ToHashSet();
+        if(items.Select(x=>x.Row).Distinct().Count()!=items.Length||items.Any(x=>!eligible.Contains(x.Row)||
+            !Enum.IsDefined(x.Type)||x.Specified is <=0||string.IsNullOrWhiteSpace(x.Evidence)||x.Evidence.Length>500))
+            throw new InvalidDataException("個別為替の対象行・区分・正のレート・根拠資料を確認してください。原本円貨額と移管取得費は変更できません。");
+        return items.ToDictionary(x=>x.Row);
+    }
+    public static int[] RequiredYears(NativePreview p,string code,IEnumerable<InternalRateOverride>? overrides=null)
+    {
+        var map=OverrideMap(p,code,overrides);
+        return p.Rows.Where(t=>t.Code==code&&EligibleRate(t)&&map.GetValueOrDefault(t.Row)?.Specified==null)
+            .Select(t=>(t.TradeDate??throw new InvalidDataException("約定日を確認してください。")).Year).Distinct().Order().ToArray();
+    }
     public static ExternalHistoryResult Run(NativePreview p,string code,Opening general,Opening specific,
         IEnumerable<InternalBasis> confirmedPairs,bool confirmed)=>
         RunWithFx(p,code,general,specific,confirmedPairs,confirmed,new FxTable([])).History;
     public static InternalFxResult RunWithFx(NativePreview p,string code,Opening general,Opening specific,
-        IEnumerable<InternalBasis> confirmedPairs,bool confirmed,FxTable table)
+        IEnumerable<InternalBasis> confirmedPairs,bool confirmed,FxTable table,IEnumerable<InternalRateOverride>? overrides=null)
     {
         void Need(bool ok,string message){if(!ok)throw new InvalidDataException(message);}
         Need(confirmed&&p.CheckComplete&&p.CheckIssues.Count==0&&p.Checks.All(x=>x.Matches),
@@ -26,6 +41,7 @@ public static class InternalHistory
         Need(rows.Length>0&&rows.Length==s.TradeCount&&rows.Select(x=>x.Row).Distinct().Count()==rows.Length&&
             rows.All(x=>x.Row>0&&!string.IsNullOrWhiteSpace(x.Source)&&!string.IsNullOrWhiteSpace(x.Page))&&
             dates.Length>=2&&currencies.Length==1,"全明細・期間・通貨・出典を確認してください。");
+        var map=OverrideMap(p,code,overrides);
         var currency=currencies.Single();
         Need(currency=="JPY"||MurcAnnual.SupportedCurrencies.Contains(currency),"未対応通貨です。");
         Need(s.Opening.HasValue&&s.Closing.HasValue&&general.Quantity+specific.Quantity==s.Opening,"原本期首数量が一致しません。");
@@ -64,7 +80,9 @@ public static class InternalHistory
                 (currency=="JPY"&&t.ForeignAmount!=null&&t.ForeignAmount!=t.YenAmount))throw Error("数量・確認済み取引額不明");
             string evidence=$"{NativeLedger.Integrated} / {t.Source} / p.{t.Page} / row {t.Row}";
             var trade=new Trade(key.Name,currency,account,day,kind,kind==Kind.Sell?sell:buy,foreign.Value,t.YenAmount,null,evidence,t.Row);
-            var resolved=table.Resolve(trade);
+            var choice=map.GetValueOrDefault(t.Row);
+            var resolved=table.Resolve(trade,choice?.Type,choice?.Specified);
+            if(choice!=null)resolved=resolved with {Source=resolved.Source+" / 指定根拠："+choice.Evidence};
             if(resolved.Issue!=null||resolved.Yen is not >0)throw Error("当日の公表為替または原本円貨額を確認してください。");
             rates.Add(resolved);
             events.Add(new OrdinaryEvent(day,t.Row,evidence,trade with {Yen=resolved.Yen}));
