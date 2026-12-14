@@ -24,7 +24,21 @@ public static class Program
             return;
         }
         var window = new MainWindow();
-        if (args.Contains("--smoke")) { window.RunSmoke(); return; }
+        if (args.Contains("--smoke"))
+        {
+            string? log=args.Length==2&&args[0]=="--smoke"?args[1]:null;
+            try
+            {
+                window.RunSmoke();
+                if(log!=null)using(var writer=new System.IO.StreamWriter(new System.IO.FileStream(log,System.IO.FileMode.CreateNew)))writer.WriteLine("PASS");
+            }
+            catch(Exception ex)
+            {
+                Environment.ExitCode=1;
+                if(log!=null)using(var writer=new System.IO.StreamWriter(new System.IO.FileStream(log,System.IO.FileMode.CreateNew)))writer.WriteLine(ex.ToString());
+            }
+            return;
+        }
         app.Run(window);
     }
 }
@@ -1334,10 +1348,19 @@ public sealed class MainWindow : Window
         if(step!=5||((StackPanel)content.Content).Children.OfType<DataGrid>().Count()!=2)throw new InvalidOperationException("internal transfer result");
         ((StackPanel)content.Content).Children.OfType<TextBox>().Single().Text="synthetic-move";
         ClickLabel("A4まとめ表・明細／Excel");
-        if(step!=5||!((Button)actions.Children[0]).IsEnabled||
-            ((StackPanel)content.Content).Children.OfType<DocumentViewer>().Single().Document is not System.Windows.Documents.FixedDocument moveDoc||
-            moveDoc.Pages.Count!=2||Math.Abs(moveDoc.DocumentPaginator.PageSize.Height-1122.52)>1)
-            throw new InvalidOperationException("internal transfer A4 report");
+        if(step!=5||title.Text!="A4縦の帳票プレビュー"||!((Button)actions.Children[0]).IsEnabled)
+            throw new InvalidOperationException("internal transfer report preview: "+string.Join(" / ",((StackPanel)content.Content).Children.OfType<TextBlock>().Select(x=>x.Text)));
+        var moveDoc=((StackPanel)content.Content).Children.OfType<DocumentViewer>().Single().Document as System.Windows.Documents.FixedDocument
+            ??throw new InvalidOperationException("internal transfer fixed document missing");
+        if(moveDoc.Pages.Count!=2)throw new InvalidOperationException("internal transfer page count "+moveDoc.Pages.Count);
+        // DocumentViewer can negotiate paginator PageSize. The actual fixed pages,
+        // not the viewer's suggested pagination size, must remain ISO A4 portrait.
+        for(int i=0;i<moveDoc.Pages.Count;i++)
+        {
+            var fixedPage=moveDoc.Pages[i].GetPageRoot(false);
+            if(fixedPage==null||Math.Abs(fixedPage.Width-793.7008)>1||Math.Abs(fixedPage.Height-1122.5197)>1)
+                throw new InvalidOperationException("internal transfer fixed A4 page dimensions");
+        }
         ClickLabel("計算結果へ戻る");
         if(((StackPanel)content.Content).Children.OfType<TextBox>().Single().Text!="synthetic-move")
             throw new InvalidOperationException("internal report customer draft preserved");
