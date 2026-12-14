@@ -158,6 +158,24 @@ public static class ReferenceReports
                 Line("1数量単位あたり参考単価（円）",g.Quantity==0?null:g.YenCost/g.Quantity,s.Quantity==0?null:s.YenCost/s.Quantity),
                 Line("期間内売却取得費（円）",Sold(Account.General),Sold(Account.Specific)),
                 Line("期間内参考損益（円）",Gain(Account.General),Gain(Account.Specific))])};
+        var headers=new[]{"取引日・口座","取引・為替","残高・参考損益","原本・確認根拠"};
+        var widths=ColumnWidths(headers.Length);
+        var period=Period(result.Start,result.End);
+        const string mode="内部移管を含む丸め前参考計算", scope="一般・特定口座の同時残高", heading="内部移管・取引明細";
+        // Shared conservative page budget; no truncation of evidence.
+        var chrome=TextHeight(ReportBook.Warning+" | "+heading,widths.Sum(),15,30)
+            +TextHeight("顧客："+snapshot.CustomerCode+" / "+period,widths.Sum(),11,34)
+            +TextHeight(result.Key.Name+" / "+result.Key.Currency,widths.Sum(),11,40)
+            +TextHeight(mode+" / "+scope,widths.Sum(),11,40)
+            +headers.Select((v,i)=>TextHeight(v,widths[i],11,25)).Max()+28;
+        var budget=700-chrome;
+        var pending=new List<string[]>();double used=0;
+        void Flush()
+        {
+            if(pending.Count==0)return;
+            pages.Add(new(heading,result.Key.Name,result.Key.Currency,scope,headers,pending.ToArray()));
+            pending.Clear();used=0;
+        }
         foreach(var x in result.Result.Details)
         {
             var e=x.Event;string label,amount,evidence;
@@ -175,13 +193,16 @@ public static class ReferenceReports
                 evidence=o.Evidence;
             }
             else throw new InvalidDataException("未対応の内部移管帳票イベントです。");
-            pages.Add(new("内部移管・取引明細",result.Key.Name,result.Key.Currency,"一般・特定口座の同時残高",
-                ["取引日・口座","取引・為替","残高・参考損益","原本・確認根拠"],
-                [[Day(e.Date)+"\\n"+label+"\\n行 "+e.Sequence,amount,
+            string[] row=[Day(e.Date)+"\\n"+label+"\\n行 "+e.Sequence,amount,
                     "一般数量 "+N(x.General.Quantity)+"\\n外貨簿価 "+N(x.General.ForeignCost)+"\\n円簿価 "+N(x.General.YenCost)+
                     "\\n特定数量 "+N(x.Specific.Quantity)+"\\n外貨簿価 "+N(x.Specific.ForeignCost)+"\\n円簿価 "+N(x.Specific.YenCost)+
-                    "\\n売却取得費 "+N(x.SaleCost)+"\\n損益 "+N(x.Gain),evidence]]));
+                    "\\n売却取得費 "+N(x.SaleCost)+"\\n損益 "+N(x.Gain),evidence];
+            var height=row.Select((v,i)=>TextHeight(v,widths[i],11,76)).Max();
+            if(height>budget)throw new InvalidDataException("内部移管明細がA4の判読可能範囲を超えています。根拠資料名の長さを確認してください。");
+            if(pending.Count>=3||used+height>budget)Flush();
+            pending.Add(row);used+=height;
         }
+        Flush();
         return Book(snapshot.CustomerCode,Period(result.Start,result.End),"内部移管を含む丸め前参考計算",pages);
     }
     public static void SaveExcel(ReportBook book,string path)
