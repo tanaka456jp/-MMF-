@@ -141,6 +141,49 @@ public static class ReferenceReports
         }
         return Book(snapshot.CustomerCode,Period(result.Start,result.End),"外部入出庫を含む丸め前参考計算",pages);
     }
+    public static ReportBook BuildInternal(InternalSnapshot snapshot)
+    {
+        var calculation=snapshot.Replay();var result=calculation.History;
+        var g=result.Result.General;var s=result.Result.Specific;
+        string[] Line(string label,decimal? a,decimal? b)=>[label,N(a),N(b)];
+        decimal Gain(Account account)=>result.Result.Details.Where(x=>x.Event is OrdinaryEvent e&&e.Trade.Account==account).Sum(x=>x.Gain??0);
+        decimal Sold(Account account)=>result.Result.Details.Where(x=>x.Event is OrdinaryEvent e&&e.Trade.Account==account).Sum(x=>x.SaleCost??0);
+        var pages=new List<ReportPage>{new("内部移管・口座別まとめ表",result.Key.Name,result.Key.Currency,"確認済み簿価引継ぎ・口座合算単価なし",
+            ["項目","一般口座","特定口座"],[
+                Line("期首数量",snapshot.General.Quantity,snapshot.Specific.Quantity),
+                Line("期首外貨取得費",snapshot.General.ForeignCost,snapshot.Specific.ForeignCost),
+                Line("期首円貨取得費",snapshot.General.YenCost,snapshot.Specific.YenCost),
+                Line("期末数量",g.Quantity,s.Quantity),Line("期末外貨取得費",g.ForeignCost,s.ForeignCost),
+                Line("期末円貨取得費",g.YenCost,s.YenCost),
+                Line("1数量単位あたり参考単価（円）",g.Quantity==0?null:g.YenCost/g.Quantity,s.Quantity==0?null:s.YenCost/s.Quantity),
+                Line("期間内売却取得費（円）",Sold(Account.General),Sold(Account.Specific)),
+                Line("期間内参考損益（円）",Gain(Account.General),Gain(Account.Specific))])};
+        foreach(var x in result.Result.Details)
+        {
+            var e=x.Event;string label,amount,evidence;
+            if(e is TransferEvent t)
+            {
+                label=AccountName(t.From)+" → "+AccountName(t.To)+" / 内部移管";
+                amount="数量 "+N(t.Quantity)+"\\n引継外貨 "+N(t.ForeignCost)+"\\n引継円貨 "+N(t.YenCost)+"\\n為替再換算なし";
+                evidence="出庫："+t.OutEvidence+"\\n入庫："+t.InEvidence+"\\n取得費："+t.Evidence;
+            }
+            else if(e is OrdinaryEvent o)
+            {
+                var fx=calculation.Rates.Single(q=>q.Trade.Row==o.Trade.Row&&q.Trade.Source==o.Trade.Source);
+                label=o.Trade.KindName+" / "+o.Trade.AccountName;
+                amount="数量 "+N(o.Trade.Quantity)+"\\n外貨 "+N(o.Trade.ForeignAmount)+"\\n円貨 "+N(fx.Yen)+"\\n"+fx.Type+" "+N(fx.Rate)+"\\n"+fx.Source;
+                evidence=o.Evidence;
+            }
+            else throw new InvalidDataException("未対応の内部移管帳票イベントです。");
+            pages.Add(new("内部移管・取引明細",result.Key.Name,result.Key.Currency,"一般・特定口座の同時残高",
+                ["取引日・口座","取引・為替","残高・参考損益","原本・確認根拠"],
+                [[Day(e.Date)+"\\n"+label+"\\n行 "+e.Sequence,amount,
+                    "一般数量 "+N(x.General.Quantity)+"\\n外貨簿価 "+N(x.General.ForeignCost)+"\\n円簿価 "+N(x.General.YenCost)+
+                    "\\n特定数量 "+N(x.Specific.Quantity)+"\\n外貨簿価 "+N(x.Specific.ForeignCost)+"\\n円簿価 "+N(x.Specific.YenCost)+
+                    "\\n売却取得費 "+N(x.SaleCost)+"\\n損益 "+N(x.Gain),evidence]]));
+        }
+        return Book(snapshot.CustomerCode,Period(result.Start,result.End),"内部移管を含む丸め前参考計算",pages);
+    }
     public static void SaveExcel(ReportBook book,string path)
     {
         if(!string.Equals(Path.GetExtension(path),".xlsx",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException(".xlsxを指定してください。");
