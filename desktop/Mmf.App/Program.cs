@@ -1322,6 +1322,23 @@ public sealed class MainWindow : Window
             [new(new(2025,1,1),"X","Synthetic move",100,"","","","synthetic.pdf","1"),
              new(new(2025,12,31),"X","Synthetic move",100,"","","","synthetic.pdf","3")])
             {CheckComplete=true,Checks=[new(new(2025,12,31),"X",100,0,100,100,0,100)]};
+        var compactMove=nativeMove with {
+            Securities=[nativeMove.Securities[0] with {TradeCount=3,Closing=90}],
+            Rows=nativeMove.Rows.Append(new NativeTrade("X","Synthetic move","一般口座","JPY",moveDay.AddDays(1),moveDay.AddDays(2),"売",null,null,10,null,1500,"","","synthetic.pdf","3",102)).ToArray(),
+            Holdings=[nativeMove.Holdings[0],nativeMove.Holdings[1] with {Quantity=90}],
+            Checks=[new(new(2025,12,31),"X",100,-10,90,100,-10,90)]};
+        var compactSnapshot=InternalSnapshot.Capture("synthetic-compact",compactMove,"X",new(0,0,0),new(100,12000,12000),
+            [new(100,101,moveDay,4800,4800,"synthetic confirmed basis")],[],true);
+        var compactBook=ReferenceReports.BuildInternal(compactSnapshot);
+        var compactDocument=ReportPrint.Create(compactBook);
+        if(compactBook.Pages.Count!=2||compactBook.Pages[1].Rows.Length!=2||compactDocument.Pages.Count!=2)
+            throw new InvalidOperationException("internal compact pagination");
+        for(int i=0;i<compactDocument.Pages.Count;i++)
+        {
+            var page=compactDocument.Pages[i].GetPageRoot(false);
+            if(page==null||Math.Abs(page.Width-793.7008)>1||Math.Abs(page.Height-1122.5197)>1)
+                throw new InvalidOperationException("internal compact A4 dimensions");
+        }
         NativeStep(nativeMove);
         var nativePanel=(StackPanel)content.Content;
         var moveButton=actions.Children.OfType<Button>().Single(x=>x.Content.ToString()=="選択銘柄の内部移管を確認する");
