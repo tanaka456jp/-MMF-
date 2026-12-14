@@ -1218,6 +1218,40 @@ public sealed class MainWindow : Window
         if(step!=2||actions.Children.OfType<Button>().Count(b=>b.Content.ToString()=="期首資料確認表をExcel保存")!=1)
             throw new InvalidOperationException("readiness export entry");
         ClickLabel("前の画面に戻る");if(step!=1)throw new InvalidOperationException("readiness back");
+        var moveDay=new DateOnly(2025,7,1);
+        var nativeMove=new NativePreview([new("X","Synthetic move","X",2,100,100)],
+            [new("X","Synthetic move","特定口座","JPY",null,moveDay,"お引出し",null,null,40,null,null,"","","synthetic.pdf","1",100),
+             new("X","Synthetic move","一般口座","JPY",null,moveDay,"お預り",40,null,null,null,null,"","","synthetic.pdf","2",101)],
+            [new(new(2025,1,1),"X","Synthetic move",100,"","","","synthetic.pdf","1"),
+             new(new(2025,12,31),"X","Synthetic move",100,"","","","synthetic.pdf","3")])
+            {CheckComplete=true,Checks=[new(new(2025,12,31),"X",100,0,100,100,0,100)]};
+        NativeStep(nativeMove);
+        var nativePanel=(StackPanel)content.Content;
+        var moveButton=actions.Children.OfType<Button>().Single(x=>x.Content.ToString()=="選択銘柄の内部移管を確認する");
+        if(moveButton.IsEnabled)throw new InvalidOperationException("internal transfer selection gate");
+        nativePanel.Children.OfType<DataGrid>().First().SelectedItem=nativeMove.Securities[0];
+        ClickLabel("選択銘柄の内部移管を確認する");
+        if(step!=4)throw new InvalidOperationException("internal transfer input");
+        IEnumerable<TextBox> Fields(StackPanel panel)
+        {
+            foreach(var child in panel.Children)
+            {
+                if(child is TextBox box)yield return box;
+                if(child is StackPanel nested)foreach(var field in Fields(nested))yield return field;
+            }
+        }
+        var fields=Fields((StackPanel)content.Content).ToArray();
+        if(fields.Length!=6||fields.Any(x=>x.Text.Length!=0))throw new InvalidOperationException("internal evidence fields must start blank");
+        string[] values=["0","0","100","12000","4800","synthetic confirmed basis"];
+        for(int i=0;i<values.Length;i++)fields[i].Text=values[i];
+        ClickLabel("確認済み内部移管を参考計算する");
+        if(step!=4)throw new InvalidOperationException("internal confirmation gate");
+        ((StackPanel)content.Content).Children.OfType<CheckBox>().Single().IsChecked=true;
+        ClickLabel("確認済み内部移管を参考計算する");
+        if(step!=5||((StackPanel)content.Content).Children.OfType<DataGrid>().Count()!=2)throw new InvalidOperationException("internal transfer result");
+        ClickLabel("確認入力へ戻る");
+        if(step!=4||!Fields((StackPanel)content.Content).Select(x=>x.Text).SequenceEqual(values)||((StackPanel)content.Content).Children.OfType<CheckBox>().Single().IsChecked==true)
+            throw new InvalidOperationException("internal transfer back preserves fields without confirmation");
         Home();
 
     }
