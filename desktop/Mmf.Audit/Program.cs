@@ -4,16 +4,26 @@ Console.OutputEncoding=new UTF8Encoding(false);
 try
 {
     SqliteRuntime.Verify();
-    if((args.Length==1&&args[0]=="--public-fx-check")||(args.Length==2&&args[0]=="--public-fx-check-dir"))
+    if((args.Length==1&&args[0]=="--public-fx-check")||(args.Length==2&&args[0] is "--public-fx-check-dir" or "--public-fx-export"))
     {
         // Fixed public-only range; no ledger path or customer facts are accepted.
         using var client=new HttpClient{Timeout=TimeSpan.FromSeconds(45)};
+        bool export=args[0]=="--public-fx-export";
+        if(export&&!Directory.Exists(args[1]))throw new DirectoryNotFoundException();
         bool all=true;
         foreach(var year in Enumerable.Range(2019,8))
         {
             try
             {
-                var q=args.Length==2?MurcAnnual.ReadFile(args[1],year):await MurcAnnual.FetchAsync(client,year);
+                byte[]? bytes=null;
+                IReadOnlyList<FxQuote> q;
+                if(export)
+                {
+                    using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(60));
+                    var fetched=await MurcAnnual.FetchWithBytesAsync(client,year,timeout.Token);
+                    q=fetched.Quotes;bytes=fetched.Bytes;
+                }
+                else q=args.Length==2?MurcAnnual.ReadFile(args[1],year):await MurcAnnual.FetchAsync(client,year);
                 var ok=q.Select(x=>x.Currency).ToHashSet().SetEquals(MurcAnnual.SupportedCurrencies)&&q.Select(x=>x.Date).Distinct().Count()>=200;
                 _=new FxTable(q);
                 // Independent daily/year-end checkpoints from pinned VBA be4764c,
@@ -44,6 +54,13 @@ try
                     {Console.WriteLine($"PUBLIC_FX_INTEGRATION_DETAIL_{year}_{currency}={ex.GetType().Name}: {ex.Message}");}
                     Console.WriteLine($"PUBLIC_FX_INTEGRATION_{year}_{currency}="+(integration?"PASS":"BLOCKED"));
                     ok&=integration;
+                }
+                if(ok&&export)
+                {
+                    var target=Path.Combine(args[1],$"murc_{year}.xls");
+                    using(var output=new FileStream(target,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+                        output.Write(bytes!);
+                    ok=MurcAnnual.ReadFile(args[1],year).SequenceEqual(q);
                 }
                 Console.WriteLine($"PUBLIC_FX_{year}="+(ok?"PASS":"BLOCKED"));
                 all&=ok;
