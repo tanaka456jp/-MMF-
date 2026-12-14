@@ -47,8 +47,10 @@ jobs:
       - name: WPF navigation smoke
         shell: powershell
         run: |
-          $p = Start-Process -FilePath (Resolve-Path 'desktop/Mmf.App/bin/Release/net10.0-windows/MmfDesktop.exe') -ArgumentList '--smoke' -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw 'WPF navigation smoke failed' }
+          $log=Join-Path $env:RUNNER_TEMP 'mmf-navigation-smoke.txt'
+          $p = Start-Process -FilePath (Resolve-Path 'desktop/Mmf.App/bin/Release/net10.0-windows/MmfDesktop.exe') -ArgumentList ('--smoke "'+$log+'"') -Wait -PassThru
+          if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }
+          if ($p.ExitCode -ne 0 -or !(Test-Path -LiteralPath $log) -or (Get-Content -LiteralPath $log -Raw).Trim() -ne 'PASS') { throw 'WPF navigation smoke failed' }
           Write-Output 'MMF_DESKTOP_NAVIGATION=PASS'
       - name: WPF fixed-document serialization (synthetic only, no printer)
         shell: powershell
@@ -68,8 +70,10 @@ jobs:
         shell: powershell
         run: |
           $folder=(Resolve-Path 'desktop-candidate').Path
-          $p=Start-Process -FilePath (Join-Path $folder 'MmfDesktop.exe') -WorkingDirectory $folder -ArgumentList '--smoke' -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw 'Published application or SQLite runtime guard failed' }
+          $log=Join-Path $env:RUNNER_TEMP 'mmf-published-smoke.txt'
+          $p=Start-Process -FilePath (Join-Path $folder 'MmfDesktop.exe') -WorkingDirectory $folder -ArgumentList ('--smoke "'+$log+'"') -Wait -PassThru
+          if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }
+          if ($p.ExitCode -ne 0 -or !(Test-Path -LiteralPath $log) -or (Get-Content -LiteralPath $log -Raw).Trim() -ne 'PASS') { throw 'Published application or SQLite runtime guard failed' }
           Write-Output 'MMF_PUBLISHED_SMOKE=PASS'
       - name: Add preview instructions and build manifest
         shell: powershell
