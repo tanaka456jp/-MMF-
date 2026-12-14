@@ -471,6 +471,19 @@ Reject(()=>InternalHistory.RunWithFx(missingInternalYen,"X",new(20,20,2000),new(
 var internalBuy=missingInternalYen with {Securities=[missingInternalYen.Securities[0] with {Closing=130}],Rows=missingInternalYen.Rows.Select(t=>t.Kind=="売"?t with {Kind="買",Buy=10,Sell=null}:t).ToArray(),Checks=[new(new(2025,12,31),"X",120,10,130,120,10,130)]};
 var boughtInternal=InternalHistory.RunWithFx(internalBuy,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],true,publicInternalQuotes);
 Check(boughtInternal.Rates.Single().Type==FxType.TTS&&boughtInternal.Rates.Single().Yen==1510&&boughtInternal.History.Result.General.YenCost==8310,"internal public buy exact TTS");
+var ttmChoice=new InternalRateOverride(102,FxType.TTM,null,"synthetic TTM confirmation");
+var manualChoice=ttmChoice with {Specified=145.25m,Evidence="synthetic specified rate evidence"};
+var ttmInternal=InternalHistory.RunWithFx(missingInternalYen,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],true,publicInternalQuotes,[ttmChoice]);
+Check(ttmInternal.Rates.Single().Rate==150&&ttmInternal.Rates.Single().Yen==1500&&ttmInternal.Rates.Single().Type==FxType.TTM&&ttmInternal.Rates.Single().Source.Contains(ttmChoice.Evidence),"internal explicit TTM provenance");
+var specifiedInternal=InternalHistory.RunWithFx(missingInternalYen,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],true,new FxTable([]),[manualChoice]);
+Check(specifiedInternal.Rates.Single().Yen==1452.5m&&specifiedInternal.Rates.Single().Source.Contains("指定レート")&&InternalHistory.RequiredYears(missingInternalYen,"X",[manualChoice]).Length==0,"internal manual rate needs no public year");
+Reject(()=>InternalHistory.RequiredYears(internalForeign,"X",[manualChoice]),"internal override of original yen rejected");
+Reject(()=>InternalHistory.RequiredYears(missingInternalYen,"X",[manualChoice with {Row=100}]),"internal override of transfer leg rejected");
+Reject(()=>InternalHistory.RequiredYears(missingInternalYen,"X",[manualChoice with {Evidence=""}]),"internal override evidence mandatory");
+Reject(()=>InternalHistory.RequiredYears(missingInternalYen,"X",[manualChoice with {Specified=0}]),"internal zero manual rate rejected");
+Reject(()=>InternalHistory.RequiredYears(missingInternalYen,"X",[manualChoice,ttmChoice]),"internal duplicate override rejected");
+Reject(()=>InternalHistory.RunWithFx(missingInternalYen,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],true,new FxTable([]),[ttmChoice]),"internal TTM missing exact quote rejected");
+
 
 
 var externalStoreDir=Path.Combine(Path.GetTempPath(),"mmf-external-"+Guid.NewGuid());
@@ -522,6 +535,18 @@ try
     using(var db=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+Path.Combine(externalStoreDir,"fixture.sqlite")+";Pooling=False"))
     {db.Open();using var cmd=db.CreateCommand();cmd.CommandText="UPDATE internal_work SET digest='bad'";cmd.ExecuteNonQuery();}
     Reject(()=>extReopen.LoadInternal(moveSaved.Id,"customer-A"),"internal corrupted digest rejected");
+    var manualSnapshot=InternalSnapshot.Capture("customer-B",missingInternalYen,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],
+        [new(internalFxDay,"USD",151,149,150)],true,[manualChoice]);
+    Check(manualSnapshot.Version==2&&manualSnapshot.Quotes.Length==0&&manualSnapshot.Overrides.SequenceEqual(new[]{manualChoice}),"internal version two manual stores only required evidence");
+    var manualSaved=extStore.SaveInternal(manualSnapshot);
+    var manualLoaded=extReopen.LoadInternal(manualSaved.Id,"customer-B");
+    Check(manualLoaded.Overrides.SequenceEqual(manualSnapshot.Overrides)&&manualLoaded.Replay().Rates.Single().Yen==1452.5m,"internal manual exact SQLite replay");
+    var manualBook=ReferenceReports.BuildInternal(manualLoaded);
+    Check(manualBook.Pages.Skip(1).SelectMany(x=>x.Rows).Any(row=>row[1].Contains("145.25")&&row[1].Contains(manualChoice.Evidence)),"internal manual report evidence");
+    Reject(()=>extStore.SaveInternal(manualSnapshot with {Overrides=[]}),"internal removed manual evidence rejected");
+    Reject(()=>extStore.SaveInternal(manualSnapshot with {Version=1}),"legacy version cannot contain overrides");
+    Check(moveSnapshot.Version==1&&moveSnapshot.Overrides.Length==0&&moveSnapshot.Replay().Rates.Single().Yen==1490,"legacy internal snapshot remains replayable");
+
 }finally{if(Directory.Exists(externalStoreDir))Directory.Delete(externalStoreDir,true);}
 
 var bondRows=new NativeTrade[]{
