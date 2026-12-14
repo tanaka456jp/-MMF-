@@ -497,17 +497,23 @@ try
     var moveLoaded=extReopen.LoadInternal(moveSaved.Id,"customer-A");
     Check(moveLoaded.Bases.SequenceEqual(moveSnapshot.Bases)&&moveLoaded.Rates.SequenceEqual(moveSnapshot.Rates)&&moveLoaded.Details.SequenceEqual(moveSnapshot.Details)&&moveLoaded.Replay().History.Result.Specific==new Opening(60,60,7200),"internal exact persisted FX and transfer replay");
     var moveBook=ReferenceReports.BuildInternal(moveLoaded);
-    Check(moveBook.Pages.Count==3&&moveBook.Pages[0].Rows.Single(x=>x[0]=="期末円貨取得費")[2]=="7200"&&moveBook.Pages[0].Headers.SequenceEqual(new[]{"項目","一般口座","特定口座"}),"internal report account separated summary");
+    Check(moveBook.Pages.Count==2&&moveBook.Pages[1].Rows.Length==2&&moveBook.Pages[0].Rows.Single(x=>x[0]=="期末円貨取得費")[2]=="7200"&&moveBook.Pages[0].Headers.SequenceEqual(new[]{"項目","一般口座","特定口座"}),"internal report account separated summary");
     Check(moveBook.Pages[1].Rows[0][1].Contains("為替再換算なし")&&moveBook.Pages[1].Rows[0][2].Contains("損益 —")&&moveBook.Pages[1].Rows[0][3].Contains("confirmed internal basis"),"internal report transfer provenance no realized gain");
-    Check(moveBook.Pages[2].Rows[0][1].Contains("TTB 149")&&moveBook.Pages[2].Rows[0][1].Contains("円貨 1490")&&moveBook.Pages[2].Rows[0][1].Contains("MURC年次公表値"),"internal report exact public FX evidence");
+    Check(moveBook.Pages[1].Rows[1][1].Contains("TTB 149")&&moveBook.Pages[1].Rows[1][1].Contains("円貨 1490")&&moveBook.Pages[1].Rows[1][1].Contains("MURC年次公表値"),"internal report exact public FX evidence");
     using(var stream=new MemoryStream())
     {
         ReferenceReports.WriteExcel(moveBook,stream);stream.Position=0;
         using var wb=new XLWorkbook(stream);
-        Check(wb.Worksheets.Count==3&&wb.Worksheets.All(ws=>ws.PageSetup.PaperSize==XLPaperSize.A4Paper&&ws.PageSetup.PageOrientation==XLPageOrientation.Portrait),"internal report A4 Excel all pages");
-        Check(wb.Worksheets.SelectMany(ws=>ws.CellsUsed()).All(c=>!c.HasFormula)&&wb.Worksheet("P003").Cell("B6").GetString()==moveBook.Pages[2].Rows[0][1],"internal Excel exact literal data");
+        Check(wb.Worksheets.Count==2&&wb.Worksheets.All(ws=>ws.PageSetup.PaperSize==XLPaperSize.A4Paper&&ws.PageSetup.PageOrientation==XLPageOrientation.Portrait),"internal report A4 Excel all pages");
+        Check(wb.Worksheets.SelectMany(ws=>ws.CellsUsed()).All(c=>!c.HasFormula)&&wb.Worksheet("P002").Cell("B7").GetString()==moveBook.Pages[1].Rows[1][1],"internal Excel exact literal data");
     }
     Reject(()=>ReferenceReports.BuildInternal(moveLoaded with {Details=[]}),"internal report rejects inconsistent replay");
+    var longMove=InternalSnapshot.Capture("customer-A",missingInternalYen with {Rows=missingInternalYen.Rows.Select(t=>t.Kind=="売"?t with {Source=new string('証',125)}:t).ToArray()},
+        "X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40,BasisEvidence=new string('根',100)}],
+        [new(internalFxDay,"USD",151,149,150)],true);
+    var longBook=ReferenceReports.BuildInternal(longMove);
+    Check(longBook.Pages.Count==3&&longBook.Pages.Skip(1).SelectMany(x=>x.Rows).Count()==2&&longBook.Pages[1].Rows[0][3].Contains(new string('根',100))&&longBook.Pages[2].Rows[0][3].Contains(new string('証',125)),"internal report adaptive split retains long evidence");
+    using(var stream=new MemoryStream()){ReferenceReports.WriteExcel(longBook,stream);Check(stream.Length>0,"internal adaptive long evidence Excel");}
     Check(extReopen.History().Count==3&&extReopen.History().Single(x=>x.Id==moveSaved.Id).Category=="内部移管","unified history retains existing categories");
     Reject(()=>extReopen.LoadInternal(moveSaved.Id,"customer-B"),"internal customer mismatch rejected");
     Reject(()=>extStore.SaveInternal(moveSnapshot with {Details=[]}),"internal changed calculation rejected");
