@@ -751,6 +751,18 @@ try
     var readiness=AcceptanceReadiness.Read(e2ePath);
     Check(readiness.Count(x=>x.Ordinary)==4&&readiness.Where(x=>x.Ordinary).All(x=>x.OpeningMinimum==0&&x.OpeningMaximum==0),"readiness explicit zero opening account ranges");
     Check(readiness.Any(x=>x.Currency=="USD"&&x.Account=="一般口座"&&x.PublicFxRequired>0)&&readiness.Any(x=>x.Currency=="USD"&&x.Account=="特定口座"&&x.SpecificYenMissing>0),"readiness FX and strict specific evidence separated");
+    var evidenceFile=Path.Combine(e2eDir,"private-evidence.xlsx");
+    AcceptanceReadiness.ExportLocal(e2ePath,evidenceFile);
+    using(var evidenceBook=new ClosedXML.Excel.XLWorkbook(evidenceFile))
+    {
+        var evidenceSheet=evidenceBook.Worksheet(1);
+        Check(evidenceSheet.Cell(4,11).GetString()=="確認済期首数量"&&evidenceSheet.Cell(5,11).IsEmpty()&&evidenceSheet.Cell(5,12).IsEmpty()&&evidenceSheet.Cell(5,13).IsEmpty(),"local checklist leaves unverified evidence blank");
+        Check(evidenceSheet.Cell(5,1).GetString()==readiness[0].Security&&!evidenceSheet.Cell(5,1).HasFormula,"local checklist preserves source identity as text");
+    }
+    var evidenceBytes=File.ReadAllBytes(evidenceFile);
+    Reject(()=>AcceptanceReadiness.ExportLocal(e2ePath,evidenceFile),"local checklist refuses overwrite");
+    Reject(()=>AcceptanceReadiness.ExportLocal(e2ePath,e2ePath),"local checklist refuses source overwrite");
+    Check(File.ReadAllBytes(evidenceFile).SequenceEqual(evidenceBytes)&&System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(e2ePath)).SequenceEqual(beforeE2e),"local checklist output and original protected");
     var readinessAnonymous=AcceptanceReadiness.Anonymous(readiness);
     Check(readinessAnonymous.Steps.Any(x=>x.Check=="READINESS_LIST"&&x.Status=="PASS")&&!readinessAnonymous.Text.Contains("Synthetic")&&readinessAnonymous.Steps.Any(x=>x.Check=="TAX_ACCEPTANCE"&&x.Status=="NOT_RUN"),"readiness anonymous output never approves tax");
     Reject(()=>AcceptanceReadiness.Build(new Preview([],["invalid"])),"readiness refuses unresolved source");
