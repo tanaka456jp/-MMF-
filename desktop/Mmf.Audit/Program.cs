@@ -73,6 +73,11 @@ try
     AcceptanceResult result;
     if(args.Length is 2 or 3 && args[0]=="--readiness")
         result=AcceptanceReadiness.Anonymous(AcceptanceReadiness.Read(args[1],args.Length==3?args[2]:null));
+    else if(args.Length is 3 or 4 && args[0]=="--readiness-local-xlsx")
+    {
+        AcceptanceReadiness.ExportLocal(args[2],args[1],args.Length==4?args[3]:null);
+        result=new AcceptanceResult([new("LOCAL_EVIDENCE_CHECKLIST","PASS"),new("TAX_ACCEPTANCE","NOT_RUN")]);
+    }
     else if(args.Length is 3 or 4 && args[0]=="--disk-dir")
         result=OfflineAudit.Run(args[2],args.Length==4?args[3]:null,args[1]);
     else if(args.Length is 2 or 3 && args[0]=="--fx-public")
@@ -88,7 +93,7 @@ try
         result=OfflineAudit.Run(args[0],args.Length==2?args[1]:null);
     else
     {
-        Console.Error.WriteLine("Usage: Mmf.Audit ledger.xlsx [request.zip] OR --fx-dir directory ledger.xlsx [request.zip] OR --fx-public ledger.xlsx [request.zip] OR --readiness ledger.xlsx [request.zip] OR --disk-dir private-local-directory ledger.xlsx [request.zip] OR --fx-disk-dir public-fx-directory private-local-directory ledger.xlsx [request.zip]");
+        Console.Error.WriteLine("Usage: Mmf.Audit ledger.xlsx [request.zip] OR --fx-dir directory ledger.xlsx [request.zip] OR --fx-public ledger.xlsx [request.zip] OR --readiness ledger.xlsx [request.zip] OR --readiness-local-xlsx private-output.xlsx ledger.xlsx [request.zip] OR --disk-dir private-local-directory ledger.xlsx [request.zip] OR --fx-disk-dir public-fx-directory private-local-directory ledger.xlsx [request.zip]");
         return 2;
     }
     Console.WriteLine(result.Text);
