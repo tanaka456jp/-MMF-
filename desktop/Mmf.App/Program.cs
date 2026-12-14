@@ -356,7 +356,7 @@ public sealed class MainWindow : Window
         var panel=new StackPanel();
         panel.Children.Add(new TextBlock {Text=p.CheckComplete?$"独立数量照合：{p.Checks.Count} 件一致（受渡日・銘柄合計、残高記載なしはゼロ）":$"独立数量照合：要確認 {p.CheckIssues.Count} 件。",Foreground=p.CheckComplete?Brushes.DarkGreen:Brushes.DarkRed,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)});
         if(p.CheckIssues.Count>0)panel.Children.Add(new ListBox{ItemsSource=p.CheckIssues,MaxHeight=120});
-        panel.Children.Add(new TextBlock {Text="原本の情報を表示しています。通常取引のみの対象銘柄は参考計算候補にできます。円建ての外部入出庫は銘柄選択後に確認入力できます。内部移管・分割・償還は未統合です。NISA・未対応外貨商品も対象外です。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)});
+        panel.Children.Add(new TextBlock {Text="原本の情報を表示しています。通常取引のみの対象銘柄は参考計算候補にできます。円建ての外部入出庫は銘柄選択後に確認入力できます。一意に照合できる内部移管は確認入力できます。分割などの未対応取引は別途確認が必要です。NISA・未対応外貨商品も対象外です。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)});
         var list=Grid(p.Securities,("銘柄コード","Code"),("銘柄名","Name"),("取引件数","TradeCount"),("期首数量","Opening"),("期末数量","Closing"));
         list.SelectionMode=DataGridSelectionMode.Single;
         panel.Children.Add(new TextBlock{Text="銘柄を選択すると明細を絞り込めます。",Margin=new Thickness(0,0,0,6)});
@@ -389,8 +389,11 @@ public sealed class MainWindow : Window
         content.Content=panel;
         Action("参考計算できる銘柄を選ぶ",()=>NativeCandidates(p),true);
         if(p.CheckComplete&&p.CheckIssues.Count==0)AddReadinessAction(()=>NativeStep(p));
+        var internalMove=Action("選択銘柄の内部移管を確認する",()=>{if(list.SelectedItem is NativeSecurity s)InternalInput(p,s.Code);});internalMove.IsEnabled=false;
+        list.SelectionChanged+=(_,_)=>internalMove.IsEnabled=list.SelectedItem is NativeSecurity s&&p.CheckComplete&&
+            transferReview.Pairs.Any(x=>x.Code==s.Code)&&transferReview.Legs.Where(x=>x.Code==s.Code).All(x=>x.Status=="候補あり・未確定");
         var external=Action("選択銘柄の外部入出庫を確認する",()=>{if(list.SelectedItem is NativeSecurity s)ExternalInput(p,s.Code);});external.IsEnabled=false;
-        list.SelectionChanged+=(_,_)=>external.IsEnabled=list.SelectedItem is NativeSecurity s && p.CheckComplete && p.Rows.Any(t=>t.Code==s.Code&&(t.Kind is "お預り" or "お引出し")) && p.Rows.Where(t=>t.Code==s.Code).All(t=>t.Currency=="JPY");
+        list.SelectionChanged+=(_,_)=>external.IsEnabled=list.SelectedItem is NativeSecurity s && p.CheckComplete && transferReview.Legs.Any(x=>x.Code==s.Code)&&transferReview.Legs.Where(x=>x.Code==s.Code).All(x=>x.Status=="反対口座の対応明細なし") && p.Rows.Where(t=>t.Code==s.Code).All(t=>t.Currency=="JPY");
         var bond=Action("選択銘柄の外国債券を確認する",()=>{if(list.SelectedItem is NativeSecurity s)BondInput(p,s.Code);});bond.IsEnabled=false;
         list.SelectionChanged+=(_,_)=>bond.IsEnabled=list.SelectedItem is NativeSecurity s && p.CheckComplete && !s.Name.Contains("MMF",StringComparison.OrdinalIgnoreCase) && p.Rows.Any(t=>t.Code==s.Code) && p.Rows.Where(t=>t.Code==s.Code).All(t=>MurcAnnual.SupportedCurrencies.Contains(t.Currency));
         Action("別の台帳を選ぶ",Choose);Action("最初に戻る",Home);
@@ -442,6 +445,72 @@ public sealed class MainWindow : Window
             catch(Exception ex) when(ex is System.IO.InvalidDataException or ArgumentException or OverflowException){error.Text=ex.Message;}
         },true);
         Action("原本確認へ戻る",()=>NativeStep(p));Action("最初に戻る",Home);
+    }
+
+    void InternalInput(NativePreview p,string code,Opening? previousGeneral=null,Opening? previousSpecific=null,IReadOnlyList<InternalBasis>? previous=null)
+    {
+        var security=p.Securities.Single(x=>x.Code==code);
+        var rows=p.Rows.Where(x=>x.Code==code).ToArray();
+        var review=TransferReviewService.Assess(p);
+        var pairs=review.Pairs.Where(x=>x.Code==code).ToArray();
+        var legs=review.Legs.Where(x=>x.Code==code).ToArray();
+        bool jpy=rows.All(x=>x.Currency=="JPY");
+        Frame(4,"内部移管の取得費を確認する",security.Name+" / 全収録期間・参考計算。移管元と移管先の同一所有者・引継ぎの適否を資料で確認してください。外貨取引は確認済み円貨額が必要です。");
+        var panel=new StackPanel();content.Content=panel;
+        panel.Children.Add(Grid(pairs,("移管日候補","Settlement"),("移管元","From"),("移管先","To"),("数量","Quantity"),("出庫行","OutRow"),("入庫行","InRow")));
+        panel.Children.Add(Grid(rows,("原本行","Row"),("約定日","TradeDate"),("受渡日","SettlementDate"),("区分","Kind"),("口座","Account"),("外貨額","ForeignAmount"),("円貨額","YenAmount"),("出典","Source"),("頁","Page")));
+        TextBox Field(StackPanel parent,string label,string value="")
+        {
+            var col=new StackPanel{Margin=new Thickness(0,4,10,4)};
+            col.Children.Add(new TextBlock{Text=label,TextWrapping=TextWrapping.Wrap});
+            var box=new TextBox{Text=value,Width=170,MaxLength=500};col.Children.Add(box);parent.Children.Add(col);return box;
+        }
+        string F(decimal? n)=>n?.ToString(System.Globalization.CultureInfo.InvariantCulture)??"";
+        decimal Num(TextBox b)=>decimal.TryParse(b.Text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var n)?n:throw new System.IO.InvalidDataException("数量・取得費を数値で入力してください。");
+        panel.Children.Add(new TextBlock{Text="原本期首合計数量："+security.Opening,FontWeight=FontWeights.Bold,Margin=new Thickness(0,12,0,0)});
+        (TextBox Q,TextBox Fx,TextBox Y) OpeningFields(string account,Opening? old)
+        {
+            panel.Children.Add(new TextBlock{Text=account,FontWeight=FontWeights.Bold});
+            var line=new StackPanel{Orientation=Orientation.Horizontal};panel.Children.Add(line);
+            var q=Field(line,"期首数量",F(old?.Quantity));
+            var y=Field(line,"期首円貨取得費",F(old?.YenCost));
+            var fx=jpy?y:Field(line,"期首外貨取得費",F(old?.ForeignCost));
+            return (q,fx,y);
+        }
+        var g=OpeningFields("一般口座",previousGeneral);var s=OpeningFields("特定口座",previousSpecific);
+        var inputs=pairs.Select(pair=>{
+            var old=previous?.SingleOrDefault(x=>x.OutRow==pair.OutRow&&x.InRow==pair.InRow);
+            panel.Children.Add(new TextBlock{Text=pair.Settlement+" / "+pair.From+" → "+pair.To+" / 数量 "+pair.Quantity,FontWeight=FontWeights.Bold,Margin=new Thickness(0,12,0,0)});
+            var line=new StackPanel{Orientation=Orientation.Horizontal};panel.Children.Add(line);
+            var yen=Field(line,"確認済み引継円貨取得費",F(old?.YenCost));
+            var fx=jpy?yen:Field(line,"確認済み引継外貨取得費",F(old?.ForeignCost));
+            var evidence=Field(panel,"取得費・同一所有者の根拠資料",old?.BasisEvidence??"");evidence.Width=400;
+            return (Pair:pair,Yen:yen,Fx:fx,Evidence:evidence);
+        }).ToArray();
+        var confirm=new CheckBox{Content=new TextBlock{Text="同一所有者・取得費引継ぎの適否、移管日、全明細の金額・手数料・取引順を根拠資料で確認しました",TextWrapping=TextWrapping.Wrap},Margin=new Thickness(0,12,0,0)};
+        panel.Children.Add(confirm);
+        var error=new TextBlock{Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap};panel.Children.Add(error);
+        Action("確認済み内部移管を参考計算する",()=>{
+            try
+            {
+                var general=new Opening(Num(g.Q),Num(g.Fx),Num(g.Y));var specific=new Opening(Num(s.Q),Num(s.Fx),Num(s.Y));
+                var bases=inputs.Select(x=>new InternalBasis(x.Pair.OutRow,x.Pair.InRow,x.Pair.Settlement??throw new System.IO.InvalidDataException("移管日不明"),Num(x.Fx),Num(x.Yen),x.Evidence.Text.Trim())).ToArray();
+                var result=InternalHistory.Run(p,code,general,specific,bases,confirm.IsChecked==true);
+                InternalResults(result,()=>InternalInput(p,code,general,specific,bases));
+            }
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException or ArgumentException){error.Text=ex.Message;}
+        },true).IsEnabled=p.CheckComplete&&pairs.Length>0&&legs.All(x=>x.Status=="候補あり・未確定");
+        Action("原本確認へ戻る",()=>NativeStep(p));Action("最初に戻る",Home);
+    }
+    void InternalResults(ExternalHistoryResult result,Action back)
+    {
+        Frame(5,"内部移管を含む参考計算結果","申告不可 / "+result.Key.Name+" / "+result.Start+" ～ "+result.End+"。原本数量照合済み。保存・印刷には未対応です。");
+        var panel=new StackPanel();content.Content=panel;
+        panel.Children.Add(Grid(new[]{new {Account="一般口座",result.Result.General.Quantity,result.Result.General.ForeignCost,result.Result.General.YenCost},new {Account="特定口座",result.Result.Specific.Quantity,result.Result.Specific.ForeignCost,result.Result.Specific.YenCost}},
+            ("口座","Account"),("期末数量","Quantity"),("外貨取得費","ForeignCost"),("円貨取得費","YenCost")));
+        panel.Children.Add(Grid(result.Result.Details.Select(x=>new {x.Event.Date,x.Event.Sequence,Kind=x.Event is TransferEvent t?(t.From==Account.General?"一般 → 特定":"特定 → 一般"):((OrdinaryEvent)x.Event).Trade.KindName,General=x.General.Quantity,GeneralCost=x.General.YenCost,Specific=x.Specific.Quantity,SpecificCost=x.Specific.YenCost,x.SaleCost,x.Gain,x.Event.Evidence}).ToArray(),
+            ("日付","Date"),("原本行","Sequence"),("区分","Kind"),("一般数量","General"),("一般簿価","GeneralCost"),("特定数量","Specific"),("特定簿価","SpecificCost"),("売却取得費","SaleCost"),("参考損益","Gain"),("根拠","Evidence")));
+        Action("確認入力へ戻る",back,true);Action("最初に戻る",Home);
     }
 
     void ExternalInput(NativePreview p,string code,ExternalSnapshot? previous=null)
