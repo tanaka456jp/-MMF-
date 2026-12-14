@@ -5,8 +5,8 @@ namespace Mmf.Core;
 // consideration, applicable FX policy, or tax treatment. No ledger data leaves this process.
 public static class OfflineFxAudit
 {
-    public static AcceptanceResult Run(string path,string directory,string? requestZip=null)=>
-        RunCore(path,requestZip,year=>MurcAnnual.ReadFile(directory,year));
+    public static AcceptanceResult Run(string path,string directory,string? requestZip=null,string? diskDirectory=null)=>
+        RunCore(path,requestZip,year=>MurcAnnual.ReadFile(directory,year),diskDirectory:diskDirectory);
     // Call on a background thread. Only a public annual URL is requested;
     // no ledger identifier, date within a year, quantity or amount is transmitted.
     public static AcceptanceResult RunPublic(string path,HttpClient client,string? requestZip=null,CancellationToken cancellationToken=default)
@@ -22,7 +22,7 @@ public static class OfflineFxAudit
         },budget.Token,true);
     }
     static AcceptanceResult RunCore(string path,string? requestZip,Func<int,IReadOnlyList<FxQuote>> load,
-        CancellationToken cancellationToken=default,bool online=false)
+        CancellationToken cancellationToken=default,bool online=false,string? diskDirectory=null)
     {
         var steps=new List<AcceptanceStep>();
         void Add(string check,string status)=>steps.Add(new(check,status));
@@ -50,7 +50,7 @@ public static class OfflineFxAudit
                 if(rows.Length==0)
                 {
                     Add("FX_ANNUAL_FILES","NOT_RUN");Add("FX_PUBLIC_COVERAGE","NOT_RUN");
-                    Add("FX_EXACT_DAY_DIRECTION_AMOUNT","NOT_RUN");Add("FX_EXPLICIT_ZERO_OPENING_DRY_RUN","NOT_RUN");Add("FX_INDEPENDENT_AVERAGE_ROWS","NOT_RUN");Add("FX_SQLITE_MEMORY_ROUND_TRIP","NOT_RUN");
+                    Add("FX_EXACT_DAY_DIRECTION_AMOUNT","NOT_RUN");Add("FX_EXPLICIT_ZERO_OPENING_DRY_RUN","NOT_RUN");Add("FX_INDEPENDENT_AVERAGE_ROWS","NOT_RUN");Add("FX_SQLITE_MEMORY_ROUND_TRIP","NOT_RUN");Add("FX_REAL_VALUE_EXCEL_MEMORY","NOT_RUN");Add("FX_REAL_SQLITE_SAVE","NOT_RUN");
                 }
                 else
                 {
@@ -80,7 +80,7 @@ public static class OfflineFxAudit
                     return rate is >0&&x.Rate==rate&&x.Yen==t.ForeignAmount*rate&&x.Issue==null&&x.Type==(t.Kind==Kind.Sell?FxType.TTB:FxType.TTS);
                 });
                 Add("FX_EXACT_DAY_DIRECTION_AMOUNT",State(consistent));
-                int tried=0,passed=0,independentPassed=0,sqlitePassed=0;
+                int tried=0,passed=0,independentPassed=0,sqlitePassed=0,diskPassed=0,reportPassed=0;
                 foreach(var preview in prepared)
                 foreach(var key in Scope.Keys(preview).Where(k=>k.Currency!="JPY"))
                 {
@@ -117,8 +117,11 @@ public static class OfflineFxAudit
                             {
                                 var snapshot=WorkSnapshot.Capture("LOCAL-AUDIT",preview,selection,openings,quotes,new Dictionary<(string,int),FxOverride>());
                                 if(WorkStore.VerifyMemoryRoundTrip(snapshot))sqlitePassed++;
+                                var book=ReferenceReports.Build(snapshot.CustomerCode,snapshot.Start,snapshot.End,snapshot.Replay());
+                                if(OfflineAudit.CheckExcel(book))reportPassed++;
+                                if(diskDirectory!=null&&OfflineAudit.VerifyDiskRoundTrip(snapshot,diskDirectory))diskPassed++;
                             }
-                            catch(Exception ex) when(ex is Microsoft.Data.Sqlite.SqliteException or InvalidDataException or IOException or ArgumentException or InvalidOperationException or OverflowException or System.Text.Json.JsonException){}
+                            catch(Exception ex) when(ex is Microsoft.Data.Sqlite.SqliteException or InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or InvalidOperationException or OverflowException or System.Text.Json.JsonException){}
                         }
                     }
                     catch(Exception ex) when(ex is InvalidDataException or ArgumentException or InvalidOperationException or OverflowException){}
@@ -126,6 +129,8 @@ public static class OfflineFxAudit
                 Add("FX_EXPLICIT_ZERO_OPENING_DRY_RUN",tried==0?"NOT_RUN":State(tried==passed));
                 Add("FX_INDEPENDENT_AVERAGE_ROWS",passed==0?"NOT_RUN":State(independentPassed==passed));
                 Add("FX_SQLITE_MEMORY_ROUND_TRIP",passed==0?"NOT_RUN":State(sqlitePassed==passed));
+                Add("FX_REAL_VALUE_EXCEL_MEMORY",passed==0?"NOT_RUN":State(reportPassed==passed));
+                Add("FX_REAL_SQLITE_SAVE",diskDirectory==null||passed==0?"NOT_RUN":State(diskPassed==passed));
                 }
             }
             finally{Add("ORIGINAL_UNCHANGED",State(before.SequenceEqual(Hash())));}
