@@ -24,7 +24,7 @@ public static class OfflineAudit
     }
     // Validate a private real-value report and persisted snapshot representation
     // entirely in memory. This is not a test of the on-disk SQLite database or PDF.
-    static bool CheckExcel(ReportBook book)
+    internal static bool CheckExcel(ReportBook book)
     {
         using var stream=new MemoryStream();
         ReferenceReports.WriteExcel(book,stream);
@@ -47,7 +47,7 @@ public static class OfflineAudit
     }
     // Explicitly opt-in only. The caller must select a private, nonsynchronised local folder.
     // Never use the production database. A fresh directory is removed on normal completion.
-    static bool VerifyDiskRoundTrip(WorkSnapshot snapshot,string directory)
+    internal static bool VerifyDiskRoundTrip(WorkSnapshot snapshot,string directory)
     {
         var root=Path.GetFullPath(directory);
         if(!Directory.Exists(root))throw new DirectoryNotFoundException("Private audit directory must already exist.");
