@@ -447,7 +447,7 @@ public sealed class MainWindow : Window
         Action("原本確認へ戻る",()=>NativeStep(p));Action("最初に戻る",Home);
     }
 
-    void InternalInput(NativePreview p,string code,Opening? previousGeneral=null,Opening? previousSpecific=null,IReadOnlyList<InternalBasis>? previous=null,IReadOnlyList<FxQuote>? previousQuotes=null)
+    void InternalInput(NativePreview p,string code,Opening? previousGeneral=null,Opening? previousSpecific=null,IReadOnlyList<InternalBasis>? previous=null,IReadOnlyList<FxQuote>? previousQuotes=null,string? previousCustomer=null)
     {
         var security=p.Securities.Single(x=>x.Code==code);
         var rows=p.Rows.Where(x=>x.Code==code).ToArray();
@@ -543,16 +543,16 @@ public sealed class MainWindow : Window
                 var bases=inputs.Select(x=>new InternalBasis(x.Pair.OutRow,x.Pair.InRow,x.Pair.Settlement??throw new System.IO.InvalidDataException("移管日不明"),Num(x.Fx),Num(x.Yen),x.Evidence.Text.Trim())).ToArray();
                 if(!loaded)throw new System.IO.InvalidDataException(yearsIssue??"必要年の公表為替を取得してください。");
                 var result=InternalHistory.RunWithFx(p,code,general,specific,bases,confirm.IsChecked==true,new FxTable(quotes));
-                InternalResults(result,()=>InternalInput(p,code,general,specific,bases,quotes));
+                InternalResults(result,p,code,general,specific,bases,quotes,previousCustomer);
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException or ArgumentException){error.Text=ex.Message;}
         },true).IsEnabled=p.CheckComplete&&pairs.Length>0&&legs.All(x=>x.Status=="候補あり・未確定");
         Action("原本確認へ戻る",()=>NativeStep(p));Action("最初に戻る",Home);
     }
-    void InternalResults(InternalFxResult calculation,Action back)
+    void InternalResults(InternalFxResult calculation,NativePreview p,string code,Opening general,Opening specific,IReadOnlyList<InternalBasis> bases,IReadOnlyList<FxQuote> quotes,string? existingCustomer=null)
     {
         var result=calculation.History;
-        Frame(5,"内部移管を含む参考計算結果","申告不可 / "+result.Key.Name+" / "+result.Start+" ～ "+result.End+"。原本数量照合済み。保存・印刷には未対応です。");
+        Frame(5,"内部移管を含む参考計算結果","申告不可 / "+result.Key.Name+" / "+result.Start+" ～ "+result.End+"。原本数量照合済み。顧客別保存に対応。印刷は未対応です。");
         var panel=new StackPanel();content.Content=panel;
         panel.Children.Add(Grid(new[]{new {Account="一般口座",result.Result.General.Quantity,result.Result.General.ForeignCost,result.Result.General.YenCost},new {Account="特定口座",result.Result.Specific.Quantity,result.Result.Specific.ForeignCost,result.Result.Specific.YenCost}},
             ("口座","Account"),("期末数量","Quantity"),("外貨取得費","ForeignCost"),("円貨取得費","YenCost")));
@@ -563,7 +563,23 @@ public sealed class MainWindow : Window
             panel.Children.Add(new TextBlock{Text="適用為替・円貨額の根拠（参考計算）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,12,0,0)});
             panel.Children.Add(Grid(calculation.Rates,("原本行","Trade.Row"),("約定日","Trade.Date"),("通貨","Trade.Currency"),("区分","Type"),("レート","Rate"),("円貨額","Yen"),("出典","Source")));
         }
-        Action("確認入力へ戻る",back,true);Action("最初に戻る",Home);
+        var customer=new TextBox{Text=existingCustomer??"",MaxLength=80,IsReadOnly=existingCustomer!=null,Width=240,HorizontalAlignment=HorizontalAlignment.Left};
+        panel.Children.Add(new TextBlock{Text="顧客識別コード（ローカル保存・暗号化なし）",Margin=new Thickness(0,12,0,0)});
+        panel.Children.Add(customer);
+        var status=new TextBlock{TextWrapping=TextWrapping.Wrap};panel.Children.Add(status);
+        Action("顧客別に保存する",async ()=>{
+            actions.IsEnabled=false;
+            try
+            {
+                var name=WorkSnapshot.Customer(customer.Text);
+                var saved=await Task.Run(()=>workStore.SaveInternal(InternalSnapshot.Capture(name,p,code,general,specific,bases,quotes,true)));
+                customer.Text=saved.CustomerCode;customer.IsReadOnly=true;status.Text="新しい内部移管履歴を保存しました。";
+            }
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or UnauthorizedAccessException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="保存できませんでした。顧客コード・保存先・入力を確認してください。";}
+            finally{actions.IsEnabled=true;}
+        },true);
+        Action("確認入力へ戻る",()=>InternalInput(p,code,general,specific,bases,quotes,customer.IsReadOnly?customer.Text:existingCustomer));
+        Action("最初に戻る",Home);
     }
 
     void ExternalInput(NativePreview p,string code,ExternalSnapshot? previous=null)
@@ -968,7 +984,7 @@ public sealed class MainWindow : Window
 
     async void SavedList()
     {
-        Frame(1,"保存履歴を開く","通常・債券と外部入出庫を一つの一覧から選べます。顧客・種類・期間を確認して復元してください。");
+        Frame(1,"保存履歴を開く","通常・債券と外部入出庫・内部移管を一つの一覧から選べます。顧客・種類・期間を確認して復元してください。");
         try
         {
             var items=await Task.Run(()=>workStore.History());
@@ -985,6 +1001,11 @@ public sealed class MainWindow : Window
                 Frame(1,"保存履歴を復元しています","保存データの整合性と再計算結果を確認しています。");
                 try
                 {
+                    if(item.Internal)
+                    {
+                        var move=await Task.Run(()=>workStore.LoadInternal(item.Id,item.CustomerCode));
+                        InternalResults(move.Replay(),move.Preview,move.Code,move.General,move.Specific,move.Bases,move.Quotes,move.CustomerCode);return;
+                    }
                     if(item.Special){var ext=await Task.Run(()=>workStore.LoadExternal(item.Id,item.CustomerCode));ExternalResults(ext,item.Id);return;}
                     var snapshot=await Task.Run(()=>workStore.Load(item.Id,item.CustomerCode));
                     var result=snapshot.Replay();
