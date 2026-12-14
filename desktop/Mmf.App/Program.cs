@@ -45,6 +45,7 @@ public sealed class MainWindow : Window
     FxTable? currentFx;
     string fxNotice="";
     string? requestZip;
+    string? loadedLedgerPath,loadedLedgerZip;
     string customerCode="";
     FxQuote[] savedQuotes=[];
     readonly WorkStore workStore=new(WorkStore.DefaultPath);
@@ -76,7 +77,7 @@ public sealed class MainWindow : Window
     }
     void Home()
     {
-        preview=null; demo=false; selection=null; openings.Clear(); requestZip=null; fxOverrides.Clear(); currentFx=null; fxNotice=""; customerCode=""; savedQuotes=[]; savedWorkId=null; continuationParent=null;basisCarry=[]; savedWork=null;
+        preview=null; demo=false; selection=null; openings.Clear(); requestZip=null; loadedLedgerPath=null; loadedLedgerZip=null; fxOverrides.Clear(); currentFx=null; fxNotice=""; customerCode=""; savedQuotes=[]; savedWorkId=null; continuationParent=null;basisCarry=[]; savedWork=null;
         Frame(1,"何から始めますか？","新規計算は取引台帳を選び、継続作業は保存履歴を開きます。台帳がない場合はChatGPT依頼ZIPを作成できます。");
         content.Content=new TextBlock { Text="対応：共通台帳規格1.0、旧MMF形式 .xlsx、全銘柄形式（通常取引の参考計算候補）\n通常売買・確認済み円建て外部入出庫・外国債券の参考計算、ローカル保存、A4帳票に対応。申告用の確定計算ではありません。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
         Action("取引台帳を選ぶ",Choose,true); Action("ChatGPTで取引台帳を作成する",RequestPack); Action("サンプルで操作を試す",()=>{ demo=true; preview=new(Demo.Trades(),[]); ScopeStep(); });
@@ -121,7 +122,7 @@ public sealed class MainWindow : Window
                 if(mode==3)
                 {
                     var checklist=await Task.Run(()=>AcceptanceReadiness.Read(open.FileName,zip));
-                    ReadinessScreen(checklist);return;
+                    ReadinessScreen(checklist,open.FileName,zip,AcceptanceScreen);return;
                 }
                 var result=await Task.Run(()=>{
                     if(mode==1)
@@ -144,7 +145,7 @@ public sealed class MainWindow : Window
         Action("匿名の検証結果をコピー",()=>{if(latest!=null)Clipboard.SetText(latest.Text);});
         Action("最初に戻る",Home);
     }
-    void ReadinessScreen(IReadOnlyList<ReadinessItem> items)
+    void ReadinessScreen(IReadOnlyList<ReadinessItem> items,string? sourcePath,string? zip,Action back)
     {
         Frame(2,"計算前に必要な資料","銘柄・口座ごとの必要資料を確認します。数量範囲は取引順から求めた参考範囲です。口座配分・取得費・税務上の適用為替は確定していません。この一覧は端末内だけで表示します。");
         var panel=new StackPanel();content.Content=panel;
@@ -164,8 +165,24 @@ public sealed class MainWindow : Window
             panel.Children.Add(new TextBlock{Text="通常計算候補外（別途確認・特殊取引対応が必要）",TextWrapping=TextWrapping.Wrap});
             panel.Children.Add(Grid(items.Where(x=>!x.Ordinary).ToArray(),("銘柄","Security"),("取引件数","Trades"),("理由","NextAction")));
         }
+        var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,0)};
+        panel.Children.Add(status);
+        if(sourcePath!=null)
+            Action("期首資料確認表をExcel保存",async ()=>{
+                if(MessageBox.Show("顧客情報を含む確認表です。同期・共有されない安全なローカルフォルダへ保存してください。申告用ではありません。","ローカル保存の確認",MessageBoxButton.OKCancel,MessageBoxImage.Warning)!=MessageBoxResult.OK)return;
+                var dialog=new SaveFileDialog{Title="期首資料確認表を保存",Filter="Excel (*.xlsx)|*.xlsx",FileName="期首資料確認表.xlsx",AddExtension=true,DefaultExt=".xlsx",OverwritePrompt=false};
+                if(dialog.ShowDialog(this)!=true)return;
+                actions.IsEnabled=false;
+                try
+                {
+                    await Task.Run(()=>AcceptanceReadiness.ExportLocal(sourcePath,dialog.FileName,zip));
+                    status.Text="確認表を保存しました。根拠資料を確認し、空欄を記入してください。計算結果には反映していません。";
+                }
+                catch(Exception){status.Text="保存できませんでした。既存ファイルは上書きしません。未使用のファイル名と保存先を確認してください。";}
+                finally{actions.IsEnabled=true;}
+            },true);
         Action("匿名の検証結果をコピー",()=>Clipboard.SetText(AcceptanceReadiness.Anonymous(items).Text));
-        Action("ローカル検証へ戻る",AcceptanceScreen,true);
+        Action("前の画面に戻る",back);
         Action("最初に戻る",Home);
     }
     void SavedAcceptance(Guid id,string customer,bool external,Action back)
@@ -327,6 +344,7 @@ public sealed class MainWindow : Window
                 localZip=zipDialog.FileName;
                 p=await Task.Run(()=>LedgerReader.Read(dialog.FileName,RequestReference.Read(localZip)));
             }
+            loadedLedgerPath=dialog.FileName;loadedLedgerZip=localZip;
             preview=p; demo=false; selection=null; openings.Clear(); fxOverrides.Clear(); currentFx=null; fxNotice=""; customerCode=""; savedQuotes=[]; savedWorkId=null; continuationParent=null;basisCarry=[]; savedWork=null; if(p.Native is NativePreview native) NativeStep(native); else ScopeStep();
         }
         catch { Frame(1,"取引台帳を読み込めませんでした","対応形式やファイルの状態を確認して、再度選択してください。原本は変更していません。"); Action("取引台帳を選び直す",Home,true); }
@@ -370,6 +388,7 @@ public sealed class MainWindow : Window
         reset.Click+=(_,_)=>list.SelectedItem=null;panel.Children.Add(reset);
         content.Content=panel;
         Action("参考計算できる銘柄を選ぶ",()=>NativeCandidates(p),true);
+        if(p.CheckComplete&&p.CheckIssues.Count==0)AddReadinessAction(()=>NativeStep(p));
         var external=Action("選択銘柄の外部入出庫を確認する",()=>{if(list.SelectedItem is NativeSecurity s)ExternalInput(p,s.Code);});external.IsEnabled=false;
         list.SelectionChanged+=(_,_)=>external.IsEnabled=list.SelectedItem is NativeSecurity s && p.CheckComplete && p.Rows.Any(t=>t.Code==s.Code&&(t.Kind is "お預り" or "お引出し")) && p.Rows.Where(t=>t.Code==s.Code).All(t=>t.Currency=="JPY");
         var bond=Action("選択銘柄の外国債券を確認する",()=>{if(list.SelectedItem is NativeSecurity s)BondInput(p,s.Code);});bond.IsEnabled=false;
@@ -554,6 +573,24 @@ public sealed class MainWindow : Window
         content.Content=stack;
         if(p.Issues.Count==0) Action("期首残高の入力へ",OpeningStep,true);
         Action("対象選択に戻る",ScopeStep);
+        if(p.Issues.Count==0)AddReadinessAction(Review);
+    }
+    // Show the full imported ledger checklist, not the currently selected date range.
+    // Back preserves the selection and does not confirm or alter opening values.
+    void AddReadinessAction(Action back)
+    {
+        var path=loadedLedgerPath;var zip=loadedLedgerZip;
+        if(path==null||demo)return;
+        Action("全収録期間の期首資料を確認",async ()=>{
+            actions.IsEnabled=false;
+            try
+            {
+                var items=await Task.Run(()=>AcceptanceReadiness.Read(path,zip));
+                ReadinessScreen(items,path,zip,back);
+            }
+            catch(Exception){MessageBox.Show("確認表を作成できません。原本台帳を確認してください。","資料確認");}
+            finally{actions.IsEnabled=true;}
+        });
     }
     void OpeningStep()
     {
@@ -1107,6 +1144,11 @@ public sealed class MainWindow : Window
         var returned=(StackPanel)content.Content;
         if(returned.Children.OfType<TextBox>().Single().Text!="synthetic-ui"||returned.Children.OfType<DataGrid>().First().SelectedItem is not AccountSummary chosen||chosen.Key!=fixtureResult.Accounts[0].Key)
             throw new InvalidOperationException("report navigation state");
+        var readiness=AcceptanceReadiness.Build(preview!);
+        ReadinessScreen(readiness,"synthetic.xlsx",null,Home);
+        if(step!=2||actions.Children.OfType<Button>().Count(b=>b.Content.ToString()=="期首資料確認表をExcel保存")!=1)
+            throw new InvalidOperationException("readiness export entry");
+        ClickLabel("前の画面に戻る");if(step!=1)throw new InvalidOperationException("readiness back");
         Home();
 
     }
