@@ -1427,6 +1427,22 @@ try
     Check(restoredE2e.OpeningEvidence.SequenceEqual(completed),"opening evidence SQLite round trip");
     var e2eUnits=storeE2e.CustomerGeneralUnitOptions("synthetic-e2e");
     Check(e2eUnits.Length==2&&e2eUnits.Single(x=>x.Currency=="USD").Quote==100&&e2eUnits.Single(x=>x.Currency=="JPY").Unit==null,"customer units ordinary multi-security snapshot distinct product quotes");
+    var usdChoice=e2eUnits.Single(x=>x.Currency=="USD");
+    var jpyChoice=e2eUnits.Single(x=>x.Currency=="JPY");
+    var uniqueDay=usdChoice.AsOf!.Value;
+    Check(WorkStore.UniqueCustomerUnitChoices(e2eUnits,uniqueDay).SequenceEqual(new[]{usdChoice.Choice}),"customer units bulk selection unique ready history");
+    Check(WorkStore.UniqueCustomerUnitChoices([usdChoice,usdChoice with {Choice=usdChoice.Choice with {Reference=new(Guid.NewGuid(),SpecialHistoryKind.Ordinary),Ready=false}}],uniqueDay).Length==0,"customer units bulk selection refuses alternate incomplete history");
+    Check(WorkStore.UniqueCustomerUnitChoices([usdChoice,usdChoice with {Choice=usdChoice.Choice with {Key=new("Renamed security","USD"),AsOf=null}}],uniqueDay).Length==0,"customer units bulk selection refuses duplicate native code");
+    var nativeEvidence=restoredE2e.Preview.NativeEvidence!;
+    var alteredChecks=nativeEvidence.Source.Checks.Select(x=>x.Code=="A"?x with {Prior=x.Prior+1,Closing=x.Closing+1,ReportedPrior=x.ReportedPrior+1,ReportedClosing=x.ReportedClosing+1}:x).ToArray();
+    var changedNative=nativeEvidence.Source with {Checks=alteredChecks};
+    var changedPreview=NativeCalculation.Prepare(changedNative,["A","B"],true);
+    var changedWork=WorkSnapshot.Capture("synthetic-unit-checkpoint",changedPreview,Scope.Select(changedPreview,selectedE2e.Start,selectedE2e.End,selectedE2e.Keys),openE2e,quotesE2e,overridesE2e)
+        .WithBasis(aGeneral.Key,new(BasisProfile.GeneralMmf,100,2),true);
+    storeE2e.Save(changedWork);
+    var changedUnits=storeE2e.CustomerGeneralUnitOptions("synthetic-unit-checkpoint");
+    Check(changedUnits.Single(x=>x.Currency=="USD").AsOf==null&&!changedUnits.Single(x=>x.Currency=="USD").Choice.Ready,"customer units independently reject self-consistent but incorrect native checkpoint");
+
 
     var bookE2e=ReferenceReports.Build(restoredE2e.CustomerCode,restoredE2e.Start,restoredE2e.End,restoredE2e.Replay());
     var xlsxE2e=Path.Combine(e2eDir,"report.xlsx");ReferenceReports.SaveExcel(bookE2e,xlsxE2e);
