@@ -45,6 +45,22 @@ public static class ReferenceReports
         if(pages.Count is <1 or >500)throw new InvalidDataException("帳票は1～500ページの範囲で銘柄を選択してください。");
         return new(WorkSnapshot.Customer(customer),period,mode,pages);
     }
+    internal static ReportBook BuildCustomerGeneralUnits(string customer,DateOnly asOf,CustomerUnitRow[] rows)
+    {
+        if(rows.Length is <1 or >100||rows.Any(x=>x.AsOf!=asOf||!x.Choice.Ready||x.YenCost==null||x.Quote==null||x.Decimals==null))
+            throw new InvalidDataException("基準日の確認済み一般口座比較を選択してください。");
+        var pages=new List<ReportPage>();
+        foreach(var chunk in rows.Chunk(4))
+            pages.Add(new("選択銘柄・一般口座円貨取得単価一覧","基準日 "+Day(asOf),"銘柄別通貨","一般口座のみ・選択履歴の参考比較（全保有銘柄の網羅性は別途確認）",
+                ["銘柄・通貨","数量・円貨取得費","円貨単価・基準数量","商品別規則・履歴ID"],
+                chunk.Select(x=>new[]{
+                    x.Security+"\n"+x.Currency,
+                    "数量 "+N(x.Quantity)+"\n円貨 "+N(x.YenCost),
+                    N(x.Unit)+" 円\n基準数量 "+x.Quote+"\n小数 "+x.Decimals+" 桁",
+                    x.Status+"\n"+x.Choice.Reference.Kind+"\n"+x.Choice.Reference.Id.ToString("D")
+                }).ToArray()));
+        return Book(customer,Day(asOf),"一般口座・選択銘柄の取得単価参考一覧",pages);
+    }
     public static ReportBook Build(string customer,DateOnly start,DateOnly end,ReferenceResult result,SecurityKey? selected=null)
     {
         var accounts=result.Accounts.Where(a=>selected==null||a.Key.Security==selected).ToArray();
