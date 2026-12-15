@@ -9,6 +9,13 @@ public record InternalSnapshot(int Version,string CustomerCode,NativePreview Pre
     InternalBasis[] Bases,FxQuote[] Quotes,InternalStoredRow[] Details,FxResolution[] Rates,Opening ClosingGeneral,Opening ClosingSpecific)
 {
     public InternalRateOverride[] Overrides {get;init;}=[];
+    public SpecialGeneralComparison? GeneralComparison {get;init;}
+    public InternalSnapshot WithGeneralComparison(BasisRule rule)
+    {
+        var result=SpecialGeneralBasis.Calculate(this,rule);
+        var snapshot=this with {Version=5,GeneralComparison=result};
+        _=snapshot.Replay();return snapshot;
+    }
     public InternalGroupBasis[] GroupBases {get;init;}=[];
     public ExternalBasis[] ExternalBases {get;init;}=[];
     static InternalStoredRow[] Rows(InternalFxResult x)=>x.History.Result.Details.Select(d=>new InternalStoredRow(d.Event.Date,d.Event.Sequence,d.Event.Evidence,d.General,d.Specific,d.SaleCost,d.Gain)).ToArray();
@@ -26,10 +33,11 @@ public record InternalSnapshot(int Version,string CustomerCode,NativePreview Pre
     }
     public InternalFxResult Replay()
     {
-        if(Version is not (1 or 2 or 3 or 4)||Overrides==null||GroupBases==null||ExternalBases==null||(Version<4&&ExternalBases.Length!=0)||(Version==4&&ExternalBases.Length==0)||(Version==1&&Overrides.Length!=0)||(Version<3&&GroupBases.Length!=0)||(Version==3&&GroupBases.Length==0)||WorkSnapshot.Customer(CustomerCode)!=CustomerCode)throw new InvalidDataException("内部移管保存規格が不正です。");
+        if(Version is not (1 or 2 or 3 or 4 or 5)||(Version==5)!=(GeneralComparison!=null)||Overrides==null||GroupBases==null||ExternalBases==null||(Version<4&&ExternalBases.Length!=0)||(Version==4&&ExternalBases.Length==0)||(Version==1&&Overrides.Length!=0)||(Version<3&&GroupBases.Length!=0)||(Version==3&&GroupBases.Length==0)||WorkSnapshot.Customer(CustomerCode)!=CustomerCode)throw new InvalidDataException("内部移管保存規格が不正です。");
         var x=InternalHistory.RunWithFx(Preview,Code,General,Specific,Bases,true,new FxTable(Quotes),Overrides,GroupBases,ExternalBases);
         if(!Rows(x).SequenceEqual(Details)||!x.Rates.SequenceEqual(Rates)||x.History.Result.General!=ClosingGeneral||x.History.Result.Specific!=ClosingSpecific)
             throw new InvalidDataException("内部移管保存結果と再計算が一致しません。");
+        if(GeneralComparison!=null)SpecialGeneralBasis.Verify(GeneralComparison,SpecialGeneralBasis.CalculateVerified(this,x,GeneralComparison.Rule));
         return x;
     }
 }
