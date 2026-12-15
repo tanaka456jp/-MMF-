@@ -617,6 +617,48 @@ public sealed class MainWindow : Window
         Action("原本確認へ戻る",()=>NativeStep(p));Action("最初に戻る",Home);
     }
 
+    record TransferSheetField(TransferEvidenceTarget Target,TextBox Fx,TextBox Yen,TextBox Basis,TextBox? Other);
+    void AddTransferSheetTools(StackPanel panel,NativePreview p,string code,Func<TransferSheetField[]> fields,CheckBox confirm,TextBlock error)
+    {
+        var export=new Button{Content="選択銘柄の移管資料確認表をExcel保存",Padding=new Thickness(8),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,8,0,4)};
+        var import=new Button{Content="記入済み移管資料確認表を読み込む",Padding=new Thickness(8),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,4,0,4)};
+        panel.Children.Add(export);panel.Children.Add(import);
+        export.Click+=(_,_)=>{
+            if(MessageBox.Show(this,"顧客情報を含む確認表です。非共有・非同期のローカルフォルダへ保存してください。","ローカル保存",MessageBoxButton.OKCancel,MessageBoxImage.Warning)!=MessageBoxResult.OK)return;
+            var dialog=new SaveFileDialog{Filter="Excel (*.xlsx)|*.xlsx",FileName="選択銘柄の移管資料確認表.xlsx",AddExtension=true,DefaultExt=".xlsx",OverwritePrompt=false};
+            if(dialog.ShowDialog(this)!=true)return;
+            try{TransferEvidenceSheet.Export(p,code,fields().Select(x=>x.Target).ToArray(),dialog.FileName);error.Text="I～L列を文字列で記入し、同じ原本と組合せで読み込んでください。";}
+            catch(Exception ex) when(ex is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or OverflowException){error.Text="確認表を保存できません："+ex.Message;}
+        };
+        import.Click+=(_,_)=>{
+            var dialog=new OpenFileDialog{Filter="Excel (*.xlsx)|*.xlsx",CheckFileExists=true};
+            if(dialog.ShowDialog(this)!=true)return;
+            try
+            {
+                var current=fields();
+                var verified=TransferEvidenceSheet.Read(p,code,current.Select(x=>x.Target).ToArray(),dialog.FileName);
+                bool Compatible(TextBox box,decimal value)=>string.IsNullOrWhiteSpace(box.Text)||
+                    decimal.TryParse(box.Text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var entered)&&entered==value;
+                bool TextCompatible(TextBox? box,string value)=>box==null?value=="":string.IsNullOrWhiteSpace(box.Text)||box.Text.Trim()==value;
+                for(int i=0;i<current.Length;i++)
+                {
+                    var x=current[i];var v=verified[i];
+                    if(!Compatible(x.Fx,v.ForeignCost)||!Compatible(x.Yen,v.YenCost)||!TextCompatible(x.Basis,v.BasisEvidence)||!TextCompatible(x.Other,v.CounterpartyEvidence))
+                        throw new System.IO.InvalidDataException("入力済みの値と確認表が異なります。既存入力は変更していません。");
+                }
+                for(int i=0;i<current.Length;i++)
+                {
+                    var x=current[i];var v=verified[i];
+                    x.Fx.Text=v.ForeignCost.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    x.Yen.Text=v.YenCost.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    x.Basis.Text=v.BasisEvidence;if(x.Other!=null)x.Other.Text=v.CounterpartyEvidence;
+                }
+                confirm.IsChecked=false;error.Text="移管取得費と根拠を反映しました。原本と確認欄を再確認してください。";
+            }
+            catch(Exception ex) when(ex is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or OverflowException or System.IO.FileFormatException){error.Text="確認表を読み込めません："+ex.Message;}
+        };
+    }
+
     void InternalInput(NativePreview p,string code,Opening? previousGeneral=null,Opening? previousSpecific=null,IReadOnlyList<InternalBasis>? previous=null,IReadOnlyList<FxQuote>? previousQuotes=null,string? previousCustomer=null,IReadOnlyList<InternalRateOverride>? previousOverrides=null,IReadOnlyList<InternalGroupBasis>? previousGroups=null,IReadOnlyList<ExternalBasis>? previousExternal=null)
     {
         var security=p.Securities.Single(x=>x.Code==code);
@@ -809,6 +851,9 @@ public sealed class MainWindow : Window
                 await Load(folder.FolderName);
             };
         }
+        AddTransferSheetTools(panel,p,code,()=>inputs.Select(x=>new TransferSheetField(new("内部",[x.Pair.OutRow],[x.Pair.InRow],x.Pair.Settlement??throw new System.IO.InvalidDataException("移管日不明")),x.Fx,x.Yen,x.Evidence,null))
+            .Concat(groupFields.Select(x=>new TransferSheetField(new("手動",x.Out,x.In,x.Day),x.Fx,x.Yen,x.Evidence,null)))
+            .Concat(externalFields.Select(x=>new TransferSheetField(new("外部",x.Leg.Kind=="お引出し"?[x.Leg.Row]:[],x.Leg.Kind=="お預り"?[x.Leg.Row]:[],x.Leg.Settlement??throw new System.IO.InvalidDataException("移管日不明")),x.Fx,x.Yen,x.Basis,x.Other))).ToArray(),confirm,error);
         Action("確認済み内部移管を参考計算する",()=>{
             try
             {
@@ -1057,6 +1102,7 @@ public sealed class MainWindow : Window
                 };
             }
         }
+        AddTransferSheetTools(panel,p,code,()=>fields.Select(x=>new TransferSheetField(new("外部",x.Leg.Kind=="お引出し"?[x.Leg.Row]:[],x.Leg.Kind=="お預り"?[x.Leg.Row]:[],x.Leg.Settlement??throw new System.IO.InvalidDataException("移管日不明")),x.Foreign,x.Cost,x.Basis,x.Other)).ToArray(),confirm,error);
         Action("確認済みデータで参考計算する",()=>{
             try
             {
