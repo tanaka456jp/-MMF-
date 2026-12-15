@@ -138,6 +138,8 @@ public sealed partial class WorkStore
             cmd.ExecuteNonQuery();
             cmd.CommandText="CREATE TABLE IF NOT EXISTS internal_work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL); CREATE INDEX IF NOT EXISTS internal_work_customer ON internal_work(customer,saved_at);";
             cmd.ExecuteNonQuery();
+            cmd.CommandText="CREATE TABLE IF NOT EXISTS special_annual(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, end_day TEXT NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL); CREATE INDEX IF NOT EXISTS special_annual_customer ON special_annual(customer,saved_at);";
+            cmd.ExecuteNonQuery();
             transaction.Commit();
             return connection;
         }
