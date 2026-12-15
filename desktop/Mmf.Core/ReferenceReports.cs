@@ -135,7 +135,7 @@ public static class ReferenceReports
                     {label=(t.Incoming?"外部入庫":"外部出庫")+" / "+AccountName(t.Account);amount=result.Key.Currency=="JPY"?"数量 "+N(t.Quantity)+"\n引継簿価 "+N(t.YenCost):"数量 "+N(t.Quantity)+"\n引継外貨 "+N(t.ForeignCost)+"\n引継円貨 "+N(t.YenCost)+"\n為替再換算なし";evidence=t.LegEvidence+"\n取得費："+t.Evidence+"\n相手側："+t.CounterpartyEvidence;}
                     else if(e is OrdinaryEvent o)
                     {label=o.Trade.KindName+" / "+o.Trade.AccountName;amount="数量 "+N(o.Trade.Quantity)+"\n円貨 "+N(o.Trade.Yen);
-                        if(snapshot.Version==2){var fx=snapshot.Rates.Single(q=>q.Trade.Row==o.Trade.Row&&q.Trade.Source==o.Trade.Source);amount+="\n外貨 "+N(o.Trade.ForeignAmount)+"\n"+fx.Type+" "+N(fx.Rate)+"\n"+fx.Source;}
+                        if(snapshot.Version>=2){var fx=snapshot.Rates.Single(q=>q.Trade.Row==o.Trade.Row&&q.Trade.Source==o.Trade.Source);amount+="\n外貨 "+N(o.Trade.ForeignAmount)+"\n"+fx.Type+" "+N(fx.Rate)+"\n"+fx.Source;}
                         evidence=o.Evidence;}
                     else throw new InvalidDataException("未対応の帳票イベントです。");
                     return new[]{Day(e.Date)+"\n"+label+"\n行 "+e.Sequence,amount,"一般 "+N(x.General.Quantity)+" / "+N(x.General.YenCost)+(result.Key.Currency=="JPY"?"":"\n外貨簿価 "+N(x.General.ForeignCost))+"\n特定 "+N(x.Specific.Quantity)+" / "+N(x.Specific.YenCost)+(result.Key.Currency=="JPY"?"":"\n外貨簿価 "+N(x.Specific.ForeignCost))+"\n売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain),evidence};
