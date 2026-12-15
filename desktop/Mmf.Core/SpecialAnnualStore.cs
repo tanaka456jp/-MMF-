@@ -9,6 +9,15 @@ public record SpecialHistoryRef(Guid Id,SpecialHistoryKind Kind);
 public record SpecialAnnualLink(int Version,string CustomerCode,SpecialHistoryRef Previous,SpecialHistoryRef Next,SpecialGeneralAnnualPlan Plan);
 public record SavedSpecialAnnual(Guid Id,string CustomerCode,string SavedAt,string End);
 public record SpecialAnnualOption(SpecialHistoryRef Reference,string Label,bool CanBePrevious,bool CanBeNext);
+public record SpecialAnnualPair(SpecialHistoryRef Previous,SpecialHistoryRef Next);
+public record SpecialAnnualBatchItem(SpecialAnnualPair Pair,string Code,string Security,string Currency,SpecialGeneralAnnualPlan Plan)
+{
+    public decimal Quantity=>Plan.Comparison.Quantity;
+    public decimal YenCost=>Plan.Comparison.YenCost;
+    public decimal? Unit=>Plan.Comparison.ClosingUnit;
+    public int Quote=>Plan.Comparison.Rule.Quote;
+}
+
 public sealed partial class WorkStore
 {
     record SpecialSource(string Code,ExternalHistoryResult History,SpecialGeneralComparison? Comparison,InternalSnapshot? Internal,ExternalSnapshot? External,OrdinaryAnnualBridge? Ordinary=null);
@@ -62,17 +71,56 @@ public sealed partial class WorkStore
     {
         customer=WorkSnapshot.Customer(customer);
         var plan=PrepareSpecialAnnual(customer,previous,next);
+        using var db=Open();using var tx=db.BeginTransaction();
+        var item=InsertSpecialAnnual(db,tx,customer,previous,next,plan);
+        tx.Commit();return item;
+    }
+    static SavedSpecialAnnual InsertSpecialAnnual(SqliteConnection db,SqliteTransaction tx,string customer,SpecialHistoryRef previous,SpecialHistoryRef next,SpecialGeneralAnnualPlan plan)
+    {
         var link=new SpecialAnnualLink(1,customer,previous,next,plan);
         var payload=JsonSerializer.SerializeToUtf8Bytes(link);
         if(payload.Length>MaxPayload)throw new InvalidDataException("保存容量上限を超えています。");
         var end=plan.Comparison.Checkpoints[^1].AsOf.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
         var item=new SavedSpecialAnnual(Guid.NewGuid(),customer,DateTimeOffset.UtcNow.ToString("O",CultureInfo.InvariantCulture),end);
-        using var db=Open();using var tx=db.BeginTransaction();using var cmd=db.CreateCommand();cmd.Transaction=tx;
+        using var cmd=db.CreateCommand();cmd.Transaction=tx;
         cmd.CommandText="INSERT INTO special_annual(id,customer,saved_at,end_day,payload,digest) VALUES($id,$customer,$saved,$end,$data,$digest)";
         cmd.Parameters.AddWithValue("$id",item.Id.ToString("D"));cmd.Parameters.AddWithValue("$customer",customer);cmd.Parameters.AddWithValue("$saved",item.SavedAt);
         cmd.Parameters.AddWithValue("$end",end);cmd.Parameters.Add("$data",SqliteType.Blob).Value=payload;
-        cmd.Parameters.AddWithValue("$digest",Convert.ToHexString(SHA256.HashData(payload)));cmd.ExecuteNonQuery();tx.Commit();
+        cmd.Parameters.AddWithValue("$digest",Convert.ToHexString(SHA256.HashData(payload)));cmd.ExecuteNonQuery();
         return item;
+    }
+    public SpecialAnnualBatchItem[] PrepareSpecialAnnualBatch(string customer,IEnumerable<SpecialAnnualPair> pairs)
+    {
+        customer=WorkSnapshot.Customer(customer);
+        var input=pairs.Take(101).ToArray();
+        if(input.Length is <1 or >100||input.Any(x=>x==null)||
+            input.Select(x=>x.Previous).Distinct().Count()!=input.Length||input.Select(x=>x.Next).Distinct().Count()!=input.Length)
+            throw new InvalidDataException("1～100銘柄の重複しない前年・翌年履歴を選択してください。");
+        var items=new List<SpecialAnnualBatchItem>();var codes=new HashSet<string>(StringComparer.Ordinal);
+        foreach(var pair in input)
+        {
+            ValidateSpecialRef(pair.Previous,true);ValidateSpecialRef(pair.Next,false);
+            var prior=pair.Previous.Kind==SpecialHistoryKind.Annual
+                ?ReadAnnualSource(LoadSpecialAnnual(pair.Previous.Id,customer,99),customer)
+                :ReadSpecialSource(pair.Previous,customer);
+            var next=ReadSpecialSource(pair.Next,customer);
+            var plan=BuildSpecialAnnual(customer,prior,next);
+            if(!codes.Add(next.Code)||(items.Count>0&&items[0].Plan.Boundary!=plan.Boundary))
+                throw new InvalidDataException("同一銘柄の重複または異なる年度の混在があります。");
+            items.Add(new(pair,next.Code,next.History.Key.Name,next.History.Key.Currency,plan));
+        }
+        return items.ToArray();
+    }
+    public SavedSpecialAnnual[] SaveSpecialAnnualBatch(string customer,IEnumerable<SpecialAnnualPair> pairs,bool confirmed)
+    {
+        if(!confirmed)throw new InvalidDataException("全銘柄の引継根拠を確認してください。");
+        customer=WorkSnapshot.Customer(customer);
+        var items=PrepareSpecialAnnualBatch(customer,pairs);
+        // All validation precedes the transaction. If an insert fails, disposal
+        // rolls back every new link. Existing histories are never modified.
+        using var db=Open();using var tx=db.BeginTransaction();
+        var saved=items.Select(x=>InsertSpecialAnnual(db,tx,customer,x.Pair.Previous,x.Pair.Next,x.Plan)).ToArray();
+        tx.Commit();return saved;
     }
     SpecialSource ReadAnnualSource(SpecialAnnualLink link,string customer)
         =>ReadSpecialSource(link.Next,customer) with {Comparison=link.Plan.Comparison};
