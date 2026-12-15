@@ -182,15 +182,15 @@ public sealed class MainWindow : Window
         var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,0)};
         panel.Children.Add(status);
         if(sourcePath!=null)
-            Action("期首資料確認表をExcel保存",async ()=>{
+            Action("期首・移管資料確認表をExcel保存",async ()=>{
                 if(MessageBox.Show("顧客情報を含む確認表です。同期・共有されない安全なローカルフォルダへ保存してください。申告用ではありません。","ローカル保存の確認",MessageBoxButton.OKCancel,MessageBoxImage.Warning)!=MessageBoxResult.OK)return;
-                var dialog=new SaveFileDialog{Title="期首資料確認表を保存",Filter="Excel (*.xlsx)|*.xlsx",FileName="期首資料確認表.xlsx",AddExtension=true,DefaultExt=".xlsx",OverwritePrompt=false};
+                var dialog=new SaveFileDialog{Title="期首・移管資料確認表を保存",Filter="Excel (*.xlsx)|*.xlsx",FileName="期首・移管資料確認表.xlsx",AddExtension=true,DefaultExt=".xlsx",OverwritePrompt=false};
                 if(dialog.ShowDialog(this)!=true)return;
                 actions.IsEnabled=false;
                 try
                 {
                     await Task.Run(()=>AcceptanceReadiness.ExportLocal(sourcePath,dialog.FileName,zip));
-                    status.Text="確認表を保存しました。根拠資料を確認し、空欄を記入してください。計算結果には反映していません。";
+                    status.Text="確認表を保存しました。移管がある場合は内部移管候補・全入出庫明細・移管銘柄期首確認も含みます。根拠資料で確認して空欄を記入してください。計算結果には反映していません。";
                 }
                 catch(Exception){status.Text="保存できませんでした。既存ファイルは上書きしません。未使用のファイル名と保存先を確認してください。";}
                 finally{actions.IsEnabled=true;}
@@ -1348,7 +1348,7 @@ public sealed class MainWindow : Window
             throw new InvalidOperationException("report navigation state");
         var readiness=AcceptanceReadiness.Build(preview!);
         ReadinessScreen(readiness,"synthetic.xlsx",null,Home);
-        if(step!=2||actions.Children.OfType<Button>().Count(b=>b.Content.ToString()=="期首資料確認表をExcel保存")!=1)
+        if(step!=2||actions.Children.OfType<Button>().Count(b=>b.Content.ToString()=="期首・移管資料確認表をExcel保存")!=1)
             throw new InvalidOperationException("readiness export entry");
         ClickLabel("前の画面に戻る");if(step!=1)throw new InvalidOperationException("readiness back");
         var moveDay=new DateOnly(2025,7,1);
