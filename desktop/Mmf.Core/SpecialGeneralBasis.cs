@@ -26,6 +26,13 @@ public static class SpecialGeneralBasis
         var choices=snapshot.Overrides.ToDictionary(x=>x.Row,x=>new FxOverride(x.Type,x.Specified));
         return Run(snapshot.Preview,snapshot.Code,snapshot.General,snapshot.Specific,result,snapshot.Rates,snapshot.Quotes,choices,rule,carriedYen);
     }
+    internal static SpecialGeneralComparison CalculateOrdinary(WorkSnapshot snapshot,NativeProvenance native,string code,ExternalHistoryResult history,
+        Opening general,Opening specific,BasisRule rule,decimal? carriedYen=null)
+    {
+        var rates=snapshot.Result.Details.Select(x=>x.Fx).ToArray();
+        var choices=snapshot.Overrides.ToDictionary(x=>x.Row,x=>x.Value);
+        return Run(native.Source,code,general,specific,history,rates,snapshot.Quotes,choices,rule,carriedYen);
+    }
     internal static void Verify(SpecialGeneralComparison stored,SpecialGeneralComparison rebuilt)
     {
         if(stored.Rule!=rebuilt.Rule||stored.Quantity!=rebuilt.Quantity||stored.YenCost!=rebuilt.YenCost||stored.ClosingUnit!=rebuilt.ClosingUnit||
