@@ -1202,7 +1202,21 @@ try
     var diskAudit=OfflineFxAudit.Run(e2ePath,e2eDir,diskDirectory:diskAuditDir);
     Check(diskAudit.Steps.Any(s=>s.Check=="FX_REAL_SQLITE_SAVE"&&s.Status=="PASS")&&!Directory.EnumerateFileSystemEntries(diskAuditDir).Any(),"offline FX disk round trip and cleanup");
     Check(OfflineFxAudit.Run(e2ePath,e2eDir,diskDirectory:Path.Combine(diskAuditDir,"absent")).Steps.Any(s=>s.Check=="FX_REAL_SQLITE_SAVE"&&s.Status=="BLOCKED"),"offline FX disk unavailable blocked");
+    var fxCatalogPath=Path.Combine(e2eDir,"fx-catalog-zero.xlsx");
+    using(var wb=new XLWorkbook(e2ePath))
+    {
+        wb.Worksheet(NativeLedger.Holdings).Row(6).Delete();
+        wb.SaveAs(fxCatalogPath);
+    }
+    var fxCatalogHash=System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(fxCatalogPath));
+    var fxCatalog=OfflineFxAudit.Run(fxCatalogPath,e2eDir,diskDirectory:diskAuditDir);
+    bool FxCatalogStatus(string check,string status)=>fxCatalog.Steps.Any(x=>x.Check==check&&x.Status==status);
+    Check(FxCatalogStatus("FX_CATALOG_ZERO_DRY_RUN","PASS")&&FxCatalogStatus("FX_EXPLICIT_ZERO_OPENING_DRY_RUN","NOT_RUN"),"foreign catalog zero remains distinct from explicit holding");
+    Check(FxCatalogStatus("FX_INDEPENDENT_AVERAGE_ROWS","PASS")&&FxCatalogStatus("FX_REAL_VALUE_EXCEL_MEMORY","PASS")&&FxCatalogStatus("FX_SQLITE_MEMORY_ROUND_TRIP","PASS")&&FxCatalogStatus("FX_REAL_SQLITE_SAVE","PASS"),"foreign catalog zero technical end to end replay");
+    Check(FxCatalogStatus("OPENING_AND_AMOUNT_EVIDENCE","NOT_RUN")&&FxCatalogStatus("INDEPENDENT_VALUES_MATCH","NOT_RUN")&&FxCatalogStatus("TAX_ACCEPTANCE","NOT_RUN"),"foreign catalog zero never upgrades evidence");
+    Check(!Directory.EnumerateFileSystemEntries(diskAuditDir).Any()&&System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(fxCatalogPath)).SequenceEqual(fxCatalogHash),"foreign catalog zero cleans database and preserves original");
     RateFixture(false);
+    Check(OfflineFxAudit.Run(fxCatalogPath,e2eDir).Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="BLOCKED"),"foreign catalog zero cannot bypass missing exact-day FX");
     Check(OfflineFxAudit.Run(e2ePath,e2eDir).Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="BLOCKED"),"offline FX never substitutes previous day");
     var imported=LedgerReader.Read(e2ePath);
     Check(imported.Issues.Count==0&&imported.Native?.CheckComplete==true&&imported.Native.Checks.Count==2,"E2E native file import and independent quantities");
