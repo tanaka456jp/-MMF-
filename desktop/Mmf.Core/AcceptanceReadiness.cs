@@ -124,6 +124,15 @@ public static class AcceptanceReadiness
         int row=5;
         foreach(var p in review.Pairs.OrderBy(x=>x.Code).ThenBy(x=>x.Settlement).ThenBy(x=>x.OutRow))
             Write(pairs,row++,[p.Code,p.Out.Name,p.Out.Currency,Day(p.Settlement),Num(p.Quantity),p.From,p.To,p.OutRow.ToString(),p.InRow.ToString(),p.Out.Source,p.Out.Page,p.In.Source,p.In.Page,p.Status]);
+        if(review.Groups.Count>0||review.GroupSearchLimited)
+        {
+            var groups=wb.AddWorksheet("複数明細移管候補");
+            Heading(groups,["銘柄コード","銘柄","通貨","受渡日候補","一致数量","移管元","移管先","出庫行一覧","入庫行一覧","判定","確認済取得費（外貨）","確認済取得費（円）","根拠資料","確認"]);
+            if(review.GroupSearchLimited)groups.Cell(3,1).Value="候補探索上限に達しました。候補一覧は網羅的ではありません。";
+            row=5;
+            foreach(var g in review.Groups)
+                Write(groups,row++,[g.Code,g.Out[0].Name,g.Currency,Day(g.Settlement),Num(g.Quantity),g.From,g.To,g.OutRows,g.InRows,g.Status]);
+        }
         var legs=wb.AddWorksheet("全入出庫明細");
         Heading(legs,["銘柄コード","銘柄","通貨","原本行","口座","取引区分","約定日","受渡日","数量","原本外貨額","原本円貨額","原本資料","頁","照合状態","相手口座・保管先資料","確認済取得費（外貨）","確認済取得費（円）","確認事項"]);
         row=5;
