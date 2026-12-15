@@ -72,7 +72,8 @@ public static class AcceptanceReadiness
         if(File.Exists(outputPath))throw new InvalidDataException("既存ファイルを上書きしません。");
         byte[] Hash(){using var f=File.OpenRead(sourcePath);return System.Security.Cryptography.SHA256.HashData(f);}
         var before=Hash();
-        var items=Read(sourcePath,requestZip);
+        var source=LedgerReader.Read(sourcePath,requestZip==null?null:RequestReference.Read(requestZip));
+        var items=Build(source);
         using var wb=new ClosedXML.Excel.XLWorkbook();
         var sheet=wb.AddWorksheet("期首資料確認");
         sheet.Cell(1,1).Value="顧客情報を含むローカル確認用・申告用ではありません。外部送信禁止。";
@@ -91,6 +92,7 @@ public static class AcceptanceReadiness
         sheet.Columns(1,headings.Length).Width=20;
         sheet.Column(1).Width=40;sheet.Column(7).Width=38;sheet.Column(10).Width=65;
         sheet.Column(10).Style.Alignment.WrapText=true;
+        if(source.Native is NativePreview native)AddTransferSheets(wb,native);
         using var bytes=new MemoryStream();wb.SaveAs(bytes);
         if(!before.SequenceEqual(Hash()))throw new InvalidDataException("原本が変更されたため確認表を保存しません。");
         bool created=false;
@@ -100,6 +102,43 @@ public static class AcceptanceReadiness
             created=true;bytes.Position=0;bytes.CopyTo(output);
         }
         catch{if(created)File.Delete(outputPath);throw;}
+    }
+    static void AddTransferSheets(ClosedXML.Excel.XLWorkbook wb,NativePreview native)
+    {
+        var review=TransferReviewService.Assess(native);
+        if(review.Legs.Count==0)return;
+        void Heading(ClosedXML.Excel.IXLWorksheet ws,string[] columns)
+        {
+            ws.Cell(1,1).Value="顧客情報を含むローカル確認用・外部送信禁止・申告不可";
+            ws.Cell(2,1).Value="候補は未確定です。空欄の取得費・資料・確認欄を推測で埋めないでください。";
+            for(int i=0;i<columns.Length;i++)ws.Cell(4,i+1).Value=columns[i];
+            ws.Range(4,1,4,columns.Length).Style.Font.Bold=true;
+            ws.Columns(1,columns.Length).Width=20;ws.Column(2).Width=40;ws.SheetView.FreezeRows(4);
+        }
+        string Num(decimal? n)=>n?.ToString(System.Globalization.CultureInfo.InvariantCulture)??"";
+        string Day(DateOnly? d)=>d?.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture)??"";
+        void Write(ClosedXML.Excel.IXLWorksheet ws,int row,string[] values)
+        {for(int i=0;i<values.Length;i++)ws.Cell(row,i+1).Value=values[i];}
+        var pairs=wb.AddWorksheet("内部移管候補");
+        Heading(pairs,["銘柄コード","銘柄","通貨","受渡日候補","数量","移管元","移管先","出庫行","入庫行","出庫資料","出庫頁","入庫資料","入庫頁","判定","確認済移管日","確認済外貨取得費","確認済円貨取得費","取得費根拠資料","同一所有者・引継適否確認"]);
+        int row=5;
+        foreach(var p in review.Pairs.OrderBy(x=>x.Code).ThenBy(x=>x.Settlement).ThenBy(x=>x.OutRow))
+            Write(pairs,row++,[p.Code,p.Out.Name,p.Out.Currency,Day(p.Settlement),Num(p.Quantity),p.From,p.To,p.OutRow.ToString(),p.InRow.ToString(),p.Out.Source,p.Out.Page,p.In.Source,p.In.Page,p.Status]);
+        var legs=wb.AddWorksheet("全入出庫明細");
+        Heading(legs,["銘柄コード","銘柄","通貨","原本行","口座","取引区分","約定日","受渡日","数量","原本外貨額","原本円貨額","原本資料","頁","照合状態","相手口座・保管先資料","確認済取得費（外貨）","確認済取得費（円）","確認事項"]);
+        row=5;
+        foreach(var l in review.Legs.OrderBy(x=>x.Code).ThenBy(x=>x.Settlement).ThenBy(x=>x.Row))
+            Write(legs,row++,[l.Code,l.Trade.Name,l.Trade.Currency,l.Row.ToString(),l.Account,l.Kind,Day(l.Trade.TradeDate),Day(l.Settlement),Num(l.Quantity),Num(l.Trade.ForeignAmount),Num(l.Trade.YenAmount),l.Source,l.Page,l.Status]);
+        var openings=wb.AddWorksheet("移管銘柄期首確認");
+        Heading(openings,["銘柄コード","銘柄","通貨","原本期首合計数量","原本期末合計数量","口座","確認済期首数量","確認済外貨取得費","確認済円貨取得費","根拠資料"]);
+        row=5;
+        foreach(var code in review.Legs.Select(x=>x.Code).Distinct().Order())
+        {
+            var security=native.Securities.SingleOrDefault(x=>x.Code==code);
+            var currency=string.Join(" / ",native.Rows.Where(x=>x.Code==code).Select(x=>x.Currency).Distinct());
+            foreach(var account in new[]{"一般口座","特定口座"})
+                Write(openings,row++,[code,security?.Name??"",currency,Num(security?.Opening),Num(security?.Closing),account]);
+        }
     }
     // Only fixed labels; no names, quantities, amounts, dates, or counts.
     public static AcceptanceResult Anonymous(IReadOnlyList<ReadinessItem> items)
