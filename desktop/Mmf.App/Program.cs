@@ -560,10 +560,10 @@ public sealed class MainWindow : Window
                 transferReview.Legs.Any(i=>i.Code==s.Code&&i.Kind=="お預り"&&i.Account!=o.Account&&i.Settlement==o.Settlement&&i.Trade.Currency==o.Trade.Currency));
         var mixedMove=Action("選択銘柄の内部・外部移管を確認する",()=>{if(list.SelectedItem is NativeSecurity s)InternalInput(p,s.Code,previousExternal:[]);});mixedMove.IsEnabled=false;
         list.SelectionChanged+=(_,_)=>mixedMove.IsEnabled=list.SelectedItem is NativeSecurity s&&p.CheckComplete&&p.CheckIssues.Count==0&&
-            transferReview.Pairs.Any(x=>x.Code==s.Code)&&transferReview.Legs.Any(x=>x.Code==s.Code&&x.Status=="反対口座の対応明細なし")&&
-            transferReview.Legs.Where(x=>x.Code==s.Code).All(x=>x.Status is "候補あり・未確定" or "反対口座の対応明細なし");
+            transferReview.Pairs.Any(x=>x.Code==s.Code)&&transferReview.Legs.Any(x=>x.Code==s.Code&&TransferReviewService.ExternalEligible(x))&&
+            transferReview.Legs.Where(x=>x.Code==s.Code).All(x=>x.Status=="候補あり・未確定"||TransferReviewService.ExternalEligible(x));
         var external=Action("選択銘柄の外部入出庫を確認する",()=>{if(list.SelectedItem is NativeSecurity s)ExternalInput(p,s.Code);});external.IsEnabled=false;
-        list.SelectionChanged+=(_,_)=>external.IsEnabled=list.SelectedItem is NativeSecurity s && p.CheckComplete && transferReview.Legs.Any(x=>x.Code==s.Code)&&transferReview.Legs.Where(x=>x.Code==s.Code).All(x=>x.Status=="反対口座の対応明細なし") && p.Rows.Where(t=>t.Code==s.Code).Select(t=>t.Currency).Distinct().Count()==1 && p.Rows.Where(t=>t.Code==s.Code).All(t=>t.Currency=="JPY"||MurcAnnual.SupportedCurrencies.Contains(t.Currency));
+        list.SelectionChanged+=(_,_)=>external.IsEnabled=list.SelectedItem is NativeSecurity s && p.CheckComplete && transferReview.Legs.Any(x=>x.Code==s.Code)&&transferReview.Legs.Where(x=>x.Code==s.Code).All(TransferReviewService.ExternalEligible) && p.Rows.Where(t=>t.Code==s.Code).Select(t=>t.Currency).Distinct().Count()==1 && p.Rows.Where(t=>t.Code==s.Code).All(t=>t.Currency=="JPY"||MurcAnnual.SupportedCurrencies.Contains(t.Currency));
         var bond=Action("選択銘柄の外国債券を確認する",()=>{if(list.SelectedItem is NativeSecurity s)BondInput(p,s.Code);});bond.IsEnabled=false;
         list.SelectionChanged+=(_,_)=>bond.IsEnabled=list.SelectedItem is NativeSecurity s && p.CheckComplete && !s.Name.Contains("MMF",StringComparison.OrdinalIgnoreCase) && p.Rows.Any(t=>t.Code==s.Code) && p.Rows.Where(t=>t.Code==s.Code).All(t=>MurcAnnual.SupportedCurrencies.Contains(t.Currency));
         Action("別の台帳を選ぶ",Choose);Action("最初に戻る",Home);
@@ -700,7 +700,7 @@ public sealed class MainWindow : Window
             var evidence=Field(panel,"取得費・同一所有者の根拠資料",old?.BasisEvidence??"");evidence.Width=400;
             return (Pair:pair,Yen:yen,Fx:fx,Evidence:evidence);
         }).ToArray();
-        var externalFields=(mixed?legs.Where(x=>x.Status=="反対口座の対応明細なし"&&(!manual||previousExternal!.Any(b=>b.Row==x.Row))).ToArray():Array.Empty<TransferReviewRow>()).Select(l=>{
+        var externalFields=(mixed?legs.Where(x=>TransferReviewService.ExternalEligible(x)&&(!manual||previousExternal!.Any(b=>b.Row==x.Row))).ToArray():Array.Empty<TransferReviewRow>()).Select(l=>{
             var old=previousExternal?.SingleOrDefault(x=>x.Row==l.Row);
             panel.Children.Add(new TextBlock{Text="外部移管として確認する明細 "+l.Row+"行 / "+l.Kind+" / "+l.Account+" / "+l.Settlement+" / 数量 "+l.Quantity,FontWeight=FontWeights.Bold,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,0)});
             var line=new StackPanel{Orientation=Orientation.Horizontal};panel.Children.Add(line);
@@ -868,7 +868,7 @@ public sealed class MainWindow : Window
                 InternalResults(result,p,code,general,specific,bases,quotes,previousCustomer,overrides:choices,groups:manual?groups:null,external:mixed?ext:null);
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException or ArgumentException){error.Text=ex.Message;}
-        },true).IsEnabled=p.CheckComplete&&(manual?legs.Length>0:pairs.Length>0&&legs.All(x=>x.Status=="候補あり・未確定"||(mixed&&x.Status=="反対口座の対応明細なし")));
+        },true).IsEnabled=p.CheckComplete&&(manual?legs.Length>0:pairs.Length>0&&legs.All(x=>x.Status=="候補あり・未確定"||(mixed&&TransferReviewService.ExternalEligible(x))));
         Action("原本確認へ戻る",()=>NativeStep(p));Action("最初に戻る",Home);
     }
     void InternalResults(InternalFxResult calculation,NativePreview p,string code,Opening general,Opening specific,IReadOnlyList<InternalBasis> bases,IReadOnlyList<FxQuote> quotes,string? existingCustomer=null,string? draftCustomer=null,IReadOnlyList<InternalRateOverride>? overrides=null,IReadOnlyList<InternalGroupBasis>? groups=null,IReadOnlyList<ExternalBasis>? external=null,SpecialGeneralComparison? storedComparison=null)
@@ -1116,7 +1116,7 @@ public sealed class MainWindow : Window
                 ExternalResults(snapshot);
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException or ArgumentException){error.Text=ex.Message;}
-        },true).IsEnabled=p.CheckComplete&&p.CheckIssues.Count==0&&legs.Length>0&&legs.All(l=>l.Status=="反対口座の対応明細なし");
+        },true).IsEnabled=p.CheckComplete&&p.CheckIssues.Count==0&&legs.Length>0&&legs.All(TransferReviewService.ExternalEligible);
         Action("原本確認へ戻る",()=>NativeStep(p));Action("最初に戻る",Home);
     }
 
