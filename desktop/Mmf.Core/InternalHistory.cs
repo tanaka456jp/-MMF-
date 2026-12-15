@@ -3,6 +3,7 @@ namespace Mmf.Core;
 // Only same-owner, explicitly confirmed carryover basis. Not a tax determination.
 // Ordinary foreign trades use explicit ledger yen first, otherwise exact-day confirmed public FX.
 public record InternalBasis(int OutRow,int InRow,DateOnly Date,decimal ForeignCost,decimal YenCost,string BasisEvidence);
+public record InternalGroupBasis(int[] OutRows,int[] InRows,DateOnly Date,decimal ForeignCost,decimal YenCost,string BasisEvidence);
 public record InternalRateOverride(int Row,FxType Type,decimal? Specified,string Evidence);
 public record InternalFxResult(ExternalHistoryResult History,IReadOnlyList<FxResolution> Rates);
 public static class InternalHistory
@@ -27,7 +28,7 @@ public static class InternalHistory
         IEnumerable<InternalBasis> confirmedPairs,bool confirmed)=>
         RunWithFx(p,code,general,specific,confirmedPairs,confirmed,new FxTable([])).History;
     public static InternalFxResult RunWithFx(NativePreview p,string code,Opening general,Opening specific,
-        IEnumerable<InternalBasis> confirmedPairs,bool confirmed,FxTable table,IEnumerable<InternalRateOverride>? overrides=null)
+        IEnumerable<InternalBasis> confirmedPairs,bool confirmed,FxTable table,IEnumerable<InternalRateOverride>? overrides=null,IEnumerable<InternalGroupBasis>? confirmedGroups=null)
     {
         void Need(bool ok,string message){if(!ok)throw new InvalidDataException(message);}
         Need(confirmed&&p.CheckComplete&&p.CheckIssues.Count==0&&p.Checks.All(x=>x.Matches),
@@ -48,9 +49,18 @@ public static class InternalHistory
         var legs=rows.Where(x=>x.Kind is "お預り" or "お引出し").Select(x=>x.Row).ToHashSet();
         var candidates=TransferReviewService.Assess(p).Pairs.Where(x=>x.Code==code).ToArray();
         var input=confirmedPairs.ToArray();
-        var consumed=input.SelectMany(x=>new[]{x.OutRow,x.InRow}).ToArray();
+        var groups=(confirmedGroups??[]).ToArray();
+        Need(groups.All(x=>x.OutRows!=null&&x.InRows!=null&&x.OutRows.Length>0&&x.InRows.Length>0),"手動移管の原本行を確認してください。");
+        var consumed=input.SelectMany(x=>new[]{x.OutRow,x.InRow}).Concat(groups.SelectMany(x=>x.OutRows.Concat(x.InRows))).ToArray();
         Need(legs.Count>0&&consumed.Length==consumed.Distinct().Count()&&legs.SetEquals(consumed)&&
-            candidates.Length==input.Length,"すべての入出庫を一意の内部移管として確認してください。");
+            (groups.Length>0||candidates.Length==input.Length),"すべての入出庫を重複なく内部移管として確認してください。");
+        // A manually aggregated transfer is an atomic event. Do not assume
+        // ordering if its raw row interval interleaves with another transfer.
+        var spans=input.Select(x=>(x.Date,First:Math.Min(x.OutRow,x.InRow),Last:Math.Max(x.OutRow,x.InRow),Manual:false))
+            .Concat(groups.Select(x=>(x.Date,First:x.OutRows.Concat(x.InRows).Min(),Last:x.OutRows.Concat(x.InRows).Max(),Manual:true))).ToArray();
+        for(int a=0;a<spans.Length;a++)for(int b=a+1;b<spans.Length;b++)
+            if((spans[a].Manual||spans[b].Manual)&&spans[a].Date==spans[b].Date&&spans[a].First<=spans[b].Last&&spans[b].First<=spans[a].Last)
+                throw new InvalidDataException("同日移管の原本行順序が交錯しています。移管順序を別途確認してください。");
         var key=new SecurityKey(s.Name+" ["+s.Code+"]",currency);
         var events=new List<SecurityEvent>();var rates=new List<FxResolution>();
         foreach(var x in input)
@@ -61,6 +71,8 @@ public static class InternalHistory
                 "移管日と原本約定日の相違を確認してください。");
             events.Add(TransferReviewService.Confirm(p,x.OutRow,x.InRow,x.Date,Math.Min(x.OutRow,x.InRow),x.ForeignCost,x.YenCost,x.BasisEvidence,confirmed));
         }
+        foreach(var x in groups)
+            events.Add(TransferReviewService.ConfirmGroup(p,x.OutRows,x.InRows,x.Date,x.ForeignCost,x.YenCost,x.BasisEvidence,confirmed));
         foreach(var t in rows)
         {
             InvalidDataException Error(string msg)=>new($"{t.Row}行：{msg}");
@@ -68,7 +80,7 @@ public static class InternalHistory
             if(legs.Contains(t.Row))continue;
             if(t.TradeDate is not DateOnly day||day<=dates[0]||day>settlement)throw Error("約定日を確認");
             // Avoid inventing the order between a transfer and an unsettled trade.
-            if(input.Any(x=>x.Date>=day&&x.Date<=settlement))throw Error("移管日と約定・受渡期間が重複。別途確認");
+            if(spans.Any(x=>x.Date>=day&&x.Date<=settlement))throw Error("移管日と約定・受渡期間が重複。別途確認");
             var account=t.Account switch {"一般口座"=>Account.General,"特定口座"=>Account.Specific,_=>throw Error("未対応口座")};
             var kind=t.Kind switch {"買" or "買付" or "自動買付" or "定期買付"=>Kind.Buy,"再投資" or "累投"=>Kind.Reinvest,
                 "売" or "売付" or "売却" or "自動解約"=>Kind.Sell,_=>throw Error("未対応特殊取引")};
@@ -87,7 +99,7 @@ public static class InternalHistory
             rates.Add(resolved);
             events.Add(new OrdinaryEvent(day,t.Row,evidence,trade with {Yen=resolved.Yen}));
         }
-        Need(events.Count+input.Length==rows.Length,"未処理明細があります。");
+        Need(events.Count+consumed.Length-input.Length-groups.Length==rows.Length,"未処理明細があります。");
         // Independently reconcile every settlement checkpoint against raw rows,
         // not the tax/contract-date cost calculation.
         var checkpoints=p.Checks.Where(x=>x.Code==code).OrderBy(x=>x.Date).ToArray();
