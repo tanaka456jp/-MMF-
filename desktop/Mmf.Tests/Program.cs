@@ -432,6 +432,17 @@ var confirmedResult=SpecialCalculation.Run(eventKey,g0,s0,[confirmedTransfer]);
 Check(confirmedResult.General==new Opening(60,6800,6800) && confirmedResult.Specific==new Opening(60,7200,7200) &&
     confirmedResult.Details[0].Gain==null,"transfer confirmed candidate connects to special calculation");
 
+var delayedOpposite=transferFixture with {Rows=[outLeg,inLeg with {SettlementDate=transferDate.AddDays(1)}]};
+Check(TransferReviewService.Assess(delayedOpposite).Legs.All(x=>!TransferReviewService.ExternalEligible(x)),"unresolved cross-date opposite legs block external assumption");
+Reject(()=>TransferReviewService.ConfirmExternal(delayedOpposite,100,transferDate,100,4800,4800,"basis","counterparty",true),"cross-date external bypass rejected");
+var duplicateExternal=transferFixture with {Rows=[inLeg,inLeg with {Row=103}]};
+var duplicateReview=TransferReviewService.Assess(duplicateExternal);
+Check(duplicateReview.Pairs.Count==0&&duplicateReview.Legs.All(x=>x.Status=="外部候補・複数明細要確認"&&TransferReviewService.ExternalEligible(x)),"same-account duplicate external candidates require individual evidence");
+var duplicateIncoming=TransferReviewService.ConfirmExternal(duplicateExternal,103,transferDate,103,4800,4800,"separate basis document","separate custody document",true);
+Check(duplicateIncoming.Incoming&&duplicateIncoming.Account==Account.General&&duplicateIncoming.Quantity==40,"same-account duplicate separate confirmed leg");
+Reject(()=>TransferReviewService.ConfirmExternal(duplicateExternal,103,transferDate,103,4800,4800,"basis","",true),"duplicate external counterparty mandatory");
+var delayedDuplicate=duplicateExternal with {Rows=[..duplicateExternal.Rows,outLeg with {SettlementDate=transferDate.AddDays(1)}]};
+Check(TransferReviewService.Assess(delayedDuplicate).Legs.All(x=>!TransferReviewService.ExternalEligible(x)),"duplicate external blocked by possible opposite account on other day");
 var singleLeg=transferFixture with {Rows=[inLeg]};
 var externalIn=TransferReviewService.ConfirmExternal(singleLeg,101,transferDate,101,4800,4800,"basis record","outside custody statement",true);
 var extInResult=SpecialCalculation.Run(eventKey,g0,s0,[externalIn]);
