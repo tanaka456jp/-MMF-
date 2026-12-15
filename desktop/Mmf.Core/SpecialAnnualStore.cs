@@ -42,14 +42,19 @@ public sealed partial class WorkStore
             throw new InvalidDataException("年度引継ぎ期首と保存結果が一致しません。");
         SpecialGeneralBasis.Verify(stored.Comparison,rebuilt.Comparison);
     }
-    public SavedSpecialAnnual SaveSpecialAnnual(string customer,SpecialHistoryRef previous,SpecialHistoryRef next)
+    public SpecialGeneralAnnualPlan PrepareSpecialAnnual(string customer,SpecialHistoryRef previous,SpecialHistoryRef next)
     {
         customer=WorkSnapshot.Customer(customer);
         ValidateSpecialRef(previous,true);ValidateSpecialRef(next,false);
         var prior=previous.Kind==SpecialHistoryKind.Annual
-            ?ReadAnnualSource(LoadSpecialAnnual(previous.Id,customer),customer)
+            ?ReadAnnualSource(LoadSpecialAnnual(previous.Id,customer,99),customer)
             :ReadSpecialSource(previous,customer);
-        var plan=BuildSpecialAnnual(customer,prior,ReadSpecialSource(next,customer));
+        return BuildSpecialAnnual(customer,prior,ReadSpecialSource(next,customer));
+    }
+    public SavedSpecialAnnual SaveSpecialAnnual(string customer,SpecialHistoryRef previous,SpecialHistoryRef next)
+    {
+        customer=WorkSnapshot.Customer(customer);
+        var plan=PrepareSpecialAnnual(customer,previous,next);
         var link=new SpecialAnnualLink(1,customer,previous,next,plan);
         var payload=JsonSerializer.SerializeToUtf8Bytes(link);
         if(payload.Length>MaxPayload)throw new InvalidDataException("保存容量上限を超えています。");
@@ -72,13 +77,14 @@ public sealed partial class WorkStore
         while(reader.Read())list.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3)));
         return list;
     }
-    public SpecialAnnualLink LoadSpecialAnnual(Guid id,string customer)
+    public SpecialAnnualLink LoadSpecialAnnual(Guid id,string customer)=>LoadSpecialAnnual(id,customer,100);
+    SpecialAnnualLink LoadSpecialAnnual(Guid id,string customer,int maximum)
     {
         customer=WorkSnapshot.Customer(customer);
         var seen=new HashSet<Guid>();var chain=new List<SpecialAnnualLink>();
         for(var current=id;;)
         {
-            if(!seen.Add(current)||seen.Count>100)throw new InvalidDataException("年度引継ぎ履歴が循環または上限超過です。");
+            if(!seen.Add(current)||seen.Count>maximum)throw new InvalidDataException("年度引継ぎ履歴が循環または上限超過です。");
             var link=ReadSpecialAnnualOne(current,customer);chain.Add(link);
             if(link.Previous.Kind!=SpecialHistoryKind.Annual)break;
             current=link.Previous.Id;
@@ -92,6 +98,12 @@ public sealed partial class WorkStore
             prior=next with {Comparison=rebuilt.Comparison};
         }
         return chain[0];
+    }
+    public ReportBook BuildSpecialAnnualReport(Guid id,string customer)
+    {
+        var link=LoadSpecialAnnual(id,customer);
+        var next=ReadSpecialSource(link.Next,customer);
+        return ReferenceReports.BuildSpecialAnnual(link,next.History);
     }
     SpecialAnnualLink ReadSpecialAnnualOne(Guid id,string customer)
     {
