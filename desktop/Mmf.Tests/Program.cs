@@ -741,6 +741,39 @@ try
     Reject(()=>annualStore.PrepareSpecialAnnual("different",priorRef,ordinaryRef),"cross annual wrong customer rejected");
     Reject(()=>annualStore.PrepareSpecialAnnual("synthetic-mixed",priorRef,independentOrdinaryRef),"independent ordinary opening cannot replace carried amount");
     Reject(()=>annualStore.PrepareSpecialAnnual("synthetic-mixed",independentOrdinaryRef,new(thirdSaved.Id,SpecialHistoryKind.External)),"independent ordinary next reference opening mismatch");
+    NativePreview RenameBatchSecurity(NativePreview p)=>p with {
+        Securities=p.Securities.Select(x=>x with {Code="Y",Name="Synthetic second fund"}).ToArray(),
+        Rows=p.Rows.Select(x=>x with {Code="Y",Name="Synthetic second fund"}).ToArray(),
+        Holdings=p.Holdings.Select(x=>x with {Code="Y",Name="Synthetic second fund"}).ToArray(),
+        Checks=p.Checks.Select(x=>x with {Code="Y"}).ToArray()};
+    var secondPrior=InternalSnapshot.Capture("synthetic-mixed",RenameBatchSecurity(mixedNative),"Y",g0,s0,internalInputs,[],true,external:[mixedBasis]).WithGeneralComparison(mixedRule);
+    var secondNext=ExternalSnapshot.CaptureWithFx("synthetic-mixed",RenameBatchSecurity(nextSpecialNative),"Y",secondPrior.ClosingGeneral,secondPrior.ClosingSpecific,[nextSpecialBasis],[],true);
+    var secondPriorSaved=annualStore.SaveInternal(secondPrior);
+    var secondNextSaved=annualStore.SaveExternal(secondNext);
+    var batchPairs=new SpecialAnnualPair[]{new(priorRef,ordinaryRef),new(new(secondPriorSaved.Id,SpecialHistoryKind.Internal),new(secondNextSaved.Id,SpecialHistoryKind.External))};
+    int beforeBatch=annualStore.ListSpecialAnnual().Count;
+    var batchPreview=annualStore.PrepareSpecialAnnualBatch("synthetic-mixed",batchPairs);
+    Check(batchPreview.Length==2&&batchPreview.Select(x=>x.Code).SequenceEqual(new[]{"X","Y"})&&batchPreview.All(x=>x.YenCost==9100&&x.Quantity==80&&x.Unit==114),"multi security annual preview exact per-security values");
+    Check(annualStore.ListSpecialAnnual().Count==beforeBatch,"multi security preview read only");
+    Reject(()=>annualStore.SaveSpecialAnnualBatch("synthetic-mixed",batchPairs,false),"multi security confirmation required");
+    Reject(()=>annualStore.SaveSpecialAnnualBatch("synthetic-mixed",[batchPairs[0],new(priorRef,nextRef)],true),"multi security duplicate previous rejected");
+    Reject(()=>annualStore.SaveSpecialAnnualBatch("synthetic-mixed",[batchPairs[0],new(independentOrdinaryRef,independentThirdRef)],true),"multi security duplicate code or year rejected");
+    Reject(()=>annualStore.SaveSpecialAnnualBatch("synthetic-mixed",[batchPairs[0],new(batchPairs[1].Previous,nextRef)],true),"multi security crossed security rejected");
+    Check(annualStore.ListSpecialAnnual().Count==beforeBatch,"invalid multi security batch saves nothing");
+    // Force the second insert to fail, proving the first insert rolls back too.
+    using(var batchDb=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+Path.Combine(externalStoreDir,"mixed-fixture.sqlite")+";Pooling=False"))
+    {
+        batchDb.Open();using var cmd=batchDb.CreateCommand();
+        cmd.CommandText="CREATE TRIGGER synthetic_batch_abort BEFORE INSERT ON special_annual WHEN (SELECT COUNT(*) FROM special_annual)>="+(beforeBatch+1)+" BEGIN SELECT RAISE(ABORT,'synthetic second insert failure'); END;";
+        cmd.ExecuteNonQuery();
+        bool failed=false;
+        try{_=annualStore.SaveSpecialAnnualBatch("synthetic-mixed",batchPairs,true);}
+        catch(Microsoft.Data.Sqlite.SqliteException){failed=true;}
+        Check(failed&&annualStore.ListSpecialAnnual().Count==beforeBatch,"multi security second insert rollback");
+        cmd.CommandText="DROP TRIGGER synthetic_batch_abort";cmd.ExecuteNonQuery();
+    }
+    var batchSaved=annualStore.SaveSpecialAnnualBatch("synthetic-mixed",batchPairs,true);
+    Check(batchSaved.Length==2&&annualStore.ListSpecialAnnual().Count==beforeBatch+2&&batchSaved.All(x=>annualStore.LoadSpecialAnnual(x.Id,"synthetic-mixed").Plan.Comparison.YenCost==9100),"multi security atomic saved replay");
     // Corrupt a predecessor, not the leaf: subsequent years must fail closed.
     using(var chainDb=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+Path.Combine(externalStoreDir,"mixed-fixture.sqlite")+";Pooling=False"))
     {chainDb.Open();using var cmd=chainDb.CreateCommand();cmd.CommandText="UPDATE special_annual SET digest='bad' WHERE id=$id";cmd.Parameters.AddWithValue("$id",annualSaved.Id.ToString("D"));cmd.ExecuteNonQuery();}
