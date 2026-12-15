@@ -852,6 +852,32 @@ try
     Reject(()=>AcceptanceReadiness.ExportLocal(e2ePath,evidenceFile),"local checklist refuses overwrite");
     Reject(()=>AcceptanceReadiness.ExportLocal(e2ePath,e2ePath),"local checklist refuses source overwrite");
     Check(File.ReadAllBytes(evidenceFile).SequenceEqual(evidenceBytes)&&System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(e2ePath)).SequenceEqual(beforeE2e),"local checklist output and original protected");
+    var transferLedger=Path.Combine(e2eDir,"synthetic-transfers.xlsx");
+    using(var wb=new XLWorkbook(e2ePath))
+    {
+        var tx=wb.Worksheet(NativeLedger.Integrated);
+        void TransferRow(int row,params string[] values){for(int i=0;i<values.Length;i++)tx.Cell(row,i+1).Value=values[i];}
+        TransferRow(11,"","お引出し","","","20","","","2025-07-01","","","synthetic.pdf","3","A","Synthetic USD MMF","特定口座","USD");
+        TransferRow(12,"","お預り","20","","","","","2025-07-01","","","synthetic.pdf","4","A","Synthetic USD MMF","一般口座","USD");
+        wb.Worksheet(NativeLedger.Index).Cell(6,4).Value="5";
+        wb.SaveAs(transferLedger);
+    }
+    var transferHash=System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(transferLedger));
+    var transferEvidence=Path.Combine(e2eDir,"transfer-evidence.xlsx");
+    AcceptanceReadiness.ExportLocal(transferLedger,transferEvidence);
+    using(var wb=new XLWorkbook(transferEvidence))
+    {
+        Check(wb.Worksheets.Count==4,"local checklist includes three transfer sheets");
+        var pair=wb.Worksheet("内部移管候補");
+        Check(pair.Cell(5,8).GetString()=="11"&&pair.Cell(5,9).GetString()=="12"&&pair.Cell(5,14).GetString()=="要原本・簿価確認","local transfer candidate original row and unconfirmed status");
+        Check(Enumerable.Range(15,5).All(col=>pair.Cell(5,col).IsEmpty()),"local transfer basis evidence remains blank");
+        var leg=wb.Worksheet("全入出庫明細");
+        Check(leg.LastRowUsed()!.RowNumber()==6&&leg.Cell(5,14).GetString()=="候補あり・未確定"&&Enumerable.Range(15,4).All(col=>leg.Cell(5,col).IsEmpty()&&leg.Cell(6,col).IsEmpty()),"local checklist all legs with blank confirmation");
+        var opening=wb.Worksheet("移管銘柄期首確認");
+        Check(opening.Cell(5,6).GetString()=="一般口座"&&opening.Cell(6,6).GetString()=="特定口座"&&Enumerable.Range(7,4).All(col=>opening.Cell(5,col).IsEmpty()&&opening.Cell(6,col).IsEmpty()),"local transfer account opening evidence not inferred");
+        Check(wb.Worksheets.SelectMany(ws=>ws.CellsUsed()).All(cell=>!cell.HasFormula),"local transfer checklist literal cells only");
+    }
+    Check(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(transferLedger)).SequenceEqual(transferHash),"local transfer source unchanged");
     var readinessAnonymous=AcceptanceReadiness.Anonymous(readiness);
     Check(readinessAnonymous.Steps.Any(x=>x.Check=="READINESS_LIST"&&x.Status=="PASS")&&!readinessAnonymous.Text.Contains("Synthetic")&&readinessAnonymous.Steps.Any(x=>x.Check=="TAX_ACCEPTANCE"&&x.Status=="NOT_RUN"),"readiness anonymous output never approves tax");
     Reject(()=>AcceptanceReadiness.Build(new Preview([],["invalid"])),"readiness refuses unresolved source");
