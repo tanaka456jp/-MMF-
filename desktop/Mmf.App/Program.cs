@@ -723,8 +723,71 @@ public sealed class MainWindow : Window
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException or ArgumentException){status.Text=ex.Message;}
         });
+        Action("一般口座の取得単価を比較する",()=>{
+            try
+            {
+                var draft=WorkSnapshot.Customer(customer.Text);
+                var snapshot=InternalSnapshot.Capture(draft,p,code,general,specific,bases,quotes,true,overrides,groups,external);
+                SpecialBasisScreen(result.Key,rule=>SpecialGeneralBasis.Calculate(snapshot,rule),rule=>ReferenceReports.BuildSpecialGeneral(snapshot,rule),
+                    ()=>InternalResults(calculation,p,code,general,specific,bases,quotes,customer.IsReadOnly?draft:existingCustomer,draft,overrides,groups,external));
+            }
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or ArgumentException or OverflowException){status.Text=ex.Message;}
+        });
         Action("確認入力へ戻る",()=>InternalInput(p,code,general,specific,bases,quotes,customer.IsReadOnly?customer.Text:existingCustomer,overrides,groups,external));
         Action("最初に戻る",Home);
+    }
+
+    void SpecialBasisScreen(SecurityKey key,Func<BasisRule,SpecialGeneralComparison> calculate,Func<BasisRule,ReportBook> report,Action back)
+    {
+        Frame(5,"一般口座の取得単価比較",key.Name+" / "+key.Currency+"。移管簿価を確認済み金額で引き継ぎ、既存VBAの商品別規則による一般口座のみの参考値を計算します。税務上の規則確定・申告用ではありません。");
+        var panel=new StackPanel();content.Content=panel;
+        var profiles=key.Currency=="JPY"?new[]{BasisProfile.GeneralShares,BasisProfile.GeneralFund10000}:new[]{BasisProfile.GeneralMmf};
+        var profile=new ComboBox{ItemsSource=profiles.Select(ReferenceReports.ProfileLabel).ToArray(),SelectedIndex=-1};
+        var quote=new ComboBox{ItemsSource=new[]{1,100,10000},SelectedIndex=-1};
+        var digits=new ComboBox{ItemsSource=new[]{0,1,2,3,4},SelectedIndex=-1};
+        var yenModes=Enum.GetValues<YenRounding>();
+        var rounding=new ComboBox{ItemsSource=yenModes.Select(m=>new BasisRule(BasisProfile.GeneralMmf,1,0){ConversionRounding=m}.ConversionLabel).ToArray(),SelectedIndex=0};
+        foreach(var (label,box) in new[]{("商品別規則",profile),("取得単価の基準数量",quote),("取得単価の小数桁",digits),("外貨換算額の端数処理",rounding)})
+        {panel.Children.Add(new TextBlock{Text=label,Margin=new Thickness(0,8,0,2)});panel.Children.Add(box);}
+        var strict=new CheckBox{Content="既存VBAの円貨入力条件も適用する",Margin=new Thickness(0,8,0,0)};
+        var confirm=new CheckBox{Content=new TextBlock{Text="商品・口数単位・丸め規則・移管取得費の根拠を確認しました",TextWrapping=TextWrapping.Wrap},Margin=new Thickness(0,8,0,0)};
+        panel.Children.Add(strict);panel.Children.Add(confirm);
+        var error=new TextBlock{Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap};panel.Children.Add(error);
+        var output=new StackPanel();panel.Children.Add(output);
+        BasisRule? selectedRule=null;
+        var print=Action("一般口座比較帳票・Excel",()=>{
+            if(selectedRule==null)return;
+            try{ReportPreview(report(selectedRule),()=>SpecialBasisScreen(key,calculate,report,back));}
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or ArgumentException or OverflowException){error.Text=ex.Message;}
+        });print.IsEnabled=false;
+        void Reset(){selectedRule=null;output.Children.Clear();print.IsEnabled=false;confirm.IsChecked=false;error.Text="";}
+        profile.SelectionChanged+=(_,_)=>{
+            if(profile.SelectedIndex<0)return;
+            var chosen=profiles[profile.SelectedIndex];bool flexible=chosen==BasisProfile.GeneralMmf;
+            quote.IsEnabled=digits.IsEnabled=flexible;
+            quote.SelectedItem=flexible?null:(object)(chosen==BasisProfile.GeneralFund10000?10000:1);
+            digits.SelectedItem=flexible?null:(object)0;Reset();
+        };
+        quote.SelectionChanged+=(_,_)=>Reset();digits.SelectionChanged+=(_,_)=>Reset();rounding.SelectionChanged+=(_,_)=>Reset();
+        strict.Checked+=(_,_)=>{if(key.Currency!="JPY")rounding.SelectedIndex=Array.IndexOf(yenModes,YenRounding.NearestAwayFromZero);Reset();};
+        strict.Unchecked+=(_,_)=>Reset();
+        confirm.Unchecked+=(_,_)=>{selectedRule=null;output.Children.Clear();print.IsEnabled=false;};
+        Action("一般口座の商品別比較を計算する",()=>{
+            selectedRule=null;output.Children.Clear();print.IsEnabled=false;error.Text="";
+            try
+            {
+                if(confirm.IsChecked!=true||profile.SelectedIndex<0||quote.SelectedItem is not int q||digits.SelectedItem is not int d||rounding.SelectedIndex<0)
+                    throw new System.IO.InvalidDataException("商品・基準数量・小数桁・端数処理を確認してください。");
+                var rule=new BasisRule(profiles[profile.SelectedIndex],q,d){RequireVbaEvidence=strict.IsChecked==true,ConversionRounding=yenModes[rounding.SelectedIndex]};
+                var result=calculate(rule);
+                output.Children.Add(new TextBlock{Text="一般口座の期末円貨取得単価（"+q+"数量単位）："+ReferenceReports.N(result.ClosingUnit)+" 円",FontWeight=FontWeights.Bold,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,8)});
+                output.Children.Add(Grid(result.Checkpoints,("原本基準日","AsOf"),("数量","Quantity"),("円貨取得費","YenCost"),("円貨取得単価","Unit"),("期間売却取得費","SaleCost"),("期間損益","Gain")));
+                output.Children.Add(Grid(result.Rows,("取引日","Date"),("受渡日","Receipt"),("原本行","Sequence"),("区分","Kind"),("一般数量","Quantity"),("円貨取得費","YenCost"),("円貨取得単価","Unit"),("売却取得費","SaleCost"),("損益","Gain")));
+                selectedRule=rule;print.IsEnabled=true;
+            }
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or ArgumentException or OverflowException){error.Text=ex.Message;}
+        },true);
+        Action("計算結果へ戻る",back);
     }
 
     void ExternalInput(NativePreview p,string code,ExternalSnapshot? previous=null)
@@ -870,6 +933,8 @@ public sealed class MainWindow : Window
             finally{actions.IsEnabled=true;}
         },true);
         Action("A4まとめ表・明細／Excel",()=>{try{ReportPreview(ReferenceReports.BuildExternal(snapshot),()=>ExternalResults(snapshot,externalId));}catch(System.IO.InvalidDataException ex){status.Text=ex.Message;}});
+        Action("一般口座の取得単価を比較する",()=>SpecialBasisScreen(result.Key,rule=>SpecialGeneralBasis.Calculate(snapshot,rule),
+            rule=>ReferenceReports.BuildSpecialGeneral(snapshot,rule),()=>ExternalResults(snapshot,externalId)));
         Action("確認入力へ戻る",()=>ExternalInput(snapshot.Preview,snapshot.Code,snapshot));Action("最初に戻る",Home);
     }
 
