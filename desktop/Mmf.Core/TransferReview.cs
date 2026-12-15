@@ -23,7 +23,23 @@ public record TransferReviewRow(NativeTrade Trade,string Status)
     public string Source=>Trade.Source;
     public string Page=>Trade.Page;
 }
-public record TransferReview(IReadOnlyList<TransferPair> Pairs,IReadOnlyList<TransferReviewRow> Legs);
+public record TransferGroup(NativeTrade[] Out,NativeTrade[] In)
+{
+    public string Code=>Out[0].Code;
+    public string Currency=>Out[0].Currency;
+    public DateOnly? Settlement=>Out[0].SettlementDate;
+    public decimal Quantity=>Out.Sum(x=>x.Sell!.Value);
+    public string From=>Out[0].Account;
+    public string To=>In[0].Account;
+    public string OutRows=>string.Join(", ",Out.Select(x=>x.Row));
+    public string InRows=>string.Join(", ",In.Select(x=>x.Row));
+    public string Status=>"数量一致候補・未確定";
+}
+public record TransferReview(IReadOnlyList<TransferPair> Pairs,IReadOnlyList<TransferReviewRow> Legs)
+{
+    public IReadOnlyList<TransferGroup> Groups {get;init;}=[];
+    public bool GroupSearchLimited {get;init;}
+}
 public static class TransferReviewService
 {
     static Account? ParseAccount(string a)=>a switch {"一般口座"=>Account.General,"特定口座"=>Account.Specific,_=>null};
@@ -56,7 +72,59 @@ public static class TransferReviewService
             else foreach(var t in group)
                 statuses[t.Row]=outRows.Length>1 || inRows.Length>1?"複数候補・要確認":"反対口座の対応明細なし";
         }
-        return new(pairs,legs.Select(t=>new TransferReviewRow(t,duplicateRows.Contains(t.Row)?"行識別重複":!Valid(t)?"数量・口座・日付・金額・出典を確認":statuses.GetValueOrDefault(t.Row,"未照合"))).ToArray());
+        // Keep the legacy exact-pair semantics, but independently enumerate
+        // alternatives for review. Never convert grouped suggestions into events.
+        const int maxSide=12,maxCandidates=256,maxOperations=100000;
+        var suggestions=new List<TransferGroup>();bool limited=false;
+        int operations=0;
+        foreach(var bucket in valid.GroupBy(t=>(t.Code,t.Currency,t.SettlementDate)).OrderBy(g=>g.Key.Code,StringComparer.Ordinal).ThenBy(g=>g.Key.Currency,StringComparer.Ordinal).ThenBy(g=>g.Key.SettlementDate))
+        {
+            foreach(var from in new[]{"一般口座","特定口座"})
+            {
+                var outs=bucket.Where(t=>t.Kind=="お引出し"&&t.Account==from).OrderBy(t=>t.Row).ToArray();
+                var ins=bucket.Where(t=>t.Kind=="お預り"&&t.Account!=from).OrderBy(t=>t.Row).ToArray();
+                if(outs.Length==0||ins.Length==0)continue;
+                if(outs.Length>maxSide||ins.Length>maxSide){limited=true;continue;}
+                if(limited&&operations>=maxOperations)break;
+                // Enumerate only 1:N / N:1. A one-to-one alternative is included
+                // when the original strict matcher did not identify that pair.
+                void Match(NativeTrade one,NativeTrade[] many,bool outSingle)
+                {
+                    if(operations>=maxOperations||suggestions.Count>=maxCandidates){limited=true;return;}
+                    var target=Quantity(one)!.Value;
+                    for(int mask=1;mask<(1<<many.Length);mask++)
+                    {
+                        if(++operations>maxOperations||suggestions.Count>=maxCandidates){limited=true;return;}
+                        var selected=many.Where((_,i)=>(mask&(1<<i))!=0).ToArray();
+                        // Avoid decimal overflow by subtracting each positive quantity from target.
+                        decimal remaining=target;
+                        foreach(var t in selected){var q=Quantity(t)!.Value;if(q>remaining){remaining=-1;break;}remaining-=q;}
+                        if(remaining!=0)continue;
+                        if(selected.Length==1)
+                        {
+                            if(!outSingle||pairs.Any(p=>p.OutRow==one.Row&&p.InRow==selected[0].Row))continue;
+                        }
+                        suggestions.Add(outSingle?new TransferGroup([one],selected):new TransferGroup(selected,[one]));
+                    }
+                }
+                foreach(var o in outs)Match(o,ins,true);
+                foreach(var i in ins)Match(i,outs,false);
+            }
+        }
+        var alternativeRows=suggestions.SelectMany(g=>g.Out.Concat(g.In)).Select(t=>t.Row).ToHashSet();
+        // Competing grouped alternatives also block strict pair / external
+        // confirmation. Only an isolated exact pair retains its old status.
+        var safePairs=pairs.Where(x=>!alternativeRows.Contains(x.OutRow)&&!alternativeRows.Contains(x.InRow)&&!limited).ToArray();
+        foreach(var p in pairs.Except(safePairs))
+        {
+            alternativeRows.Add(p.OutRow);alternativeRows.Add(p.InRow);
+            if(!suggestions.Any(g=>g.OutRows==p.OutRow.ToString()&&g.InRows==p.InRow.ToString())&&suggestions.Count<maxCandidates)
+                suggestions.Add(new([p.Out],[p.In]));
+        }
+        foreach(var row in alternativeRows)statuses[row]="複数明細・要確認";
+        if(limited)foreach(var t in valid)statuses[t.Row]="候補探索上限・要確認";
+        return new(safePairs,legs.Select(t=>new TransferReviewRow(t,duplicateRows.Contains(t.Row)?"行識別重複":!Valid(t)?"数量・口座・日付・金額・出典を確認":statuses.GetValueOrDefault(t.Row,"未照合"))).ToArray())
+            {Groups=suggestions.ToArray(),GroupSearchLimited=limited};
     }
     public static ExternalTransferEvent ConfirmExternal(NativePreview p,int row,DateOnly confirmedDate,int sequence,
         decimal foreignCost,decimal yenCost,string basisEvidence,string counterpartyEvidence,bool confirmed)
