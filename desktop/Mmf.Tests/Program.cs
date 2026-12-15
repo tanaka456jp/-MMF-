@@ -774,6 +774,24 @@ try
     }
     var batchSaved=annualStore.SaveSpecialAnnualBatch("synthetic-mixed",batchPairs,true);
     Check(batchSaved.Length==2&&annualStore.ListSpecialAnnual().Count==beforeBatch+2&&batchSaved.All(x=>annualStore.LoadSpecialAnnual(x.Id,"synthetic-mixed").Plan.Comparison.YenCost==9100),"multi security atomic saved replay");
+    var unitOptions=annualStore.CustomerGeneralUnitOptions("synthetic-mixed");
+    var selectedUnits=batchSaved.Select(x=>unitOptions.Single(y=>y.Choice.Reference==new SpecialHistoryRef(x.Id,SpecialHistoryKind.Annual)).Choice).ToArray();
+    var unitRows=annualStore.PrepareCustomerGeneralUnits("synthetic-mixed",new(2026,12,31),selectedUnits);
+    Check(unitRows.Length==2&&unitRows.All(x=>x.Quantity==80&&x.YenCost==9100&&x.Unit==114&&x.Quote==1),"customer general units across annual histories");
+    var unitBook=annualStore.BuildCustomerGeneralUnitReport("synthetic-mixed",new(2026,12,31),selectedUnits);
+    Check(unitBook.Pages.Count==1&&unitBook.Pages[0].Rows.Length==2&&unitBook.Pages.All(x=>x.Scope.StartsWith("一般口座のみ")),"customer unit A4 report scope");
+    using(var unitStream=new MemoryStream()){ReferenceReports.WriteExcel(unitBook,unitStream);Check(unitStream.Length>0,"customer unit Excel output");}
+    Reject(()=>annualStore.PrepareCustomerGeneralUnits("synthetic-mixed",new(2025,12,31),selectedUnits),"customer units wrong checkpoint");
+    Reject(()=>annualStore.PrepareCustomerGeneralUnits("wrong",new(2026,12,31),selectedUnits),"customer units wrong customer");
+    var duplicateChoice=unitOptions.Single(x=>x.Choice.Reference==new SpecialHistoryRef(ordinaryAnnual.Id,SpecialHistoryKind.Annual)).Choice;
+    Reject(()=>annualStore.PrepareCustomerGeneralUnits("synthetic-mixed",new(2026,12,31),[selectedUnits[0],duplicateChoice]),"customer units duplicate security history");
+    var ordinaryMissing=unitOptions.Single(x=>x.Choice.Reference==ordinaryRef);
+    Check(!ordinaryMissing.Choice.Ready&&ordinaryMissing.Unit==null,"customer units no inferred product rule");
+    Reject(()=>annualStore.PrepareCustomerGeneralUnits("synthetic-mixed",new(2026,12,31),[ordinaryMissing.Choice]),"customer units missing comparison rejected");
+    var ordinaryReady=unitOptions.Single(x=>x.Choice.Reference==independentOrdinaryRef);
+    Check(ordinaryReady.AsOf==new DateOnly(2026,12,31)&&ordinaryReady.Choice.Ready&&ordinaryReady.YenCost==9101,"customer units ordinary checkpoint not last trade date");
+    var mixedUnit=unitOptions.Single(x=>x.Choice.Reference==priorRef);
+    Check(mixedUnit.YenCost==7900&&mixedUnit.Unit==113&&mixedUnit.Quantity==70,"customer units mixed history no specific account aggregation");
     // Corrupt a predecessor, not the leaf: subsequent years must fail closed.
     using(var chainDb=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+Path.Combine(externalStoreDir,"mixed-fixture.sqlite")+";Pooling=False"))
     {chainDb.Open();using var cmd=chainDb.CreateCommand();cmd.CommandText="UPDATE special_annual SET digest='bad' WHERE id=$id";cmd.Parameters.AddWithValue("$id",annualSaved.Id.ToString("D"));cmd.ExecuteNonQuery();}
@@ -1407,6 +1425,9 @@ try
     var restoredE2e=new WorkStore(Path.Combine(e2eDir,"synthetic.sqlite")).Load(savedE2e.Id,"synthetic-e2e");
     Check(restoredE2e.Result.Details.Count==5&&restoredE2e.BasisComparisons.Length==1&&restoredE2e.Preview.NativeEvidence!.Identities.Length==2,"E2E restore source and calculations");
     Check(restoredE2e.OpeningEvidence.SequenceEqual(completed),"opening evidence SQLite round trip");
+    var e2eUnits=storeE2e.CustomerGeneralUnitOptions("synthetic-e2e");
+    Check(e2eUnits.Length==2&&e2eUnits.Single(x=>x.Currency=="USD").Quote==100&&e2eUnits.Single(x=>x.Currency=="JPY").Unit==null,"customer units ordinary multi-security snapshot distinct product quotes");
+
     var bookE2e=ReferenceReports.Build(restoredE2e.CustomerCode,restoredE2e.Start,restoredE2e.End,restoredE2e.Replay());
     var xlsxE2e=Path.Combine(e2eDir,"report.xlsx");ReferenceReports.SaveExcel(bookE2e,xlsxE2e);
     using(var wb=new XLWorkbook(xlsxE2e))
