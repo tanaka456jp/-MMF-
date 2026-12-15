@@ -50,7 +50,7 @@ public static class OfflineFxAudit
                 if(rows.Length==0)
                 {
                     Add("FX_ANNUAL_FILES","NOT_RUN");Add("FX_PUBLIC_COVERAGE","NOT_RUN");
-                    Add("FX_EXACT_DAY_DIRECTION_AMOUNT","NOT_RUN");Add("FX_EXPLICIT_ZERO_OPENING_DRY_RUN","NOT_RUN");Add("FX_INDEPENDENT_AVERAGE_ROWS","NOT_RUN");Add("FX_SQLITE_MEMORY_ROUND_TRIP","NOT_RUN");Add("FX_REAL_VALUE_EXCEL_MEMORY","NOT_RUN");Add("FX_REAL_SQLITE_SAVE","NOT_RUN");
+                    Add("FX_EXACT_DAY_DIRECTION_AMOUNT","NOT_RUN");Add("FX_EXPLICIT_ZERO_OPENING_DRY_RUN","NOT_RUN");Add("FX_CATALOG_ZERO_DRY_RUN","NOT_RUN");Add("FX_INDEPENDENT_AVERAGE_ROWS","NOT_RUN");Add("FX_SQLITE_MEMORY_ROUND_TRIP","NOT_RUN");Add("FX_REAL_VALUE_EXCEL_MEMORY","NOT_RUN");Add("FX_REAL_SQLITE_SAVE","NOT_RUN");
                 }
                 else
                 {
@@ -80,15 +80,17 @@ public static class OfflineFxAudit
                     return rate is >0&&x.Rate==rate&&x.Yen==t.ForeignAmount*rate&&x.Issue==null&&x.Type==(t.Kind==Kind.Sell?FxType.TTB:FxType.TTS);
                 });
                 Add("FX_EXACT_DAY_DIRECTION_AMOUNT",State(consistent));
-                int tried=0,passed=0,independentPassed=0,sqlitePassed=0,diskPassed=0,reportPassed=0;
+                int tried=0,passed=0,catalogTried=0,catalogPassed=0,independentPassed=0,sqlitePassed=0,diskPassed=0,reportPassed=0;
                 foreach(var preview in prepared)
                 foreach(var key in Scope.Keys(preview).Where(k=>k.Currency!="JPY"))
                 {
                     var reference=preview.References.SingleOrDefault(q=>q.Key==key);
                     var trades=preview.Trades.Where(t=>t.Security==key.Name&&t.Currency==key.Currency).ToArray();
-                    if(reference==null||!reference.ExplicitOpeningQuantity||reference.BeforeFirstTrade!=0||trades.Length==0||trades.Any(t=>t.Receipt==null))continue;
+                    if(reference==null||reference.BeforeFirstTrade!=0||trades.Length==0||trades.Any(t=>t.Receipt==null))continue;
+                    bool catalogOnly=!reference.ExplicitOpeningQuantity&&OfflineAudit.CatalogZero(preview,key);
+                    if(!reference.ExplicitOpeningQuantity&&!catalogOnly)continue;
                     if(trades.Any(t=>table.Resolve(t).Issue!=null))continue;
-                    tried++;
+                    if(catalogOnly)catalogTried++;else tried++;
                     try
                     {
                         var selection=Scope.Select(preview,trades.Min(t=>t.Date),trades.Max(t=>t.Date),[key]);
@@ -111,7 +113,7 @@ public static class OfflineFxAudit
                         }
                         if(ok)
                         {
-                            passed++;
+                            if(catalogOnly)catalogPassed++;else passed++;
                             if(IndependentAverageAudit.Matches(trades,openings,result,t=>table.Resolve(t).Yen))independentPassed++;
                             try
                             {
@@ -127,10 +129,12 @@ public static class OfflineFxAudit
                     catch(Exception ex) when(ex is InvalidDataException or ArgumentException or InvalidOperationException or OverflowException){}
                 }
                 Add("FX_EXPLICIT_ZERO_OPENING_DRY_RUN",tried==0?"NOT_RUN":State(tried==passed));
-                Add("FX_INDEPENDENT_AVERAGE_ROWS",passed==0?"NOT_RUN":State(independentPassed==passed));
-                Add("FX_SQLITE_MEMORY_ROUND_TRIP",passed==0?"NOT_RUN":State(sqlitePassed==passed));
-                Add("FX_REAL_VALUE_EXCEL_MEMORY",passed==0?"NOT_RUN":State(reportPassed==passed));
-                Add("FX_REAL_SQLITE_SAVE",diskDirectory==null||passed==0?"NOT_RUN":State(diskPassed==passed));
+                Add("FX_CATALOG_ZERO_DRY_RUN",catalogTried==0?"NOT_RUN":State(catalogTried==catalogPassed));
+                int calculated=passed+catalogPassed;
+                Add("FX_INDEPENDENT_AVERAGE_ROWS",calculated==0?"NOT_RUN":State(independentPassed==calculated));
+                Add("FX_SQLITE_MEMORY_ROUND_TRIP",calculated==0?"NOT_RUN":State(sqlitePassed==calculated));
+                Add("FX_REAL_VALUE_EXCEL_MEMORY",calculated==0?"NOT_RUN":State(reportPassed==calculated));
+                Add("FX_REAL_SQLITE_SAVE",diskDirectory==null||calculated==0?"NOT_RUN":State(diskPassed==calculated));
                 }
             }
             finally{Add("ORIGINAL_UNCHANGED",State(before.SequenceEqual(Hash())));}
