@@ -1639,6 +1639,48 @@ public sealed class MainWindow : Window
         if(!Fields(groupPanel).Select(x=>x.Text).SequenceEqual(new[]{"4800","synthetic group evidence"})||
             groupPanel.Children.OfType<DataGrid>().Any(x=>x.Items.Count!=0)||((StackPanel)content.Content).Children.OfType<CheckBox>().Single().IsChecked==true)
             throw new InvalidOperationException("manual grouping report back retains rows and basis without confirmation");
+        var externalMove=compactMove with {
+            Securities=[compactMove.Securities[0] with {TradeCount=2,Opening=20,Closing=50}],
+            Rows=[compactMove.Rows[1] with {Currency="USD"},compactMove.Rows[2] with {Currency="USD",ForeignAmount=10,YenAmount=null}],
+            Holdings=[compactMove.Holdings[0] with {Quantity=20},compactMove.Holdings[1] with {Quantity=50}],
+            Checks=[new(new(2025,12,31),"X",20,30,50,20,30,50)]};
+        NativeStep(externalMove);
+        var externalButton=actions.Children.OfType<Button>().Single(x=>x.Content.ToString()=="選択銘柄の外部入出庫を確認する");
+        if(externalButton.IsEnabled)throw new InvalidOperationException("external FX selection gate");
+        ((StackPanel)content.Content).Children.OfType<DataGrid>().First().SelectedItem=externalMove.Securities[0];
+        ClickLabel("選択銘柄の外部入出庫を確認する");
+        if(step!=4)throw new InvalidOperationException("external FX input navigation");
+        var extPanel=(StackPanel)content.Content;
+        var extFields=Fields(extPanel).ToArray();
+        if(extFields.Length!=11||extFields.Any(x=>x.Text!=""))throw new InvalidOperationException("external FX evidence fields blank");
+        string[] extValues=["20","2000","20","0","0","0","4000","40","synthetic basis document","synthetic counterparty document","synthetic-external"];
+        for(int i=0;i<extValues.Length;i++)extFields[i].Text=extValues[i];
+        var extConfirm=extPanel.Children.OfType<CheckBox>().Single();extConfirm.IsChecked=true;
+        ClickLabel("確認済みデータで参考計算する");
+        if(step!=4)throw new InvalidOperationException("external FX missing public quote gate");
+        var extFixture=ExternalSnapshot.CaptureWithFx("synthetic-external",externalMove,"X",new(20,20,2000),new(0,0,0),
+            [new ExternalBasis(101,moveDay,4000,"synthetic basis document","synthetic counterparty document"){ForeignCost=40}],publicQuotes,true);
+        ExternalInput(externalMove,"X",extFixture);
+        extPanel=(StackPanel)content.Content;extFields=Fields(extPanel).ToArray();
+        extConfirm=extPanel.Children.OfType<CheckBox>().Single();
+        if(!extFields.Select(x=>x.Text).SequenceEqual(extValues)||extConfirm.IsChecked==true)
+            throw new InvalidOperationException("external FX restore source fields");
+        extConfirm.IsChecked=true;extFields[9].Text="";
+        if(extConfirm.IsChecked==true)throw new InvalidOperationException("external FX evidence edit resets confirmation");
+        extConfirm.IsChecked=true;ClickLabel("確認済みデータで参考計算する");
+        if(step!=4)throw new InvalidOperationException("external FX missing counterparty evidence gate");
+        extFields[9].Text=extValues[9];extConfirm.IsChecked=true;
+        ClickLabel("確認済みデータで参考計算する");
+        if(step!=5||title.Text!="外部入出庫を含む参考計算結果")throw new InvalidOperationException("external FX result navigation");
+        var extRate=((StackPanel)content.Content).Children.OfType<DataGrid>().Last().ItemsSource.Cast<FxResolution>().Single();
+        if(extRate.Rate!=149||extRate.Yen!=1490)throw new InvalidOperationException("external FX displayed result");
+        ClickLabel("A4まとめ表・明細／Excel");
+        if(title.Text!="A4縦の帳票プレビュー"||!((Button)actions.Children[0]).IsEnabled)
+            throw new InvalidOperationException("external FX report preview");
+        ClickLabel("計算結果へ戻る");ClickLabel("確認入力へ戻る");
+        extPanel=(StackPanel)content.Content;
+        if(!Fields(extPanel).Select(x=>x.Text).SequenceEqual(extValues)||extPanel.Children.OfType<CheckBox>().Single().IsChecked==true)
+            throw new InvalidOperationException("external FX report input round trip");
         Home();
 
     }
