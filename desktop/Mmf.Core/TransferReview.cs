@@ -146,6 +146,34 @@ public static class TransferReviewService
             throw new InvalidDataException("入出庫・取得費・相手側の証跡を区別してください。");
         return new(confirmedDate,sequence,basisEvidence,ParseAccount(t.Account)!.Value,t.Kind=="お預り",Quantity(t)!.Value,foreignCost,yenCost,leg,counterpartyEvidence);
     }
+    // Explicit manual grouping. A suggestion is not a prerequisite:
+    // original row identity, same date, accounts and exact totals are mandatory.
+    public static TransferEvent ConfirmGroup(NativePreview p,IEnumerable<int> outRows,IEnumerable<int> inRows,
+        DateOnly date,decimal foreignCost,decimal yenCost,string evidence,bool confirmed)
+    {
+        if(!confirmed||!p.CheckComplete||p.CheckIssues.Count!=0||p.Checks.Any(x=>!x.Matches))
+            throw new InvalidDataException("原本残高・同一所有者・取得費引継ぎの根拠を確認してください。");
+        var outs=outRows.ToArray();var ins=inRows.ToArray();var ids=outs.Concat(ins).ToArray();
+        if(outs.Length==0||ins.Length==0||ids.Any(x=>x<=0)||ids.Distinct().Count()!=ids.Length)
+            throw new InvalidDataException("出庫行・入庫行を重複なく選択してください。");
+        var byRow=p.Rows.Where(t=>ids.Contains(t.Row)).GroupBy(t=>t.Row).ToDictionary(g=>g.Key,g=>g.ToArray());
+        if(ids.Any(id=>!byRow.TryGetValue(id,out var rows)||rows.Length!=1||!Valid(rows[0])))
+            throw new InvalidDataException("選択した原本行が一意でないか、移管明細として未対応です。");
+        var o=outs.Select(id=>byRow[id][0]).OrderBy(t=>t.Row).ToArray();
+        var i=ins.Select(id=>byRow[id][0]).OrderBy(t=>t.Row).ToArray();
+        var first=o[0];var last=i[0];
+        if(o.Any(t=>t.Kind!="お引出し"||t.Account!=first.Account)||i.Any(t=>t.Kind!="お預り"||t.Account!=last.Account)||
+            first.Account==last.Account||o.Concat(i).Any(t=>t.Code!=first.Code||t.Currency!=first.Currency||t.SettlementDate!=date||
+                (t.TradeDate!=null&&t.TradeDate!=date)))
+            throw new InvalidDataException("同一銘柄・通貨・移管日・反対口座の明細を選択してください。");
+        var quantity=o.Sum(t=>t.Sell!.Value);
+        if(quantity!=i.Sum(t=>t.Buy!.Value)||foreignCost<=0||yenCost<=0||
+            (first.Currency=="JPY"&&foreignCost!=yenCost)||string.IsNullOrWhiteSpace(evidence)||evidence!=evidence.Trim()||evidence.Length>500)
+            throw new InvalidDataException("出入庫合計数量・確認済み取得費・根拠資料を確認してください。");
+        string Sources(NativeTrade[] rows)=>string.Join("\n",rows.Select(t=>$"{NativeLedger.Integrated} / {t.Source} / p.{t.Page} / row {t.Row}"));
+        return new(date,ids.Min(),evidence,ParseAccount(first.Account)!.Value,ParseAccount(last.Account)!.Value,
+            quantity,foreignCost,yenCost,Sources(o),Sources(i));
+    }
     // Only explicitly confirmed internal pairs; no inferred tax basis or event date.
     public static TransferEvent Confirm(NativePreview p,int outRow,int inRow,DateOnly confirmedDate,int sequence,
         decimal foreignCost,decimal yenCost,string basisEvidence,bool confirmed)
