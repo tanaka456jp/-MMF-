@@ -115,11 +115,11 @@ public static class TransferReviewService
         // Competing grouped alternatives also block strict pair / external
         // confirmation. Only an isolated exact pair retains its old status.
         var safePairs=pairs.Where(x=>!alternativeRows.Contains(x.OutRow)&&!alternativeRows.Contains(x.InRow)&&!limited).ToArray();
-        foreach(var p in pairs.Except(safePairs))
+        foreach(var pair in pairs.Except(safePairs))
         {
-            alternativeRows.Add(p.OutRow);alternativeRows.Add(p.InRow);
-            if(!suggestions.Any(g=>g.OutRows==p.OutRow.ToString()&&g.InRows==p.InRow.ToString())&&suggestions.Count<maxCandidates)
-                suggestions.Add(new([p.Out],[p.In]));
+            alternativeRows.Add(pair.OutRow);alternativeRows.Add(pair.InRow);
+            if(!suggestions.Any(g=>g.OutRows==pair.OutRow.ToString()&&g.InRows==pair.InRow.ToString())&&suggestions.Count<maxCandidates)
+                suggestions.Add(new([pair.Out],[pair.In]));
         }
         foreach(var row in alternativeRows)statuses[row]="複数明細・要確認";
         if(limited)foreach(var t in valid)statuses[t.Row]="候補探索上限・要確認";
