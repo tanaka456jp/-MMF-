@@ -384,6 +384,12 @@ public sealed class MainWindow : Window
         var transferPanel=new StackPanel();
         transferPanel.Children.Add(new TextBlock{Text=$"入出庫 {transferReview.Legs.Count} 明細 / 一意の反対口座候補 {transferReview.Pairs.Count} 組。候補は未確定です。片側だけの入出庫は相手先資料と取得費の確認が必要です。自動計算には反映しません。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)});
         transferPanel.Children.Add(legs);transferPanel.Children.Add(pairs);
+        var grouped=Grid(transferReview.Groups,("銘柄コード","Code"),("受渡日","Settlement"),("移管元","From"),("移管先","To"),("一致数量","Quantity"),("出庫行一覧","OutRows"),("入庫行一覧","InRows"),("判定","Status"));
+        if(transferReview.Groups.Count>0||transferReview.GroupSearchLimited)
+        {
+            transferPanel.Children.Add(new TextBlock{Text="複数明細の数量一致候補（未確定・計算対象外）"+(transferReview.GroupSearchLimited?" / 探索上限到達：全候補を網羅していません。":""),TextWrapping=TextWrapping.Wrap,FontWeight=FontWeights.Bold,Margin=new Thickness(0,8,0,4)});
+            transferPanel.Children.Add(grouped);
+        }
         var tabs=new TabControl{Margin=new Thickness(0,12,0,0)};
         tabs.Items.Add(new TabItem{Header="統合取引明細",Content=tx});
         tabs.Items.Add(new TabItem{Header="原本残高",Content=balances});
@@ -397,6 +403,7 @@ public sealed class MainWindow : Window
             checks.ItemsSource=selected==null?p.Checks:p.Checks.Where(t=>t.Code==selected.Code).ToArray();
             legs.ItemsSource=selected==null?transferReview.Legs:transferReview.Legs.Where(t=>t.Code==selected.Code).ToArray();
             pairs.ItemsSource=selected==null?transferReview.Pairs:transferReview.Pairs.Where(t=>t.Code==selected.Code).ToArray();
+            grouped.ItemsSource=selected==null?transferReview.Groups:transferReview.Groups.Where(t=>t.Code==selected.Code).ToArray();
         };
         var reset=new Button{Content="全銘柄を表示",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,6,0,0)};
         reset.Click+=(_,_)=>list.SelectedItem=null;panel.Children.Add(reset);
