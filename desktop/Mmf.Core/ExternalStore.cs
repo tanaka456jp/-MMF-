@@ -8,16 +8,34 @@ public record ExternalAuditRow(DateOnly Date,int Sequence,Opening General,Openin
 public record ExternalSnapshot(int Version,string CustomerCode,NativePreview Preview,string Code,Opening General,Opening Specific,
     ExternalBasis[] Bases,ExternalAuditRow[] Audit)
 {
+    public FxQuote[] Quotes {get;init;}=[];
+    public FxResolution[] Rates {get;init;}=[];
     static ExternalAuditRow[] AuditOf(ExternalHistoryResult r)=>r.Result.Details.Select(x=>new ExternalAuditRow(x.Event.Date,x.Event.Sequence,x.General,x.Specific,x.SaleCost,x.Gain)).ToArray();
     public static ExternalSnapshot Capture(string customer,NativePreview p,string code,Opening general,Opening specific,ExternalBasis[] bases,bool confirmed)
     {
         var result=ExternalHistory.Run(p,code,general,specific,bases,confirmed);
         return new(1,WorkSnapshot.Customer(customer),p,code,general,specific,bases.ToArray(),AuditOf(result));
     }
+    public static ExternalSnapshot CaptureWithFx(string customer,NativePreview p,string code,Opening general,Opening specific,ExternalBasis[] bases,IEnumerable<FxQuote> quotes,bool confirmed)
+    {
+        var all=quotes.ToArray();
+        var result=ExternalHistory.RunWithFx(p,code,general,specific,bases,confirmed,new FxTable(all));
+        var needed=result.Rates.Where(x=>x.Rate.HasValue&&x.Trade.Currency!="JPY").Select(x=>(x.Trade.Date,x.Trade.Currency)).ToHashSet();
+        var selected=all.Where(q=>needed.Contains((q.Date,q.Currency))).Distinct().ToArray();
+        var snapshot=new ExternalSnapshot(2,WorkSnapshot.Customer(customer),p,code,general,specific,bases.ToArray(),AuditOf(result.History)){Quotes=selected,Rates=result.Rates.ToArray()};
+        _=snapshot.Replay();return snapshot;
+    }
     public ExternalHistoryResult Replay()
     {
-        if(Version!=1 || CustomerCode!=WorkSnapshot.Customer(CustomerCode))throw new InvalidDataException("未対応の特殊取引保存規格です。");
-        var result=ExternalHistory.Run(Preview,Code,General,Specific,Bases,true);
+        if(Version is not (1 or 2)||Quotes==null||Rates==null||(Version==1&&(Quotes.Length!=0||Rates.Length!=0||Bases.Any(x=>x.ForeignCost!=null)))||CustomerCode!=WorkSnapshot.Customer(CustomerCode))throw new InvalidDataException("未対応の特殊取引保存規格です。");
+        ExternalHistoryResult result;
+        if(Version==1)result=ExternalHistory.Run(Preview,Code,General,Specific,Bases,true);
+        else
+        {
+            var fx=ExternalHistory.RunWithFx(Preview,Code,General,Specific,Bases,true,new FxTable(Quotes));
+            if(!Rates.SequenceEqual(fx.Rates))throw new InvalidDataException("外部入出庫の為替証跡が再計算と一致しません。");
+            result=fx.History;
+        }
         if(!Audit.SequenceEqual(AuditOf(result)))throw new InvalidDataException("特殊取引の保存結果と再計算が一致しません。");
         return result;
     }
