@@ -238,6 +238,21 @@ public static class ReferenceReports
                 chunk.Select(x=>new[]{Day(x.Date)+"\n行 "+x.Sequence,x.Kind+"\n受渡 "+Day(x.Receipt),"数量 "+N(x.Quantity)+"\n円貨 "+N(x.YenCost)+"\n単価 "+N(x.Unit),"取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain)}).ToArray()));
         return Book(customer,Period(history.Start,history.End),"移管を含む一般口座の商品別参考比較",pages);
     }
+    internal static ReportBook BuildSpecialAnnual(SpecialAnnualLink link,ExternalHistoryResult next)
+    {
+        var book=BuildSpecialGeneral(link.CustomerCode,next,link.Plan.Comparison);
+        var pages=book.Pages.ToArray();
+        pages[0]=pages[0] with {Heading="一般口座・年度引継ぎ比較",Rows=[
+            ["前年末基準日",Day(link.Plan.Boundary)],
+            ["引継期首数量",N(link.Plan.GeneralReference.Quantity)],
+            ["期首参考円貨簿価",N(link.Plan.GeneralReference.YenCost)],
+            ["期首商品別円貨簿価",N(link.Plan.GeneralComparisonOpeningYen)],
+            ..pages[0].Rows]};
+        // Keep summary under the A4 height budget by splitting the carry evidence onto its own page.
+        var carryPage=pages[0] with {Heading="一般口座・年度引継ぎ根拠",Rows=pages[0].Rows.Take(4).ToArray()};
+        pages[0]=pages[0] with {Rows=pages[0].Rows.Skip(4).ToArray()};
+        return Book(book.Customer,book.Period,"検証済み履歴からの一般口座年度引継ぎ参考比較",[carryPage,..pages]);
+    }
     public static void SaveExcel(ReportBook book,string path)
     {
         if(!string.Equals(Path.GetExtension(path),".xlsx",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException(".xlsxを指定してください。");
