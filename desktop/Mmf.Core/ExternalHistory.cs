@@ -4,22 +4,37 @@ public record ExternalBasis(int Row,DateOnly Date,decimal YenCost,string BasisEv
 {
     public decimal? ForeignCost {get;init;}
 }
+public record ExternalRateOverride(int Row,FxType Type,decimal? Specified,string Evidence);
 public record ExternalFxResult(ExternalHistoryResult History,IReadOnlyList<FxResolution> Rates);
 public record ExternalHistoryResult(SecurityKey Key,DateOnly Start,DateOnly End,EventResult Result);
 public static class ExternalHistory
 {
-    // Limited to domestic currency, ordinary trades and explicitly verified same-owner external custody transfers.
+    // Ordinary trades and explicitly verified same-owner external custody transfers; legacy Run remains JPY-only.
     // Every original row must be consumed. No skipped transactions, inferred dates, or tax determination.
     public static ExternalHistoryResult Run(NativePreview p,string code,Opening general,Opening specific,
         IEnumerable<ExternalBasis> confirmedLegs,bool confirmed)=>
         RunCore(p,code,general,specific,confirmedLegs,confirmed,new FxTable([]),true).History;
-    public static int[] RequiredYears(NativePreview p,string code)=>p.Rows.Where(t=>t.Code==code&&t.Kind is not ("お預り" or "お引出し")&&t.Currency!="JPY"&&t.YenAmount==null)
-        .Select(t=>(t.TradeDate??throw new InvalidDataException("約定日を確認してください。")).Year).Distinct().Order().ToArray();
+    static bool EligibleRate(NativeTrade t)=>t.Kind is not ("お預り" or "お引出し")&&t.Currency!="JPY"&&t.YenAmount==null;
+    static Dictionary<int,ExternalRateOverride> OverrideMap(NativePreview p,string code,IEnumerable<ExternalRateOverride>? overrides)
+    {
+        var items=(overrides??[]).ToArray();
+        var eligible=p.Rows.Where(t=>t.Code==code&&EligibleRate(t)).Select(t=>t.Row).ToHashSet();
+        if(items.Select(x=>x.Row).Distinct().Count()!=items.Length||items.Any(x=>!eligible.Contains(x.Row)||
+            !Enum.IsDefined(x.Type)||x.Specified is <=0||string.IsNullOrWhiteSpace(x.Evidence)||x.Evidence.Length>500))
+            throw new InvalidDataException("個別為替の対象行・区分・正のレート・根拠資料を確認してください。原本円貨額と移管取得費は変更できません。");
+        return items.ToDictionary(x=>x.Row);
+    }
+    public static int[] RequiredYears(NativePreview p,string code,IEnumerable<ExternalRateOverride>? overrides=null)
+    {
+        var map=OverrideMap(p,code,overrides);
+        return p.Rows.Where(t=>t.Code==code&&EligibleRate(t)&&map.GetValueOrDefault(t.Row)?.Specified==null)
+            .Select(t=>(t.TradeDate??throw new InvalidDataException("約定日を確認してください。")).Year).Distinct().Order().ToArray();
+    }
     public static ExternalFxResult RunWithFx(NativePreview p,string code,Opening general,Opening specific,
-        IEnumerable<ExternalBasis> confirmedLegs,bool confirmed,FxTable table)=>
-        RunCore(p,code,general,specific,confirmedLegs,confirmed,table,false);
+        IEnumerable<ExternalBasis> confirmedLegs,bool confirmed,FxTable table,IEnumerable<ExternalRateOverride>? overrides=null)=>
+        RunCore(p,code,general,specific,confirmedLegs,confirmed,table,false,overrides);
     static ExternalFxResult RunCore(NativePreview p,string code,Opening general,Opening specific,
-        IEnumerable<ExternalBasis> confirmedLegs,bool confirmed,FxTable table,bool legacy)
+        IEnumerable<ExternalBasis> confirmedLegs,bool confirmed,FxTable table,bool legacy,IEnumerable<ExternalRateOverride>? overrides=null)
     {
         void Need(bool ok,string message){if(!ok)throw new InvalidDataException(message);}
         Need(confirmed && p.CheckComplete && p.CheckIssues.Count==0 && p.Checks.All(x=>x.Matches),"原本数量・金額・手数料・日付・同日順序を確認してください。");
@@ -32,7 +47,7 @@ public static class ExternalHistory
         Need(dates.Length>=2 && rows.Length>0 && rows.Length==s.TradeCount &&
             currencies.Length==1 && rows.Select(t=>t.Row).Distinct().Count()==rows.Length,
             "単一通貨・全明細の一意性・原本期間を確認してください。");
-        var currency=currencies.Single();
+        var currency=currencies.Single();var map=OverrideMap(p,code,overrides);
         Need(currency=="JPY"||(!legacy&&MurcAnnual.SupportedCurrencies.Contains(currency)),"未対応通貨です。");
         if(!legacy)Need(rows.All(t=>t.Row>0&&!string.IsNullOrWhiteSpace(t.Source)&&!string.IsNullOrWhiteSpace(t.Page)),"原本行・出典を確認してください。");
         Need(s.Opening.HasValue && s.Closing.HasValue && general.Quantity+specific.Quantity==s.Opening,
@@ -72,7 +87,9 @@ public static class ExternalHistory
                 (currency=="JPY"&&t.ForeignAmount!=null&&t.ForeignAmount!=t.YenAmount))throw Error("数量・確認済み取引額不明");
             string evidence=$"{NativeLedger.Integrated} / {t.Source} / p.{t.Page} / row {t.Row}";
             var trade=new Trade(key.Name,currency,account,day,kind,kind==Kind.Sell?sell:buy,foreign.Value,t.YenAmount,null,evidence,t.Row);
-            var resolved=table.Resolve(trade);
+            var choice=map.GetValueOrDefault(t.Row);
+            var resolved=table.Resolve(trade,choice?.Type,choice?.Specified);
+            if(choice!=null)resolved=resolved with {Source=resolved.Source+" / 指定根拠："+choice.Evidence};
             if(resolved.Issue!=null||resolved.Yen is not >0)throw Error("当日の公表為替または原本円貨額を確認してください。");
             rates.Add(resolved);
             events.Add(new OrdinaryEvent(day,t.Row,evidence,trade with {Yen=resolved.Yen}));
