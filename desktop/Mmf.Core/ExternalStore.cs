@@ -11,6 +11,15 @@ public record ExternalSnapshot(int Version,string CustomerCode,NativePreview Pre
     public FxQuote[] Quotes {get;init;}=[];
     public FxResolution[] Rates {get;init;}=[];
     public ExternalRateOverride[] Overrides {get;init;}=[];
+    public SpecialGeneralComparison? GeneralComparison {get;init;}
+    public ExternalSnapshot WithGeneralComparison(BasisRule rule)
+    {
+        var result=SpecialGeneralBasis.Calculate(this,rule);
+        // Legacy JPY histories must pass current full checkpoint checks before upgrading.
+        var basis=Version==1?CaptureWithFx(CustomerCode,Preview,Code,General,Specific,Bases,Quotes,true,Overrides):this;
+        var snapshot=basis with {Version=4,GeneralComparison=result};
+        _=snapshot.Replay();return snapshot;
+    }
     static ExternalAuditRow[] AuditOf(ExternalHistoryResult r)=>r.Result.Details.Select(x=>new ExternalAuditRow(x.Event.Date,x.Event.Sequence,x.General,x.Specific,x.SaleCost,x.Gain)).ToArray();
     public static ExternalSnapshot Capture(string customer,NativePreview p,string code,Opening general,Opening specific,ExternalBasis[] bases,bool confirmed)
     {
@@ -28,7 +37,7 @@ public record ExternalSnapshot(int Version,string CustomerCode,NativePreview Pre
     }
     public ExternalHistoryResult Replay()
     {
-        if(Version is not (1 or 2 or 3)||Quotes==null||Rates==null||Overrides==null||(Version<3&&Overrides.Length!=0)||(Version==3&&Overrides.Length==0)||(Version==1&&(Quotes.Length!=0||Rates.Length!=0||Bases.Any(x=>x.ForeignCost!=null)))||CustomerCode!=WorkSnapshot.Customer(CustomerCode))throw new InvalidDataException("未対応の特殊取引保存規格です。");
+        if(Version is not (1 or 2 or 3 or 4)||(Version==4)!=(GeneralComparison!=null)||Quotes==null||Rates==null||Overrides==null||(Version<3&&Overrides.Length!=0)||(Version==3&&Overrides.Length==0)||(Version==1&&(Quotes.Length!=0||Rates.Length!=0||Bases.Any(x=>x.ForeignCost!=null)))||CustomerCode!=WorkSnapshot.Customer(CustomerCode))throw new InvalidDataException("未対応の特殊取引保存規格です。");
         ExternalHistoryResult result;
         if(Version==1)result=ExternalHistory.Run(Preview,Code,General,Specific,Bases,true);
         else
@@ -38,6 +47,7 @@ public record ExternalSnapshot(int Version,string CustomerCode,NativePreview Pre
             result=fx.History;
         }
         if(!Audit.SequenceEqual(AuditOf(result)))throw new InvalidDataException("特殊取引の保存結果と再計算が一致しません。");
+        if(GeneralComparison!=null)SpecialGeneralBasis.Verify(GeneralComparison,SpecialGeneralBasis.CalculateVerified(this,result,GeneralComparison.Rule));
         return result;
     }
 }
