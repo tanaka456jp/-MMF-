@@ -214,6 +214,30 @@ public static class ReferenceReports
         Flush();
         return Book(snapshot.CustomerCode,Period(result.Start,result.End),mode,pages);
     }
+    public static ReportBook BuildSpecialGeneral(InternalSnapshot snapshot,BasisRule rule)
+    {
+        var history=snapshot.Replay().History;
+        return BuildSpecialGeneral(snapshot.CustomerCode,history,SpecialGeneralBasis.Calculate(snapshot,rule));
+    }
+    public static ReportBook BuildSpecialGeneral(ExternalSnapshot snapshot,BasisRule rule)
+        =>BuildSpecialGeneral(snapshot.CustomerCode,snapshot.Replay(),SpecialGeneralBasis.Calculate(snapshot,rule));
+    static ReportBook BuildSpecialGeneral(string customer,ExternalHistoryResult history,SpecialGeneralComparison comparison)
+    {
+        var key=history.Key;var rule=comparison.Rule;
+        string scope="一般口座のみ / "+ProfileLabel(rule.Profile)+" / "+rule.Quote+"数量単位・小数"+rule.Decimals+"桁 / "+rule.ConversionLabel;
+        var pages=new List<ReportPage>{new("一般口座・移管を含む取得費比較",key.Name,key.Currency,scope,["項目","比較結果"],[
+            ["基準日",Day(history.End)],["期末数量",N(comparison.Quantity)],["期末円貨取得費",N(comparison.YenCost)],
+            ["円貨取得単価（"+rule.Quote+"数量単位）",N(comparison.ClosingUnit)],["期間内売却取得費",N(comparison.Rows.Sum(x=>x.SaleCost??0))],
+            ["期間内参考損益",N(comparison.Rows.Sum(x=>x.Gain??0))],
+            ["比較条件",rule.RequireVbaEvidence?"既存VBA入力条件適用":"選択した比較条件"],["移管処理","確認済み引継円貨取得費を反映。申告用確定値ではありません。"]])};
+        foreach(var chunk in comparison.Checkpoints.Chunk(4))
+            pages.Add(new("一般口座・原本基準日別比較",key.Name,key.Currency,scope,["基準日","数量・円貨取得費","円貨取得単価","期間内売却取得費・損益"],
+                chunk.Select(x=>new[]{Day(x.AsOf),"数量 "+N(x.Quantity)+"\n円貨 "+N(x.YenCost),N(x.Unit),"取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain)}).ToArray()));
+        foreach(var chunk in comparison.Rows.Chunk(3))
+            pages.Add(new("一般口座・商品別比較明細",key.Name,key.Currency,scope,["取引日・原本行","区分・受渡日","一般口座残高・単価","売却取得費・損益"],
+                chunk.Select(x=>new[]{Day(x.Date)+"\n行 "+x.Sequence,x.Kind+"\n受渡 "+Day(x.Receipt),"数量 "+N(x.Quantity)+"\n円貨 "+N(x.YenCost)+"\n単価 "+N(x.Unit),"取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain)}).ToArray()));
+        return Book(customer,Period(history.Start,history.End),"移管を含む一般口座の商品別参考比較",pages);
+    }
     public static void SaveExcel(ReportBook book,string path)
     {
         if(!string.Equals(Path.GetExtension(path),".xlsx",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException(".xlsxを指定してください。");
