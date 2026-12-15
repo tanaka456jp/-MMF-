@@ -559,6 +559,26 @@ var mixedAnnualNative=mixedNative with {Holdings=[..mixedNative.Holdings,mixedNa
 var mixedAnnualSnapshot=InternalSnapshot.Capture("synthetic-mixed",mixedAnnualNative,"X",g0,s0,internalInputs,[],true,external:[mixedBasis]);
 var mixedAnnual=SpecialGeneralBasis.Calculate(mixedAnnualSnapshot,mixedRule);
 Check(mixedAnnual.Checkpoints.Length==2&&mixedAnnual.Checkpoints[1]==new SpecialGeneralYear(new(2026,12,31),70,7900,113,0,0),"mixed inactive year carries general basis without new gains");
+var mixedCompared=mixedSnapshot.WithGeneralComparison(mixedRule);
+Check(mixedCompared.Version==5&&mixedCompared.GeneralComparison!.ClosingUnit==113,"mixed saved general comparison version");
+Reject(()=>(mixedCompared with {GeneralComparison=mixedCompared.GeneralComparison with {YenCost=1}}).Replay(),"mixed modified comparison rejected");
+Reject(()=>(mixedCompared with {GeneralComparison=null}).Replay(),"mixed missing comparison rejected");
+var externalCompared=extManualSnapshot.WithGeneralComparison(extGeneralRule);
+Check(externalCompared.Version==4&&externalCompared.GeneralComparison!.Rows[1].Gain==453,"external saved general comparison version");
+Reject(()=>(externalCompared with {GeneralComparison=externalCompared.GeneralComparison with {ClosingUnit=999}}).Replay(),"external modified comparison rejected");
+var nextMoveDay=new DateOnly(2026,7,1);
+var nextSpecialNative=mixedNative with {
+    Securities=[mixedNative.Securities[0] with {TradeCount=1,Opening=130,Closing=140}],
+    Rows=[inLeg with {Row=201,Buy=10,TradeDate=null,SettlementDate=nextMoveDay}],
+    Holdings=[mixedNative.Holdings[^1],mixedNative.Holdings[^1] with {Date=new(2026,12,31),Quantity=140}],
+    Checks=[new(new(2026,12,31),"X",130,10,140,130,10,140)]};
+var nextSpecialBasis=new ExternalBasis(201,nextMoveDay,1200,"next synthetic basis","next synthetic counterparty");
+var nextSpecial=ExternalSnapshot.CaptureWithFx("synthetic-mixed",nextSpecialNative,"X",mixedSnapshot.ClosingGeneral,mixedSnapshot.ClosingSpecific,[nextSpecialBasis],[],true);
+var annualSpecial=SpecialGeneralContinuation.Prepare(mixedCompared,nextSpecial);
+Check(annualSpecial.GeneralReference==mixedSnapshot.ClosingGeneral&&annualSpecial.GeneralComparisonOpeningYen==7900&&annualSpecial.Comparison.Quantity==80&&annualSpecial.Comparison.YenCost==9100&&annualSpecial.Comparison.ClosingUnit==114,"special annual carry preserves two different yen bases");
+Reject(()=>SpecialGeneralContinuation.Prepare(mixedSnapshot,nextSpecial),"special annual prior comparison mandatory");
+Reject(()=>SpecialGeneralContinuation.Prepare(mixedCompared,nextSpecial with {CustomerCode="different"}),"special annual customer mismatch");
+Reject(()=>SpecialGeneralContinuation.Prepare(mixedCompared,nextSpecial.WithGeneralComparison(mixedRule)),"special annual independent comparison cannot replace carried basis");
 var mixedGeneralBook=ReferenceReports.BuildSpecialGeneral(mixedSnapshot,mixedRule);
 Check(mixedGeneralBook.Pages[0].Rows.Single(x=>x[0].StartsWith("円貨取得単価"))[1]=="113"&&mixedGeneralBook.Pages.All(x=>x.Scope.StartsWith("一般口座のみ")),"mixed general report explicit unit and scope");
 Check(mixedGeneralBook.Pages[1].Rows.Single()[0]=="2025-12-31"&&mixedGeneralBook.Pages[1].Rows.Single()[2]=="113","mixed general checkpoint report");
@@ -609,6 +629,11 @@ try
     var extManualLoaded=new WorkStore(Path.Combine(externalStoreDir,"fx-fixture.sqlite")).LoadExternal(extManualSaved.Id,"synthetic-external-manual");
     Check(extManualLoaded.Overrides.SequenceEqual(extManualSnapshot.Overrides)&&extManualLoaded.Rates.SequenceEqual(extManualSnapshot.Rates)&&extManualLoaded.Replay().Result.Details[1].Gain==452.5m,"external manual SQLite replay");
     var mixedStore=new WorkStore(Path.Combine(externalStoreDir,"mixed-fixture.sqlite"));
+    var comparedSaved=mixedStore.SaveInternal(mixedCompared);
+    var comparedLoaded=mixedStore.LoadInternal(comparedSaved.Id,"synthetic-mixed");
+    Check(comparedLoaded.GeneralComparison!.Rows.SequenceEqual(mixedCompared.GeneralComparison!.Rows)&&comparedLoaded.GeneralComparison.Checkpoints.SequenceEqual(mixedCompared.GeneralComparison.Checkpoints),"mixed saved general comparison SQLite replay");
+    var externalComparedSaved=mixedStore.SaveExternal(externalCompared);
+    Check(mixedStore.LoadExternal(externalComparedSaved.Id,"synthetic-external-manual").GeneralComparison!.ClosingUnit==100,"external saved general comparison SQLite replay");
     var mixedSaved=mixedStore.SaveInternal(mixedSnapshot);
     var mixedLoaded=new WorkStore(Path.Combine(externalStoreDir,"mixed-fixture.sqlite")).LoadInternal(mixedSaved.Id,"synthetic-mixed");
     Check(mixedLoaded.ExternalBases.SequenceEqual(mixedSnapshot.ExternalBases)&&mixedLoaded.Replay().History.Result.General==mixedSnapshot.ClosingGeneral,"mixed SQLite exact replay");
