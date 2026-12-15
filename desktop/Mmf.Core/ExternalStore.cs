@@ -10,29 +10,30 @@ public record ExternalSnapshot(int Version,string CustomerCode,NativePreview Pre
 {
     public FxQuote[] Quotes {get;init;}=[];
     public FxResolution[] Rates {get;init;}=[];
+    public ExternalRateOverride[] Overrides {get;init;}=[];
     static ExternalAuditRow[] AuditOf(ExternalHistoryResult r)=>r.Result.Details.Select(x=>new ExternalAuditRow(x.Event.Date,x.Event.Sequence,x.General,x.Specific,x.SaleCost,x.Gain)).ToArray();
     public static ExternalSnapshot Capture(string customer,NativePreview p,string code,Opening general,Opening specific,ExternalBasis[] bases,bool confirmed)
     {
         var result=ExternalHistory.Run(p,code,general,specific,bases,confirmed);
         return new(1,WorkSnapshot.Customer(customer),p,code,general,specific,bases.ToArray(),AuditOf(result));
     }
-    public static ExternalSnapshot CaptureWithFx(string customer,NativePreview p,string code,Opening general,Opening specific,ExternalBasis[] bases,IEnumerable<FxQuote> quotes,bool confirmed)
+    public static ExternalSnapshot CaptureWithFx(string customer,NativePreview p,string code,Opening general,Opening specific,ExternalBasis[] bases,IEnumerable<FxQuote> quotes,bool confirmed,IEnumerable<ExternalRateOverride>? overrides=null)
     {
-        var all=quotes.ToArray();
-        var result=ExternalHistory.RunWithFx(p,code,general,specific,bases,confirmed,new FxTable(all));
-        var needed=result.Rates.Where(x=>x.Rate.HasValue&&x.Trade.Currency!="JPY").Select(x=>(x.Trade.Date,x.Trade.Currency)).ToHashSet();
+        var all=quotes.ToArray();var choices=(overrides??[]).ToArray();
+        var result=ExternalHistory.RunWithFx(p,code,general,specific,bases,confirmed,new FxTable(all),choices);
+        var needed=result.Rates.Where(x=>x.Rate.HasValue&&x.Trade.Currency!="JPY"&&!choices.Any(o=>o.Row==x.Trade.Row&&o.Specified.HasValue)).Select(x=>(x.Trade.Date,x.Trade.Currency)).ToHashSet();
         var selected=all.Where(q=>needed.Contains((q.Date,q.Currency))).Distinct().ToArray();
-        var snapshot=new ExternalSnapshot(2,WorkSnapshot.Customer(customer),p,code,general,specific,bases.ToArray(),AuditOf(result.History)){Quotes=selected,Rates=result.Rates.ToArray()};
+        var snapshot=new ExternalSnapshot(choices.Length==0?2:3,WorkSnapshot.Customer(customer),p,code,general,specific,bases.ToArray(),AuditOf(result.History)){Quotes=selected,Rates=result.Rates.ToArray(),Overrides=choices};
         _=snapshot.Replay();return snapshot;
     }
     public ExternalHistoryResult Replay()
     {
-        if(Version is not (1 or 2)||Quotes==null||Rates==null||(Version==1&&(Quotes.Length!=0||Rates.Length!=0||Bases.Any(x=>x.ForeignCost!=null)))||CustomerCode!=WorkSnapshot.Customer(CustomerCode))throw new InvalidDataException("未対応の特殊取引保存規格です。");
+        if(Version is not (1 or 2 or 3)||Quotes==null||Rates==null||Overrides==null||(Version<3&&Overrides.Length!=0)||(Version==3&&Overrides.Length==0)||(Version==1&&(Quotes.Length!=0||Rates.Length!=0||Bases.Any(x=>x.ForeignCost!=null)))||CustomerCode!=WorkSnapshot.Customer(CustomerCode))throw new InvalidDataException("未対応の特殊取引保存規格です。");
         ExternalHistoryResult result;
         if(Version==1)result=ExternalHistory.Run(Preview,Code,General,Specific,Bases,true);
         else
         {
-            var fx=ExternalHistory.RunWithFx(Preview,Code,General,Specific,Bases,true,new FxTable(Quotes));
+            var fx=ExternalHistory.RunWithFx(Preview,Code,General,Specific,Bases,true,new FxTable(Quotes),Overrides);
             if(!Rates.SequenceEqual(fx.Rates))throw new InvalidDataException("外部入出庫の為替証跡が再計算と一致しません。");
             result=fx.History;
         }
