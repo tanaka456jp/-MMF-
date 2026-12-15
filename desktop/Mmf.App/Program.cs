@@ -212,7 +212,7 @@ public sealed class MainWindow : Window
         var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DarkRed};panel.Children.Add(status);
         var output=new StackPanel();panel.Children.Add(output);
         string? loadedCustomer=null;SpecialGeneralAnnualPlan? plan=null;
-        Button previewButton=null!,save=null!,open=null!;
+        Button previewButton=null!,save=null!,open=null!,expectedButton=null!;
         previewButton=Action("年度引継ぎを照合する",async ()=>{
             if(loadedCustomer==null||previous.SelectedItem is not SpecialAnnualOption p||next.SelectedItem is not SpecialAnnualOption n)return;
             plan=null;output.Children.Clear();confirm.IsChecked=false;actions.IsEnabled=false;panel.IsEnabled=false;
@@ -246,8 +246,14 @@ public sealed class MainWindow : Window
             catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="復元できません："+ex.Message;}
             finally{actions.IsEnabled=true;panel.IsEnabled=true;Refresh();}
         });
+        expectedButton=Action("選択した比較履歴を別資料と照合",()=>{
+            if(loadedCustomer==null||previous.SelectedItem is not SpecialAnnualOption p)return;
+            try{var code=loadedCustomer;SpecialExpectedScreen(code,p.Reference,()=>SpecialAnnualScreen(code));}
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="比較履歴を復元できません："+ex.Message;}
+        });
         void Refresh()
         {
+            expectedButton.IsEnabled=loadedCustomer!=null&&previous.SelectedItem is SpecialAnnualOption;
             previewButton.IsEnabled=loadedCustomer!=null&&previous.SelectedItem is SpecialAnnualOption p&&next.SelectedItem is SpecialAnnualOption n&&p.Reference!=n.Reference;
             save.IsEnabled=previewButton.IsEnabled&&plan!=null&&confirm.IsChecked==true;
             open.IsEnabled=loadedCustomer!=null&&previous.SelectedItem is SpecialAnnualOption o&&o.Reference.Kind==SpecialHistoryKind.Annual;
@@ -287,7 +293,50 @@ public sealed class MainWindow : Window
             catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="帳票を作成できません："+ex.Message;}
             finally{actions.IsEnabled=true;}
         },true);
+        Action("別資料の一般口座取得費と照合",()=>SpecialExpectedScreen(link.CustomerCode,new(id,SpecialHistoryKind.Annual),()=>SpecialAnnualResult(id,link)));
         Action("年度引継ぎの選択へ戻る",()=>SpecialAnnualScreen(link.CustomerCode));Action("最初に戻る",Home);
+    }
+
+    void SpecialExpectedScreen(string customer,SpecialHistoryRef reference,Action back)
+    {
+        var info=workStore.SpecialExpectedInfo(customer,reference);
+        Frame(5,"別資料との一般口座取得費照合","独立した証券会社資料・別計算結果の数値を入力してください。対象期間全体・最終原本基準日で比較します。ソフトの出力を転記しても独立検証にはなりません。");
+        var panel=new StackPanel();content.Content=panel;
+        panel.Children.Add(new TextBlock{Text=info.Security+" / "+info.Currency+" / 一般口座 / "+info.Start+" ～ "+info.End+" / 基準数量 "+info.Quote+" / 小数 "+info.Decimals+"桁",TextWrapping=TextWrapping.Wrap});
+        var date=new DatePicker{Width=170,HorizontalAlignment=HorizontalAlignment.Left};
+        panel.Children.Add(new TextBlock{Text="別資料の基準日"});panel.Children.Add(date);
+        var fields=new Dictionary<string,TextBox>();
+        foreach(var name in new[]{"基準数量","単価の小数桁","残高数量","円貨取得費","取得単価（残高ゼロなら空欄）","期間内譲渡取得費","期間内譲渡損益"})
+        {
+            panel.Children.Add(new TextBlock{Text=name});
+            var box=new TextBox{Width=220,HorizontalAlignment=HorizontalAlignment.Left,MaxLength=50,Margin=new Thickness(0,2,0,5)};
+            fields.Add(name,box);panel.Children.Add(box);
+        }
+        var confirmed=new CheckBox{Content=new TextBlock{Text="同一銘柄・一般口座・期間全体の独立資料で確認しました",TextWrapping=TextWrapping.Wrap},Margin=new Thickness(0,8,0,8)};panel.Children.Add(confirmed);
+        var output=new TextBox{IsReadOnly=true,MinHeight=120,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};panel.Children.Add(output);
+        AcceptanceResult? latest=null;
+        void Invalidate(){latest=null;output.Clear();confirmed.IsChecked=false;}
+        foreach(var field in fields.Values)field.TextChanged+=(_,_)=>Invalidate();
+        date.SelectedDateChanged+=(_,_)=>Invalidate();confirmed.Unchecked+=(_,_)=>{latest=null;output.Clear();};
+        decimal Parse(string key)=>AcceptancePresentation.ParseExact(fields[key].Text);
+        Action("独立値との照合を実行",async ()=>{
+            latest=null;output.Clear();
+            try
+            {
+                if(date.SelectedDate==null||confirmed.IsChecked!=true)throw new System.IO.InvalidDataException("別資料の基準日と確認欄を入力してください。");
+                var quote=Parse("基準数量");var digits=Parse("単価の小数桁");
+                if(quote!=decimal.Truncate(quote)||digits!=decimal.Truncate(digits)||quote is <1 or >10000||digits is <0 or >4)throw new System.IO.InvalidDataException("基準数量・小数桁を確認してください。");
+                decimal? unit=string.IsNullOrWhiteSpace(fields["取得単価（残高ゼロなら空欄）"].Text)?null:Parse("取得単価（残高ゼロなら空欄）");
+                var expected=new ExpectedSpecialGeneral(info.Start,info.End,DateOnly.FromDateTime(date.SelectedDate.Value),(int)quote,(int)digits,Parse("残高数量"),Parse("円貨取得費"),unit,Parse("期間内譲渡取得費"),Parse("期間内譲渡損益"));
+                panel.IsEnabled=false;actions.IsEnabled=false;
+                latest=await Task.Run(()=>workStore.CompareSpecialExpected(customer,reference,expected,true));
+                output.Text=AcceptancePresentation.Japanese(latest);
+            }
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or ArgumentException or OverflowException){output.Text=ex.Message;}
+            finally{panel.IsEnabled=true;actions.IsEnabled=true;}
+        },true);
+        Action("匿名の検証結果をコピー",()=>{if(latest!=null)Clipboard.SetText(latest.Text);});
+        Action("戻る",back);
     }
 
     void SavedAcceptance(Guid id,string customer,bool external,Action back)
@@ -1998,7 +2047,7 @@ public sealed class MainWindow : Window
         var annualPanel=(StackPanel)content.Content;
         var annualSelectors=annualPanel.Children.OfType<ComboBox>().ToArray();
         var annualActions=actions.Children.OfType<Button>().Where(x=>x.Content.ToString()!="最初に戻る").ToArray();
-        if(annualSelectors.Length!=2||annualSelectors.Any(x=>x.IsEnabled)||annualActions.Length!=3||annualActions.Any(x=>x.IsEnabled))
+        if(annualSelectors.Length!=2||annualSelectors.Any(x=>x.IsEnabled)||annualActions.Length!=4||annualActions.Any(x=>x.IsEnabled))
             throw new InvalidOperationException("special annual no history selection gate");
         annualPanel.Children.OfType<TextBox>().Single().Text="synthetic-annual";
         annualPanel.Children.OfType<CheckBox>().Single().IsChecked=true;
