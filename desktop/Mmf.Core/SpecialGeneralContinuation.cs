@@ -13,6 +13,11 @@ public static class SpecialGeneralContinuation
     public static SpecialGeneralAnnualPlan Prepare(ExternalSnapshot previous,InternalSnapshot next)=>Prepare(From(previous),next);
     public static SpecialGeneralAnnualPlan Prepare(InternalSnapshot previous,ExternalSnapshot next)=>Prepare(From(previous),next);
     public static SpecialGeneralAnnualPlan Prepare(ExternalSnapshot previous,ExternalSnapshot next)=>Prepare(From(previous),next);
+    // Only the local history store calls these after independently verifying every prior link.
+    internal static SpecialGeneralAnnualPlan PrepareLinked(string customer,string code,ExternalHistoryResult previous,SpecialGeneralComparison comparison,InternalSnapshot next)
+        =>Prepare(new Prior(customer,code,previous,comparison),next);
+    internal static SpecialGeneralAnnualPlan PrepareLinked(string customer,string code,ExternalHistoryResult previous,SpecialGeneralComparison comparison,ExternalSnapshot next)
+        =>Prepare(new Prior(customer,code,previous,comparison),next);
     static SpecialGeneralAnnualPlan Prepare(Prior previous,InternalSnapshot next)
     {
         var result=next.Replay();
