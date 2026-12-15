@@ -690,6 +690,31 @@ try
     var specialContext=annualStore.SpecialExpectedInfo("synthetic-mixed",thirdReference);
     Check(specialContext.Start==expectedThird.Start&&specialContext.End==expectedThird.End&&specialContext.Quote==1,"special independent verified context");
     Check(!Matched(annualStore.CompareSpecialExpected("synthetic-mixed",nextRef,expectedThird,true)),"special independent unsaved comparison rejected");
+    // Cross-workflow annual chain: special 2025 -> ordinary 2026 -> external 2027.
+    var bridgeNative=nextSpecialNative with {Rows=[nextSpecialNative.Rows[0] with {Kind="買",TradeDate=nextMoveDay,SettlementDate=nextMoveDay,YenAmount=1200}]};
+    var bridgePreview=NativeCalculation.Prepare(bridgeNative,["X"],true);
+    var bridgeKey=Scope.Keys(bridgePreview).Single();
+    var bridgeSelection=Scope.Select(bridgePreview,nextMoveDay,nextMoveDay,[bridgeKey]);
+    var bridgeOpenings=new Dictionary<AccountKey,Opening>{{new(bridgeKey,Account.General),mixedSnapshot.ClosingGeneral},{new(bridgeKey,Account.Specific),mixedSnapshot.ClosingSpecific}};
+    var bridgeWork=WorkSnapshot.Capture("synthetic-mixed",bridgePreview,bridgeSelection,bridgeOpenings,[],new Dictionary<(string,int),FxOverride>());
+    var ordinarySaved=annualStore.Save(bridgeWork);
+    var ordinaryRef=new SpecialHistoryRef(ordinarySaved.Id,SpecialHistoryKind.Ordinary);
+    var ordinaryPlan=annualStore.PrepareSpecialAnnual("synthetic-mixed",priorRef,ordinaryRef);
+    Check(ordinaryPlan.GeneralComparisonOpeningYen==7900&&ordinaryPlan.Comparison.YenCost==9100&&ordinaryPlan.Comparison.ClosingUnit==114,"special to ordinary annual carry");
+    var ordinaryAnnual=annualStore.SaveSpecialAnnual("synthetic-mixed",priorRef,ordinaryRef);
+    var crossAnnual=annualStore.SaveSpecialAnnual("synthetic-mixed",new(ordinaryAnnual.Id,SpecialHistoryKind.Annual),new(thirdSaved.Id,SpecialHistoryKind.External));
+    Check(annualStore.LoadSpecialAnnual(crossAnnual.Id,"synthetic-mixed").Plan.Comparison.YenCost==9700,"special ordinary special linked SQLite replay");
+    Check(annualStore.BuildSpecialAnnualReport(ordinaryAnnual.Id,"synthetic-mixed").Pages[0].Rows.Single(x=>x[0]=="期首商品別円貨簿価")[1]=="7900","ordinary annual report carry");
+    var independentOrdinary=bridgeWork.WithBasis(new(bridgeKey,Account.General),mixedRule,true);
+    var independentOrdinarySaved=annualStore.Save(independentOrdinary);
+    var independentOrdinaryRef=new SpecialHistoryRef(independentOrdinarySaved.Id,SpecialHistoryKind.Ordinary);
+    var ordinaryToSpecial=annualStore.PrepareSpecialAnnual("synthetic-mixed",independentOrdinaryRef,new(thirdSaved.Id,SpecialHistoryKind.External));
+    Check(ordinaryToSpecial.GeneralComparisonOpeningYen==independentOrdinary.BasisComparisons.Single().YenCost&&ordinaryToSpecial.Comparison.Quantity==85,"standalone ordinary to special carry");
+    var options=annualStore.SpecialAnnualOptions("synthetic-mixed");
+    Check(options.Any(x=>x.Reference==ordinaryRef&&!x.CanBePrevious&&x.CanBeNext)&&options.Any(x=>x.Reference==independentOrdinaryRef&&x.CanBePrevious&&x.CanBeNext),"ordinary eligible annual history options");
+    Reject(()=>annualStore.PrepareSpecialAnnual("synthetic-mixed",ordinaryRef,new(thirdSaved.Id,SpecialHistoryKind.External)),"ordinary prior saved comparison required");
+    Reject(()=>annualStore.PrepareSpecialAnnual("different",priorRef,ordinaryRef),"cross annual wrong customer rejected");
+    Reject(()=>annualStore.PrepareSpecialAnnual("synthetic-mixed",priorRef,independentOrdinaryRef),"independent ordinary comparison cannot replace carried amount");
     // Corrupt a predecessor, not the leaf: subsequent years must fail closed.
     using(var chainDb=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+Path.Combine(externalStoreDir,"mixed-fixture.sqlite")+";Pooling=False"))
     {chainDb.Open();using var cmd=chainDb.CreateCommand();cmd.CommandText="UPDATE special_annual SET digest='bad' WHERE id=$id";cmd.Parameters.AddWithValue("$id",annualSaved.Id.ToString("D"));cmd.ExecuteNonQuery();}
