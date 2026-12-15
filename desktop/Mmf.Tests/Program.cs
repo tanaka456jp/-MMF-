@@ -664,6 +664,12 @@ try
     var thirdReference=new SpecialHistoryRef(thirdAnnual.Id,SpecialHistoryKind.Annual);
     var expectedThird=new ExpectedSpecialGeneral(new(2026,12,31),new(2027,12,31),new(2027,12,31),1,0,85,9700,115,0,0);
     bool Matched(AcceptanceResult x)=>x.Steps.Any(s=>s.Check=="INDEPENDENT_VALUES_MATCH"&&s.Status=="PASS");
+    var expectedMixed=new ExpectedSpecialGeneral(new(2025,1,1),new(2025,12,31),new(2025,12,31),1,0,70,7900,113,1140,360);
+    Check(Matched(annualStore.CompareSpecialExpected("synthetic-mixed",priorRef,expectedMixed,true)),"mixed independent general values");
+    var expectedExternal=new ExpectedSpecialGeneral(new(2025,1,1),new(2025,12,31),new(2025,12,31),1,0,50,5000,100,1000,453);
+    var externalReference=new SpecialHistoryRef(externalComparedSaved.Id,SpecialHistoryKind.External);
+    Check(Matched(annualStore.CompareSpecialExpected("synthetic-external-manual",externalReference,expectedExternal,true)),"external foreign independent general values");
+    Check(!Matched(annualStore.CompareSpecialExpected("synthetic-mixed",priorRef,expectedMixed with {SaleCost=1139},true)),"mixed independent sale basis mismatch");
     var compareThird=annualStore.CompareSpecialExpected("synthetic-mixed",thirdReference,expectedThird,true);
     Check(Matched(compareThird)&&compareThird.Steps.Single(s=>s.Check=="TAX_ACCEPTANCE").Status=="NOT_RUN","special annual independent exact values without tax claim");
     Check(!compareThird.Text.Contains("9700")&&!compareThird.Text.Contains("synthetic-mixed")&&!compareThird.Text.Contains("2027"),"special anonymous diagnostic excludes customer dates and amounts");
