@@ -1234,7 +1234,39 @@ try
     var openE2e=Scope.Requirements(prepared,selectedE2e).ToDictionary(x=>x.Key,_=>new Opening(0,0,0));
     var quotesE2e=new FxQuote[]{new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,9),"USD",154,152,153)};
     var overridesE2e=new Dictionary<(string,int),FxOverride>{{(prepared.Trades.Single(x=>x.Row==8).Source,8),new(FxType.TTM,153)}};
-    var snapshotE2e=WorkSnapshot.Capture("synthetic-e2e",prepared,selectedE2e,openE2e,quotesE2e,overridesE2e);
+    var openingForm=Path.Combine(e2eDir,"opening-form.xlsx");
+    OpeningEvidenceSheet.Export(prepared,selectedE2e,openingForm);
+    var openingFormBytes=File.ReadAllBytes(openingForm);
+    Reject(()=>OpeningEvidenceSheet.Read(prepared,selectedE2e,openingForm),"opening form blank entries rejected");
+    Reject(()=>OpeningEvidenceSheet.Export(prepared,selectedE2e,openingForm),"opening form refuses overwrite");
+    Check(openingFormBytes.SequenceEqual(File.ReadAllBytes(openingForm)),"opening form unchanged after overwrite rejection");
+    var completedForm=Path.Combine(e2eDir,"opening-completed.xlsx");
+    using(var wb=new XLWorkbook(openingForm))
+    {
+        var ws=wb.Worksheet(1);
+        Check(ws.CellsUsed().All(x=>!x.HasFormula)&&ws.Cell(5,7).IsEmpty()&&ws.Cell(5,10).IsEmpty(),"opening form no inferred values or formulas");
+        for(int i=5;i<=8;i++){ws.Cell(i,7).Value="0";ws.Cell(i,8).Value="0";ws.Cell(i,9).Value="0";ws.Cell(i,10).Value="synthetic opening statement";}
+        wb.SaveAs(completedForm);
+    }
+    var completed=OpeningEvidenceSheet.Read(prepared,selectedE2e,completedForm);
+    Check(completed.Length==4&&completed.All(x=>x.Value==new Opening(0,0,0)&&x.Evidence=="synthetic opening statement"),"opening form exact validated account values");
+    var reloadedPrepared=NativeCalculation.Prepare(LedgerReader.Read(e2ePath).Native!,["A","B"],true);
+    Check(OpeningEvidenceSheet.Read(reloadedPrepared,Scope.Select(reloadedPrepared,rangeE2e.Start,rangeE2e.End,Scope.Keys(reloadedPrepared)),completedForm).SequenceEqual(completed),"opening form same ledger reimport accepted");
+    Reject(()=>OpeningEvidenceSheet.Read(prepared,Scope.Select(prepared,rangeE2e.Start,rangeE2e.End,[Scope.Keys(prepared)[0]]),completedForm),"opening form wrong selection rejected");
+    Reject(()=>OpeningEvidenceSheet.Read(prepared,Scope.Select(prepared,rangeE2e.Start,rangeE2e.Start,Scope.Keys(prepared)),completedForm),"opening form wrong period rejected");
+    void BadOpening(string name,Action<IXLWorksheet> change)
+    {
+        var bad=Path.Combine(e2eDir,name+".xlsx");using(var wb=new XLWorkbook(completedForm)){change(wb.Worksheet(1));wb.SaveAs(bad);}
+        Reject(()=>OpeningEvidenceSheet.Read(prepared,selectedE2e,bad),"opening form rejects "+name);
+    }
+    BadOpening("formula",w=>w.Cell(5,7).FormulaA1="0");
+    BadOpening("wrong-account",w=>w.Cell(5,3).Value="別口座");
+    BadOpening("quantity",w=>w.Cell(5,7).Value="1");
+    BadOpening("no-evidence",w=>w.Cell(5,10).Value="");
+    BadOpening("numeric-cell",w=>w.Cell(5,7).Value=0);
+    BadOpening("digest",w=>w.Cell(2,2).Value="different");
+    var snapshotE2e=WorkSnapshot.Capture("synthetic-e2e",prepared,selectedE2e,openE2e,quotesE2e,overridesE2e).WithOpeningEvidence(completed);
+    Reject(()=>(snapshotE2e with {OpeningEvidence=[completed[0] with {Value=new Opening(1,1,1)},..completed.Skip(1)]}).Replay(),"saved opening evidence must match openings");
     var kA=new SecurityKey("Synthetic USD MMF [A]","USD");var kB=new SecurityKey("Synthetic domestic [B]","JPY");
     var aGeneral=snapshotE2e.Result.Accounts.Single(x=>x.Key==new AccountKey(kA,Account.General));
     var aSpecific=snapshotE2e.Result.Accounts.Single(x=>x.Key==new AccountKey(kA,Account.Specific));
@@ -1246,6 +1278,7 @@ try
     var storeE2e=new WorkStore(Path.Combine(e2eDir,"synthetic.sqlite"));var savedE2e=storeE2e.Save(basisE2e);
     var restoredE2e=new WorkStore(Path.Combine(e2eDir,"synthetic.sqlite")).Load(savedE2e.Id,"synthetic-e2e");
     Check(restoredE2e.Result.Details.Count==5&&restoredE2e.BasisComparisons.Length==1&&restoredE2e.Preview.NativeEvidence!.Identities.Length==2,"E2E restore source and calculations");
+    Check(restoredE2e.OpeningEvidence.SequenceEqual(completed),"opening evidence SQLite round trip");
     var bookE2e=ReferenceReports.Build(restoredE2e.CustomerCode,restoredE2e.Start,restoredE2e.End,restoredE2e.Replay());
     var xlsxE2e=Path.Combine(e2eDir,"report.xlsx");ReferenceReports.SaveExcel(bookE2e,xlsxE2e);
     using(var wb=new XLWorkbook(xlsxE2e))
