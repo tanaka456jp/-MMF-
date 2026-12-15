@@ -10,7 +10,7 @@ public static class OfflineAudit
         using var stream=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);
         return SHA256.HashData(stream);
     }
-    static bool CatalogZero(Preview preview,SecurityKey key)
+    internal static bool CatalogZero(Preview preview,SecurityKey key)
     {
         if(preview.NativeEvidence is not NativeProvenance evidence)return false;
         var id=evidence.Identities.Single(x=>x.Key==key);
