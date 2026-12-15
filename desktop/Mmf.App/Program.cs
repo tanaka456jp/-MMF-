@@ -923,7 +923,7 @@ public sealed class MainWindow : Window
                 var bases=fields.Select(x=>new ExternalBasis(x.Leg.Row,x.Leg.Settlement??throw new System.IO.InvalidDataException("受渡日不明"),Number(x.Cost),x.Basis.Text.Trim(),x.Other.Text.Trim()){ForeignCost=jpy?null:Number(x.Foreign)}).ToArray();
                 var choices=Choices();
                 _=ExternalHistory.RequiredYears(p,code,choices);
-                var snapshot=jpy&&previous?.Version is not (2 or 3)
+                var snapshot=jpy&&(previous==null||previous.Version==1)
                     ?ExternalSnapshot.Capture(customer.Text,p,code,general,specific,bases,confirm.IsChecked==true)
                     :ExternalSnapshot.CaptureWithFx(customer.Text,p,code,general,specific,bases,quotes,confirm.IsChecked==true,choices);
                 ExternalResults(snapshot);
@@ -1822,6 +1822,12 @@ public sealed class MainWindow : Window
         if(title.Text!="A4縦の帳票プレビュー")throw new InvalidOperationException("mixed general comparison report");
         ClickLabel("計算結果へ戻る");
         if(title.Text!="一般口座の取得単価比較")throw new InvalidOperationException("mixed general comparison report return");
+        comparisonPanel=(StackPanel)content.Content;
+        comparisonSelectors=comparisonPanel.Children.OfType<ComboBox>().ToArray();
+        if(comparisonSelectors[0].SelectedIndex!=0||comparisonSelectors[3].SelectedIndex!=1||
+            comparisonPanel.Children.OfType<CheckBox>().Last().IsChecked==true||
+            actions.Children.OfType<Button>().Single(x=>x.Content.ToString()=="一般口座の商品別比較を顧客別保存").IsEnabled)
+            throw new InvalidOperationException("general comparison report restores rule but requires renewed confirmation");
         var externalMove=compactMove with {
             Securities=[compactMove.Securities[0] with {TradeCount=2,Opening=20,Closing=50}],
             Rows=[compactMove.Rows[1] with {Currency="USD"},compactMove.Rows[2] with {Currency="USD",ForeignAmount=10,YenAmount=null}],
