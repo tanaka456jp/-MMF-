@@ -1420,6 +1420,49 @@ public sealed class MainWindow : Window
         ClickLabel("確認入力へ戻る");
         if(step!=4||!Fields((StackPanel)content.Content).Select(x=>x.Text).SequenceEqual(values)||((StackPanel)content.Content).Children.OfType<CheckBox>().Single().IsChecked==true)
             throw new InvalidOperationException("internal transfer back preserves fields without confirmation");
+        var foreignMove=compactMove with {Rows=compactMove.Rows.Select(t=>t with {Currency="USD",ForeignAmount=t.Kind=="売"?10:null,YenAmount=null}).ToArray()};
+        var foreignBasis=new InternalBasis[]{new(100,101,moveDay,40,4800,"synthetic transfer evidence")};
+        var publicQuotes=new FxQuote[]{new(moveDay.AddDays(1),"USD",151,149,150)};
+        InternalInput(foreignMove,"X",new(0,0,0),new(100,100,12000),foreignBasis,publicQuotes);
+        var fxPanel=(StackPanel)content.Content;
+        var editor=(StackPanel)fxPanel.Children.OfType<Expander>().Single().Content;
+        var selector=editor.Children.OfType<StackPanel>().SelectMany(x=>x.Children.OfType<ComboBox>()).Single();
+        var rateInputs=Fields(editor).ToArray();
+        if(selector.SelectedIndex!=0||rateInputs.Length!=2||rateInputs.Any(x=>x.IsEnabled))
+            throw new InvalidOperationException("internal FX default auto and protected fields");
+        var fxConfirm=fxPanel.Children.OfType<CheckBox>().Single();
+        fxConfirm.IsChecked=true;selector.SelectedItem="TTM";
+        if(fxConfirm.IsChecked==true||rateInputs.Any(x=>!x.IsEnabled))
+            throw new InvalidOperationException("internal FX editing resets confirmation");
+        fxConfirm.IsChecked=true;ClickLabel("確認済み内部移管を参考計算する");
+        if(step!=4)throw new InvalidOperationException("internal FX missing evidence gate");
+        rateInputs[1].Text="synthetic TTM evidence";fxConfirm.IsChecked=true;
+        ClickLabel("確認済み内部移管を参考計算する");
+        if(step!=5)throw new InvalidOperationException("internal TTM navigation");
+        var fxResult=((StackPanel)content.Content).Children.OfType<DataGrid>().Last().ItemsSource.Cast<FxResolution>().Single();
+        if(fxResult.Type!=FxType.TTM||fxResult.Rate!=150||fxResult.Yen!=1500||!fxResult.Source.Contains("synthetic TTM evidence"))
+            throw new InvalidOperationException("internal TTM displayed calculation");
+        ClickLabel("確認入力へ戻る");
+        fxPanel=(StackPanel)content.Content;editor=(StackPanel)fxPanel.Children.OfType<Expander>().Single().Content;
+        selector=editor.Children.OfType<StackPanel>().SelectMany(x=>x.Children.OfType<ComboBox>()).Single();
+        rateInputs=Fields(editor).ToArray();fxConfirm=fxPanel.Children.OfType<CheckBox>().Single();
+        if(selector.SelectedItem?.ToString()!="TTM"||rateInputs[1].Text!="synthetic TTM evidence"||fxConfirm.IsChecked==true)
+            throw new InvalidOperationException("internal FX back restores choices not confirmation");
+        rateInputs[0].Text="145.25";rateInputs[1].Text="synthetic manual evidence";fxConfirm.IsChecked=true;
+        ClickLabel("確認済み内部移管を参考計算する");
+        if(step!=5)throw new InvalidOperationException("internal manual FX navigation");
+        fxResult=((StackPanel)content.Content).Children.OfType<DataGrid>().Last().ItemsSource.Cast<FxResolution>().Single();
+        if(fxResult.Yen!=1452.5m||fxResult.Rate!=145.25m||!fxResult.Source.Contains("synthetic manual evidence"))
+            throw new InvalidOperationException("internal manual FX displayed calculation");
+        ((StackPanel)content.Content).Children.OfType<TextBox>().Single().Text="synthetic-fx-move";
+        ClickLabel("A4まとめ表・明細／Excel");
+        if(title.Text!="A4縦の帳票プレビュー"||!((Button)actions.Children[0]).IsEnabled)
+            throw new InvalidOperationException("internal manual FX report preview");
+        ClickLabel("計算結果へ戻る");ClickLabel("確認入力へ戻る");
+        fxPanel=(StackPanel)content.Content;editor=(StackPanel)fxPanel.Children.OfType<Expander>().Single().Content;
+        rateInputs=Fields(editor).ToArray();
+        if(rateInputs[0].Text!="145.25"||rateInputs[1].Text!="synthetic manual evidence")
+            throw new InvalidOperationException("internal manual FX report roundtrip");
         Home();
 
     }
