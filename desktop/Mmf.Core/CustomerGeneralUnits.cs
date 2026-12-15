@@ -9,6 +9,26 @@ public record CustomerUnitRow(CustomerUnitChoice Choice,decimal Quantity,decimal
 }
 public sealed partial class WorkStore
 {
+    static bool NativeUnitCheckpoint(WorkSnapshot snapshot,AccountSummary general,NativeIdentity identity,DateOnly end)
+    {
+        var p=snapshot.Preview.NativeEvidence!.Source;
+        var s=p.Securities.Single(x=>x.Code==identity.Code);
+        var specific=snapshot.Result.Accounts.Single(x=>x.Key==new AccountKey(identity.Key,Account.Specific));
+        var dates=p.Holdings.Select(x=>x.Date).Distinct().Order().ToArray();
+        if(dates.Length<2||dates[^1]!=end||!p.CheckComplete||p.CheckIssues.Count!=0||p.Checks.Any(x=>!x.Matches))return false;
+        var raw=p.Rows.Where(x=>x.Code==identity.Code).ToArray();
+        var checks=p.Checks.Where(x=>x.Code==identity.Code).OrderBy(x=>x.Date).ToArray();
+        decimal prior=general.Opening.Quantity+specific.Opening.Quantity;
+        if(s.Opening!=prior||s.TradeCount!=raw.Length||!checks.Select(x=>x.Date).SequenceEqual(dates.Skip(1)))return false;
+        var from=dates[0];
+        foreach(var cp in checks)
+        {
+            var delta=raw.Where(x=>x.SettlementDate>from&&x.SettlementDate<=cp.Date).Sum(x=>(x.Buy??0)-(x.Sell??0));
+            if(cp.Prior!=prior||cp.Delta!=delta||cp.Closing!=prior+delta)return false;
+            prior=cp.Closing;from=cp.Date;
+        }
+        return prior==s.Closing&&prior==general.Quantity+specific.Quantity;
+    }
     // Explicit history selection. No automatic latest-version preference and no
     // aggregation of quantities or unit prices across securities or currencies.
     CustomerUnitRow[] ReadCustomerUnitRows(string customer,SpecialHistoryRef reference,string label)
@@ -29,6 +49,15 @@ public sealed partial class WorkStore
                 bool full=checkpoint!=null&&original.SequenceEqual(selected)&&
                     original.All(t=>t.Receipt.HasValue&&t.Receipt>=t.Date&&t.Receipt<=checkpoint.LastCheckpoint)&&
                     (original.Length>0||checkpoint.NoTradeYear==checkpoint.LastCheckpoint.Year);
+                if(full)
+                {
+                    var specific=result.Accounts.Single(x=>x.Key==new AccountKey(key,Account.Specific));
+                    var delta=original.Sum(t=>t.Kind==Kind.Sell?-t.Quantity:t.Quantity);
+                    full=a.Opening.Quantity+specific.Opening.Quantity==checkpoint!.BeforeFirstTrade&&
+                        a.Quantity+specific.Quantity==checkpoint.BeforeFirstTrade+delta&&
+                        (original.Length>0||checkpoint.ExplicitOpeningQuantity)&&
+                        (identity==null||NativeUnitCheckpoint(snapshot,a,identity,checkpoint.LastCheckpoint));
+                }
                 DateOnly? asOf=full?checkpoint!.LastCheckpoint:null;
                 bool ready=full&&basis!=null;
                 return new CustomerUnitRow(new(reference,key,identity?.Code??"",label,asOf,ready),a.Quantity,
