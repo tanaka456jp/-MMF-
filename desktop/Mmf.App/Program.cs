@@ -212,7 +212,8 @@ public sealed class MainWindow : Window
         var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DarkRed};panel.Children.Add(status);
         var output=new StackPanel();panel.Children.Add(output);
         string? loadedCustomer=null;SpecialGeneralAnnualPlan? plan=null;
-        var previewButton=Action("年度引継ぎを照合する",async ()=>{
+        Button previewButton=null!,save=null!,open=null!;
+        previewButton=Action("年度引継ぎを照合する",async ()=>{
             if(loadedCustomer==null||previous.SelectedItem is not SpecialAnnualOption p||next.SelectedItem is not SpecialAnnualOption n)return;
             plan=null;output.Children.Clear();confirm.IsChecked=false;actions.IsEnabled=false;panel.IsEnabled=false;
             try
@@ -226,7 +227,7 @@ public sealed class MainWindow : Window
             catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="照合できません："+ex.Message;}
             finally{actions.IsEnabled=true;panel.IsEnabled=true;Refresh();}
         },true);
-        var save=Action("年度引継ぎ結果を顧客別保存",async ()=>{
+        save=Action("年度引継ぎ結果を顧客別保存",async ()=>{
             if(plan==null||confirm.IsChecked!=true||loadedCustomer==null||previous.SelectedItem is not SpecialAnnualOption p||next.SelectedItem is not SpecialAnnualOption n)return;
             actions.IsEnabled=false;panel.IsEnabled=false;
             try
@@ -238,7 +239,7 @@ public sealed class MainWindow : Window
             catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or UnauthorizedAccessException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="保存できません："+ex.Message;}
             finally{actions.IsEnabled=true;panel.IsEnabled=true;Refresh();}
         });
-        var open=Action("選択した年度引継ぎ履歴を開く",async ()=>{
+        open=Action("選択した年度引継ぎ履歴を開く",async ()=>{
             if(loadedCustomer==null||previous.SelectedItem is not SpecialAnnualOption p||p.Reference.Kind!=SpecialHistoryKind.Annual)return;
             actions.IsEnabled=false;panel.IsEnabled=false;
             try{var link=await Task.Run(()=>workStore.LoadSpecialAnnual(p.Reference.Id,loadedCustomer));SpecialAnnualResult(p.Reference.Id,link);}
