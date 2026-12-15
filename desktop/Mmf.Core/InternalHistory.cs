@@ -28,7 +28,7 @@ public static class InternalHistory
         IEnumerable<InternalBasis> confirmedPairs,bool confirmed)=>
         RunWithFx(p,code,general,specific,confirmedPairs,confirmed,new FxTable([])).History;
     public static InternalFxResult RunWithFx(NativePreview p,string code,Opening general,Opening specific,
-        IEnumerable<InternalBasis> confirmedPairs,bool confirmed,FxTable table,IEnumerable<InternalRateOverride>? overrides=null,IEnumerable<InternalGroupBasis>? confirmedGroups=null)
+        IEnumerable<InternalBasis> confirmedPairs,bool confirmed,FxTable table,IEnumerable<InternalRateOverride>? overrides=null,IEnumerable<InternalGroupBasis>? confirmedGroups=null,IEnumerable<ExternalBasis>? confirmedExternal=null)
     {
         void Need(bool ok,string message){if(!ok)throw new InvalidDataException(message);}
         Need(confirmed&&p.CheckComplete&&p.CheckIssues.Count==0&&p.Checks.All(x=>x.Matches),
@@ -49,15 +49,16 @@ public static class InternalHistory
         var legs=rows.Where(x=>x.Kind is "お預り" or "お引出し").Select(x=>x.Row).ToHashSet();
         var candidates=TransferReviewService.Assess(p).Pairs.Where(x=>x.Code==code).ToArray();
         var input=confirmedPairs.ToArray();
-        var groups=(confirmedGroups??[]).ToArray();
+        var groups=(confirmedGroups??[]).ToArray();var external=(confirmedExternal??[]).ToArray();
         Need(groups.All(x=>x.OutRows!=null&&x.InRows!=null&&x.OutRows.Length>0&&x.InRows.Length>0),"手動移管の原本行を確認してください。");
-        var consumed=input.SelectMany(x=>new[]{x.OutRow,x.InRow}).Concat(groups.SelectMany(x=>x.OutRows.Concat(x.InRows))).ToArray();
+        var consumed=input.SelectMany(x=>new[]{x.OutRow,x.InRow}).Concat(groups.SelectMany(x=>x.OutRows.Concat(x.InRows))).Concat(external.Select(x=>x.Row)).ToArray();
         Need(legs.Count>0&&consumed.Length==consumed.Distinct().Count()&&legs.SetEquals(consumed)&&
-            (groups.Length>0||candidates.Length==input.Length),"すべての入出庫を重複なく内部移管として確認してください。");
+            (groups.Length>0||candidates.Length==input.Length)&&input.Length+groups.Length>0,"すべての入出庫を重複なく内部・外部移管として確認してください。");
         // A manually aggregated transfer is an atomic event. Do not assume
         // ordering if its raw row interval interleaves with another transfer.
         var spans=input.Select(x=>(x.Date,First:Math.Min(x.OutRow,x.InRow),Last:Math.Max(x.OutRow,x.InRow),Manual:false))
-            .Concat(groups.Select(x=>(x.Date,First:x.OutRows.Concat(x.InRows).Min(),Last:x.OutRows.Concat(x.InRows).Max(),Manual:true))).ToArray();
+            .Concat(groups.Select(x=>(x.Date,First:x.OutRows.Concat(x.InRows).Min(),Last:x.OutRows.Concat(x.InRows).Max(),Manual:true)))
+            .Concat(external.Select(x=>(x.Date,First:x.Row,Last:x.Row,Manual:true))).ToArray();
         for(int a=0;a<spans.Length;a++)for(int b=a+1;b<spans.Length;b++)
             if((spans[a].Manual||spans[b].Manual)&&spans[a].Date==spans[b].Date&&spans[a].First<=spans[b].Last&&spans[b].First<=spans[a].Last)
                 throw new InvalidDataException("同日移管の原本行順序が交錯しています。移管順序を別途確認してください。");
@@ -73,6 +74,12 @@ public static class InternalHistory
         }
         foreach(var x in groups)
             events.Add(TransferReviewService.ConfirmGroup(p,x.OutRows,x.InRows,x.Date,x.ForeignCost,x.YenCost,x.BasisEvidence,confirmed));
+        foreach(var x in external)
+        {
+            var foreignCost=currency=="JPY"?x.YenCost:x.ForeignCost??throw new InvalidDataException("外部移管の外貨取得費が必要です。");
+            Need(currency!="JPY"||x.ForeignCost==null||x.ForeignCost==x.YenCost,"円建て外部移管の取得費が一致しません。");
+            events.Add(TransferReviewService.ConfirmExternal(p,x.Row,x.Date,x.Row,foreignCost,x.YenCost,x.BasisEvidence,x.CounterpartyEvidence,confirmed));
+        }
         foreach(var t in rows)
         {
             InvalidDataException Error(string msg)=>new($"{t.Row}行：{msg}");
@@ -99,7 +106,7 @@ public static class InternalHistory
             rates.Add(resolved);
             events.Add(new OrdinaryEvent(day,t.Row,evidence,trade with {Yen=resolved.Yen}));
         }
-        Need(events.Count+consumed.Length-input.Length-groups.Length==rows.Length,"未処理明細があります。");
+        Need(events.Count+consumed.Length-input.Length-groups.Length-external.Length==rows.Length,"未処理明細があります。");
         // Independently reconcile every settlement checkpoint against raw rows,
         // not the tax/contract-date cost calculation.
         var checkpoints=p.Checks.Where(x=>x.Code==code).OrderBy(x=>x.Date).ToArray();
