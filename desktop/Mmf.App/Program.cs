@@ -1680,6 +1680,35 @@ public sealed class MainWindow : Window
         if(!Fields(groupPanel).Select(x=>x.Text).SequenceEqual(new[]{"4800","synthetic group evidence"})||
             groupPanel.Children.OfType<DataGrid>().Any(x=>x.Items.Count!=0)||((StackPanel)content.Content).Children.OfType<CheckBox>().Single().IsChecked==true)
             throw new InvalidOperationException("manual grouping report back retains rows and basis without confirmation");
+        var mixedMoveFixture=compactMove with {
+            Securities=[compactMove.Securities[0] with {TradeCount=4,Closing=110}],
+            Rows=[..compactMove.Rows,compactMove.Rows[1] with {Row=105,Buy=20,SettlementDate=moveDay.AddDays(10)}],
+            Holdings=[compactMove.Holdings[0],compactMove.Holdings[1] with {Quantity=110}],
+            Checks=[new(new(2025,12,31),"X",100,10,110,100,10,110)]};
+        NativeStep(mixedMoveFixture);
+        var mixedButton=actions.Children.OfType<Button>().Single(x=>x.Content.ToString()=="選択銘柄の内部・外部移管を確認する");
+        if(mixedButton.IsEnabled)throw new InvalidOperationException("mixed transfer selection gate");
+        ((StackPanel)content.Content).Children.OfType<DataGrid>().First().SelectedItem=mixedMoveFixture.Securities[0];
+        ClickLabel("選択銘柄の内部・外部移管を確認する");
+        if(step!=4)throw new InvalidOperationException("mixed transfer input navigation");
+        var mixedPanel=(StackPanel)content.Content;
+        var mixedFields=Fields(mixedPanel).ToArray();
+        string[] mixedValues=["0","0","100","12000","4800","synthetic internal basis","2200","synthetic external basis","synthetic external counterparty"];
+        if(mixedFields.Length!=mixedValues.Length||mixedFields.Any(x=>x.Text!=""))throw new InvalidOperationException("mixed transfer blank evidence");
+        for(int i=0;i<mixedValues.Length-1;i++)mixedFields[i].Text=mixedValues[i];
+        var mixedConfirm=mixedPanel.Children.OfType<CheckBox>().Single();mixedConfirm.IsChecked=true;
+        ClickLabel("確認済み内部移管を参考計算する");
+        if(step!=4)throw new InvalidOperationException("mixed missing counterparty blocked");
+        mixedFields[^1].Text=mixedValues[^1];mixedConfirm.IsChecked=true;
+        ClickLabel("確認済み内部移管を参考計算する");
+        if(step!=5||title.Text!="内部・外部移管を含む参考計算結果")throw new InvalidOperationException("mixed transfer result navigation");
+        ((StackPanel)content.Content).Children.OfType<TextBox>().Single().Text="synthetic-mixed";
+        ClickLabel("A4まとめ表・明細／Excel");
+        if(title.Text!="A4縦の帳票プレビュー")throw new InvalidOperationException("mixed report preview");
+        ClickLabel("計算結果へ戻る");ClickLabel("確認入力へ戻る");
+        mixedPanel=(StackPanel)content.Content;
+        if(!Fields(mixedPanel).Select(x=>x.Text).SequenceEqual(mixedValues)||mixedPanel.Children.OfType<CheckBox>().Single().IsChecked==true)
+            throw new InvalidOperationException("mixed input and report round trip");
         var externalMove=compactMove with {
             Securities=[compactMove.Securities[0] with {TradeCount=2,Opening=20,Closing=50}],
             Rows=[compactMove.Rows[1] with {Currency="USD"},compactMove.Rows[2] with {Currency="USD",ForeignAmount=10,YenAmount=null}],
