@@ -135,10 +135,31 @@ public static class TransferReviewService
             if(opposite.Contains((t.Code,t.Currency,t.SettlementDate,account,kind)))
                 statuses[t.Row]="反対口座明細あり・要確認";
         }
+        // An unresolved opposite-direction leg may be recorded on a different
+        // day. Do not classify it as external merely because dates disagree.
+        // Isolated exact pairs retain their existing candidate status; they
+        // must still be explicitly confirmed and consumed in mixed history.
+        var pairedRows=safePairs.SelectMany(x=>new[]{x.OutRow,x.InRow}).ToHashSet();
+        var unresolvedOpposite=legs.Where(t=>ParseAccount(t.Account)!=null&&!pairedRows.Contains(t.Row))
+            .Select(t=>(t.Code,t.Currency,t.Account,t.Kind)).ToHashSet();
+        var allOpposite=legs.Where(t=>ParseAccount(t.Account)!=null)
+            .Select(t=>(t.Code,t.Currency,t.Account,t.Kind)).ToHashSet();
+        foreach(var t in valid)
+        {
+            var account=t.Account=="一般口座"?"特定口座":"一般口座";
+            var kind=t.Kind=="お預り"?"お引出し":"お預り";
+            var key=(t.Code,t.Currency,account,kind);
+            var status=statuses.GetValueOrDefault(t.Row);
+            if(status=="反対口座の対応明細なし"&&unresolvedOpposite.Contains(key))
+                statuses[t.Row]="反対口座明細あり・要確認";
+            else if(status=="複数候補・要確認"&&!allOpposite.Contains(key))
+                statuses[t.Row]="外部候補・複数明細要確認";
+        }
         if(limited)foreach(var t in valid)statuses[t.Row]="候補探索上限・要確認";
         return new(safePairs,legs.Select(t=>new TransferReviewRow(t,duplicateRows.Contains(t.Row)?"行識別重複":!Valid(t)?"数量・口座・日付・金額・出典を確認":statuses.GetValueOrDefault(t.Row,"未照合"))).ToArray())
             {Groups=suggestions.ToArray(),GroupSearchLimited=limited};
     }
+    public static bool ExternalEligible(TransferReviewRow row)=>row.Status is "反対口座の対応明細なし" or "外部候補・複数明細要確認";
     public static ExternalTransferEvent ConfirmExternal(NativePreview p,int row,DateOnly confirmedDate,int sequence,
         decimal foreignCost,decimal yenCost,string basisEvidence,string counterpartyEvidence,bool confirmed)
     {
@@ -147,8 +168,8 @@ public static class TransferReviewService
         var all=p.Rows.Where(t=>t.Row==row).ToArray();
         if(all.Length!=1 || !Valid(all[0]))throw new InvalidDataException("入出庫明細が一意でないか未対応です。");
         var t=all[0];
-        var status=Assess(p).Legs.Single(x=>x.Row==row).Status;
-        if(status!="反対口座の対応明細なし")throw new InvalidDataException("内部移管候補・複数候補を先に確認してください。");
+        var reviewed=Assess(p).Legs.Single(x=>x.Row==row);
+        if(!ExternalEligible(reviewed))throw new InvalidDataException("内部移管候補・複数候補を先に確認してください。");
         if(confirmedDate!=t.SettlementDate || (t.TradeDate!=null && t.TradeDate!=confirmedDate) ||
             sequence<=0 || foreignCost<=0 || yenCost<=0 || (t.Currency=="JPY"&&foreignCost!=yenCost) ||
             string.IsNullOrWhiteSpace(basisEvidence) || string.IsNullOrWhiteSpace(counterpartyEvidence) ||
