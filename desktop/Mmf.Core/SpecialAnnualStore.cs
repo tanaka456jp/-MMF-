@@ -4,14 +4,14 @@ using System.Text.Json;
 using System.Globalization;
 namespace Mmf.Core;
 
-public enum SpecialHistoryKind { Internal, External, Annual }
+public enum SpecialHistoryKind { Internal, External, Annual, Ordinary }
 public record SpecialHistoryRef(Guid Id,SpecialHistoryKind Kind);
 public record SpecialAnnualLink(int Version,string CustomerCode,SpecialHistoryRef Previous,SpecialHistoryRef Next,SpecialGeneralAnnualPlan Plan);
 public record SavedSpecialAnnual(Guid Id,string CustomerCode,string SavedAt,string End);
 public record SpecialAnnualOption(SpecialHistoryRef Reference,string Label,bool CanBePrevious,bool CanBeNext);
 public sealed partial class WorkStore
 {
-    record SpecialSource(string Code,ExternalHistoryResult History,SpecialGeneralComparison? Comparison,InternalSnapshot? Internal,ExternalSnapshot? External);
+    record SpecialSource(string Code,ExternalHistoryResult History,SpecialGeneralComparison? Comparison,InternalSnapshot? Internal,ExternalSnapshot? External,OrdinaryAnnualBridge? Ordinary=null);
     static void ValidateSpecialRef(SpecialHistoryRef reference,bool allowAnnual)
     {
         if(reference==null||reference.Id==Guid.Empty||!Enum.IsDefined(reference.Kind)||(!allowAnnual&&reference.Kind==SpecialHistoryKind.Annual))
@@ -25,12 +25,18 @@ public sealed partial class WorkStore
             var s=LoadInternal(reference.Id,customer);
             return new(s.Code,s.Replay().History,s.GeneralComparison,s,null);
         }
+        if(reference.Kind==SpecialHistoryKind.Ordinary)
+        {
+            var bridge=OrdinaryAnnualBridge.Read(Load(reference.Id,customer));
+            return new(bridge.Code,bridge.History,bridge.Comparison,null,null,bridge);
+        }
         var e=LoadExternal(reference.Id,customer);
         return new(e.Code,e.Replay(),e.GeneralComparison,null,e);
     }
     SpecialGeneralAnnualPlan BuildSpecialAnnual(string customer,SpecialSource prior,SpecialSource next)
     {
         var comparison=prior.Comparison??throw new InvalidDataException("前年の一般口座商品別比較が保存されていません。");
+        if(next.Ordinary!=null)return SpecialGeneralContinuation.PrepareLinked(customer,prior.Code,prior.History,comparison,next.Ordinary);
         return next.Internal!=null
             ?SpecialGeneralContinuation.PrepareLinked(customer,prior.Code,prior.History,comparison,next.Internal)
             :SpecialGeneralContinuation.PrepareLinked(customer,prior.Code,prior.History,comparison,next.External!);
@@ -104,11 +110,21 @@ public sealed partial class WorkStore
     {
         customer=WorkSnapshot.Customer(customer);
         var result=new List<SpecialAnnualOption>();
-        foreach(var entry in History().Where(x=>x.Special&&x.CustomerCode==customer))
+        foreach(var entry in History().Where(x=>x.CustomerCode==customer))
         {
-            var reference=new SpecialHistoryRef(entry.Id,entry.Internal?SpecialHistoryKind.Internal:SpecialHistoryKind.External);
-            var source=ReadSpecialSource(reference,customer);
-            result.Add(new(reference,source.History.Key.Name+" / "+source.History.Key.Currency+" / "+entry.Start+" ～ "+entry.End+" / "+entry.Category+" / "+entry.SavedAt,
+            var reference=new SpecialHistoryRef(entry.Id,entry.Special?(entry.Internal?SpecialHistoryKind.Internal:SpecialHistoryKind.External):SpecialHistoryKind.Ordinary);
+            SpecialSource source;
+            if(reference.Kind==SpecialHistoryKind.Ordinary)
+            {
+                // Keep ordinary histories outside the supported native, single-security
+                // scope in their existing ordinary history screen.
+                var snapshot=Load(reference.Id,customer);
+                if(snapshot.Preview.NativeEvidence?.Identities.Length!=1||snapshot.Keys.Length!=1||snapshot.Preview.Bond!=null)continue;
+                try{var bridge=OrdinaryAnnualBridge.Read(snapshot);source=new(bridge.Code,bridge.History,bridge.Comparison,null,null,bridge);}
+                catch(InvalidDataException){continue;}
+            }
+            else source=ReadSpecialSource(reference,customer);
+            result.Add(new(reference,source.History.Key.Name+" / "+source.History.Key.Currency+" / "+source.History.Start+" ～ "+source.History.End+" / "+entry.Category+" / "+entry.SavedAt,
                 source.Comparison!=null,true));
         }
         foreach(var entry in ListSpecialAnnual().Where(x=>x.CustomerCode==customer))
