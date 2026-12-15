@@ -517,6 +517,14 @@ Reject(()=>InternalHistory.Run(internalPreview with {Rows=[outLeg,inLeg,internal
 var groupedNative=internalPreview with {
     Securities=[internalPreview.Securities[0] with {TradeCount=5}],
     Rows=[outLeg with {Sell=15},inLeg with {Buy=10},outLeg with {Row=103,Sell=25},inLeg with {Row=104,Buy=30},internalRows[2]]};
+var ambiguousMany=TransferReviewService.Assess(groupedNative);
+Check(ambiguousMany.Pairs.Count==0&&ambiguousMany.Legs.All(x=>x.Status=="反対口座明細あり・要確認"),"unmatched many-to-many cannot be classified external");
+Reject(()=>TransferReviewService.ConfirmExternal(groupedNative,100,transferDate,100,1800,1800,"basis","counterparty",true),"many-to-many external bypass rejected");
+var unequalPair=transferFixture with {Rows=[outLeg,inLeg with {Buy=39}]};
+Check(TransferReviewService.Assess(unequalPair).Legs.All(x=>x.Status=="反対口座明細あり・要確認"),"unmatched opposite same-day quantities require review");
+Reject(()=>TransferReviewService.ConfirmExternal(unequalPair,101,transferDate,101,4680,4680,"basis","counterparty",true),"unequal pair external bypass rejected");
+var malformedOpposite=transferFixture with {Rows=[outLeg,inLeg with {Buy=null}]};
+Check(TransferReviewService.Assess(malformedOpposite).Legs.Single(x=>x.Row==100).Status=="反対口座明細あり・要確認","malformed opposite leg blocks external assumption");
 var groupBasis=new InternalGroupBasis(new[]{100,103},new[]{101,104},transferDate,4800,4800,"confirmed group basis");
 var groupedHistory=InternalHistory.RunWithFx(groupedNative,"X",g0,s0,[],true,new FxTable([]),confirmedGroups:[groupBasis]);
 Check(groupedHistory.History.Result.General==fullInternal.Result.General&&groupedHistory.History.Result.Specific==fullInternal.Result.Specific&&groupedHistory.History.Result.Details[1].Gain==fullInternal.Result.Details[1].Gain,"manual many-to-many history conserves costs and quantity");
