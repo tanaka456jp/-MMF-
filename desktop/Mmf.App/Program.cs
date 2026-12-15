@@ -748,6 +748,27 @@ public sealed class MainWindow : Window
         var error=new TextBlock{Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap};panel.Children.Add(error);
         foreach(var box in new[]{gq,gy,gf,sq,sy,sf,customer}.Concat(fields.SelectMany(x=>new[]{x.Cost,x.Foreign,x.Basis,x.Other})).Distinct())
             box.TextChanged+=(_,_)=>confirm.IsChecked=false;
+        var eligible=rows.Where(t=>t.Kind is not ("お預り" or "お引出し")&&t.Currency!="JPY"&&t.YenAmount==null).ToArray();
+        var editors=new StackPanel();
+        var rateFields=eligible.Select(t=>{
+            var old=previous?.Overrides.SingleOrDefault(x=>x.Row==t.Row);
+            editors.Children.Add(new TextBlock{Text="原本 "+t.Row+"行 / "+t.TradeDate+" / "+t.Kind+" / "+t.Currency,FontWeight=FontWeights.Bold,Margin=new Thickness(0,8,0,0)});
+            var type=new ComboBox{ItemsSource=new[]{"自動","TTS","TTB","TTM"},Width=95,HorizontalAlignment=HorizontalAlignment.Left,SelectedItem=old==null?"自動":old.Type.ToString()};
+            editors.Children.Add(type);
+            editors.Children.Add(new TextBlock{Text="指定レート（任意）"});
+            var rate=new TextBox{Text=F(old?.Specified),MaxLength=40};editors.Children.Add(rate);
+            editors.Children.Add(new TextBlock{Text="指定根拠資料"});
+            var evidence=new TextBox{Text=old?.Evidence??"",MaxLength=500};editors.Children.Add(evidence);
+            void Changed(){rate.IsEnabled=evidence.IsEnabled=type.SelectedIndex>0;confirm.IsChecked=false;}
+            type.SelectionChanged+=(_,_)=>Changed();
+            rate.TextChanged+=(_,_)=>confirm.IsChecked=false;evidence.TextChanged+=(_,_)=>confirm.IsChecked=false;
+            Changed();
+            return (Row:t.Row,Type:type,Rate:rate,Evidence:evidence);
+        }).ToArray();
+        if(rateFields.Length>0)
+            panel.Children.Add(new Expander{Header="個別為替指定（通常売買のみ）",Content=editors,IsExpanded=previous?.Overrides.Length>0});
+        ExternalRateOverride[] Choices()=>rateFields.Where(x=>x.Type.SelectedIndex>0).Select(x=>new ExternalRateOverride(x.Row,
+            Enum.Parse<FxType>((string)x.Type.SelectedItem),string.IsNullOrWhiteSpace(x.Rate.Text)?null:Number(x.Rate),x.Evidence.Text.Trim())).ToArray();
         var quotes=previous?.Quotes.ToArray()??Array.Empty<FxQuote>();
         int[] years=[];string? issue=null;
         try{years=ExternalHistory.RequiredYears(p,code);}
@@ -767,21 +788,25 @@ public sealed class MainWindow : Window
                 cancel.Click+=(_,_)=>{active?.Cancel();cancel.IsEnabled=false;};
                 async Task Load(string? folder)
                 {
-                    quotes=[];confirm.IsChecked=false;
+                    int[] requested;
+                    try{requested=ExternalHistory.RequiredYears(p,code,Choices());}
+                    catch(System.IO.InvalidDataException ex){rateStatus.Text=ex.Message;return;}
+                    if(requested.Length==0){rateStatus.Text="指定レート・原本円貨額により公表為替取得は不要です。";return;}
+                    quotes=[];confirm.IsChecked=false;editors.IsEnabled=false;
                     actions.IsEnabled=false;acquire.IsEnabled=false;local.IsEnabled=false;
                     using var stop=new System.Threading.CancellationTokenSource();active=stop;cancel.IsEnabled=true;
                     rateStatus.Text="年次公表為替を確認しています。";
                     try
                     {
                         using var client=new System.Net.Http.HttpClient{Timeout=TimeSpan.FromSeconds(30)};
-                        var found=await Task.Run(()=>FxYearAcquisition.Load(years,new Dictionary<int,IReadOnlyList<FxQuote>>(),
+                        var found=await Task.Run(()=>FxYearAcquisition.Load(requested,new Dictionary<int,IReadOnlyList<FxQuote>>(),
                             (year,token)=>folder==null?MurcAnnual.FetchAsync(client,year,token).GetAwaiter().GetResult():MurcAnnual.ReadFile(folder,year),stop.Token,folder==null));
-                        if(!stop.IsCancellationRequested&&years.All(found.ContainsKey))
+                        if(!stop.IsCancellationRequested&&requested.All(found.ContainsKey))
                         {quotes=found.Values.SelectMany(x=>x).ToArray();rateStatus.Text="公表為替を取得しました。通常売買のみ換算します。";}
                         else rateStatus.Text="未取得・中止の年があります。再取得してください。";
                     }
                     catch(Exception){rateStatus.Text="為替を取得できませんでした。";}
-                    finally{active=null;cancel.IsEnabled=false;acquire.IsEnabled=true;local.IsEnabled=true;actions.IsEnabled=true;}
+                    finally{active=null;cancel.IsEnabled=false;acquire.IsEnabled=true;local.IsEnabled=true;actions.IsEnabled=true;editors.IsEnabled=true;}
                 }
                 acquire.Click+=async (_,_)=>await Load(null);
                 local.Click+=async (_,_)=>{
@@ -797,10 +822,11 @@ public sealed class MainWindow : Window
             {
                 var general=new Opening(Number(gq),Number(gf),Number(gy));var specific=new Opening(Number(sq),Number(sf),Number(sy));
                 var bases=fields.Select(x=>new ExternalBasis(x.Leg.Row,x.Leg.Settlement??throw new System.IO.InvalidDataException("受渡日不明"),Number(x.Cost),x.Basis.Text.Trim(),x.Other.Text.Trim()){ForeignCost=jpy?null:Number(x.Foreign)}).ToArray();
-                if(issue!=null)throw new System.IO.InvalidDataException(issue);
-                var snapshot=jpy&&previous?.Version!=2
+                var choices=Choices();
+                _=ExternalHistory.RequiredYears(p,code,choices);
+                var snapshot=jpy&&previous?.Version is not (2 or 3)
                     ?ExternalSnapshot.Capture(customer.Text,p,code,general,specific,bases,confirm.IsChecked==true)
-                    :ExternalSnapshot.CaptureWithFx(customer.Text,p,code,general,specific,bases,quotes,confirm.IsChecked==true);
+                    :ExternalSnapshot.CaptureWithFx(customer.Text,p,code,general,specific,bases,quotes,confirm.IsChecked==true,choices);
                 ExternalResults(snapshot);
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException or ArgumentException){error.Text=ex.Message;}
