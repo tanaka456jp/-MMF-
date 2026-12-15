@@ -147,10 +147,11 @@ public static class ReferenceReports
     {
         var calculation=snapshot.Replay();var result=calculation.History;
         var g=result.Result.General;var s=result.Result.Specific;
+        var mixed=snapshot.ExternalBases.Length>0;
         string[] Line(string label,decimal? a,decimal? b)=>[label,N(a),N(b)];
         decimal Gain(Account account)=>result.Result.Details.Where(x=>x.Event is OrdinaryEvent e&&e.Trade.Account==account).Sum(x=>x.Gain??0);
         decimal Sold(Account account)=>result.Result.Details.Where(x=>x.Event is OrdinaryEvent e&&e.Trade.Account==account).Sum(x=>x.SaleCost??0);
-        var pages=new List<ReportPage>{new("内部移管・口座別まとめ表",result.Key.Name,result.Key.Currency,"確認済み簿価引継ぎ・口座合算単価なし",
+        var pages=new List<ReportPage>{new(mixed?"内部・外部移管・口座別まとめ表":"内部移管・口座別まとめ表",result.Key.Name,result.Key.Currency,"確認済み簿価引継ぎ・口座合算単価なし",
             ["項目","一般口座","特定口座"],[
                 Line("期首数量",snapshot.General.Quantity,snapshot.Specific.Quantity),
                 Line("期首外貨取得費",snapshot.General.ForeignCost,snapshot.Specific.ForeignCost),
@@ -163,7 +164,7 @@ public static class ReferenceReports
         var headers=new[]{"取引日・口座","取引・為替","残高・参考損益","原本・確認根拠"};
         var widths=ColumnWidths(headers.Length);
         var period=Period(result.Start,result.End);
-        const string mode="内部移管を含む丸め前参考計算", scope="一般・特定口座の同時残高", heading="内部移管・取引明細";
+        string mode=mixed?"内部・外部移管を含む丸め前参考計算":"内部移管を含む丸め前参考計算", scope="一般・特定口座の同時残高", heading=mixed?"内部・外部移管・取引明細":"内部移管・取引明細";
         // Shared conservative page budget; no truncation of evidence.
         var chrome=TextHeight(ReportBook.Warning+" | "+heading,widths.Sum(),15,30)
             +TextHeight("顧客："+snapshot.CustomerCode+" / "+period,widths.Sum(),11,34)
@@ -187,6 +188,12 @@ public static class ReferenceReports
                 amount="数量 "+N(t.Quantity)+"\\n引継外貨 "+N(t.ForeignCost)+"\\n引継円貨 "+N(t.YenCost)+"\\n為替再換算なし";
                 evidence="出庫："+t.OutEvidence+"\\n入庫："+t.InEvidence+"\\n取得費："+t.Evidence;
             }
+            else if(e is ExternalTransferEvent tExternal)
+            {
+                label=(tExternal.Incoming?"外部入庫":"外部出庫")+" / "+AccountName(tExternal.Account);
+                amount="数量 "+N(tExternal.Quantity)+"\n引継外貨 "+N(tExternal.ForeignCost)+"\n引継円貨 "+N(tExternal.YenCost)+"\n為替再換算なし";
+                evidence="原本："+tExternal.LegEvidence+"\n取得費："+tExternal.Evidence+"\n相手側："+tExternal.CounterpartyEvidence;
+            }
             else if(e is OrdinaryEvent o)
             {
                 var fx=calculation.Rates.Single(q=>q.Trade.Row==o.Trade.Row&&q.Trade.Source==o.Trade.Source);
@@ -205,7 +212,7 @@ public static class ReferenceReports
             pending.Add(row);used+=height;
         }
         Flush();
-        return Book(snapshot.CustomerCode,Period(result.Start,result.End),"内部移管を含む丸め前参考計算",pages);
+        return Book(snapshot.CustomerCode,Period(result.Start,result.End),mode,pages);
     }
     public static void SaveExcel(ReportBook book,string path)
     {
