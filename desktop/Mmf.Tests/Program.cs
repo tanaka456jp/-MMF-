@@ -494,6 +494,13 @@ Reject(()=>ExternalHistory.RunWithFx(fxExternalPreview,"X",fxExternalOpening,new
 Reject(()=>(extManualSnapshot with {Version=2}).Replay(),"external old version cannot contain overrides");
 Reject(()=>(extManualSnapshot with {Overrides=[]}).Replay(),"external removed override rejected");
 Check(ReferenceReports.BuildExternal(extManualSnapshot).Pages.Skip(1).SelectMany(x=>x.Rows).Any(x=>x[1].Contains("145.25")&&x[1].Contains(extManual.Evidence)),"external manual report provenance");
+var extGeneralRule=new BasisRule(BasisProfile.GeneralMmf,1,0){RequireVbaEvidence=true,ConversionRounding=YenRounding.NearestAwayFromZero};
+var extGeneral=SpecialGeneralBasis.Calculate(extManualSnapshot,extGeneralRule);
+Check(extGeneral.Quantity==50&&extGeneral.YenCost==5000&&extGeneral.ClosingUnit==100&&extGeneral.Rows[1].Gain==453&&extGeneral.Rows[1].SaleCost==1000,"external general explicit FX evidence and VBA yen rounding");
+Check(extGeneral.Rows[0].Gain==null&&extGeneral.Rows[0].YenCost==6000&&extGeneral.Checkpoints.Single().Gain==453,"external general carry no conversion and yearly gain");
+Reject(()=>SpecialGeneralBasis.Calculate(extManualSnapshot,extGeneralRule with {ConversionRounding=YenRounding.RequireInteger}),"external general strict conversion choice required");
+var legacyGeneral=SpecialGeneralBasis.Calculate(ExternalSnapshot.Capture("synthetic-legacy",externalPreview,"X",g0,new(0,0,0),externalInputs,true),new BasisRule(BasisProfile.GeneralShares,1,0));
+Check(legacyGeneral.Quantity==50&&legacyGeneral.YenCost==5000&&legacyGeneral.ClosingUnit==100,"legacy external general calculation");
 var internalRows=new NativeTrade[]{outLeg,inLeg,externalRows[1] with {YenAmount=1500}};
 var internalPreview=new NativePreview([new("X","Synthetic fund","X",3,120,110)],internalRows,
     [new(new(2025,1,1),"X","Synthetic fund",120,"","","","synthetic.pdf","1"),new(new(2025,12,31),"X","Synthetic fund",110,"","","","synthetic.pdf","4")])
@@ -541,6 +548,17 @@ var mixedSnapshot=InternalSnapshot.Capture("synthetic-mixed",mixedNative,"X",g0,
 Check(mixedSnapshot.Version==4&&mixedSnapshot.ExternalBases.SequenceEqual(new[]{mixedBasis})&&mixedSnapshot.Replay().History.Result.General==mixedResult.History.Result.General,"mixed version four exact replay");
 Reject(()=>(mixedSnapshot with {ExternalBases=[]}).Replay(),"mixed missing saved evidence rejected");
 Reject(()=>(mixedSnapshot with {Version=3}).Replay(),"mixed legacy version rejected");
+var mixedRule=new BasisRule(BasisProfile.GeneralShares,1,0);
+var mixedGeneral=SpecialGeneralBasis.Calculate(mixedSnapshot,mixedRule);
+Check(mixedGeneral.Quantity==70&&mixedGeneral.YenCost==7900&&mixedGeneral.ClosingUnit==113,"mixed general VBA style rounded unit independent of specific account");
+Check(mixedGeneral.Rows[0].YenCost==6800&&mixedGeneral.Rows[0].Gain==null&&mixedGeneral.Rows[1].SaleCost==1140&&mixedGeneral.Rows[1].Gain==360&&mixedGeneral.Rows[2].Gain==null,"mixed general carried basis and rounded sale cost");
+Check(mixedGeneral.Checkpoints.Single()==new SpecialGeneralYear(new(2025,12,31),70,7900,113,1140,360),"mixed general verified year-end summary");
+Reject(()=>SpecialGeneralBasis.Calculate(mixedSnapshot,new BasisRule(BasisProfile.NomuraSpecificShares,1,0)),"mixed general rejects specific rule");
+var mixedAnnualNative=mixedNative with {Holdings=[..mixedNative.Holdings,mixedNative.Holdings[^1] with {Date=new(2026,12,31)}],
+    Checks=[..mixedNative.Checks,new(new(2026,12,31),"X",130,0,130,130,0,130)]};
+var mixedAnnualSnapshot=InternalSnapshot.Capture("synthetic-mixed",mixedAnnualNative,"X",g0,s0,internalInputs,[],true,external:[mixedBasis]);
+var mixedAnnual=SpecialGeneralBasis.Calculate(mixedAnnualSnapshot,mixedRule);
+Check(mixedAnnual.Checkpoints.Length==2&&mixedAnnual.Checkpoints[1]==new SpecialGeneralYear(new(2026,12,31),70,7900,113,0,0),"mixed inactive year carries general basis without new gains");
 var mixedBook=ReferenceReports.BuildInternal(mixedSnapshot);
 Check(mixedBook.Pages[0].Heading.Contains("内部・外部")&&mixedBook.Pages.Skip(1).SelectMany(x=>x.Rows).Any(x=>x[3].Contains(mixedBasis.CounterpartyEvidence)&&x[1].Contains("為替再換算なし")),"mixed report distinguishes external evidence");
 using(var mixedStream=new MemoryStream()){ReferenceReports.WriteExcel(mixedBook,mixedStream);Check(mixedStream.Length>0,"mixed Excel report");}
