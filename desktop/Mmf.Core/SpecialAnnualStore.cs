@@ -1,0 +1,114 @@
+using Microsoft.Data.Sqlite;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Globalization;
+namespace Mmf.Core;
+
+public enum SpecialHistoryKind { Internal, External, Annual }
+public record SpecialHistoryRef(Guid Id,SpecialHistoryKind Kind);
+public record SpecialAnnualLink(int Version,string CustomerCode,SpecialHistoryRef Previous,SpecialHistoryRef Next,SpecialGeneralAnnualPlan Plan);
+public record SavedSpecialAnnual(Guid Id,string CustomerCode,string SavedAt,string End);
+public sealed partial class WorkStore
+{
+    record SpecialSource(string Code,ExternalHistoryResult History,SpecialGeneralComparison? Comparison,InternalSnapshot? Internal,ExternalSnapshot? External);
+    static void ValidateSpecialRef(SpecialHistoryRef reference,bool allowAnnual)
+    {
+        if(reference==null||reference.Id==Guid.Empty||!Enum.IsDefined(reference.Kind)||(!allowAnnual&&reference.Kind==SpecialHistoryKind.Annual))
+            throw new InvalidDataException("年度引継ぎの履歴識別が不正です。");
+    }
+    SpecialSource ReadSpecialSource(SpecialHistoryRef reference,string customer)
+    {
+        ValidateSpecialRef(reference,false);
+        if(reference.Kind==SpecialHistoryKind.Internal)
+        {
+            var s=LoadInternal(reference.Id,customer);
+            return new(s.Code,s.Replay().History,s.GeneralComparison,s,null);
+        }
+        var e=LoadExternal(reference.Id,customer);
+        return new(e.Code,e.Replay(),e.GeneralComparison,null,e);
+    }
+    SpecialGeneralAnnualPlan BuildSpecialAnnual(string customer,SpecialSource prior,SpecialSource next)
+    {
+        var comparison=prior.Comparison??throw new InvalidDataException("前年の一般口座商品別比較が保存されていません。");
+        return next.Internal!=null
+            ?SpecialGeneralContinuation.PrepareLinked(customer,prior.Code,prior.History,comparison,next.Internal)
+            :SpecialGeneralContinuation.PrepareLinked(customer,prior.Code,prior.History,comparison,next.External!);
+    }
+    static void VerifySpecialAnnualPlan(SpecialGeneralAnnualPlan stored,SpecialGeneralAnnualPlan rebuilt)
+    {
+        if(stored==null||stored.Comparison==null||stored.Boundary!=rebuilt.Boundary||
+            stored.GeneralReference!=rebuilt.GeneralReference||stored.SpecificReference!=rebuilt.SpecificReference||
+            stored.GeneralComparisonOpeningYen!=rebuilt.GeneralComparisonOpeningYen)
+            throw new InvalidDataException("年度引継ぎ期首と保存結果が一致しません。");
+        SpecialGeneralBasis.Verify(stored.Comparison,rebuilt.Comparison);
+    }
+    public SavedSpecialAnnual SaveSpecialAnnual(string customer,SpecialHistoryRef previous,SpecialHistoryRef next)
+    {
+        customer=WorkSnapshot.Customer(customer);
+        ValidateSpecialRef(previous,true);ValidateSpecialRef(next,false);
+        var prior=previous.Kind==SpecialHistoryKind.Annual
+            ?ReadAnnualSource(LoadSpecialAnnual(previous.Id,customer),customer)
+            :ReadSpecialSource(previous,customer);
+        var plan=BuildSpecialAnnual(customer,prior,ReadSpecialSource(next,customer));
+        var link=new SpecialAnnualLink(1,customer,previous,next,plan);
+        var payload=JsonSerializer.SerializeToUtf8Bytes(link);
+        if(payload.Length>MaxPayload)throw new InvalidDataException("保存容量上限を超えています。");
+        var end=plan.Comparison.Checkpoints[^1].AsOf.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
+        var item=new SavedSpecialAnnual(Guid.NewGuid(),customer,DateTimeOffset.UtcNow.ToString("O",CultureInfo.InvariantCulture),end);
+        using var db=Open();using var tx=db.BeginTransaction();using var cmd=db.CreateCommand();cmd.Transaction=tx;
+        cmd.CommandText="INSERT INTO special_annual(id,customer,saved_at,end_day,payload,digest) VALUES($id,$customer,$saved,$end,$data,$digest)";
+        cmd.Parameters.AddWithValue("$id",item.Id.ToString("D"));cmd.Parameters.AddWithValue("$customer",customer);cmd.Parameters.AddWithValue("$saved",item.SavedAt);
+        cmd.Parameters.AddWithValue("$end",end);cmd.Parameters.Add("$data",SqliteType.Blob).Value=payload;
+        cmd.Parameters.AddWithValue("$digest",Convert.ToHexString(SHA256.HashData(payload)));cmd.ExecuteNonQuery();tx.Commit();
+        return item;
+    }
+    SpecialSource ReadAnnualSource(SpecialAnnualLink link,string customer)
+        =>ReadSpecialSource(link.Next,customer) with {Comparison=link.Plan.Comparison};
+    public IReadOnlyList<SavedSpecialAnnual> ListSpecialAnnual()
+    {
+        using var db=Open();using var cmd=db.CreateCommand();
+        cmd.CommandText="SELECT id,customer,saved_at,end_day FROM special_annual ORDER BY saved_at DESC,id";
+        using var reader=cmd.ExecuteReader();var list=new List<SavedSpecialAnnual>();
+        while(reader.Read())list.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3)));
+        return list;
+    }
+    public SpecialAnnualLink LoadSpecialAnnual(Guid id,string customer)
+    {
+        customer=WorkSnapshot.Customer(customer);
+        var seen=new HashSet<Guid>();var chain=new List<SpecialAnnualLink>();
+        for(var current=id;;)
+        {
+            if(!seen.Add(current)||seen.Count>100)throw new InvalidDataException("年度引継ぎ履歴が循環または上限超過です。");
+            var link=ReadSpecialAnnualOne(current,customer);chain.Add(link);
+            if(link.Previous.Kind!=SpecialHistoryKind.Annual)break;
+            current=link.Previous.Id;
+        }
+        var prior=ReadSpecialSource(chain[^1].Previous,customer);
+        for(int i=chain.Count-1;i>=0;i--)
+        {
+            var link=chain[i];var next=ReadSpecialSource(link.Next,customer);
+            var rebuilt=BuildSpecialAnnual(customer,prior,next);
+            VerifySpecialAnnualPlan(link.Plan,rebuilt);
+            prior=next with {Comparison=rebuilt.Comparison};
+        }
+        return chain[0];
+    }
+    SpecialAnnualLink ReadSpecialAnnualOne(Guid id,string customer)
+    {
+        using var db=Open();using var cmd=db.CreateCommand();
+        cmd.CommandText="SELECT end_day,payload,digest FROM special_annual WHERE id=$id AND customer=$customer AND length(payload)<=$max";
+        cmd.Parameters.AddWithValue("$id",id.ToString("D"));cmd.Parameters.AddWithValue("$customer",customer);cmd.Parameters.AddWithValue("$max",MaxPayload);
+        using var reader=cmd.ExecuteReader();
+        if(!reader.Read())throw new InvalidDataException("指定された顧客・年度引継ぎ履歴がありません。");
+        var bytes=(byte[])reader.GetValue(1);
+        if(Convert.ToHexString(SHA256.HashData(bytes))!=reader.GetString(2))throw new InvalidDataException("年度引継ぎ履歴が破損しています。");
+        SpecialAnnualLink link;
+        try{link=JsonSerializer.Deserialize<SpecialAnnualLink>(bytes)??throw new InvalidDataException("年度引継ぎ履歴がありません。");}
+        catch(JsonException ex){throw new InvalidDataException("年度引継ぎ履歴を復元できません。",ex);}
+        if(link.Version!=1||link.CustomerCode!=customer||link.Plan?.Comparison?.Checkpoints is not {Length:>0} checkpoints||
+            checkpoints[^1].AsOf.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(0))
+            throw new InvalidDataException("年度引継ぎ履歴の情報が一致しません。");
+        ValidateSpecialRef(link.Previous,true);ValidateSpecialRef(link.Next,false);
+        return link;
+    }
+}
