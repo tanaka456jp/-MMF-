@@ -202,7 +202,7 @@ public sealed class MainWindow : Window
     }
     void SpecialAnnualScreen(string initialCustomer="")
     {
-        Frame(2,"特殊取引の年度引継ぎ","前年の保存済み一般口座商品別比較と翌年の保存済み移管取引を選択してください。原本履歴は変更せず、新しい年度引継ぎ履歴に保存します。");
+        Frame(2,"特殊取引の年度引継ぎ","前年の保存済み一般口座商品別比較と翌年の保存履歴を選択してください。通常売買・内部移管・外部入出庫を連続管理できます（通常売買は単一銘柄の全銘柄台帳形式・明示期首期末残高が必要）。原本履歴は変更せず、新しい年度引継ぎ履歴に保存します。");
         var panel=new StackPanel();content.Content=panel;
         panel.Children.Add(new TextBlock{Text="顧客識別コード"});var customer=new TextBox{Text=initialCustomer,MaxLength=80};panel.Children.Add(customer);
         var search=new Button{Content="この顧客の保存履歴を表示",HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(8),Margin=new Thickness(0,8,0,8)};panel.Children.Add(search);
@@ -271,7 +271,7 @@ public sealed class MainWindow : Window
                 var code=WorkSnapshot.Customer(customer.Text);
                 var choices=await Task.Run(()=>workStore.SpecialAnnualOptions(code));
                 loadedCustomer=code;previous.ItemsSource=choices.Where(x=>x.CanBePrevious).ToArray();next.ItemsSource=choices.Where(x=>x.CanBeNext).ToArray();
-                previous.IsEnabled=next.IsEnabled=true;status.Text=choices.Count==0?"保存済みの特殊取引履歴がありません。":"前年と翌年の履歴を選択してください。";
+                previous.IsEnabled=next.IsEnabled=true;status.Text=choices.Count==0?"引継ぎ対象の保存履歴がありません。":"前年と翌年の履歴を選択してください。";
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="履歴を取得できません："+ex.Message;}
             finally{actions.IsEnabled=true;panel.IsEnabled=true;Refresh();}
