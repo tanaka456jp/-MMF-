@@ -705,16 +705,31 @@ try
     var crossAnnual=annualStore.SaveSpecialAnnual("synthetic-mixed",new(ordinaryAnnual.Id,SpecialHistoryKind.Annual),new(thirdSaved.Id,SpecialHistoryKind.External));
     Check(annualStore.LoadSpecialAnnual(crossAnnual.Id,"synthetic-mixed").Plan.Comparison.YenCost==9700,"special ordinary special linked SQLite replay");
     Check(annualStore.BuildSpecialAnnualReport(ordinaryAnnual.Id,"synthetic-mixed").Pages[0].Rows.Single(x=>x[0]=="期首商品別円貨簿価")[1]=="7900","ordinary annual report carry");
-    var independentOrdinary=bridgeWork.WithBasis(new(bridgeKey,Account.General),mixedRule,true);
+    Reject(()=>bridgeWork.WithBasis(new(bridgeKey,Account.General),mixedRule,true),"ordinary independent shares basis rejects fractional opening yen");
+    // An independently confirmed integer opening is a separate scenario, not
+    // an implicit rounding of the existing reference carry.
+    var independentOpenings=new Dictionary<AccountKey,Opening>(bridgeOpenings);
+    independentOpenings[new(bridgeKey,Account.General)]=new(70,7901,7901);
+    var independentOrdinary=WorkSnapshot.Capture("synthetic-mixed",bridgePreview,bridgeSelection,independentOpenings,[],new Dictionary<(string,int),FxOverride>())
+        .WithBasis(new(bridgeKey,Account.General),mixedRule,true);
     var independentOrdinarySaved=annualStore.Save(independentOrdinary);
     var independentOrdinaryRef=new SpecialHistoryRef(independentOrdinarySaved.Id,SpecialHistoryKind.Ordinary);
-    var ordinaryToSpecial=annualStore.PrepareSpecialAnnual("synthetic-mixed",independentOrdinaryRef,new(thirdSaved.Id,SpecialHistoryKind.External));
-    Check(ordinaryToSpecial.GeneralComparisonOpeningYen==independentOrdinary.BasisComparisons.Single().YenCost&&ordinaryToSpecial.Comparison.Quantity==85,"standalone ordinary to special carry");
+    var independentClosing=independentOrdinary.Result.Accounts.Single(a=>a.Key.Account==Account.General);
+    var independentThird=ExternalSnapshot.CaptureWithFx("synthetic-mixed",thirdNative,"X",
+        new(independentClosing.Quantity,independentClosing.ForeignCost,independentClosing.YenCost),nextResult.Specific,
+        [new ExternalBasis(301,thirdDay,600,"independent third basis","independent third counterparty")],[],true);
+    var independentThirdSaved=annualStore.SaveExternal(independentThird);
+    var independentThirdRef=new SpecialHistoryRef(independentThirdSaved.Id,SpecialHistoryKind.External);
+    var ordinaryToSpecial=annualStore.PrepareSpecialAnnual("synthetic-mixed",independentOrdinaryRef,independentThirdRef);
+    Check(ordinaryToSpecial.GeneralComparisonOpeningYen==9101&&ordinaryToSpecial.Comparison.Quantity==85&&ordinaryToSpecial.Comparison.YenCost==9701,"standalone ordinary to special carry");
+    var independentLink=annualStore.SaveSpecialAnnual("synthetic-mixed",independentOrdinaryRef,independentThirdRef);
+    Check(annualStore.LoadSpecialAnnual(independentLink.Id,"synthetic-mixed").Plan.Comparison.YenCost==9701,"ordinary to special persisted replay");
     var options=annualStore.SpecialAnnualOptions("synthetic-mixed");
     Check(options.Any(x=>x.Reference==ordinaryRef&&!x.CanBePrevious&&x.CanBeNext)&&options.Any(x=>x.Reference==independentOrdinaryRef&&x.CanBePrevious&&x.CanBeNext),"ordinary eligible annual history options");
     Reject(()=>annualStore.PrepareSpecialAnnual("synthetic-mixed",ordinaryRef,new(thirdSaved.Id,SpecialHistoryKind.External)),"ordinary prior saved comparison required");
     Reject(()=>annualStore.PrepareSpecialAnnual("different",priorRef,ordinaryRef),"cross annual wrong customer rejected");
-    Reject(()=>annualStore.PrepareSpecialAnnual("synthetic-mixed",priorRef,independentOrdinaryRef),"independent ordinary comparison cannot replace carried amount");
+    Reject(()=>annualStore.PrepareSpecialAnnual("synthetic-mixed",priorRef,independentOrdinaryRef),"independent ordinary opening cannot replace carried amount");
+    Reject(()=>annualStore.PrepareSpecialAnnual("synthetic-mixed",independentOrdinaryRef,new(thirdSaved.Id,SpecialHistoryKind.External)),"independent ordinary next reference opening mismatch");
     // Corrupt a predecessor, not the leaf: subsequent years must fail closed.
     using(var chainDb=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+Path.Combine(externalStoreDir,"mixed-fixture.sqlite")+";Pooling=False"))
     {chainDb.Open();using var cmd=chainDb.CreateCommand();cmd.CommandText="UPDATE special_annual SET digest='bad' WHERE id=$id";cmd.Parameters.AddWithValue("$id",annualSaved.Id.ToString("D"));cmd.ExecuteNonQuery();}
