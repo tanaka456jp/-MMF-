@@ -470,6 +470,22 @@ Reject(()=>InternalHistory.Run(internalPreview,"X",g0,s0,internalInputs,false),"
 Reject(()=>InternalHistory.Run(internalPreview,"X",g0,s0,[internalInputs[0] with {YenCost=0}],true),"internal missing basis rejected");
 Reject(()=>InternalHistory.Run(internalPreview with {Checks=[new(new(2025,12,31),"X",120,-9,111,120,-9,111)]},"X",g0,s0,internalInputs,true),"internal independent checkpoint mismatch rejected");
 Reject(()=>InternalHistory.Run(internalPreview with {Rows=[outLeg,inLeg,internalRows[2] with {TradeDate=transferDate}]},"X",g0,s0,internalInputs,true),"internal unsettled overlapping trade rejected");
+var groupedNative=internalPreview with {
+    Securities=[internalPreview.Securities[0] with {TradeCount=5}],
+    Rows=[outLeg with {Sell=15},inLeg with {Buy=10},outLeg with {Row=103,Sell=25},inLeg with {Row=104,Buy=30},internalRows[2]]};
+var groupBasis=new InternalGroupBasis(new[]{100,103},new[]{101,104},transferDate,4800,4800,"confirmed group basis");
+var groupedHistory=InternalHistory.RunWithFx(groupedNative,"X",g0,s0,[],true,new FxTable([]),confirmedGroups:[groupBasis]);
+Check(groupedHistory.History.Result.General==fullInternal.Result.General&&groupedHistory.History.Result.Specific==fullInternal.Result.Specific&&groupedHistory.History.Result.Details[1].Gain==fullInternal.Result.Details[1].Gain,"manual many-to-many history conserves costs and quantity");
+var groupEvent=(TransferEvent)groupedHistory.History.Result.Details[0].Event;
+Check(groupEvent.Quantity==40&&groupEvent.OutEvidence.Contains("row 100")&&groupEvent.OutEvidence.Contains("row 103")&&groupEvent.InEvidence.Contains("row 101")&&groupEvent.InEvidence.Contains("row 104")&&groupedHistory.History.Result.Details[0].Gain==null,"manual group retains all original rows without disposal");
+Reject(()=>InternalHistory.RunWithFx(groupedNative,"X",g0,s0,[],false,new FxTable([]),confirmedGroups:[groupBasis]),"manual group explicit confirmation required");
+Reject(()=>InternalHistory.RunWithFx(groupedNative,"X",g0,s0,[],true,new FxTable([]),confirmedGroups:[groupBasis with {InRows=[101]}]),"manual group all legs required");
+Reject(()=>InternalHistory.RunWithFx(groupedNative,"X",g0,s0,[],true,new FxTable([]),confirmedGroups:[groupBasis with {InRows=[101,104,104]}]),"manual group duplicate leg rejected");
+Reject(()=>TransferReviewService.ConfirmGroup(groupedNative,[100],[101],transferDate,4800,4800,"basis",true),"manual group unequal quantity rejected");
+Reject(()=>TransferReviewService.ConfirmGroup(groupedNative,[100,103],[101,104],transferDate.AddDays(1),4800,4800,"basis",true),"manual group different date rejected");
+Reject(()=>TransferReviewService.ConfirmGroup(groupedNative,[100,103],[101,104],transferDate,4800,4800,"",true),"manual group basis mandatory");
+Reject(()=>TransferReviewService.ConfirmGroup(groupedNative,[100,103],[101,104],transferDate,4800,4700,"basis",true),"manual group JPY costs equal");
+Reject(()=>TransferReviewService.ConfirmGroup(groupedNative,[100,103],[101,104],transferDate,4800,4800,"basis",false),"manual group service confirmation required");
 var internalForeign=internalPreview with {Rows=internalRows.Select(t=>t with {Currency="USD",ForeignAmount=t.Kind=="売"?10:null}).ToArray()};
 var foreignInternal=InternalHistory.Run(internalForeign,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],true);
 Check(foreignInternal.Key.Currency=="USD"&&foreignInternal.Result.General.Quantity==50&&foreignInternal.Result.Specific==new Opening(60,60,7200),"internal foreign explicit yen and foreign basis");
@@ -551,6 +567,15 @@ try
     using(var db=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+Path.Combine(externalStoreDir,"fixture.sqlite")+";Pooling=False"))
     {db.Open();using var cmd=db.CreateCommand();cmd.CommandText="UPDATE internal_work SET digest='bad'";cmd.ExecuteNonQuery();}
     Reject(()=>extReopen.LoadInternal(moveSaved.Id,"customer-A"),"internal corrupted digest rejected");
+    var groupSnapshot=InternalSnapshot.Capture("customer-G",groupedNative,"X",g0,s0,[],[],true,groups:[groupBasis]);
+    Check(groupSnapshot.Version==3&&groupSnapshot.GroupBases.Length==1&&groupSnapshot.Bases.Length==0,"manual group version three snapshot");
+    var groupSaved=extStore.SaveInternal(groupSnapshot);
+    var groupLoaded=extReopen.LoadInternal(groupSaved.Id,"customer-G");
+    Check(groupLoaded.GroupBases[0].OutRows.SequenceEqual(groupBasis.OutRows)&&groupLoaded.GroupBases[0].InRows.SequenceEqual(groupBasis.InRows)&&groupLoaded.Replay().History.Result.General==fullInternal.Result.General,"manual group SQLite replay all original row IDs");
+    var groupBook=ReferenceReports.BuildInternal(groupLoaded);
+    Check(groupBook.Pages.Skip(1).SelectMany(x=>x.Rows).Any(x=>x[3].Contains("row 103")&&x[3].Contains("row 104")&&x[3].Contains("confirmed group basis")),"manual group report all evidence");
+    Reject(()=>extStore.SaveInternal(groupSnapshot with {GroupBases=[]}),"manual group missing saved selection rejected");
+    Reject(()=>extStore.SaveInternal(groupSnapshot with {Version=2}),"manual group legacy version rejected");
     var manualSnapshot=InternalSnapshot.Capture("customer-B",missingInternalYen,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],
         [new(internalFxDay,"USD",151,149,150)],true,[manualChoice]);
     Check(manualSnapshot.Version==2&&manualSnapshot.Quotes.Length==0&&manualSnapshot.Overrides.SequenceEqual(new[]{manualChoice}),"internal version two manual stores only required evidence");
