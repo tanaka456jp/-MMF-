@@ -478,6 +478,22 @@ Reject(()=> (fxExternalSnapshot with {Rates=[]}).Replay(),"external FX missing r
 var fxExternalBook=ReferenceReports.BuildExternal(fxExternalSnapshot);
 Check(fxExternalBook.Pages.All(x=>x.Currency=="USD")&&fxExternalBook.Pages[1].Rows[0][1].Contains("為替再換算なし")&&fxExternalBook.Pages[2].Rows[0][1].Contains("TTB 149"),"external FX report provenance");
 using(var fxStream=new MemoryStream()){ReferenceReports.WriteExcel(fxExternalBook,fxStream);Check(fxStream.Length>0,"external FX report Excel export");}
+var extTtm=new ExternalRateOverride(102,FxType.TTM,null,"synthetic external TTM");
+var extManual=extTtm with {Specified=145.25m,Evidence="synthetic external specified"};
+var extTtmResult=ExternalHistory.RunWithFx(fxExternalPreview,"X",fxExternalOpening,new(0,0,0),[fxExternalBasis],true,new FxTable(fxExternalQuotes),[extTtm]);
+Check(extTtmResult.Rates.Single().Type==FxType.TTM&&extTtmResult.Rates.Single().Yen==1500&&extTtmResult.Rates.Single().Source.Contains(extTtm.Evidence),"external TTM evidence");
+var extManualSnapshot=ExternalSnapshot.CaptureWithFx("synthetic-external-manual",fxExternalPreview,"X",fxExternalOpening,new(0,0,0),[fxExternalBasis],fxExternalQuotes,true,[extManual]);
+Check(extManualSnapshot.Version==3&&extManualSnapshot.Quotes.Length==0&&extManualSnapshot.Rates.Single().Yen==1452.5m&&ExternalHistory.RequiredYears(fxExternalPreview,"X",[extManual]).Length==0,"external manual without public quote");
+Check(extManualSnapshot.Replay().Result.Details[1].Gain==452.5m,"external manual gain replay");
+Reject(()=>ExternalHistory.RequiredYears(fxExternalPreview,"X",[extManual with {Row=101}]),"external transfer override rejected");
+Reject(()=>ExternalHistory.RequiredYears(fxExternalPreview with {Rows=[fxExternalPreview.Rows[0],fxExternalPreview.Rows[1] with {YenAmount=1500}]},"X",[extManual]),"external original yen override rejected");
+Reject(()=>ExternalHistory.RequiredYears(fxExternalPreview,"X",[extManual with {Evidence=""}]),"external manual evidence mandatory");
+Reject(()=>ExternalHistory.RequiredYears(fxExternalPreview,"X",[extManual with {Specified=0}]),"external invalid rate rejected");
+Reject(()=>ExternalHistory.RequiredYears(fxExternalPreview,"X",[extManual,extTtm]),"external duplicate rate rejected");
+Reject(()=>ExternalHistory.RunWithFx(fxExternalPreview,"X",fxExternalOpening,new(0,0,0),[fxExternalBasis],true,new FxTable([]),[extTtm]),"external TTM exact date mandatory");
+Reject(()=>(extManualSnapshot with {Version=2}).Replay(),"external old version cannot contain overrides");
+Reject(()=>(extManualSnapshot with {Overrides=[]}).Replay(),"external removed override rejected");
+Check(ReferenceReports.BuildExternal(extManualSnapshot).Pages.Skip(1).SelectMany(x=>x.Rows).Any(x=>x[1].Contains("145.25")&&x[1].Contains(extManual.Evidence)),"external manual report provenance");
 var internalRows=new NativeTrade[]{outLeg,inLeg,externalRows[1] with {YenAmount=1500}};
 var internalPreview=new NativePreview([new("X","Synthetic fund","X",3,120,110)],internalRows,
     [new(new(2025,1,1),"X","Synthetic fund",120,"","","","synthetic.pdf","1"),new(new(2025,12,31),"X","Synthetic fund",110,"","","","synthetic.pdf","4")])
@@ -546,6 +562,9 @@ try
     var fxSaved=fxStore.SaveExternal(fxExternalSnapshot);
     var fxLoaded=new WorkStore(Path.Combine(externalStoreDir,"fx-fixture.sqlite")).LoadExternal(fxSaved.Id,"synthetic-FX");
     Check(fxLoaded.Rates.SequenceEqual(fxExternalSnapshot.Rates)&&fxLoaded.Bases.SequenceEqual(fxExternalSnapshot.Bases)&&fxLoaded.Replay().Result.General==fxExternalSnapshot.Replay().Result.General,"external FX SQLite roundtrip");
+    var extManualSaved=fxStore.SaveExternal(extManualSnapshot);
+    var extManualLoaded=new WorkStore(Path.Combine(externalStoreDir,"fx-fixture.sqlite")).LoadExternal(extManualSaved.Id,"synthetic-external-manual");
+    Check(extManualLoaded.Overrides.SequenceEqual(extManualSnapshot.Overrides)&&extManualLoaded.Rates.SequenceEqual(extManualSnapshot.Rates)&&extManualLoaded.Replay().Result.Details[1].Gain==452.5m,"external manual SQLite replay");
     var extStore=new WorkStore(Path.Combine(externalStoreDir,"fixture.sqlite"));
     var normalSaved=extStore.Save(WorkSnapshot.Capture("customer-A",refPreview,refSelection,refOpen,[new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)],refOverrides));
     var extSnapshot=ExternalSnapshot.Capture("customer-A",externalPreview,"X",g0,new(0,0,0),externalInputs,true);
