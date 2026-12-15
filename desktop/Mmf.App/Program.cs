@@ -95,7 +95,7 @@ public sealed class MainWindow : Window
         Frame(1,"何から始めますか？","新規計算は取引台帳を選び、継続作業は保存履歴を開きます。台帳がない場合はChatGPT依頼ZIPを作成できます。");
         content.Content=new TextBlock { Text="対応：共通台帳規格1.0、旧MMF形式 .xlsx、全銘柄形式（通常取引の参考計算候補）\n通常売買・確認済み円建て外部入出庫・外国債券の参考計算、ローカル保存、A4帳票に対応。申告用の確定計算ではありません。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
         Action("取引台帳を選ぶ",Choose,true); Action("ChatGPTで取引台帳を作成する",RequestPack); Action("サンプルで操作を試す",()=>{ demo=true; preview=new(Demo.Trades(),[]); ScopeStep(); });
-        Action("保存履歴を開く（通常・特殊）",SavedList);Action("実務資料のローカル検証",AcceptanceScreen);
+        Action("保存履歴を開く（通常・特殊）",SavedList);Action("特殊取引の年度引継ぎ",()=>SpecialAnnualScreen());Action("実務資料のローカル検証",AcceptanceScreen);
     }
 
 
@@ -199,6 +199,96 @@ public sealed class MainWindow : Window
         Action("前の画面に戻る",back);
         Action("最初に戻る",Home);
     }
+    void SpecialAnnualScreen(string initialCustomer="")
+    {
+        Frame(2,"特殊取引の年度引継ぎ","前年の保存済み一般口座商品別比較と翌年の保存済み移管取引を選択してください。原本履歴は変更せず、新しい年度引継ぎ履歴に保存します。");
+        var panel=new StackPanel();content.Content=panel;
+        panel.Children.Add(new TextBlock{Text="顧客識別コード"});var customer=new TextBox{Text=initialCustomer,MaxLength=80};panel.Children.Add(customer);
+        var search=new Button{Content="この顧客の保存履歴を表示",HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(8),Margin=new Thickness(0,8,0,8)};panel.Children.Add(search);
+        var previous=new ComboBox{DisplayMemberPath="Label",IsEnabled=false};var next=new ComboBox{DisplayMemberPath="Label",IsEnabled=false};
+        panel.Children.Add(new TextBlock{Text="前年の比較保存済み履歴・年度引継ぎ履歴"});panel.Children.Add(previous);
+        panel.Children.Add(new TextBlock{Text="翌年の原本確認済み保存履歴",Margin=new Thickness(0,8,0,0)});panel.Children.Add(next);
+        var confirm=new CheckBox{Content=new TextBlock{Text="両履歴が同一顧客・同一銘柄の連続年度であり、引継取得費の根拠を確認しました",TextWrapping=TextWrapping.Wrap},Margin=new Thickness(0,12,0,0)};panel.Children.Add(confirm);
+        var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DarkRed};panel.Children.Add(status);
+        var output=new StackPanel();panel.Children.Add(output);
+        string? loadedCustomer=null;SpecialGeneralAnnualPlan? plan=null;
+        var previewButton=Action("年度引継ぎを照合する",async ()=>{
+            if(loadedCustomer==null||previous.SelectedItem is not SpecialAnnualOption p||next.SelectedItem is not SpecialAnnualOption n)return;
+            plan=null;output.Children.Clear();confirm.IsChecked=false;actions.IsEnabled=false;panel.IsEnabled=false;
+            try
+            {
+                plan=await Task.Run(()=>workStore.PrepareSpecialAnnual(loadedCustomer,p.Reference,n.Reference));
+                output.Children.Add(new TextBlock{Text="前年末 "+plan.Boundary+" / 一般期首数量 "+ReferenceReports.N(plan.GeneralReference.Quantity)+
+                    " / 参考円貨簿価 "+ReferenceReports.N(plan.GeneralReference.YenCost)+" / 商品別円貨簿価 "+ReferenceReports.N(plan.GeneralComparisonOpeningYen),TextWrapping=TextWrapping.Wrap});
+                output.Children.Add(Grid(plan.Comparison.Checkpoints,("基準日","AsOf"),("一般口座数量","Quantity"),("円貨取得費","YenCost"),("取得単価","Unit"),("期間取得費","SaleCost"),("期間損益","Gain")));
+                status.Text="履歴照合が完了しました。商品別計算の参考値です。確認欄をチェックして保存できます。";
+            }
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="照合できません："+ex.Message;}
+            finally{actions.IsEnabled=true;panel.IsEnabled=true;Refresh();}
+        },true);
+        var save=Action("年度引継ぎ結果を顧客別保存",async ()=>{
+            if(plan==null||confirm.IsChecked!=true||loadedCustomer==null||previous.SelectedItem is not SpecialAnnualOption p||next.SelectedItem is not SpecialAnnualOption n)return;
+            actions.IsEnabled=false;panel.IsEnabled=false;
+            try
+            {
+                var item=await Task.Run(()=>workStore.SaveSpecialAnnual(loadedCustomer,p.Reference,n.Reference));
+                var link=await Task.Run(()=>workStore.LoadSpecialAnnual(item.Id,item.CustomerCode));
+                SpecialAnnualResult(item.Id,link);
+            }
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or UnauthorizedAccessException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="保存できません："+ex.Message;}
+            finally{actions.IsEnabled=true;panel.IsEnabled=true;Refresh();}
+        });
+        var open=Action("選択した年度引継ぎ履歴を開く",async ()=>{
+            if(loadedCustomer==null||previous.SelectedItem is not SpecialAnnualOption p||p.Reference.Kind!=SpecialHistoryKind.Annual)return;
+            actions.IsEnabled=false;panel.IsEnabled=false;
+            try{var link=await Task.Run(()=>workStore.LoadSpecialAnnual(p.Reference.Id,loadedCustomer));SpecialAnnualResult(p.Reference.Id,link);}
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="復元できません："+ex.Message;}
+            finally{actions.IsEnabled=true;panel.IsEnabled=true;Refresh();}
+        });
+        void Refresh()
+        {
+            previewButton.IsEnabled=loadedCustomer!=null&&previous.SelectedItem is SpecialAnnualOption p&&next.SelectedItem is SpecialAnnualOption n&&p.Reference!=n.Reference;
+            save.IsEnabled=previewButton.IsEnabled&&plan!=null&&confirm.IsChecked==true;
+            open.IsEnabled=loadedCustomer!=null&&previous.SelectedItem is SpecialAnnualOption o&&o.Reference.Kind==SpecialHistoryKind.Annual;
+        }
+        void Invalidate(){plan=null;output.Children.Clear();confirm.IsChecked=false;status.Text="";Refresh();}
+        customer.TextChanged+=(_,_)=>{loadedCustomer=null;previous.ItemsSource=next.ItemsSource=null;previous.IsEnabled=next.IsEnabled=false;Invalidate();};
+        previous.SelectionChanged+=(_,_)=>Invalidate();next.SelectionChanged+=(_,_)=>Invalidate();
+        confirm.Checked+=(_,_)=>Refresh();confirm.Unchecked+=(_,_)=>Refresh();
+        search.Click+=async (_,_)=>{
+            loadedCustomer=null;previous.ItemsSource=next.ItemsSource=null;previous.IsEnabled=next.IsEnabled=false;Invalidate();
+            actions.IsEnabled=false;panel.IsEnabled=false;
+            try
+            {
+                var code=WorkSnapshot.Customer(customer.Text);
+                var choices=await Task.Run(()=>workStore.SpecialAnnualOptions(code));
+                loadedCustomer=code;previous.ItemsSource=choices.Where(x=>x.CanBePrevious).ToArray();next.ItemsSource=choices.Where(x=>x.CanBeNext).ToArray();
+                previous.IsEnabled=next.IsEnabled=true;status.Text=choices.Count==0?"保存済みの特殊取引履歴がありません。":"前年と翌年の履歴を選択してください。";
+            }
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="履歴を取得できません："+ex.Message;}
+            finally{actions.IsEnabled=true;panel.IsEnabled=true;Refresh();}
+        };
+        Refresh();Action("最初に戻る",Home);
+    }
+    void SpecialAnnualResult(Guid id,SpecialAnnualLink link)
+    {
+        var plan=link.Plan;
+        Frame(5,"一般口座・年度引継ぎ結果","顧客："+link.CustomerCode+" / 前年末からの引継ぎを再検証済み。商品別比較の参考値・申告不可。");
+        var panel=new StackPanel();content.Content=panel;
+        panel.Children.Add(new TextBlock{Text="前年末基準日 "+plan.Boundary+" / 引継数量 "+ReferenceReports.N(plan.GeneralReference.Quantity)+" / 商品別期首円貨取得費 "+ReferenceReports.N(plan.GeneralComparisonOpeningYen)+" / 丸め前期首参考簿価 "+ReferenceReports.N(plan.GeneralReference.YenCost),TextWrapping=TextWrapping.Wrap});
+        panel.Children.Add(Grid(plan.Comparison.Checkpoints,("原本基準日","AsOf"),("一般数量","Quantity"),("円貨取得費","YenCost"),("円貨取得単価","Unit"),("期間売却取得費","SaleCost"),("期間損益","Gain")));
+        panel.Children.Add(new TextBlock{Text="取得単価基準："+plan.Comparison.Rule.Quote+"数量単位 / 小数"+plan.Comparison.Rule.Decimals+"桁",TextWrapping=TextWrapping.Wrap});
+        panel.Children.Add(Grid(plan.Comparison.Rows,("取引日","Date"),("受渡日","Receipt"),("原本行","Sequence"),("区分","Kind"),("一般数量","Quantity"),("円貨取得費","YenCost"),("単価","Unit"),("売却取得費","SaleCost"),("損益","Gain")));
+        var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DarkRed};panel.Children.Add(status);
+        Action("年度引継ぎA4帳票・Excel",async ()=>{
+            actions.IsEnabled=false;
+            try{var book=await Task.Run(()=>workStore.BuildSpecialAnnualReport(id,link.CustomerCode));ReportPreview(book,()=>SpecialAnnualResult(id,link));}
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="帳票を作成できません："+ex.Message;}
+            finally{actions.IsEnabled=true;}
+        },true);
+        Action("年度引継ぎの選択へ戻る",()=>SpecialAnnualScreen(link.CustomerCode));Action("最初に戻る",Home);
+    }
+
     void SavedAcceptance(Guid id,string customer,bool external,Action back)
     {
         Frame(5,"保存済み計算の検証","原本台帳との照合、保存済み計算の再計算を行えます。期首取得費の根拠・税務上の正しさ・実印刷は別途確認が必要です。");
