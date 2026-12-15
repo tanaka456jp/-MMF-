@@ -401,6 +401,22 @@ var inLeg=new NativeTrade("X","Synthetic fund","一般口座","JPY",null,transfe
 var transferFixture=candidatePreview with {Rows=[outLeg,inLeg]};
 var reviewed=TransferReviewService.Assess(transferFixture);
 Check(reviewed.Pairs.Count==1 && reviewed.Legs.All(x=>x.Status=="候補あり・未確定"),"transfer unique candidate remains unconfirmed");
+var splitIn=transferFixture with {Rows=[outLeg,inLeg with {Buy=15},inLeg with {Row=102,Buy=25}]};
+var splitReview=TransferReviewService.Assess(splitIn);
+Check(splitReview.Pairs.Count==0&&splitReview.Groups.Count==1&&splitReview.Groups[0].Quantity==40&&splitReview.Groups[0].OutRows=="100"&&splitReview.Groups[0].InRows=="101, 102","transfer one to many exact quantity");
+Check(splitReview.Legs.All(x=>x.Status=="複数明細・要確認"),"transfer split never auto confirmed");
+var splitOut=TransferReviewService.Assess(transferFixture with {Rows=[outLeg with {Sell=15},outLeg with {Row=102,Sell=25},inLeg]});
+Check(splitOut.Groups.Count==1&&splitOut.Groups[0].OutRows=="100, 102"&&splitOut.Groups[0].InRows=="101","transfer many to one exact quantity");
+var competing=TransferReviewService.Assess(transferFixture with {Rows=[outLeg,inLeg,inLeg with {Row=102,Buy=15},inLeg with {Row=103,Buy=25}]});
+Check(competing.Pairs.Count==0&&competing.Groups.Count==2&&competing.Legs.All(x=>x.Status=="複数明細・要確認"),"transfer exact pair with competing split blocked");
+Check(TransferReviewService.Assess(splitIn with {Rows=[outLeg,inLeg with {Buy=15},inLeg with {Row=102,Buy=25,SettlementDate=transferDate.AddDays(1)}]}).Groups.Count==0,"transfer split different dates not guessed");
+Check(TransferReviewService.Assess(splitIn with {Rows=[outLeg,inLeg with {Buy=15},inLeg with {Row=102,Buy=25,Account="特定口座"}]}).Groups.Count==0,"transfer split same account excluded");
+Check(TransferReviewService.Assess(splitIn with {Rows=[outLeg,inLeg with {Buy=15},inLeg with {Row=102,Buy=25,Currency="USD"}]}).Groups.Count==0,"transfer split different currencies excluded");
+Check(TransferReviewService.Assess(splitIn with {Rows=[outLeg,inLeg with {Buy=15},inLeg with {Row=102,Buy=25,YenAmount=3000}]}).Groups.Count==0,"transfer split amount-bearing leg excluded");
+var limitedReview=TransferReviewService.Assess(transferFixture with {Rows=new[]{outLeg}.Concat(Enumerable.Range(101,13).Select(row=>inLeg with {Row=row,Buy=1})).ToArray()});
+Check(limitedReview.GroupSearchLimited&&limitedReview.Pairs.Count==0&&limitedReview.Legs.All(x=>x.Status=="候補探索上限・要確認"),"transfer search cap never silently confirms");
+Reject(()=>TransferReviewService.ConfirmExternal(splitIn,100,transferDate,1,4800,4800,"basis","counterparty",true),"transfer split blocks external assumption");
+
 Check(TransferReviewService.Assess(transferFixture with {Rows=[outLeg,inLeg with {Account="特定口座"}]}).Pairs.Count==0,"transfer same account not paired");
 Check(TransferReviewService.Assess(transferFixture with {Rows=[outLeg,inLeg with {SettlementDate=transferDate.AddDays(1)}]}).Pairs.Count==0,"transfer different date not paired");
 Check(TransferReviewService.Assess(transferFixture with {Rows=[outLeg,inLeg with {Buy=41}]}).Pairs.Count==0,"transfer quantity mismatch not paired");
@@ -878,6 +894,24 @@ try
         Check(wb.Worksheets.SelectMany(ws=>ws.CellsUsed()).All(cell=>!cell.HasFormula),"local transfer checklist literal cells only");
     }
     Check(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(transferLedger)).SequenceEqual(transferHash),"local transfer source unchanged");
+    var groupedLedger=Path.Combine(e2eDir,"synthetic-grouped-transfers.xlsx");
+    using(var wb=new XLWorkbook(transferLedger))
+    {
+        var tx=wb.Worksheet(NativeLedger.Integrated);
+        tx.Cell(12,3).Value="8";
+        for(int i=1;i<=16;i++)tx.Cell(13,i).Value=tx.Cell(12,i).GetString();
+        tx.Cell(13,3).Value="12";tx.Cell(13,12).Value="5";
+        wb.Worksheet(NativeLedger.Index).Cell(6,4).Value="6";
+        wb.SaveAs(groupedLedger);
+    }
+    var groupedEvidence=Path.Combine(e2eDir,"grouped-evidence.xlsx");
+    AcceptanceReadiness.ExportLocal(groupedLedger,groupedEvidence);
+    using(var wb=new XLWorkbook(groupedEvidence))
+    {
+        var group=wb.Worksheet("複数明細移管候補");
+        Check(group.Cell(5,5).GetString()=="20"&&group.Cell(5,8).GetString()=="11"&&group.Cell(5,9).GetString()=="12, 13"&&group.Cell(5,10).GetString()=="数量一致候補・未確定","local grouped checklist exact rows and quantity");
+        Check(Enumerable.Range(11,4).All(col=>group.Cell(5,col).IsEmpty())&&wb.Worksheets.SelectMany(ws=>ws.CellsUsed()).All(cell=>!cell.HasFormula),"local grouped evidence unconfirmed literal cells");
+    }
     var readinessAnonymous=AcceptanceReadiness.Anonymous(readiness);
     Check(readinessAnonymous.Steps.Any(x=>x.Check=="READINESS_LIST"&&x.Status=="PASS")&&!readinessAnonymous.Text.Contains("Synthetic")&&readinessAnonymous.Steps.Any(x=>x.Check=="TAX_ACCEPTANCE"&&x.Status=="NOT_RUN"),"readiness anonymous output never approves tax");
     Reject(()=>AcceptanceReadiness.Build(new Preview([],["invalid"])),"readiness refuses unresolved source");
