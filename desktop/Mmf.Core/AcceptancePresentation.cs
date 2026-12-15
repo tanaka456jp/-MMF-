@@ -18,7 +18,7 @@ public static class AcceptancePresentation
         ["FX_LEDGER_IMPORT"]="外貨取引候補の取込",["FX_DOWNLOAD_COMPLETED"]="公表為替取得完了",
         ["FX_ANNUAL_FILES"]="必要な年次為替ファイルの読込",["FX_PUBLIC_COVERAGE"]="通常外貨取引の当日公表値充足",
         ["FX_EXACT_DAY_DIRECTION_AMOUNT"]="日付・為替区分・円換算額照合",
-        ["FX_EXPLICIT_ZERO_OPENING_DRY_RUN"]="外貨・明示期首ゼロの仮計算",["FX_INDEPENDENT_AVERAGE_ROWS"]="外貨・別計算式による明細検算",
+        ["FX_EXPLICIT_ZERO_OPENING_DRY_RUN"]="外貨・明示期首ゼロの仮計算",["FX_CATALOG_ZERO_DRY_RUN"]="外貨・銘柄一覧期首ゼロの限定仮計算",["FX_INDEPENDENT_AVERAGE_ROWS"]="外貨・別計算式による明細検算",
         ["FX_SQLITE_MEMORY_ROUND_TRIP"]="外貨・SQLiteメモリ内保存復元",
         ["ORIGINAL_IMPORT"]="原本の再取込",["SAVED_REPLAY"]="保存計算の復元・再計算",
         ["SOURCE_FACTS_MATCH"]="保存時と現在の原本内容一致",["REFERENCE_CALCULATION"]="参考取得費計算",
