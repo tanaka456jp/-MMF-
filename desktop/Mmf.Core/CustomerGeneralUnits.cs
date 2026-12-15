@@ -1,0 +1,80 @@
+namespace Mmf.Core;
+
+public record CustomerUnitChoice(SpecialHistoryRef Reference,SecurityKey Key,string Code,string Label,DateOnly? AsOf,bool Ready);
+public record CustomerUnitRow(CustomerUnitChoice Choice,decimal Quantity,decimal? YenCost,int? Quote,int? Decimals,decimal? Unit,string Status)
+{
+    public string Security=>Choice.Key.Name;
+    public string Currency=>Choice.Key.Currency;
+    public DateOnly? AsOf=>Choice.AsOf;
+}
+public sealed partial class WorkStore
+{
+    // Explicit history selection. No automatic latest-version preference and no
+    // aggregation of quantities or unit prices across securities or currencies.
+    CustomerUnitRow[] ReadCustomerUnitRows(string customer,SpecialHistoryRef reference,string label)
+    {
+        ValidateSpecialRef(reference,true);
+        if(reference.Kind==SpecialHistoryKind.Ordinary)
+        {
+            var snapshot=Load(reference.Id,customer);
+            var result=snapshot.Replay();
+            return result.Accounts.Where(a=>a.Key.Account==Account.General).Select(a=>{
+                var key=a.Key.Security;var basis=snapshot.BasisComparisons.SingleOrDefault(b=>b.Key==a.Key);
+                var identity=snapshot.Preview.NativeEvidence?.Identities.SingleOrDefault(x=>x.Key==key);
+                var checkpoint=snapshot.Preview.References.SingleOrDefault(x=>x.Key==key);
+                var original=snapshot.Preview.Trades.Where(t=>t.Security==key.Name&&t.Currency==key.Currency).ToArray();
+                var selected=snapshot.Selection().Trades.Where(t=>t.Security==key.Name&&t.Currency==key.Currency).ToArray();
+                // A full, reconciled history can use the original final checkpoint,
+                // not merely the date of its last purchase/sale. No period projection.
+                bool full=checkpoint!=null&&original.SequenceEqual(selected)&&
+                    original.All(t=>t.Receipt.HasValue&&t.Receipt>=t.Date&&t.Receipt<=checkpoint.LastCheckpoint)&&
+                    (original.Length>0||checkpoint.NoTradeYear==checkpoint.LastCheckpoint.Year);
+                DateOnly? asOf=full?checkpoint!.LastCheckpoint:null;
+                bool ready=full&&basis!=null;
+                return new CustomerUnitRow(new(reference,key,identity?.Code??"",label,asOf,ready),a.Quantity,
+                    ready?basis!.YenCost:null,ready?basis!.Rule.Quote:null,ready?basis!.Rule.Decimals:null,ready?basis!.ClosingUnit:null,
+                    !full?"原本基準日・全明細の確認が必要":basis==null?"商品別規則未保存":ReferenceReports.ProfileLabel(basis.Rule.Profile)+" / "+basis.Rule.ConversionLabel);
+            }).ToArray();
+        }
+        var source=reference.Kind==SpecialHistoryKind.Annual?ReadAnnualSource(LoadSpecialAnnual(reference.Id,customer),customer):ReadSpecialSource(reference,customer);
+        var b=source.Comparison;var h=source.History;
+        bool ok=b!=null&&b.Checkpoints.Length>0&&b.Checkpoints[^1].AsOf==h.End;
+        return [new(new(reference,h.Key,source.Code,label,h.End,ok),h.Result.General.Quantity,ok?b!.YenCost:null,ok?b!.Rule.Quote:null,ok?b!.Rule.Decimals:null,ok?b!.ClosingUnit:null,
+            ok?ReferenceReports.ProfileLabel(b!.Rule.Profile)+" / "+b.Rule.ConversionLabel:"商品別比較未保存")];
+    }
+    public CustomerUnitRow[] CustomerGeneralUnitOptions(string customer)
+    {
+        customer=WorkSnapshot.Customer(customer);
+        var rows=new List<CustomerUnitRow>();
+        foreach(var entry in History().Where(x=>x.CustomerCode==customer))
+        {
+            var reference=new SpecialHistoryRef(entry.Id,entry.Special?(entry.Internal?SpecialHistoryKind.Internal:SpecialHistoryKind.External):SpecialHistoryKind.Ordinary);
+            rows.AddRange(ReadCustomerUnitRows(customer,reference,entry.Category+" / "+entry.Start+" ～ "+entry.End+" / "+entry.SavedAt));
+        }
+        foreach(var entry in ListSpecialAnnual().Where(x=>x.CustomerCode==customer))
+            rows.AddRange(ReadCustomerUnitRows(customer,new(entry.Id,SpecialHistoryKind.Annual),"年度引継ぎ / "+entry.End+" / "+entry.SavedAt));
+        return rows.ToArray();
+    }
+    public CustomerUnitRow[] PrepareCustomerGeneralUnits(string customer,DateOnly asOf,IEnumerable<CustomerUnitChoice> choices)
+    {
+        customer=WorkSnapshot.Customer(customer);
+        var selected=choices.Take(101).ToArray();
+        if(selected.Length is <1 or >100||selected.Any(x=>x==null)||selected.Select(x=>x.Key).Distinct().Count()!=selected.Length)
+            throw new InvalidDataException("重複しない1～100銘柄を選択してください。");
+        var rows=new List<CustomerUnitRow>();var codes=new HashSet<string>(StringComparer.Ordinal);
+        foreach(var group in selected.GroupBy(x=>x.Reference))
+        {
+            var found=ReadCustomerUnitRows(customer,group.Key,group.First().Label);
+            foreach(var choice in group)
+            {
+                var row=found.SingleOrDefault(x=>x.Choice.Key==choice.Key)??throw new InvalidDataException("選択銘柄が保存履歴にありません。");
+                if(row.Choice.Code!=choice.Code||row.AsOf!=asOf||!row.Choice.Ready||(!string.IsNullOrEmpty(row.Choice.Code)&&!codes.Add(row.Choice.Code)))
+                    throw new InvalidDataException("同一基準日の確認済み一般口座比較を重複なく選択してください。");
+                rows.Add(row);
+            }
+        }
+        return rows.OrderBy(x=>x.Security,StringComparer.Ordinal).ThenBy(x=>x.Currency,StringComparer.Ordinal).ToArray();
+    }
+    public ReportBook BuildCustomerGeneralUnitReport(string customer,DateOnly asOf,IEnumerable<CustomerUnitChoice> choices)
+        =>ReferenceReports.BuildCustomerGeneralUnits(customer,asOf,PrepareCustomerGeneralUnits(customer,asOf,choices));
+}
