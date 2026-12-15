@@ -559,6 +559,10 @@ var mixedAnnualNative=mixedNative with {Holdings=[..mixedNative.Holdings,mixedNa
 var mixedAnnualSnapshot=InternalSnapshot.Capture("synthetic-mixed",mixedAnnualNative,"X",g0,s0,internalInputs,[],true,external:[mixedBasis]);
 var mixedAnnual=SpecialGeneralBasis.Calculate(mixedAnnualSnapshot,mixedRule);
 Check(mixedAnnual.Checkpoints.Length==2&&mixedAnnual.Checkpoints[1]==new SpecialGeneralYear(new(2026,12,31),70,7900,113,0,0),"mixed inactive year carries general basis without new gains");
+var mixedGeneralBook=ReferenceReports.BuildSpecialGeneral(mixedSnapshot,mixedRule);
+Check(mixedGeneralBook.Pages[0].Rows.Single(x=>x[0].StartsWith("円貨取得単価"))[1]=="113"&&mixedGeneralBook.Pages.All(x=>x.Scope.StartsWith("一般口座のみ")),"mixed general report explicit unit and scope");
+Check(mixedGeneralBook.Pages[1].Rows.Single()[0]=="2025-12-31"&&mixedGeneralBook.Pages[1].Rows.Single()[2]=="113","mixed general checkpoint report");
+using(var generalStream=new MemoryStream()){ReferenceReports.WriteExcel(mixedGeneralBook,generalStream);Check(generalStream.Length>0,"mixed general comparison Excel report");}
 var mixedBook=ReferenceReports.BuildInternal(mixedSnapshot);
 Check(mixedBook.Pages[0].Heading.Contains("内部・外部")&&mixedBook.Pages.Skip(1).SelectMany(x=>x.Rows).Any(x=>x[3].Contains(mixedBasis.CounterpartyEvidence)&&x[1].Contains("為替再換算なし")),"mixed report distinguishes external evidence");
 using(var mixedStream=new MemoryStream()){ReferenceReports.WriteExcel(mixedBook,mixedStream);Check(mixedStream.Length>0,"mixed Excel report");}
