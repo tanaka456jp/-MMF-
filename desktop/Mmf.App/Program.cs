@@ -685,7 +685,7 @@ public sealed class MainWindow : Window
         },true).IsEnabled=p.CheckComplete&&(manual?legs.Length>0:pairs.Length>0&&legs.All(x=>x.Status=="候補あり・未確定"||(mixed&&x.Status=="反対口座の対応明細なし")));
         Action("原本確認へ戻る",()=>NativeStep(p));Action("最初に戻る",Home);
     }
-    void InternalResults(InternalFxResult calculation,NativePreview p,string code,Opening general,Opening specific,IReadOnlyList<InternalBasis> bases,IReadOnlyList<FxQuote> quotes,string? existingCustomer=null,string? draftCustomer=null,IReadOnlyList<InternalRateOverride>? overrides=null,IReadOnlyList<InternalGroupBasis>? groups=null,IReadOnlyList<ExternalBasis>? external=null)
+    void InternalResults(InternalFxResult calculation,NativePreview p,string code,Opening general,Opening specific,IReadOnlyList<InternalBasis> bases,IReadOnlyList<FxQuote> quotes,string? existingCustomer=null,string? draftCustomer=null,IReadOnlyList<InternalRateOverride>? overrides=null,IReadOnlyList<InternalGroupBasis>? groups=null,IReadOnlyList<ExternalBasis>? external=null,SpecialGeneralComparison? storedComparison=null)
     {
         var result=calculation.History;
         Frame(5,external?.Count>0?"内部・外部移管を含む参考計算結果":"内部移管を含む参考計算結果","申告不可 / "+result.Key.Name+" / "+result.Start+" ～ "+result.End+"。原本数量照合済み。顧客別保存・A4参考帳票に対応します。");
@@ -703,12 +703,18 @@ public sealed class MainWindow : Window
         panel.Children.Add(new TextBlock{Text="顧客識別コード（ローカル保存・暗号化なし）",Margin=new Thickness(0,12,0,0)});
         panel.Children.Add(customer);
         var status=new TextBlock{TextWrapping=TextWrapping.Wrap};panel.Children.Add(status);
+        if(storedComparison!=null)panel.Children.Add(new TextBlock{Text="保存済み一般口座比較単価（"+storedComparison.Rule.Quote+"数量単位）："+ReferenceReports.N(storedComparison.ClosingUnit)+" 円 / 参考値",TextWrapping=TextWrapping.Wrap});
+        InternalSnapshot Capture(string name)
+        {
+            var snapshot=InternalSnapshot.Capture(name,p,code,general,specific,bases,quotes,true,overrides,groups,external);
+            return storedComparison==null?snapshot:snapshot.WithGeneralComparison(storedComparison.Rule);
+        }
         Action("顧客別に保存する",async ()=>{
             actions.IsEnabled=false;
             try
             {
                 var name=WorkSnapshot.Customer(customer.Text);
-                var saved=await Task.Run(()=>workStore.SaveInternal(InternalSnapshot.Capture(name,p,code,general,specific,bases,quotes,true,overrides,groups,external)));
+                var saved=await Task.Run(()=>workStore.SaveInternal(Capture(name)));
                 customer.Text=saved.CustomerCode;customer.IsReadOnly=true;status.Text="新しい内部移管履歴を保存しました。";
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or UnauthorizedAccessException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="保存できませんでした。顧客コード・保存先・入力を確認してください。";}
@@ -718,8 +724,8 @@ public sealed class MainWindow : Window
             try
             {
                 var draft=WorkSnapshot.Customer(customer.Text);
-                var snapshot=InternalSnapshot.Capture(draft,p,code,general,specific,bases,quotes,true,overrides,groups,external);
-                ReportPreview(ReferenceReports.BuildInternal(snapshot),()=>InternalResults(calculation,p,code,general,specific,bases,quotes,customer.IsReadOnly?draft:existingCustomer,draft,overrides,groups,external));
+                var snapshot=Capture(draft);
+                ReportPreview(ReferenceReports.BuildInternal(snapshot),()=>InternalResults(calculation,p,code,general,specific,bases,quotes,customer.IsReadOnly?draft:existingCustomer,draft,overrides,groups,external,storedComparison));
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException or ArgumentException){status.Text=ex.Message;}
         });
@@ -727,9 +733,11 @@ public sealed class MainWindow : Window
             try
             {
                 var draft=WorkSnapshot.Customer(customer.Text);
-                var snapshot=InternalSnapshot.Capture(draft,p,code,general,specific,bases,quotes,true,overrides,groups,external);
+                var snapshot=Capture(draft);
                 SpecialBasisScreen(result.Key,rule=>SpecialGeneralBasis.Calculate(snapshot,rule),rule=>ReferenceReports.BuildSpecialGeneral(snapshot,rule),
-                    ()=>InternalResults(calculation,p,code,general,specific,bases,quotes,customer.IsReadOnly?draft:existingCustomer,draft,overrides,groups,external));
+                    ()=>InternalResults(calculation,p,code,general,specific,bases,quotes,customer.IsReadOnly?draft:existingCustomer,draft,overrides,groups,external,storedComparison),
+                    async rule=>{var compared=snapshot.WithGeneralComparison(rule);await Task.Run(()=>workStore.SaveInternal(compared));storedComparison=compared.GeneralComparison;customer.IsReadOnly=true;},
+                    storedComparison?.Rule);
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or ArgumentException or OverflowException){status.Text=ex.Message;}
         });
@@ -737,7 +745,7 @@ public sealed class MainWindow : Window
         Action("最初に戻る",Home);
     }
 
-    void SpecialBasisScreen(SecurityKey key,Func<BasisRule,SpecialGeneralComparison> calculate,Func<BasisRule,ReportBook> report,Action back)
+    void SpecialBasisScreen(SecurityKey key,Func<BasisRule,SpecialGeneralComparison> calculate,Func<BasisRule,ReportBook> report,Action back,Func<BasisRule,Task> save,BasisRule? initial=null)
     {
         Frame(5,"一般口座の取得単価比較",key.Name+" / "+key.Currency+"。移管簿価を確認済み金額で引き継ぎ、既存VBAの商品別規則による一般口座のみの参考値を計算します。税務上の規則確定・申告用ではありません。");
         var panel=new StackPanel();content.Content=panel;
@@ -754,13 +762,20 @@ public sealed class MainWindow : Window
         panel.Children.Add(strict);panel.Children.Add(confirm);
         var error=new TextBlock{Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap};panel.Children.Add(error);
         var output=new StackPanel();panel.Children.Add(output);
-        BasisRule? selectedRule=null;
+        BasisRule? selectedRule=null;BasisRule? savedRule=initial;
+        var saveComparison=Action("一般口座の商品別比較を顧客別保存",async ()=>{
+            if(selectedRule==null||confirm.IsChecked!=true)return;
+            actions.IsEnabled=false;panel.IsEnabled=false;
+            try{await save(selectedRule);savedRule=selectedRule;error.Text="商品別比較を新しい顧客別履歴に保存しました。";}
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or UnauthorizedAccessException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){error.Text="比較結果を保存できませんでした。";}
+            finally{actions.IsEnabled=true;panel.IsEnabled=true;}
+        });saveComparison.IsEnabled=false;
         var print=Action("一般口座比較帳票・Excel",()=>{
             if(selectedRule==null)return;
-            try{ReportPreview(report(selectedRule),()=>SpecialBasisScreen(key,calculate,report,back));}
+            try{ReportPreview(report(selectedRule),()=>SpecialBasisScreen(key,calculate,report,back,save,savedRule??selectedRule));}
             catch(Exception ex) when(ex is System.IO.InvalidDataException or ArgumentException or OverflowException){error.Text=ex.Message;}
         });print.IsEnabled=false;
-        void Reset(){selectedRule=null;output.Children.Clear();print.IsEnabled=false;confirm.IsChecked=false;error.Text="";}
+        void Reset(){selectedRule=null;output.Children.Clear();print.IsEnabled=false;saveComparison.IsEnabled=false;confirm.IsChecked=false;error.Text="";}
         profile.SelectionChanged+=(_,_)=>{
             if(profile.SelectedIndex<0)return;
             var chosen=profiles[profile.SelectedIndex];bool flexible=chosen==BasisProfile.GeneralMmf;
@@ -771,9 +786,9 @@ public sealed class MainWindow : Window
         quote.SelectionChanged+=(_,_)=>Reset();digits.SelectionChanged+=(_,_)=>Reset();rounding.SelectionChanged+=(_,_)=>Reset();
         strict.Checked+=(_,_)=>{if(key.Currency!="JPY")rounding.SelectedIndex=Array.IndexOf(yenModes,YenRounding.NearestAwayFromZero);Reset();};
         strict.Unchecked+=(_,_)=>Reset();
-        confirm.Unchecked+=(_,_)=>{selectedRule=null;output.Children.Clear();print.IsEnabled=false;};
+        confirm.Unchecked+=(_,_)=>{selectedRule=null;output.Children.Clear();print.IsEnabled=false;saveComparison.IsEnabled=false;};
         Action("一般口座の商品別比較を計算する",()=>{
-            selectedRule=null;output.Children.Clear();print.IsEnabled=false;error.Text="";
+            selectedRule=null;output.Children.Clear();print.IsEnabled=false;saveComparison.IsEnabled=false;error.Text="";
             try
             {
                 if(confirm.IsChecked!=true||profile.SelectedIndex<0||quote.SelectedItem is not int q||digits.SelectedItem is not int d||rounding.SelectedIndex<0)
@@ -783,10 +798,16 @@ public sealed class MainWindow : Window
                 output.Children.Add(new TextBlock{Text="一般口座の期末円貨取得単価（"+q+"数量単位）："+ReferenceReports.N(result.ClosingUnit)+" 円",FontWeight=FontWeights.Bold,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,8)});
                 output.Children.Add(Grid(result.Checkpoints,("原本基準日","AsOf"),("数量","Quantity"),("円貨取得費","YenCost"),("円貨取得単価","Unit"),("期間売却取得費","SaleCost"),("期間損益","Gain")));
                 output.Children.Add(Grid(result.Rows,("取引日","Date"),("受渡日","Receipt"),("原本行","Sequence"),("区分","Kind"),("一般数量","Quantity"),("円貨取得費","YenCost"),("円貨取得単価","Unit"),("売却取得費","SaleCost"),("損益","Gain")));
-                selectedRule=rule;print.IsEnabled=true;
+                selectedRule=rule;print.IsEnabled=true;saveComparison.IsEnabled=true;
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or ArgumentException or OverflowException){error.Text=ex.Message;}
         },true);
+        if(initial!=null)
+        {
+            profile.SelectedIndex=Array.IndexOf(profiles,initial.Profile);quote.SelectedItem=initial.Quote;digits.SelectedItem=initial.Decimals;
+            strict.IsChecked=initial.RequireVbaEvidence;rounding.SelectedIndex=Array.IndexOf(yenModes,initial.ConversionRounding);
+            error.Text="保存済みまたは直前の比較条件を復元しました。再計算には確認が必要です。";
+        }
         Action("計算結果へ戻る",back);
     }
 
@@ -934,7 +955,9 @@ public sealed class MainWindow : Window
         },true);
         Action("A4まとめ表・明細／Excel",()=>{try{ReportPreview(ReferenceReports.BuildExternal(snapshot),()=>ExternalResults(snapshot,externalId));}catch(System.IO.InvalidDataException ex){status.Text=ex.Message;}});
         Action("一般口座の取得単価を比較する",()=>SpecialBasisScreen(result.Key,rule=>SpecialGeneralBasis.Calculate(snapshot,rule),
-            rule=>ReferenceReports.BuildSpecialGeneral(snapshot,rule),()=>ExternalResults(snapshot,externalId)));
+            rule=>ReferenceReports.BuildSpecialGeneral(snapshot,rule),()=>ExternalResults(snapshot,externalId),
+            async rule=>{var compared=snapshot.WithGeneralComparison(rule);var saved=await Task.Run(()=>workStore.SaveExternal(compared));snapshot=compared;externalId=saved.Id;},
+            snapshot.GeneralComparison?.Rule));
         Action("確認入力へ戻る",()=>ExternalInput(snapshot.Preview,snapshot.Code,snapshot));Action("最初に戻る",Home);
     }
 
@@ -1297,7 +1320,7 @@ public sealed class MainWindow : Window
                     if(item.Internal)
                     {
                         var move=await Task.Run(()=>workStore.LoadInternal(item.Id,item.CustomerCode));
-                        InternalResults(move.Replay(),move.Preview,move.Code,move.General,move.Specific,move.Bases,move.Quotes,move.CustomerCode,overrides:move.Overrides,groups:move.GroupBases.Length>0?move.GroupBases:null,external:move.ExternalBases.Length>0?move.ExternalBases:null);return;
+                        InternalResults(move.Replay(),move.Preview,move.Code,move.General,move.Specific,move.Bases,move.Quotes,move.CustomerCode,overrides:move.Overrides,groups:move.GroupBases.Length>0?move.GroupBases:null,external:move.ExternalBases.Length>0?move.ExternalBases:null,storedComparison:move.GeneralComparison);return;
                     }
                     if(item.Special){var ext=await Task.Run(()=>workStore.LoadExternal(item.Id,item.CustomerCode));ExternalResults(ext,item.Id);return;}
                     var snapshot=await Task.Run(()=>workStore.Load(item.Id,item.CustomerCode));
