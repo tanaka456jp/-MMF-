@@ -276,7 +276,90 @@ public sealed class MainWindow : Window
             catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="履歴を取得できません："+ex.Message;}
             finally{actions.IsEnabled=true;panel.IsEnabled=true;Refresh();}
         };
+        var batch=new Button{Content="複数銘柄を一括引継ぎ",HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(8),Margin=new Thickness(0,8,0,0)};
+        batch.Click+=(_,_)=>SpecialAnnualBatchScreen(customer.Text);panel.Children.Add(batch);
         Refresh();Action("最初に戻る",Home);
+    }
+    void SpecialAnnualBatchScreen(string initialCustomer)
+    {
+        Frame(2,"複数銘柄の年度引継ぎ","同一顧客・同一年度の前年と翌年の保存履歴を銘柄ごとに組み合わせます。全件照合後に一括保存し、元の履歴は変更しません。");
+        var panel=new StackPanel();content.Content=panel;
+        var customer=new TextBox{Text=initialCustomer,MaxLength=80};
+        panel.Children.Add(new TextBlock{Text="顧客識別コード"});panel.Children.Add(customer);
+        var search=new Button{Content="保存履歴を表示",HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(8),Margin=new Thickness(0,4,0,8)};panel.Children.Add(search);
+        var previous=new ComboBox{DisplayMemberPath="Label",IsEnabled=false};
+        var next=new ComboBox{DisplayMemberPath="Label",IsEnabled=false};
+        panel.Children.Add(new TextBlock{Text="前年の比較保存済み履歴"});panel.Children.Add(previous);
+        panel.Children.Add(new TextBlock{Text="翌年の保存履歴"});panel.Children.Add(next);
+        var add=new Button{Content="この組合せを追加",IsEnabled=false,HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(8),Margin=new Thickness(0,4,0,4)};
+        var remove=new Button{Content="選択した組合せを解除",IsEnabled=false,HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(8)};
+        panel.Children.Add(add);
+        var pairs=new List<(SpecialAnnualPair Pair,string Label)>();
+        var list=new ListBox{MaxHeight=180,DisplayMemberPath="Label",Margin=new Thickness(0,4,0,4)};
+        // ValueTuple fields are not WPF binding properties; display strings instead.
+        list.DisplayMemberPath="";panel.Children.Add(list);panel.Children.Add(remove);
+        var confirm=new CheckBox{Content=new TextBlock{Text="選択した全銘柄の原本・取得費引継ぎ根拠を確認しました",TextWrapping=TextWrapping.Wrap},Margin=new Thickness(0,8,0,4)};
+        panel.Children.Add(confirm);
+        var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DarkRed};panel.Children.Add(status);
+        var output=new StackPanel();panel.Children.Add(output);
+        string? loadedCustomer=null;SpecialAnnualBatchItem[]? plans=null;
+        Button check=null!,save=null!;
+        void Refresh()
+        {
+            add.IsEnabled=loadedCustomer!=null&&pairs.Count<100&&previous.SelectedItem is SpecialAnnualOption p&&next.SelectedItem is SpecialAnnualOption n&&p.Reference!=n.Reference;
+            remove.IsEnabled=list.SelectedIndex>=0;
+            check.IsEnabled=loadedCustomer!=null&&pairs.Count>0;
+            save.IsEnabled=check.IsEnabled&&plans!=null&&confirm.IsChecked==true;
+        }
+        void Invalidate(){plans=null;output.Children.Clear();confirm.IsChecked=false;status.Text="";Refresh();}
+        void RefreshPairs(){list.ItemsSource=pairs.Select(x=>x.Label).ToArray();Invalidate();}
+        check=Action("全銘柄の引継ぎを照合",async ()=>{
+            if(loadedCustomer==null||pairs.Count==0)return;
+            Invalidate();actions.IsEnabled=false;panel.IsEnabled=false;
+            try
+            {
+                plans=await Task.Run(()=>workStore.PrepareSpecialAnnualBatch(loadedCustomer,pairs.Select(x=>x.Pair)));
+                output.Children.Add(Grid(plans,("銘柄","Security"),("通貨","Currency"),("一般数量","Quantity"),("円貨取得費","YenCost"),("単価基準数量","Quote"),("参考単価","Unit")));
+                status.Text=plans.Length+"銘柄の照合が完了しました。確認欄をチェックして保存できます。";
+            }
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="照合できません："+ex.Message;}
+            finally{actions.IsEnabled=true;panel.IsEnabled=true;Refresh();}
+        },true);
+        save=Action("全銘柄の年度引継ぎを一括保存",async ()=>{
+            if(loadedCustomer==null||plans==null||confirm.IsChecked!=true)return;
+            actions.IsEnabled=false;panel.IsEnabled=false;
+            try
+            {
+                var saved=await Task.Run(()=>workStore.SaveSpecialAnnualBatch(loadedCustomer,pairs.Select(x=>x.Pair),true));
+                pairs.Clear();RefreshPairs();
+                status.Text=saved.Length+"銘柄を一括保存しました。各銘柄の引継ぎ履歴は年度引継ぎの選択画面から開けます。";
+            }
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="保存できません："+ex.Message;}
+            finally{actions.IsEnabled=true;panel.IsEnabled=true;Refresh();}
+        });
+        customer.TextChanged+=(_,_)=>{loadedCustomer=null;previous.ItemsSource=next.ItemsSource=null;previous.IsEnabled=next.IsEnabled=false;pairs.Clear();RefreshPairs();};
+        previous.SelectionChanged+=(_,_)=>Refresh();next.SelectionChanged+=(_,_)=>Refresh();
+        list.SelectionChanged+=(_,_)=>Refresh();confirm.Checked+=(_,_)=>Refresh();confirm.Unchecked+=(_,_)=>Refresh();
+        add.Click+=(_,_)=>{
+            if(previous.SelectedItem is not SpecialAnnualOption p||next.SelectedItem is not SpecialAnnualOption n)return;
+            if(pairs.Count>=100||p.Reference==n.Reference||pairs.Any(x=>x.Pair.Previous==p.Reference||x.Pair.Next==n.Reference)){status.Text="重複する履歴は追加できません。";return;}
+            pairs.Add((new(p.Reference,n.Reference),p.Label+" → "+n.Label));RefreshPairs();
+        };
+        remove.Click+=(_,_)=>{if(list.SelectedIndex>=0){pairs.RemoveAt(list.SelectedIndex);RefreshPairs();}};
+        search.Click+=async (_,_)=>{
+            loadedCustomer=null;previous.ItemsSource=next.ItemsSource=null;previous.IsEnabled=next.IsEnabled=false;pairs.Clear();RefreshPairs();
+            actions.IsEnabled=false;panel.IsEnabled=false;
+            try
+            {
+                var code=WorkSnapshot.Customer(customer.Text);
+                var options=await Task.Run(()=>workStore.SpecialAnnualOptions(code));
+                loadedCustomer=code;previous.ItemsSource=options.Where(x=>x.CanBePrevious).ToArray();next.ItemsSource=options.Where(x=>x.CanBeNext).ToArray();
+                previous.IsEnabled=next.IsEnabled=true;status.Text="前年と翌年の履歴を銘柄ごとに追加してください。";
+            }
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="履歴を取得できません："+ex.Message;}
+            finally{actions.IsEnabled=true;panel.IsEnabled=true;Refresh();}
+        };
+        Refresh();Action("年度引継ぎの選択へ戻る",()=>SpecialAnnualScreen(customer.Text));Action("最初に戻る",Home);
     }
     void SpecialAnnualResult(Guid id,SpecialAnnualLink link)
     {
