@@ -18,6 +18,8 @@ public static class SpecialGeneralContinuation
         =>Prepare(new Prior(customer,code,previous,comparison),next);
     internal static SpecialGeneralAnnualPlan PrepareLinked(string customer,string code,ExternalHistoryResult previous,SpecialGeneralComparison comparison,ExternalSnapshot next)
         =>Prepare(new Prior(customer,code,previous,comparison),next);
+    internal static SpecialGeneralAnnualPlan PrepareLinked(string customer,string code,ExternalHistoryResult previous,SpecialGeneralComparison comparison,OrdinaryAnnualBridge next)
+        =>Build(new Prior(customer,code,previous,comparison),next.Snapshot.CustomerCode,next.Code,next.History,next.General,next.Specific,next.Comparison,next.Calculate);
     static SpecialGeneralAnnualPlan Prepare(Prior previous,InternalSnapshot next)
     {
         var result=next.Replay();
