@@ -1707,6 +1707,37 @@ public sealed class MainWindow : Window
         extPanel=(StackPanel)content.Content;
         if(!Fields(extPanel).Select(x=>x.Text).SequenceEqual(extValues)||extPanel.Children.OfType<CheckBox>().Single().IsChecked==true)
             throw new InvalidOperationException("external FX report input round trip");
+        var extEditor=(StackPanel)extPanel.Children.OfType<Expander>().Single().Content;
+        var extSelector=extEditor.Children.OfType<ComboBox>().Single();
+        var extRateFields=Fields(extEditor).ToArray();
+        extConfirm=extPanel.Children.OfType<CheckBox>().Single();
+        if(extSelector.SelectedIndex!=0||extRateFields.Any(x=>x.IsEnabled))throw new InvalidOperationException("external override auto default");
+        extConfirm.IsChecked=true;extSelector.SelectedItem="TTM";
+        if(extConfirm.IsChecked==true||extRateFields.Any(x=>!x.IsEnabled))throw new InvalidOperationException("external TTM confirmation reset");
+        extConfirm.IsChecked=true;ClickLabel("確認済みデータで参考計算する");
+        if(step!=4)throw new InvalidOperationException("external TTM missing evidence blocked");
+        extRateFields[1].Text="synthetic external TTM";extConfirm.IsChecked=true;
+        ClickLabel("確認済みデータで参考計算する");
+        if(step!=5)throw new InvalidOperationException("external TTM navigation");
+        extRate=((StackPanel)content.Content).Children.OfType<DataGrid>().Last().ItemsSource.Cast<FxResolution>().Single();
+        if(extRate.Type!=FxType.TTM||extRate.Yen!=1500||!extRate.Source.Contains("synthetic external TTM"))throw new InvalidOperationException("external TTM calculation");
+        ClickLabel("確認入力へ戻る");
+        extPanel=(StackPanel)content.Content;extEditor=(StackPanel)extPanel.Children.OfType<Expander>().Single().Content;
+        extSelector=extEditor.Children.OfType<ComboBox>().Single();extRateFields=Fields(extEditor).ToArray();extConfirm=extPanel.Children.OfType<CheckBox>().Single();
+        if(extSelector.SelectedItem?.ToString()!="TTM"||extRateFields[1].Text!="synthetic external TTM"||extConfirm.IsChecked==true)throw new InvalidOperationException("external TTM restored");
+        extRateFields[0].Text="145.25";extRateFields[1].Text="synthetic external manual";extConfirm.IsChecked=true;
+        ClickLabel("確認済みデータで参考計算する");
+        if(step!=5)throw new InvalidOperationException("external manual navigation");
+        extRate=((StackPanel)content.Content).Children.OfType<DataGrid>().Last().ItemsSource.Cast<FxResolution>().Single();
+        if(extRate.Rate!=145.25m||extRate.Yen!=1452.5m||!extRate.Source.Contains("synthetic external manual"))throw new InvalidOperationException("external manual calculation");
+        ClickLabel("A4まとめ表・明細／Excel");
+        if(title.Text!="A4縦の帳票プレビュー")throw new InvalidOperationException("external manual report");
+        ClickLabel("計算結果へ戻る");ClickLabel("確認入力へ戻る");
+        extPanel=(StackPanel)content.Content;extEditor=(StackPanel)extPanel.Children.OfType<Expander>().Single().Content;
+        extRateFields=Fields(extEditor).ToArray();extConfirm=extPanel.Children.OfType<CheckBox>().Single();
+        if(!extRateFields.Select(x=>x.Text).SequenceEqual(new[]{"145.25","synthetic external manual"})||extConfirm.IsChecked==true)throw new InvalidOperationException("external manual input round trip");
+        extConfirm.IsChecked=true;ClickLabel("確認済みデータで参考計算する");
+        if(step!=5)throw new InvalidOperationException("external manual replay without public quotes");
         Home();
 
     }
