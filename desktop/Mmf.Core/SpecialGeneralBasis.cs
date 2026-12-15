@@ -10,21 +10,34 @@ public static class SpecialGeneralBasis
 {
     public static SpecialGeneralComparison Calculate(InternalSnapshot snapshot,BasisRule rule)
     {
-        var result=snapshot.Replay();
+        return CalculateVerified(snapshot,snapshot.Replay(),rule);
+    }
+    internal static SpecialGeneralComparison CalculateVerified(InternalSnapshot snapshot,InternalFxResult result,BasisRule rule,decimal? carriedYen=null)
+    {
         var choices=snapshot.Overrides.ToDictionary(x=>x.Row,x=>new FxOverride(x.Type,x.Specified));
-        return Run(snapshot.Preview,snapshot.Code,snapshot.General,snapshot.Specific,result.History,result.Rates,snapshot.Quotes,choices,rule);
+        return Run(snapshot.Preview,snapshot.Code,snapshot.General,snapshot.Specific,result.History,result.Rates,snapshot.Quotes,choices,rule,carriedYen);
     }
     public static SpecialGeneralComparison Calculate(ExternalSnapshot snapshot,BasisRule rule)
     {
-        var result=snapshot.Replay();
+        return CalculateVerified(snapshot,snapshot.Replay(),rule);
+    }
+    internal static SpecialGeneralComparison CalculateVerified(ExternalSnapshot snapshot,ExternalHistoryResult result,BasisRule rule,decimal? carriedYen=null)
+    {
         var choices=snapshot.Overrides.ToDictionary(x=>x.Row,x=>new FxOverride(x.Type,x.Specified));
-        return Run(snapshot.Preview,snapshot.Code,snapshot.General,snapshot.Specific,result,snapshot.Rates,snapshot.Quotes,choices,rule);
+        return Run(snapshot.Preview,snapshot.Code,snapshot.General,snapshot.Specific,result,snapshot.Rates,snapshot.Quotes,choices,rule,carriedYen);
+    }
+    internal static void Verify(SpecialGeneralComparison stored,SpecialGeneralComparison rebuilt)
+    {
+        if(stored.Rule!=rebuilt.Rule||stored.Quantity!=rebuilt.Quantity||stored.YenCost!=rebuilt.YenCost||stored.ClosingUnit!=rebuilt.ClosingUnit||
+            stored.Rows==null||stored.Checkpoints==null||!stored.Rows.SequenceEqual(rebuilt.Rows)||!stored.Checkpoints.SequenceEqual(rebuilt.Checkpoints))
+            throw new InvalidDataException("一般口座の商品別保存値と再計算が一致しません。");
     }
     static SpecialGeneralComparison Run(NativePreview p,string code,Opening opening,Opening specific,ExternalHistoryResult history,
-        IReadOnlyList<FxResolution> rates,IEnumerable<FxQuote> quotes,IReadOnlyDictionary<int,FxOverride> choices,BasisRule rule)
+        IReadOnlyList<FxResolution> rates,IEnumerable<FxQuote> quotes,IReadOnlyDictionary<int,FxOverride> choices,BasisRule rule,decimal? carriedYen=null)
     {
         void Need(bool ok,string message){if(!ok)throw new InvalidDataException(message);}
         var key=new AccountKey(history.Key,Account.General);
+        if(carriedYen.HasValue)opening=opening with {YenCost=carriedYen.Value};
         _=VbaBasis.Run(key,opening,rule,[]);
         decimal q=opening.Quantity,y=opening.YenCost;
         var raw=p.Rows.Where(x=>x.Code==code).ToDictionary(x=>x.Row);
