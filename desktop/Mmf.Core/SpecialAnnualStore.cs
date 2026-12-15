@@ -8,6 +8,7 @@ public enum SpecialHistoryKind { Internal, External, Annual }
 public record SpecialHistoryRef(Guid Id,SpecialHistoryKind Kind);
 public record SpecialAnnualLink(int Version,string CustomerCode,SpecialHistoryRef Previous,SpecialHistoryRef Next,SpecialGeneralAnnualPlan Plan);
 public record SavedSpecialAnnual(Guid Id,string CustomerCode,string SavedAt,string End);
+public record SpecialAnnualOption(SpecialHistoryRef Reference,string Label,bool CanBePrevious,bool CanBeNext);
 public sealed partial class WorkStore
 {
     record SpecialSource(string Code,ExternalHistoryResult History,SpecialGeneralComparison? Comparison,InternalSnapshot? Internal,ExternalSnapshot? External);
@@ -98,6 +99,25 @@ public sealed partial class WorkStore
             prior=next with {Comparison=rebuilt.Comparison};
         }
         return chain[0];
+    }
+    public IReadOnlyList<SpecialAnnualOption> SpecialAnnualOptions(string customer)
+    {
+        customer=WorkSnapshot.Customer(customer);
+        var result=new List<SpecialAnnualOption>();
+        foreach(var entry in History().Where(x=>x.Special&&x.CustomerCode==customer))
+        {
+            var reference=new SpecialHistoryRef(entry.Id,entry.Internal?SpecialHistoryKind.Internal:SpecialHistoryKind.External);
+            var source=ReadSpecialSource(reference,customer);
+            result.Add(new(reference,source.History.Key.Name+" / "+source.History.Key.Currency+" / "+entry.Start+" ～ "+entry.End+" / "+entry.Category+" / "+entry.SavedAt,
+                source.Comparison!=null,true));
+        }
+        foreach(var entry in ListSpecialAnnual().Where(x=>x.CustomerCode==customer))
+        {
+            var link=LoadSpecialAnnual(entry.Id,customer);
+            var source=ReadAnnualSource(link,customer);
+            result.Add(new(new(entry.Id,SpecialHistoryKind.Annual),source.History.Key.Name+" / "+source.History.Key.Currency+" / "+entry.End+" / 年度引継ぎ済 / "+entry.SavedAt,true,false));
+        }
+        return result;
     }
     public ReportBook BuildSpecialAnnualReport(Guid id,string customer)
     {
