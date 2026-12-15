@@ -2218,6 +2218,16 @@ public sealed class MainWindow : Window
         annualPanel.Children.OfType<TextBox>().Single().Text="synthetic-annual";
         annualPanel.Children.OfType<CheckBox>().Single().IsChecked=true;
         if(annualActions.Any(x=>x.IsEnabled))throw new InvalidOperationException("special annual confirmation alone cannot save");
+        annualPanel.Children.OfType<Button>().Single(x=>x.Content.ToString()=="複数銘柄を一括引継ぎ").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(title.Text!="複数銘柄の年度引継ぎ"||step!=2)throw new InvalidOperationException("multi security annual navigation");
+        var batchPanel=(StackPanel)content.Content;
+        var batchCheck=actions.Children.OfType<Button>().Single(x=>x.Content.ToString()=="全銘柄の引継ぎを照合");
+        var batchSave=actions.Children.OfType<Button>().Single(x=>x.Content.ToString()=="全銘柄の年度引継ぎを一括保存");
+        batchPanel.Children.OfType<CheckBox>().Single().IsChecked=true;
+        if(batchCheck.IsEnabled||batchSave.IsEnabled||batchPanel.Children.OfType<ComboBox>().Any(x=>x.IsEnabled))
+            throw new InvalidOperationException("multi security annual empty selection blocked");
+        ClickLabel("年度引継ぎの選択へ戻る");
+        if(title.Text!="特殊取引の年度引継ぎ")throw new InvalidOperationException("multi security annual back");
         ClickLabel("最初に戻る");
         if(step!=1)throw new InvalidOperationException("special annual home back");
 
