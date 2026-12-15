@@ -9,23 +9,24 @@ public record InternalSnapshot(int Version,string CustomerCode,NativePreview Pre
     InternalBasis[] Bases,FxQuote[] Quotes,InternalStoredRow[] Details,FxResolution[] Rates,Opening ClosingGeneral,Opening ClosingSpecific)
 {
     public InternalRateOverride[] Overrides {get;init;}=[];
+    public InternalGroupBasis[] GroupBases {get;init;}=[];
     static InternalStoredRow[] Rows(InternalFxResult x)=>x.History.Result.Details.Select(d=>new InternalStoredRow(d.Event.Date,d.Event.Sequence,d.Event.Evidence,d.General,d.Specific,d.SaleCost,d.Gain)).ToArray();
     public static InternalSnapshot Capture(string customer,NativePreview p,string code,Opening general,Opening specific,
-        IEnumerable<InternalBasis> bases,IEnumerable<FxQuote> quotes,bool confirmed,IEnumerable<InternalRateOverride>? overrides=null)
+        IEnumerable<InternalBasis> bases,IEnumerable<FxQuote> quotes,bool confirmed,IEnumerable<InternalRateOverride>? overrides=null,IEnumerable<InternalGroupBasis>? groups=null)
     {
         customer=WorkSnapshot.Customer(customer);
         // Preserve the original preview including checkpoint dates; select only applied FX quotes.
-        var input=bases.ToArray();var all=quotes.ToArray();var choices=(overrides??[]).ToArray();
-        var result=InternalHistory.RunWithFx(p,code,general,specific,input,confirmed,new FxTable(all),choices);
+        var input=bases.ToArray();var all=quotes.ToArray();var choices=(overrides??[]).ToArray();var selectedGroups=(groups??[]).ToArray();
+        var result=InternalHistory.RunWithFx(p,code,general,specific,input,confirmed,new FxTable(all),choices,selectedGroups);
         var needed=result.Rates.Where(x=>x.Rate.HasValue&&x.Trade.Currency!="JPY"&&!choices.Any(o=>o.Row==x.Trade.Row&&o.Specified.HasValue)).Select(x=>(x.Trade.Date,x.Trade.Currency)).ToHashSet();
         var selected=all.Where(x=>needed.Contains((x.Date,x.Currency))).Distinct().ToArray();
-        var snapshot=new InternalSnapshot(choices.Length==0?1:2,customer,p,code,general,specific,input,selected,Rows(result),result.Rates.ToArray(),result.History.Result.General,result.History.Result.Specific){Overrides=choices};
+        var snapshot=new InternalSnapshot(selectedGroups.Length>0?3:choices.Length==0?1:2,customer,p,code,general,specific,input,selected,Rows(result),result.Rates.ToArray(),result.History.Result.General,result.History.Result.Specific){Overrides=choices,GroupBases=selectedGroups};
         _=snapshot.Replay();return snapshot;
     }
     public InternalFxResult Replay()
     {
-        if(Version is not (1 or 2)||Overrides==null||(Version==1&&Overrides.Length!=0)||WorkSnapshot.Customer(CustomerCode)!=CustomerCode)throw new InvalidDataException("内部移管保存規格が不正です。");
-        var x=InternalHistory.RunWithFx(Preview,Code,General,Specific,Bases,true,new FxTable(Quotes),Overrides);
+        if(Version is not (1 or 2 or 3)||Overrides==null||GroupBases==null||(Version==1&&Overrides.Length!=0)||(Version<3&&GroupBases.Length!=0)||(Version==3&&GroupBases.Length==0)||WorkSnapshot.Customer(CustomerCode)!=CustomerCode)throw new InvalidDataException("内部移管保存規格が不正です。");
+        var x=InternalHistory.RunWithFx(Preview,Code,General,Specific,Bases,true,new FxTable(Quotes),Overrides,GroupBases);
         if(!Rows(x).SequenceEqual(Details)||!x.Rates.SequenceEqual(Rates)||x.History.Result.General!=ClosingGeneral||x.History.Result.Specific!=ClosingSpecific)
             throw new InvalidDataException("内部移管保存結果と再計算が一致しません。");
         return x;
