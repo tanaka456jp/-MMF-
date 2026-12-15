@@ -200,23 +200,24 @@ public sealed class MainWindow : Window
         Action("前の画面に戻る",back);
         Action("最初に戻る",Home);
     }
-    void CustomerUnitsScreen(string initialCustomer="")
+    void CustomerUnitsScreen(string initialCustomer="",DateOnly? initialDate=null,CustomerUnitChoice[]? initialChoices=null)
     {
         Frame(2,"一般口座の取得単価一覧","顧客と原本基準日を指定し、銘柄ごとに採用する保存履歴を選択します。商品別比較未保存・期間不一致の履歴は出力できません。全保有銘柄の網羅性は別途確認してください。");
         var panel=new StackPanel();content.Content=panel;
         var customer=new TextBox{Text=initialCustomer,MaxLength=80};
         panel.Children.Add(new TextBlock{Text="顧客識別コード"});panel.Children.Add(customer);
-        var date=new DatePicker{Width=170,HorizontalAlignment=HorizontalAlignment.Left};
+        var date=new DatePicker{Width=170,HorizontalAlignment=HorizontalAlignment.Left,SelectedDate=initialDate?.ToDateTime(TimeOnly.MinValue)};
         panel.Children.Add(new TextBlock{Text="原本基準日"});panel.Children.Add(date);
         var search=new Button{Content="保存履歴を表示",Padding=new Thickness(8),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,8,0,4)};panel.Children.Add(search);
         var candidates=Grid(Array.Empty<CustomerUnitRow>(),("銘柄","Security"),("通貨","Currency"),("基準日","AsOf"),("数量","Quantity"),("円貨取得費","YenCost"),("基準数量","Quote"),("単価","Unit"),("状態","Status"),("保存履歴","Choice.Label"));
         candidates.SelectionMode=DataGridSelectionMode.Extended;candidates.SelectionUnit=DataGridSelectionUnit.FullRow;
         panel.Children.Add(new TextBlock{Text="採用する履歴を銘柄ごとに1件選択（複数選択 Ctrl / Shift）",TextWrapping=TextWrapping.Wrap});panel.Children.Add(candidates);
+        var unique=new Button{Content="候補が1件だけの銘柄をまとめて選択",IsEnabled=false,HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(8),Margin=new Thickness(0,4,0,8)};panel.Children.Add(unique);
         var confirm=new CheckBox{Content=new TextBlock{Text="対象銘柄・基準日・選択した履歴を確認しました",TextWrapping=TextWrapping.Wrap}};panel.Children.Add(confirm);
         var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DarkRed};panel.Children.Add(status);
         var output=new StackPanel();panel.Children.Add(output);
         string? loaded=null;CustomerUnitRow[]? verified=null;Button check=null!,report=null!;
-        void Refresh(){check.IsEnabled=loaded!=null&&date.SelectedDate!=null&&candidates.SelectedItems.Count>0;report.IsEnabled=check.IsEnabled&&verified!=null&&confirm.IsChecked==true;}
+        void Refresh(){unique.IsEnabled=loaded!=null&&candidates.Items.Count>0;check.IsEnabled=loaded!=null&&date.SelectedDate!=null&&candidates.SelectedItems.Count>0;report.IsEnabled=check.IsEnabled&&verified!=null&&confirm.IsChecked==true;}
         void Reset(){verified=null;output.Children.Clear();confirm.IsChecked=false;status.Text="";Refresh();}
         check=Action("選択銘柄の取得単価を照合",async ()=>{
             if(loaded==null||date.SelectedDate==null)return;
@@ -235,14 +236,20 @@ public sealed class MainWindow : Window
             if(loaded==null||date.SelectedDate==null||verified==null||confirm.IsChecked!=true)return;
             var code=loaded;var day=DateOnly.FromDateTime(date.SelectedDate.Value);var chosen=verified.Select(x=>x.Choice).ToArray();
             actions.IsEnabled=false;panel.IsEnabled=false;
-            try{var book=await Task.Run(()=>workStore.BuildCustomerGeneralUnitReport(code,day,chosen));ReportPreview(book,()=>CustomerUnitsScreen(code));}
+            try{var book=await Task.Run(()=>workStore.BuildCustomerGeneralUnitReport(code,day,chosen));ReportPreview(book,()=>CustomerUnitsScreen(code,day,chosen));}
             catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="帳票を作成できません："+ex.Message;}
             finally{actions.IsEnabled=true;panel.IsEnabled=true;Refresh();}
         });
         void Clear(){loaded=null;candidates.ItemsSource=Array.Empty<CustomerUnitRow>();Reset();}
         customer.TextChanged+=(_,_)=>Clear();date.SelectedDateChanged+=(_,_)=>Clear();candidates.SelectionChanged+=(_,_)=>Reset();
         confirm.Checked+=(_,_)=>Refresh();confirm.Unchecked+=(_,_)=>Refresh();
-        search.Click+=async (_,_)=>{
+        unique.Click+=(_,_)=>{
+            candidates.SelectedItems.Clear();
+            var all=candidates.Items.Cast<CustomerUnitRow>().Where(x=>x.Choice.Ready&&x.AsOf==DateOnly.FromDateTime(date.SelectedDate!.Value)).ToArray();
+            foreach(var group in all.GroupBy(x=>x.Choice.Key).Where(g=>g.Count()==1))candidates.SelectedItems.Add(group.Single());
+            status.Text="選択候補 "+candidates.SelectedItems.Count+"銘柄。複数履歴がある銘柄は手動選択してください。";
+        };
+        async Task Search(CustomerUnitChoice[]? restore=null){
             Clear();if(date.SelectedDate==null){status.Text="原本基準日を指定してください。";return;}
             actions.IsEnabled=false;panel.IsEnabled=false;
             try
@@ -250,12 +257,15 @@ public sealed class MainWindow : Window
                 var code=WorkSnapshot.Customer(customer.Text);var day=DateOnly.FromDateTime(date.SelectedDate.Value);
                 var rows=await Task.Run(()=>workStore.CustomerGeneralUnitOptions(code));
                 loaded=code;candidates.ItemsSource=rows.Where(x=>x.AsOf==day||x.AsOf==null).ToArray();
-                status.Text="対象基準日の履歴から選択してください。基準日未確認の履歴は参考表示のみです。";
+                if(restore!=null)foreach(var row in candidates.Items.Cast<CustomerUnitRow>().Where(x=>restore.Any(y=>y.Reference==x.Choice.Reference&&y.Key==x.Choice.Key)))candidates.SelectedItems.Add(row);
+                status.Text=restore!=null?"直前の選択を復元しました。再照合・確認が必要です。":"対象基準日の履歴から選択してください。基準日未確認の履歴は参考表示のみです。";
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="履歴を取得できません："+ex.Message;}
             finally{actions.IsEnabled=true;panel.IsEnabled=true;Refresh();}
-        };
+        }
+        search.Click+=async (_,_)=>await Search();
         Refresh();Action("最初に戻る",Home);
+        if(initialChoices!=null&&initialDate!=null)_=Search(initialChoices);
     }
     void SpecialAnnualScreen(string initialCustomer="")
     {
@@ -2287,6 +2297,18 @@ public sealed class MainWindow : Window
         if(title.Text!="特殊取引の年度引継ぎ")throw new InvalidOperationException("multi security annual back");
         ClickLabel("最初に戻る");
         if(step!=1)throw new InvalidOperationException("special annual home back");
+        ClickLabel("一般口座の取得単価一覧");
+        if(title.Text!="一般口座の取得単価一覧"||step!=2)throw new InvalidOperationException("customer units home navigation");
+        var unitsPanel=(StackPanel)content.Content;
+        var unitsCheck=actions.Children.OfType<Button>().Single(x=>x.Content.ToString()=="選択銘柄の取得単価を照合");
+        var unitsReport=actions.Children.OfType<Button>().Single(x=>x.Content.ToString()=="一般口座取得単価一覧 A4・Excel");
+        unitsPanel.Children.OfType<DatePicker>().Single().SelectedDate=new DateTime(2025,12,31);
+        unitsPanel.Children.OfType<TextBox>().Single().Text="synthetic-units";
+        unitsPanel.Children.OfType<CheckBox>().Single().IsChecked=true;
+        if(unitsCheck.IsEnabled||unitsReport.IsEnabled||unitsPanel.Children.OfType<Button>().Single(x=>x.Content.ToString()=="候補が1件だけの銘柄をまとめて選択").IsEnabled)
+            throw new InvalidOperationException("customer units without verified selection cannot report");
+        ClickLabel("最初に戻る");
+        if(step!=1)throw new InvalidOperationException("customer units home back");
 
     }
 }
