@@ -1774,6 +1774,31 @@ public sealed class MainWindow : Window
         mixedPanel=(StackPanel)content.Content;
         if(!Fields(mixedPanel).Select(x=>x.Text).SequenceEqual(mixedValues)||mixedPanel.Children.OfType<CheckBox>().Single().IsChecked==true)
             throw new InvalidOperationException("mixed input and report round trip");
+        mixedPanel.Children.OfType<CheckBox>().Single().IsChecked=true;
+        ClickLabel("確認済み内部移管を参考計算する");
+        if(step!=5)throw new InvalidOperationException("mixed general comparison source result");
+        ((StackPanel)content.Content).Children.OfType<TextBox>().Single().Text="synthetic-mixed";
+        ClickLabel("一般口座の取得単価を比較する");
+        if(title.Text!="一般口座の取得単価比較")throw new InvalidOperationException("mixed general comparison navigation");
+        var comparisonPanel=(StackPanel)content.Content;
+        var comparisonSelectors=comparisonPanel.Children.OfType<ComboBox>().ToArray();
+        var comparisonConfirm=comparisonPanel.Children.OfType<CheckBox>().Last();
+        comparisonSelectors[0].SelectedIndex=0;
+        var comparisonPrint=actions.Children.OfType<Button>().Single(x=>x.Content.ToString()=="一般口座比較帳票・Excel");
+        ClickLabel("一般口座の商品別比較を計算する");
+        if(comparisonPrint.IsEnabled)throw new InvalidOperationException("mixed general comparison confirmation required");
+        comparisonConfirm.IsChecked=true;ClickLabel("一般口座の商品別比較を計算する");
+        var comparisonGrid=comparisonPanel.Children.OfType<StackPanel>().SelectMany(x=>x.Children.OfType<DataGrid>()).First();
+        var comparisonYear=comparisonGrid.ItemsSource.Cast<SpecialGeneralYear>().Single();
+        if(comparisonYear.Quantity!=50||comparisonYear.YenCost!=5800||comparisonYear.Unit!=116||!comparisonPrint.IsEnabled)
+            throw new InvalidOperationException("mixed general comparison displayed unit");
+        comparisonSelectors[3].SelectedIndex=1;
+        if(comparisonConfirm.IsChecked==true||comparisonPrint.IsEnabled)throw new InvalidOperationException("mixed general comparison change invalidates result");
+        comparisonConfirm.IsChecked=true;ClickLabel("一般口座の商品別比較を計算する");
+        ClickLabel("一般口座比較帳票・Excel");
+        if(title.Text!="A4縦の帳票プレビュー")throw new InvalidOperationException("mixed general comparison report");
+        ClickLabel("計算結果へ戻る");
+        if(title.Text!="一般口座の取得単価比較")throw new InvalidOperationException("mixed general comparison report return");
         var externalMove=compactMove with {
             Securities=[compactMove.Securities[0] with {TradeCount=2,Opening=20,Closing=50}],
             Rows=[compactMove.Rows[1] with {Currency="USD"},compactMove.Rows[2] with {Currency="USD",ForeignAmount=10,YenAmount=null}],
