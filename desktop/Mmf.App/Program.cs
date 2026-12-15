@@ -53,6 +53,7 @@ public sealed class MainWindow : Window
     Preview? preview; bool demo;
     Selection? selection;
     Dictionary<AccountKey,Opening> openings=new();
+    OpeningEvidenceEntry[] openingEvidence=[];
     int step;
     readonly Dictionary<int,IReadOnlyList<FxQuote>> fxCache=new();
     readonly Dictionary<(string Source,int Row),FxOverride> fxOverrides=new();
@@ -91,7 +92,7 @@ public sealed class MainWindow : Window
     }
     void Home()
     {
-        preview=null; demo=false; selection=null; openings.Clear(); requestZip=null; loadedLedgerPath=null; loadedLedgerZip=null; fxOverrides.Clear(); currentFx=null; fxNotice=""; customerCode=""; savedQuotes=[]; savedWorkId=null; continuationParent=null;basisCarry=[]; savedWork=null;
+        preview=null; demo=false; selection=null; openings.Clear();openingEvidence=[]; requestZip=null; loadedLedgerPath=null; loadedLedgerZip=null; fxOverrides.Clear(); currentFx=null; fxNotice=""; customerCode=""; savedQuotes=[]; savedWorkId=null; continuationParent=null;basisCarry=[]; savedWork=null;
         Frame(1,"何から始めますか？","新規計算は取引台帳を選び、継続作業は保存履歴を開きます。台帳がない場合はChatGPT依頼ZIPを作成できます。");
         content.Content=new TextBlock { Text="対応：共通台帳規格1.0、旧MMF形式 .xlsx、全銘柄形式（通常取引の参考計算候補）\n通常売買・確認済み円建て外部入出庫・外国債券の参考計算、ローカル保存、A4帳票に対応。申告用の確定計算ではありません。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
         Action("取引台帳を選ぶ",Choose,true); Action("ChatGPTで取引台帳を作成する",RequestPack); Action("サンプルで操作を試す",()=>{ demo=true; preview=new(Demo.Trades(),[]); ScopeStep(); });
@@ -499,7 +500,7 @@ public sealed class MainWindow : Window
                 p=await Task.Run(()=>LedgerReader.Read(dialog.FileName,RequestReference.Read(localZip)));
             }
             loadedLedgerPath=dialog.FileName;loadedLedgerZip=localZip;
-            preview=p; demo=false; selection=null; openings.Clear(); fxOverrides.Clear(); currentFx=null; fxNotice=""; customerCode=""; savedQuotes=[]; savedWorkId=null; continuationParent=null;basisCarry=[]; savedWork=null; if(p.Native is NativePreview native) NativeStep(native); else ScopeStep();
+            preview=p; demo=false; selection=null; openings.Clear();openingEvidence=[]; fxOverrides.Clear(); currentFx=null; fxNotice=""; customerCode=""; savedQuotes=[]; savedWorkId=null; continuationParent=null;basisCarry=[]; savedWork=null; if(p.Native is NativePreview native) NativeStep(native); else ScopeStep();
         }
         catch { Frame(1,"取引台帳を読み込めませんでした","対応形式やファイルの状態を確認して、再度選択してください。原本は変更していません。"); Action("取引台帳を選び直す",Home,true); }
     }
@@ -608,7 +609,7 @@ public sealed class MainWindow : Window
             {
                 var amounts=fields.Select(x=>new BondAmount(x.Row.Row,DateOnly.FromDateTime(x.Date.SelectedDate??throw new System.IO.InvalidDataException("取引日を確認してください。")),Num(x.Foreign)!.Value,Num(x.Yen,true),x.Evidence.Text.Trim())).ToArray();
                 preview=BondPreparation.Prepare(p,code,amounts,confirm.IsChecked==true);
-                selection=null;openings.Clear();fxOverrides.Clear();savedQuotes=[];currentFx=null;fxNotice="";customerCode="";savedWorkId=null;savedWork=null;continuationParent=null;basisCarry=[];
+                selection=null;openings.Clear();openingEvidence=[];fxOverrides.Clear();savedQuotes=[];currentFx=null;fxNotice="";customerCode="";savedWorkId=null;savedWork=null;continuationParent=null;basisCarry=[];
                 ScopeStep();
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or ArgumentException or OverflowException){error.Text=ex.Message;}
@@ -1116,7 +1117,7 @@ public sealed class MainWindow : Window
             try
             {
                 preview=NativeCalculation.Prepare(p,selected.Where(x=>x.Box.IsChecked==true).Select(x=>x.Code),confirmation.IsChecked==true);
-                selection=null;openings.Clear();fxOverrides.Clear();savedQuotes=[];currentFx=null;fxNotice="";customerCode="";savedWorkId=null;savedWork=null;continuationParent=null;basisCarry=[];
+                selection=null;openings.Clear();openingEvidence=[];fxOverrides.Clear();savedQuotes=[];currentFx=null;fxNotice="";customerCode="";savedWorkId=null;savedWork=null;continuationParent=null;basisCarry=[];
                 ScopeStep();
             }
             catch(System.IO.InvalidDataException ex){error.Text=ex.Message;}
@@ -1151,7 +1152,7 @@ public sealed class MainWindow : Window
             try {
                 if(start.SelectedDate==null || end.SelectedDate==null) throw new System.IO.InvalidDataException("開始日・終了日を入力してください。");
                 var next=Scope.Select(p,DateOnly.FromDateTime(start.SelectedDate.Value),DateOnly.FromDateTime(end.SelectedDate.Value),boxes.Where(b=>b.Box.IsChecked==true).Select(b=>b.Key));
-                if(selection==null || selection.Start!=next.Start || selection.End!=next.End || !selection.Keys.SequenceEqual(next.Keys)) openings.Clear();
+                if(selection==null || selection.Start!=next.Start || selection.End!=next.End || !selection.Keys.SequenceEqual(next.Keys)) {openings.Clear();openingEvidence=[];}
                 selection=next; Review();
             } catch(System.IO.InvalidDataException ex) { error.Text=ex.Message; }
         },true);
@@ -1223,7 +1224,7 @@ public sealed class MainWindow : Window
         panel.Children.Add(confirm);
         foreach(var input in inputs)
             foreach(var box in new[]{input.Qty,input.Fx,input.Yen}.Distinct())
-                box.TextChanged+=(_,_)=>confirm.IsChecked=false;
+                box.TextChanged+=(_,_)=>{confirm.IsChecked=false;openingEvidence=[];};
         var assist=new Button{Content="一意に絞れる数量・ゼロ残高の空欄を補助入力",HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(10,6,10,6),Margin=new Thickness(0,8,0,0),
             IsEnabled=!ranges.Values.Any(x=>x.Impossible)&&ranges.Values.Any(x=>x.UniqueQuantity.HasValue)};
         panel.Children.Add(assist);
@@ -1241,6 +1242,42 @@ public sealed class MainWindow : Window
             confirm.IsChecked=false;
             error.Text=filled==0?"補助入力する空欄はありません。既存入力は変更していません。":"数量候補・ゼロ残高の空欄のみ入力しました。必ず原本と照合してください。";
         };
+        if(!demo&&preview?.Bond==null)
+        {
+            var export=new Button{Content="選択期間の期首資料確認表をExcel保存",HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(8),Margin=new Thickness(0,8,0,4)};
+            var import=new Button{Content="記入済みの期首資料確認表を読み込む",HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(8),Margin=new Thickness(0,4,0,4)};
+            panel.Children.Add(export);panel.Children.Add(import);
+            export.Click+=(_,_)=>{
+                if(MessageBox.Show(this,"顧客情報を含む確認表です。非共有・非同期のローカルフォルダに保存してください。","ローカル保存",MessageBoxButton.OKCancel,MessageBoxImage.Warning)!=MessageBoxResult.OK)return;
+                var dialog=new SaveFileDialog{Filter="Excel (*.xlsx)|*.xlsx",FileName="選択期間の期首資料確認表.xlsx",AddExtension=true,DefaultExt=".xlsx",OverwritePrompt=false};
+                if(dialog.ShowDialog(this)!=true)return;
+                try{OpeningEvidenceSheet.Export(preview!,selection!,dialog.FileName);error.Text="G～J列を文字列で記入し、同じ台帳・期間・銘柄の画面で読み込んでください。";}
+                catch(Exception ex) when(ex is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or OverflowException){error.Text="確認表を保存できません。未使用のファイル名・対象範囲を確認してください。";}
+            };
+            import.Click+=(_,_)=>{
+                var dialog=new OpenFileDialog{Filter="Excel (*.xlsx)|*.xlsx",CheckFileExists=true};
+                if(dialog.ShowDialog(this)!=true)return;
+                try
+                {
+                    var verified=OpeningEvidenceSheet.Read(preview!,selection!,dialog.FileName);
+                    var entries=verified.ToDictionary(x=>x.Key);
+                    bool Compatible(TextBox box,decimal value)=>string.IsNullOrWhiteSpace(box.Text)||
+                        decimal.TryParse(box.Text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var entered)&&entered==value;
+                    if(inputs.Any(x=>!Compatible(x.Qty,entries[x.Req.Key].Value.Quantity)||!Compatible(x.Fx,entries[x.Req.Key].Value.ForeignCost)||!Compatible(x.Yen,entries[x.Req.Key].Value.YenCost)))
+                        throw new System.IO.InvalidDataException("入力済みの値と確認表が異なります。既存入力を変更していません。");
+                    string Format(decimal value)=>value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    foreach(var x in inputs)
+                    {
+                        var v=entries[x.Req.Key].Value;
+                        x.Qty.Text=Format(v.Quantity);x.Fx.Text=Format(v.ForeignCost);x.Yen.Text=Format(v.YenCost);
+                    }
+                    openingEvidence=verified;confirm.IsChecked=false;
+                    error.Text="全口座の入力値を反映しました。根拠資料を確認し、確認欄をチェックしてください。";
+                }
+                catch(Exception ex) when(ex is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or OverflowException or System.IO.FileFormatException){error.Text="確認表を読み込めません："+ex.Message;}
+            };
+            if(openingEvidence.Length>0)panel.Children.Add(new TextBlock{Text="確認表から取得費根拠を読み込み済み。入力値を変更すると根拠の連携を解除します。",TextWrapping=TextWrapping.Wrap});
+        }
         content.Content=panel;
         Action(demo?"サンプルを計算する":"入力内容を確認する",()=>{
             try {
@@ -1410,7 +1447,7 @@ public sealed class MainWindow : Window
                 p=NativeCalculation.PrepareNext(previous,source,true);
             }
             var plan=AnnualContinuation.Prepare(previous,p);
-            preview=p;selection=plan.Selection;openings=plan.Openings;customerCode=previous.CustomerCode;continuationParent=parent;basisCarry=plan.BasisCarryOpenings;
+            preview=p;selection=plan.Selection;openings=plan.Openings;openingEvidence=[];customerCode=previous.CustomerCode;continuationParent=parent;basisCarry=plan.BasisCarryOpenings;
             savedWork=null;savedWorkId=null;requestZip=null;fxOverrides.Clear();savedQuotes=[];currentFx=null;fxNotice="";demo=false;
             CarryConfirmation();
         }
@@ -1466,7 +1503,7 @@ public sealed class MainWindow : Window
                     var snapshot=await Task.Run(()=>workStore.Load(item.Id,item.CustomerCode));
                     var result=snapshot.Replay();
                     savedWork=snapshot;savedWorkId=item.Id;continuationParent=snapshot.PreviousWorkId;basisCarry=snapshot.BasisCarryOpenings;
-                    preview=snapshot.Preview;selection=snapshot.Selection();openings=snapshot.OpeningMap();
+                    preview=snapshot.Preview;selection=snapshot.Selection();openings=snapshot.OpeningMap();openingEvidence=snapshot.OpeningEvidence.ToArray();
                     fxOverrides.Clear();foreach(var pair in snapshot.OverrideMap())fxOverrides.Add(pair.Key,pair.Value);
                     savedQuotes=snapshot.Quotes;currentFx=new FxTable(savedQuotes);customerCode=snapshot.CustomerCode;demo=false;requestZip=null;
                     fxNotice="保存時点の為替・原本照合情報を使用しています。原本ファイル自体の再照合はしていません。";
@@ -1552,7 +1589,7 @@ public sealed class MainWindow : Window
             try
             {
                 var draft=WorkSnapshot.Customer(reportCode.Text);
-                var snapshot=savedWork??WorkSnapshot.Capture(draft,preview,selection,openings,savedQuotes,fxOverrides);
+                var snapshot=savedWork??WorkSnapshot.Capture(draft,preview,selection,openings,savedQuotes,fxOverrides).WithOpeningEvidence(openingEvidence);
                 if(snapshot.CustomerCode!=draft)throw new System.IO.InvalidDataException("顧客コードが一致しません。");
                 var computed=snapshot.WithBasis(account.Key,reportResult.Rule,true);
                 var saved=await Task.Run(()=>workStore.Save(computed));
@@ -1668,7 +1705,7 @@ public sealed class MainWindow : Window
             try
             {
                 var codeValue=code.Text;
-                var snapshot=savedWork??WorkSnapshot.Capture(codeValue,preview!,selection!,openings,savedQuotes,fxOverrides);
+                var snapshot=savedWork??WorkSnapshot.Capture(codeValue,preview!,selection!,openings,savedQuotes,fxOverrides).WithOpeningEvidence(openingEvidence);
                 if(savedWork==null&&continuationParent is Guid parent) snapshot=snapshot.WithCarry(parent,basisCarry);
                 if(snapshot.CustomerCode!=WorkSnapshot.Customer(codeValue))throw new System.IO.InvalidDataException("顧客コードが一致しません。");
                 var saved=await Task.Run(()=>workStore.Save(snapshot));
