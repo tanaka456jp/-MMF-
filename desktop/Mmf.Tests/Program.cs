@@ -661,11 +661,27 @@ try
     var annualBook=annualStore.BuildSpecialAnnualReport(thirdAnnual.Id,"synthetic-mixed");
     Check(annualBook.Pages[0].Rows.Single(x=>x[0]=="期首商品別円貨簿価")[1]=="9100"&&annualBook.Pages.All(x=>x.Scope.StartsWith("一般口座のみ")),"special annual carry report basis");
     using(var annualStream=new MemoryStream()){ReferenceReports.WriteExcel(annualBook,annualStream);Check(annualStream.Length>0,"special annual A4 Excel");}
+    var thirdReference=new SpecialHistoryRef(thirdAnnual.Id,SpecialHistoryKind.Annual);
+    var expectedThird=new ExpectedSpecialGeneral(new(2026,12,31),new(2027,12,31),new(2027,12,31),1,0,85,9700,115,0,0);
+    bool Matched(AcceptanceResult x)=>x.Steps.Any(s=>s.Check=="INDEPENDENT_VALUES_MATCH"&&s.Status=="PASS");
+    var compareThird=annualStore.CompareSpecialExpected("synthetic-mixed",thirdReference,expectedThird,true);
+    Check(Matched(compareThird)&&compareThird.Steps.Single(s=>s.Check=="TAX_ACCEPTANCE").Status=="NOT_RUN","special annual independent exact values without tax claim");
+    Check(!compareThird.Text.Contains("9700")&&!compareThird.Text.Contains("synthetic-mixed")&&!compareThird.Text.Contains("2027"),"special anonymous diagnostic excludes customer dates and amounts");
+    Check(!Matched(annualStore.CompareSpecialExpected("synthetic-mixed",thirdReference,expectedThird with {Unit=116},true)),"special independent unit mismatch");
+    Check(!Matched(annualStore.CompareSpecialExpected("synthetic-mixed",thirdReference,expectedThird with {Gain=1},true)),"special independent gain mismatch");
+    Check(!Matched(annualStore.CompareSpecialExpected("synthetic-mixed",thirdReference,expectedThird with {Quote=100},true)),"special independent quantity unit mismatch");
+    Check(!Matched(annualStore.CompareSpecialExpected("synthetic-mixed",thirdReference,expectedThird with {AsOf=new(2027,7,1)},true)),"special independent checkpoint mismatch");
+    Check(!Matched(annualStore.CompareSpecialExpected("synthetic-mixed",thirdReference,expectedThird,false)),"special independent confirmation required");
+    Check(!Matched(annualStore.CompareSpecialExpected("wrong",thirdReference,expectedThird,true)),"special independent wrong customer rejected");
+    var specialContext=annualStore.SpecialExpectedInfo("synthetic-mixed",thirdReference);
+    Check(specialContext.Start==expectedThird.Start&&specialContext.End==expectedThird.End&&specialContext.Quote==1,"special independent verified context");
+    Check(!Matched(annualStore.CompareSpecialExpected("synthetic-mixed",nextRef,expectedThird,true)),"special independent unsaved comparison rejected");
     // Corrupt a predecessor, not the leaf: subsequent years must fail closed.
     using(var chainDb=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+Path.Combine(externalStoreDir,"mixed-fixture.sqlite")+";Pooling=False"))
     {chainDb.Open();using var cmd=chainDb.CreateCommand();cmd.CommandText="UPDATE special_annual SET digest='bad' WHERE id=$id";cmd.Parameters.AddWithValue("$id",annualSaved.Id.ToString("D"));cmd.ExecuteNonQuery();}
     Reject(()=>annualStore.LoadSpecialAnnual(thirdAnnual.Id,"synthetic-mixed"),"special annual damaged predecessor blocks leaf");
     Reject(()=>annualStore.BuildSpecialAnnualReport(thirdAnnual.Id,"synthetic-mixed"),"special annual damaged predecessor blocks report");
+    Check(!Matched(annualStore.CompareSpecialExpected("synthetic-mixed",thirdReference,expectedThird,true)),"special independent damaged predecessor blocks comparison");
     var mixedSaved=mixedStore.SaveInternal(mixedSnapshot);
     var mixedLoaded=new WorkStore(Path.Combine(externalStoreDir,"mixed-fixture.sqlite")).LoadInternal(mixedSaved.Id,"synthetic-mixed");
     Check(mixedLoaded.ExternalBases.SequenceEqual(mixedSnapshot.ExternalBases)&&mixedLoaded.Replay().History.Result.General==mixedSnapshot.ClosingGeneral,"mixed SQLite exact replay");
