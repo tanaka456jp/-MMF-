@@ -1234,6 +1234,50 @@ try
     var openE2e=Scope.Requirements(prepared,selectedE2e).ToDictionary(x=>x.Key,_=>new Opening(0,0,0));
     var quotesE2e=new FxQuote[]{new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,9),"USD",154,152,153)};
     var overridesE2e=new Dictionary<(string,int),FxOverride>{{(prepared.Trades.Single(x=>x.Row==8).Source,8),new(FxType.TTM,153)}};
+    var transferTargets=new TransferEvidenceTarget[]{new("手動",[100,103],[101,104],transferDate)};
+    var transferForm=Path.Combine(e2eDir,"selected-transfer.xlsx");
+    TransferEvidenceSheet.Export(groupedNative,"X",transferTargets,transferForm);
+    Reject(()=>TransferEvidenceSheet.Read(groupedNative,"X",transferTargets,transferForm),"transfer sheet blank costs rejected");
+    Reject(()=>TransferEvidenceSheet.Export(groupedNative,"X",transferTargets,transferForm),"transfer sheet overwrite blocked");
+    Reject(()=>TransferEvidenceSheet.Export(groupedNative,"X",[new("手動",[100],[101],transferDate)],Path.Combine(e2eDir,"incomplete-transfer.xlsx")),"transfer sheet incomplete group rejected");
+    var filledTransfer=Path.Combine(e2eDir,"filled-transfer.xlsx");
+    using(var wb=new XLWorkbook(transferForm))
+    {
+        var ws=wb.Worksheet(1);
+        Check(ws.Cell(5,5).GetString()=="100, 103"&&ws.Cell(5,6).GetString()=="101, 104"&&ws.Cell(5,9).IsEmpty()&&ws.Cell(5,11).IsEmpty(),"transfer sheet exact rows no inferred costs");
+        ws.Cell(5,9).Value="4800";ws.Cell(5,10).Value="4800";ws.Cell(5,11).Value="synthetic group source";wb.SaveAs(filledTransfer);
+    }
+    var readTransfer=TransferEvidenceSheet.Read(groupedNative,"X",transferTargets,filledTransfer).Single();
+    Check(readTransfer.ForeignCost==4800&&readTransfer.YenCost==4800&&readTransfer.BasisEvidence=="synthetic group source","transfer sheet verified manual group");
+    Reject(()=>TransferEvidenceSheet.Read(groupedNative,"X",[new("手動",[103,100],[101,104],transferDate)],filledTransfer),"transfer sheet different grouping order rejected");
+    var changedTransfer=Path.Combine(e2eDir,"changed-transfer.xlsx");
+    using(var wb=new XLWorkbook(filledTransfer)){wb.Worksheet(1).Cell(5,7).Value="41";wb.SaveAs(changedTransfer);}
+    Reject(()=>TransferEvidenceSheet.Read(groupedNative,"X",transferTargets,changedTransfer),"transfer sheet changed quantity rejected");
+    var formulaTransfer=Path.Combine(e2eDir,"formula-transfer.xlsx");
+    using(var wb=new XLWorkbook(filledTransfer)){wb.Worksheet(1).Cell(5,9).FormulaA1="4800";wb.SaveAs(formulaTransfer);}
+    Reject(()=>TransferEvidenceSheet.Read(groupedNative,"X",transferTargets,formulaTransfer),"transfer sheet formula rejected");
+    var mixedTargets=new TransferEvidenceTarget[]{new("内部",[100],[101],transferDate),new("外部",[],[105],mixedDay)};
+    var mixedForm=Path.Combine(e2eDir,"mixed-transfer.xlsx");
+    TransferEvidenceSheet.Export(mixedNative,"X",mixedTargets,mixedForm);
+    using(var wb=new XLWorkbook(mixedForm))
+    {
+        var ws=wb.Worksheet(1);
+        ws.Cell(5,9).Value="4800";ws.Cell(5,10).Value="4800";ws.Cell(5,11).Value="synthetic internal source";
+        ws.Cell(6,9).Value="2200";ws.Cell(6,10).Value="2200";ws.Cell(6,11).Value="synthetic external basis";wb.Save();
+    }
+    Reject(()=>TransferEvidenceSheet.Read(mixedNative,"X",mixedTargets,mixedForm),"transfer sheet missing external counterparty rejected");
+    using(var wb=new XLWorkbook(mixedForm)){wb.Worksheet(1).Cell(6,12).Value="synthetic external counterparty";wb.Save();}
+    var mixedEntries=TransferEvidenceSheet.Read(mixedNative,"X",mixedTargets,mixedForm);
+    Check(mixedEntries.Length==2&&mixedEntries[1].CounterpartyEvidence=="synthetic external counterparty"&&mixedEntries[1].YenCost==2200,"transfer sheet mixed external evidence");
+    var externalTargets=new TransferEvidenceTarget[]{new("外部",[],[101],transferDate)};
+    var foreignForm=Path.Combine(e2eDir,"foreign-transfer.xlsx");
+    TransferEvidenceSheet.Export(fxExternalPreview,"X",externalTargets,foreignForm);
+    using(var wb=new XLWorkbook(foreignForm))
+    {
+        var ws=wb.Worksheet(1);ws.Cell(5,9).Value="40";ws.Cell(5,10).Value="4000";ws.Cell(5,11).Value="synthetic FX basis";ws.Cell(5,12).Value="synthetic outside evidence";wb.Save();
+    }
+    var foreignEntry=TransferEvidenceSheet.Read(fxExternalPreview,"X",externalTargets,foreignForm).Single();
+    Check(foreignEntry.ForeignCost==40&&foreignEntry.YenCost==4000,"transfer sheet FX costs distinct");
     var openingForm=Path.Combine(e2eDir,"opening-form.xlsx");
     OpeningEvidenceSheet.Export(prepared,selectedE2e,openingForm);
     var openingFormBytes=File.ReadAllBytes(openingForm);
