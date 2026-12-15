@@ -122,6 +122,19 @@ public static class TransferReviewService
                 suggestions.Add(new([pair.Out],[pair.In]));
         }
         foreach(var row in alternativeRows)statuses[row]="複数明細・要確認";
+        // An unmatched row is not safely external when an opposite-account,
+        // opposite-direction leg exists on the same day, even if no 1:N match
+        // was found. This also protects unresolved N:M and malformed legs.
+        // Already isolated pairs and their distinct status remain unchanged.
+        var opposite=legs.Where(t=>ParseAccount(t.Account)!=null&&t.SettlementDate.HasValue)
+            .Select(t=>(t.Code,t.Currency,t.SettlementDate,t.Account,t.Kind)).ToHashSet();
+        foreach(var t in valid.Where(t=>statuses.GetValueOrDefault(t.Row)=="反対口座の対応明細なし"))
+        {
+            var account=t.Account=="一般口座"?"特定口座":"一般口座";
+            var kind=t.Kind=="お預り"?"お引出し":"お預り";
+            if(opposite.Contains((t.Code,t.Currency,t.SettlementDate,account,kind)))
+                statuses[t.Row]="反対口座明細あり・要確認";
+        }
         if(limited)foreach(var t in valid)statuses[t.Row]="候補探索上限・要確認";
         return new(safePairs,legs.Select(t=>new TransferReviewRow(t,duplicateRows.Contains(t.Row)?"行識別重複":!Valid(t)?"数量・口座・日付・金額・出典を確認":statuses.GetValueOrDefault(t.Row,"未照合"))).ToArray())
             {Groups=suggestions.ToArray(),GroupSearchLimited=limited};
