@@ -84,6 +84,16 @@ public sealed partial class WorkStore
             rows.AddRange(ReadCustomerUnitRows(customer,new(entry.Id,SpecialHistoryKind.Annual),"年度引継ぎ / "+entry.End+" / "+entry.SavedAt));
         return rows.ToArray();
     }
+    public static CustomerUnitChoice[] UniqueCustomerUnitChoices(IEnumerable<CustomerUnitRow> rows,DateOnly asOf)
+    {
+        // Do not prefer the ready history over another history for that same
+        // security and date, even when the other history lacks a product rule.
+        var candidates=rows.Where(x=>x.AsOf==asOf||x.AsOf==null).ToArray();
+        return candidates.GroupBy(x=>x.Choice.Key).Where(g=>g.Count()==1)
+            .Select(g=>g.Single()).Where(x=>x.Choice.Ready&&x.AsOf==asOf&&
+                (x.Choice.Code==""||candidates.Count(y=>y.Choice.Code==x.Choice.Code)==1))
+            .Select(x=>x.Choice).ToArray();
+    }
     public CustomerUnitRow[] PrepareCustomerGeneralUnits(string customer,DateOnly asOf,IEnumerable<CustomerUnitChoice> choices)
     {
         customer=WorkSnapshot.Customer(customer);
