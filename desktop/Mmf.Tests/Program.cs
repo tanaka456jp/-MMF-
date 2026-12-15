@@ -523,6 +523,27 @@ Reject(()=>TransferReviewService.ConfirmGroup(groupedNative,[100,103],[101,104],
 Reject(()=>TransferReviewService.ConfirmGroup(groupedNative,[100,103],[101,104],transferDate,4800,4800,"",true),"manual group basis mandatory");
 Reject(()=>TransferReviewService.ConfirmGroup(groupedNative,[100,103],[101,104],transferDate,4800,4700,"basis",true),"manual group JPY costs equal");
 Reject(()=>TransferReviewService.ConfirmGroup(groupedNative,[100,103],[101,104],transferDate,4800,4800,"basis",false),"manual group service confirmation required");
+var mixedDay=transferDate.AddDays(10);
+var mixedNative=internalPreview with {
+    Securities=[internalPreview.Securities[0] with {TradeCount=4,Closing=130}],
+    Rows=[..internalRows,inLeg with {Row=105,Buy=20,SettlementDate=mixedDay}],
+    Holdings=[internalPreview.Holdings[0],internalPreview.Holdings[1] with {Quantity=130}],
+    Checks=[new(new(2025,12,31),"X",120,10,130,120,10,130)]};
+var mixedBasis=new ExternalBasis(105,mixedDay,2200,"synthetic mixed external basis","synthetic mixed counterparty");
+var mixedResult=InternalHistory.RunWithFx(mixedNative,"X",g0,s0,internalInputs,true,new FxTable([]),confirmedExternal:[mixedBasis]);
+Check(mixedResult.History.Result.General.Quantity==70&&mixedResult.History.Result.General.YenCost==fullInternal.Result.General.YenCost+2200&&mixedResult.History.Result.Specific==fullInternal.Result.Specific,"mixed internal and external quantity and basis");
+Check(mixedResult.History.Result.Details.Count==3&&mixedResult.History.Result.Details[2].Event is ExternalTransferEvent&&mixedResult.History.Result.Details[2].Gain==null,"mixed external event has no disposal");
+Reject(()=>InternalHistory.RunWithFx(mixedNative,"X",g0,s0,internalInputs,true,new FxTable([])),"mixed missing external row rejected");
+Reject(()=>InternalHistory.RunWithFx(mixedNative,"X",g0,s0,internalInputs,true,new FxTable([]),confirmedExternal:[mixedBasis,mixedBasis]),"mixed duplicate external row rejected");
+Reject(()=>InternalHistory.RunWithFx(mixedNative,"X",g0,s0,internalInputs,true,new FxTable([]),confirmedExternal:[mixedBasis with {CounterpartyEvidence=""}]),"mixed external counterparty mandatory");
+Reject(()=>InternalHistory.RunWithFx(mixedNative,"X",g0,s0,[],true,new FxTable([]),confirmedGroups:[new InternalGroupBasis([100],[105],mixedDay,4800,4800,"wrong group")],confirmedExternal:[mixedBasis with {Row=101,Date=transferDate}]),"mixed incorrect grouping rejected");
+var mixedSnapshot=InternalSnapshot.Capture("synthetic-mixed",mixedNative,"X",g0,s0,internalInputs,[],true,external:[mixedBasis]);
+Check(mixedSnapshot.Version==4&&mixedSnapshot.ExternalBases.SequenceEqual(new[]{mixedBasis})&&mixedSnapshot.Replay().History.Result.General==mixedResult.History.Result.General,"mixed version four exact replay");
+Reject(()=>(mixedSnapshot with {ExternalBases=[]}).Replay(),"mixed missing saved evidence rejected");
+Reject(()=>(mixedSnapshot with {Version=3}).Replay(),"mixed legacy version rejected");
+var mixedBook=ReferenceReports.BuildInternal(mixedSnapshot);
+Check(mixedBook.Pages[0].Heading.Contains("内部・外部")&&mixedBook.Pages.Skip(1).SelectMany(x=>x.Rows).Any(x=>x[3].Contains(mixedBasis.CounterpartyEvidence)&&x[1].Contains("為替再換算なし")),"mixed report distinguishes external evidence");
+using(var mixedStream=new MemoryStream()){ReferenceReports.WriteExcel(mixedBook,mixedStream);Check(mixedStream.Length>0,"mixed Excel report");}
 var internalForeign=internalPreview with {Rows=internalRows.Select(t=>t with {Currency="USD",ForeignAmount=t.Kind=="売"?10:null}).ToArray()};
 var foreignInternal=InternalHistory.Run(internalForeign,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],true);
 Check(foreignInternal.Key.Currency=="USD"&&foreignInternal.Result.General.Quantity==50&&foreignInternal.Result.Specific==new Opening(60,60,7200),"internal foreign explicit yen and foreign basis");
@@ -565,6 +586,10 @@ try
     var extManualSaved=fxStore.SaveExternal(extManualSnapshot);
     var extManualLoaded=new WorkStore(Path.Combine(externalStoreDir,"fx-fixture.sqlite")).LoadExternal(extManualSaved.Id,"synthetic-external-manual");
     Check(extManualLoaded.Overrides.SequenceEqual(extManualSnapshot.Overrides)&&extManualLoaded.Rates.SequenceEqual(extManualSnapshot.Rates)&&extManualLoaded.Replay().Result.Details[1].Gain==452.5m,"external manual SQLite replay");
+    var mixedStore=new WorkStore(Path.Combine(externalStoreDir,"mixed-fixture.sqlite"));
+    var mixedSaved=mixedStore.SaveInternal(mixedSnapshot);
+    var mixedLoaded=new WorkStore(Path.Combine(externalStoreDir,"mixed-fixture.sqlite")).LoadInternal(mixedSaved.Id,"synthetic-mixed");
+    Check(mixedLoaded.ExternalBases.SequenceEqual(mixedSnapshot.ExternalBases)&&mixedLoaded.Replay().History.Result.General==mixedSnapshot.ClosingGeneral,"mixed SQLite exact replay");
     var extStore=new WorkStore(Path.Combine(externalStoreDir,"fixture.sqlite"));
     var normalSaved=extStore.Save(WorkSnapshot.Capture("customer-A",refPreview,refSelection,refOpen,[new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)],refOverrides));
     var extSnapshot=ExternalSnapshot.Capture("customer-A",externalPreview,"X",g0,new(0,0,0),externalInputs,true);
