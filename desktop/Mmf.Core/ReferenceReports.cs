@@ -132,7 +132,7 @@ public static class ReferenceReports
                 chunk.Select(x=>{
                     var e=x.Event;string label,amount,evidence;
                     if(e is ExternalTransferEvent t)
-                    {label=(t.Incoming?"外部入庫":"外部出庫")+" / "+AccountName(t.Account);amount="数量 "+N(t.Quantity)+"\n引継外貨 "+N(t.ForeignCost)+"\n引継円貨 "+N(t.YenCost)+"\n為替再換算なし";evidence=t.LegEvidence+"\n取得費："+t.Evidence+"\n相手側："+t.CounterpartyEvidence;}
+                    {label=(t.Incoming?"外部入庫":"外部出庫")+" / "+AccountName(t.Account);amount=result.Key.Currency=="JPY"?"数量 "+N(t.Quantity)+"\n引継簿価 "+N(t.YenCost):"数量 "+N(t.Quantity)+"\n引継外貨 "+N(t.ForeignCost)+"\n引継円貨 "+N(t.YenCost)+"\n為替再換算なし";evidence=t.LegEvidence+"\n取得費："+t.Evidence+"\n相手側："+t.CounterpartyEvidence;}
                     else if(e is OrdinaryEvent o)
                     {label=o.Trade.KindName+" / "+o.Trade.AccountName;amount="数量 "+N(o.Trade.Quantity)+"\n円貨 "+N(o.Trade.Yen);
                         if(snapshot.Version==2){var fx=snapshot.Rates.Single(q=>q.Trade.Row==o.Trade.Row&&q.Trade.Source==o.Trade.Source);amount+="\n外貨 "+N(o.Trade.ForeignAmount)+"\n"+fx.Type+" "+N(fx.Rate)+"\n"+fx.Source;}
