@@ -1992,6 +1992,18 @@ public sealed class MainWindow : Window
         extConfirm.IsChecked=true;ClickLabel("確認済みデータで参考計算する");
         if(step!=5)throw new InvalidOperationException("external manual replay without public quotes");
         Home();
+        ClickLabel("特殊取引の年度引継ぎ");
+        if(title.Text!="特殊取引の年度引継ぎ"||step!=2)throw new InvalidOperationException("special annual home navigation");
+        var annualPanel=(StackPanel)content.Content;
+        var annualSelectors=annualPanel.Children.OfType<ComboBox>().ToArray();
+        var annualActions=actions.Children.OfType<Button>().Where(x=>x.Content.ToString()!="最初に戻る").ToArray();
+        if(annualSelectors.Length!=2||annualSelectors.Any(x=>x.IsEnabled)||annualActions.Length!=3||annualActions.Any(x=>x.IsEnabled))
+            throw new InvalidOperationException("special annual no history selection gate");
+        annualPanel.Children.OfType<TextBox>().Single().Text="synthetic-annual";
+        annualPanel.Children.OfType<CheckBox>().Single().IsChecked=true;
+        if(annualActions.Any(x=>x.IsEnabled))throw new InvalidOperationException("special annual confirmation alone cannot save");
+        ClickLabel("最初に戻る");
+        if(step!=1)throw new InvalidOperationException("special annual home back");
 
     }
 }
