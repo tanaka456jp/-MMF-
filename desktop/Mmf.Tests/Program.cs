@@ -634,6 +634,38 @@ try
     Check(comparedLoaded.GeneralComparison!.Rows.SequenceEqual(mixedCompared.GeneralComparison!.Rows)&&comparedLoaded.GeneralComparison.Checkpoints.SequenceEqual(mixedCompared.GeneralComparison.Checkpoints),"mixed saved general comparison SQLite replay");
     var externalComparedSaved=mixedStore.SaveExternal(externalCompared);
     Check(mixedStore.LoadExternal(externalComparedSaved.Id,"synthetic-external-manual").GeneralComparison!.ClosingUnit==100,"external saved general comparison SQLite replay");
+    var nextSpecialSaved=mixedStore.SaveExternal(nextSpecial);
+    var priorRef=new SpecialHistoryRef(comparedSaved.Id,SpecialHistoryKind.Internal);
+    var nextRef=new SpecialHistoryRef(nextSpecialSaved.Id,SpecialHistoryKind.External);
+    var previewAnnual=mixedStore.PrepareSpecialAnnual("synthetic-mixed",priorRef,nextRef);
+    Check(previewAnnual.Comparison.YenCost==9100&&mixedStore.ListSpecialAnnual().Count==0,"special annual preview does not save");
+    var annualSaved=mixedStore.SaveSpecialAnnual("synthetic-mixed",priorRef,nextRef);
+    var annualStore=new WorkStore(Path.Combine(externalStoreDir,"mixed-fixture.sqlite"));
+    var annualLoaded=annualStore.LoadSpecialAnnual(annualSaved.Id,"synthetic-mixed");
+    Check(annualLoaded.Previous==priorRef&&annualLoaded.Next==nextRef&&annualLoaded.Plan.GeneralComparisonOpeningYen==7900&&annualLoaded.Plan.Comparison.YenCost==9100&&annualLoaded.Plan.Comparison.ClosingUnit==114,"special annual linked SQLite replay");
+    Reject(()=>annualStore.LoadSpecialAnnual(annualSaved.Id,"different"),"special annual wrong customer");
+    Reject(()=>annualStore.SaveSpecialAnnual("synthetic-mixed",nextRef,priorRef),"special annual backwards year rejected");
+    var thirdDay=new DateOnly(2027,7,1);
+    var thirdNative=nextSpecialNative with {
+        Securities=[nextSpecialNative.Securities[0] with {Opening=140,Closing=145}],
+        Rows=[inLeg with {Row=301,Buy=5,TradeDate=null,SettlementDate=thirdDay}],
+        Holdings=[nextSpecialNative.Holdings[^1],nextSpecialNative.Holdings[^1] with {Date=new(2027,12,31),Quantity=145}],
+        Checks=[new(new(2027,12,31),"X",140,5,145,140,5,145)]};
+    var nextResult=nextSpecial.Replay().Result;
+    var third=ExternalSnapshot.CaptureWithFx("synthetic-mixed",thirdNative,"X",nextResult.General,nextResult.Specific,
+        [new ExternalBasis(301,thirdDay,600,"third synthetic basis","third synthetic counterparty")],[],true);
+    var thirdSaved=annualStore.SaveExternal(third);
+    var thirdAnnual=annualStore.SaveSpecialAnnual("synthetic-mixed",new(annualSaved.Id,SpecialHistoryKind.Annual),new(thirdSaved.Id,SpecialHistoryKind.External));
+    var thirdLoaded=annualStore.LoadSpecialAnnual(thirdAnnual.Id,"synthetic-mixed");
+    Check(thirdLoaded.Plan.GeneralComparisonOpeningYen==9100&&thirdLoaded.Plan.Comparison.Quantity==85&&thirdLoaded.Plan.Comparison.YenCost==9700&&thirdLoaded.Plan.Comparison.ClosingUnit==115&&annualStore.ListSpecialAnnual().Count==2,"special annual three years exact carried comparison");
+    var annualBook=annualStore.BuildSpecialAnnualReport(thirdAnnual.Id,"synthetic-mixed");
+    Check(annualBook.Pages[0].Rows.Single(x=>x[0]=="期首商品別円貨簿価")[1]=="9100"&&annualBook.Pages.All(x=>x.Scope.StartsWith("一般口座のみ")),"special annual carry report basis");
+    using(var annualStream=new MemoryStream()){ReferenceReports.WriteExcel(annualBook,annualStream);Check(annualStream.Length>0,"special annual A4 Excel");}
+    // Corrupt a predecessor, not the leaf: subsequent years must fail closed.
+    using(var chainDb=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+Path.Combine(externalStoreDir,"mixed-fixture.sqlite")+";Pooling=False"))
+    {chainDb.Open();using var cmd=chainDb.CreateCommand();cmd.CommandText="UPDATE special_annual SET digest='bad' WHERE id=$id";cmd.Parameters.AddWithValue("$id",annualSaved.Id.ToString("D"));cmd.ExecuteNonQuery();}
+    Reject(()=>annualStore.LoadSpecialAnnual(thirdAnnual.Id,"synthetic-mixed"),"special annual damaged predecessor blocks leaf");
+    Reject(()=>annualStore.BuildSpecialAnnualReport(thirdAnnual.Id,"synthetic-mixed"),"special annual damaged predecessor blocks report");
     var mixedSaved=mixedStore.SaveInternal(mixedSnapshot);
     var mixedLoaded=new WorkStore(Path.Combine(externalStoreDir,"mixed-fixture.sqlite")).LoadInternal(mixedSaved.Id,"synthetic-mixed");
     Check(mixedLoaded.ExternalBases.SequenceEqual(mixedSnapshot.ExternalBases)&&mixedLoaded.Replay().History.Result.General==mixedSnapshot.ClosingGeneral,"mixed SQLite exact replay");
