@@ -245,8 +245,9 @@ public sealed class MainWindow : Window
         confirm.Checked+=(_,_)=>Refresh();confirm.Unchecked+=(_,_)=>Refresh();
         unique.Click+=(_,_)=>{
             candidates.SelectedItems.Clear();
-            var all=candidates.Items.Cast<CustomerUnitRow>().Where(x=>x.Choice.Ready&&x.AsOf==DateOnly.FromDateTime(date.SelectedDate!.Value)).ToArray();
-            foreach(var group in all.GroupBy(x=>x.Choice.Key).Where(g=>g.Count()==1))candidates.SelectedItems.Add(group.Single());
+            var all=candidates.Items.Cast<CustomerUnitRow>().ToArray();
+            var choices=WorkStore.UniqueCustomerUnitChoices(all,DateOnly.FromDateTime(date.SelectedDate!.Value));
+            foreach(var row in all.Where(x=>choices.Contains(x.Choice)))candidates.SelectedItems.Add(row);
             status.Text="選択候補 "+candidates.SelectedItems.Count+"銘柄。複数履歴がある銘柄は手動選択してください。";
         };
         async Task Search(CustomerUnitChoice[]? restore=null){
