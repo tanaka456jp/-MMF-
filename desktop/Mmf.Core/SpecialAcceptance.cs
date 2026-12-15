@@ -4,8 +4,18 @@ namespace Mmf.Core;
 // customer names or source paths in shareable diagnostics.
 public record ExpectedSpecialGeneral(DateOnly Start,DateOnly End,DateOnly AsOf,int Quote,int Decimals,
     decimal Quantity,decimal YenCost,decimal? Unit,decimal SaleCost,decimal Gain);
+public record SpecialExpectedContext(string Security,string Currency,DateOnly Start,DateOnly End,int Quote,int Decimals);
 public sealed partial class WorkStore
 {
+    public SpecialExpectedContext SpecialExpectedInfo(string customer,SpecialHistoryRef reference)
+    {
+        customer=WorkSnapshot.Customer(customer);ValidateSpecialRef(reference,true);
+        var source=reference.Kind==SpecialHistoryKind.Annual
+            ?ReadAnnualSource(LoadSpecialAnnual(reference.Id,customer),customer)
+            :ReadSpecialSource(reference,customer);
+        var basis=source.Comparison??throw new InvalidDataException("一般口座の商品別比較を保存してください。");
+        return new(source.History.Key.Name,source.History.Key.Currency,source.History.Start,source.History.End,basis.Rule.Quote,basis.Rule.Decimals);
+    }
     public AcceptanceResult CompareSpecialExpected(string customer,SpecialHistoryRef reference,ExpectedSpecialGeneral expected,bool confirmed)
     {
         var steps=new List<AcceptanceStep>();
