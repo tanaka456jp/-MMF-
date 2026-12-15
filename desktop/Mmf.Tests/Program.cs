@@ -457,6 +457,27 @@ Reject(()=>ExternalHistory.Run(externalPreview,"X",new(19,1900,1900),new(0,0,0),
 Reject(()=>ExternalHistory.Run(externalPreview with {Securities=[externalPreview.Securities[0] with {Closing=51}]}, "X",g0,new(0,0,0),externalInputs,true),"external full history closing mismatch");
 Reject(()=>ExternalHistory.Run(externalPreview with {Rows=[externalRows[0],externalRows[1] with {Kind="償還"}]},"X",g0,new(0,0,0),externalInputs,true),"external full history unsupported transaction not skipped");
 
+var fxExternalPreview=externalPreview with {Rows=externalRows.Select(t=>t with {Currency="USD",ForeignAmount=t.Kind=="売"?10:null,YenAmount=null}).ToArray()};
+var fxExternalBasis=externalInputs[0] with {ForeignCost=40};
+var fxExternalOpening=new Opening(20,20,2000);
+var fxExternalDay=transferDate.AddDays(1);
+var fxExternalQuotes=new FxQuote[]{new(fxExternalDay,"USD",151,149,150)};
+var fxExternal=ExternalHistory.RunWithFx(fxExternalPreview,"X",fxExternalOpening,new(0,0,0),[fxExternalBasis],true,new FxTable(fxExternalQuotes));
+Check(fxExternal.History.Key.Currency=="USD"&&fxExternal.History.Result.General==new Opening(50,50,5000)&&fxExternal.History.Result.Details[0].Gain==null&&fxExternal.History.Result.Details[1].Gain==490,"external FX exact basis and sale gain");
+Check(fxExternal.Rates.Single().Rate==149&&fxExternal.Rates.Single().Yen==1490&&ExternalHistory.RequiredYears(fxExternalPreview,"X").SequenceEqual(new[]{2025}),"external FX sale exact TTB and required year");
+var fxExternalOriginal=ExternalHistory.RunWithFx(fxExternalPreview with {Rows=[fxExternalPreview.Rows[0],fxExternalPreview.Rows[1] with {YenAmount=1500}]},"X",fxExternalOpening,new(0,0,0),[fxExternalBasis],true,new FxTable([]));
+Check(fxExternalOriginal.Rates.Single().Rate==null&&fxExternalOriginal.Rates.Single().Yen==1500,"external original yen priority");
+Reject(()=>ExternalHistory.RunWithFx(fxExternalPreview,"X",fxExternalOpening,new(0,0,0),externalInputs,true,new FxTable(fxExternalQuotes)),"external FX missing foreign basis rejected");
+Reject(()=>ExternalHistory.RunWithFx(fxExternalPreview,"X",fxExternalOpening,new(0,0,0),[fxExternalBasis with {CounterpartyEvidence=""}],true,new FxTable(fxExternalQuotes)),"external FX requires counterparty evidence");
+Reject(()=>ExternalHistory.RunWithFx(fxExternalPreview,"X",fxExternalOpening,new(0,0,0),[fxExternalBasis],true,new FxTable([])),"external FX missing rate rejected");
+Reject(()=>ExternalHistory.RunWithFx(fxExternalPreview with {Checks=[]},"X",fxExternalOpening,new(0,0,0),[fxExternalBasis],true,new FxTable(fxExternalQuotes)),"external FX independent checkpoint required");
+Reject(()=>ExternalHistory.RunWithFx(fxExternalPreview with {Rows=[fxExternalPreview.Rows[0],fxExternalPreview.Rows[1] with {TradeDate=transferDate}]},"X",fxExternalOpening,new(0,0,0),[fxExternalBasis],true,new FxTable(fxExternalQuotes)),"external FX overlapping trade blocked");
+var fxExternalSnapshot=ExternalSnapshot.CaptureWithFx("synthetic-FX",fxExternalPreview,"X",fxExternalOpening,new(0,0,0),[fxExternalBasis],fxExternalQuotes,true);
+Check(fxExternalSnapshot.Version==2&&fxExternalSnapshot.Replay().Result.General==new Opening(50,50,5000)&&fxExternalSnapshot.Rates.Length==1,"external FX version two replay");
+Reject(()=> (fxExternalSnapshot with {Rates=[]}).Replay(),"external FX missing rate evidence rejected");
+var fxExternalBook=ReferenceReports.BuildExternal(fxExternalSnapshot);
+Check(fxExternalBook.Pages.All(x=>x.Currency=="USD")&&fxExternalBook.Pages[1].Rows[0][1].Contains("為替再換算なし")&&fxExternalBook.Pages[2].Rows[0][1].Contains("TTB 149"),"external FX report provenance");
+using(var fxStream=new MemoryStream()){ReferenceReports.WriteExcel(fxExternalBook,fxStream);Check(fxStream.Length>0,"external FX report Excel export");}
 var internalRows=new NativeTrade[]{outLeg,inLeg,externalRows[1] with {YenAmount=1500}};
 var internalPreview=new NativePreview([new("X","Synthetic fund","X",3,120,110)],internalRows,
     [new(new(2025,1,1),"X","Synthetic fund",120,"","","","synthetic.pdf","1"),new(new(2025,12,31),"X","Synthetic fund",110,"","","","synthetic.pdf","4")])
@@ -521,6 +542,10 @@ Reject(()=>InternalHistory.RunWithFx(missingInternalYen,"X",new(20,20,2000),new(
 var externalStoreDir=Path.Combine(Path.GetTempPath(),"mmf-external-"+Guid.NewGuid());
 try
 {
+    var fxStore=new WorkStore(Path.Combine(externalStoreDir,"fx-fixture.sqlite"));
+    var fxSaved=fxStore.SaveExternal(fxExternalSnapshot);
+    var fxLoaded=new WorkStore(Path.Combine(externalStoreDir,"fx-fixture.sqlite")).LoadExternal(fxSaved.Id,"synthetic-FX");
+    Check(fxLoaded.Rates.SequenceEqual(fxExternalSnapshot.Rates)&&fxLoaded.Bases.SequenceEqual(fxExternalSnapshot.Bases)&&fxLoaded.Replay().Result.General==fxExternalSnapshot.Replay().Result.General,"external FX SQLite roundtrip");
     var extStore=new WorkStore(Path.Combine(externalStoreDir,"fixture.sqlite"));
     var normalSaved=extStore.Save(WorkSnapshot.Capture("customer-A",refPreview,refSelection,refOpen,[new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)],refOverrides));
     var extSnapshot=ExternalSnapshot.Capture("customer-A",externalPreview,"X",g0,new(0,0,0),externalInputs,true);
