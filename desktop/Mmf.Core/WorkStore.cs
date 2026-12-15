@@ -13,6 +13,22 @@ public record WorkSnapshot(int Version,string CustomerCode,Preview Preview,DateO
     public Guid? PreviousWorkId {get;init;}
     public StoredBasis[] BasisComparisons {get;init;}=[];
     public BasisCarry[] BasisCarryOpenings {get;init;}=[];
+    public OpeningEvidenceEntry[] OpeningEvidence {get;init;}=[];
+    public WorkSnapshot WithOpeningEvidence(IEnumerable<OpeningEvidenceEntry> entries)
+    {
+        var snapshot=this with {OpeningEvidence=entries.ToArray()};
+        _=snapshot.Replay();return snapshot;
+    }
+    void VerifyOpeningEvidence()
+    {
+        if(OpeningEvidence==null)throw new InvalidDataException("期首資料の保存規格が不正です。");
+        if(OpeningEvidence.Length==0)return;
+        var map=OpeningMap();
+        if(OpeningEvidence.Length!=map.Count||OpeningEvidence.Select(x=>x.Key).Distinct().Count()!=map.Count||
+            OpeningEvidence.Any(x=>!map.TryGetValue(x.Key,out var value)||value!=x.Value||
+            string.IsNullOrWhiteSpace(x.Evidence)||x.Evidence!=x.Evidence.Trim()||x.Evidence.Length>500||x.Evidence.Any(char.IsControl)))
+            throw new InvalidDataException("期首資料の保存値と計算期首が一致しません。");
+    }
     public WorkSnapshot WithCarry(Guid parent,BasisCarry[] carries)
     {
         if(PreviousWorkId!=null||BasisComparisons.Length!=0||BasisCarryOpenings.Length!=0)throw new InvalidDataException("既存履歴の引継ぎ情報は変更できません。");
@@ -54,6 +70,7 @@ public record WorkSnapshot(int Version,string CustomerCode,Preview Preview,DateO
     {
         if(Version!=CurrentVersion || Customer(CustomerCode)!=CustomerCode)
             throw new InvalidDataException("未対応の保存データ規格です。");
+        VerifyOpeningEvidence();
         var computed=ReferenceCalculation.Run(Preview,Selection(),OpeningMap(),new FxTable(Quotes),OverrideMap());
         if(!computed.Accounts.SequenceEqual(Result.Accounts) || !computed.Details.SequenceEqual(Result.Details))
             throw new InvalidDataException("保存結果と再計算結果が一致しません。");
