@@ -504,7 +504,7 @@ public sealed class MainWindow : Window
         }
         var g=OpeningFields("一般口座",previousGeneral);var s=OpeningFields("特定口座",previousSpecific);
         bool manual=previousGroups!=null;
-        var inputs=(manual?Array.Empty<TransferPair>():pairs).Select(pair=>{
+        var inputs=(manual?pairs.Where(pair=>previous?.Any(x=>x.OutRow==pair.OutRow&&x.InRow==pair.InRow)==true).ToArray():pairs).Select(pair=>{
             var old=previous?.SingleOrDefault(x=>x.OutRow==pair.OutRow&&x.InRow==pair.InRow);
             panel.Children.Add(new TextBlock{Text=pair.Settlement+" / "+pair.From+" → "+pair.To+" / 数量 "+pair.Quantity,FontWeight=FontWeights.Bold,Margin=new Thickness(0,12,0,0)});
             var line=new StackPanel{Orientation=Orientation.Horizontal};panel.Children.Add(line);
@@ -535,7 +535,7 @@ public sealed class MainWindow : Window
             var entries=new StackPanel();groupPanel.Children.Add(entries);
             void Refresh()
             {
-                var used=groupFields.SelectMany(x=>x.Out.Concat(x.In)).ToHashSet();
+                var used=groupFields.SelectMany(x=>x.Out.Concat(x.In)).Concat(inputs.SelectMany(x=>new[]{x.Pair.OutRow,x.Pair.InRow})).ToHashSet();
                 outGrid.ItemsSource=legs.Where(x=>x.Kind=="お引出し"&&!used.Contains(x.Row)).ToArray();
                 inGrid.ItemsSource=legs.Where(x=>x.Kind=="お預り"&&!used.Contains(x.Row)).ToArray();
                 groupStatus.Text="未組合せ明細："+legs.Count(x=>!used.Contains(x.Row))+"件（全明細の確認が必要）";
@@ -1534,6 +1534,54 @@ public sealed class MainWindow : Window
         rateInputs=Fields(editor).ToArray();
         if(rateInputs[0].Text!="145.25"||rateInputs[1].Text!="synthetic manual evidence")
             throw new InvalidOperationException("internal manual FX report roundtrip");
+        var groupedMove=compactMove with {
+            Securities=[compactMove.Securities[0] with {TradeCount=5}],
+            Rows=[compactMove.Rows[0] with {Sell=15},compactMove.Rows[1] with {Buy=10},
+                compactMove.Rows[0] with {Row=103,Sell=25},compactMove.Rows[1] with {Row=104,Buy=30},compactMove.Rows[2]]};
+        NativeStep(groupedMove);
+        var manualButton=actions.Children.OfType<Button>().Single(x=>x.Content.ToString()=="選択銘柄の移管明細を手動で組み合わせる");
+        if(manualButton.IsEnabled)throw new InvalidOperationException("manual grouping selection gate");
+        ((StackPanel)content.Content).Children.OfType<DataGrid>().First().SelectedItem=groupedMove.Securities[0];
+        ClickLabel("選択銘柄の移管明細を手動で組み合わせる");
+        if(step!=4)throw new InvalidOperationException("manual grouping screen");
+        StackPanel GroupPanel()=>((StackPanel)content.Content).Children.OfType<StackPanel>().Single(x=>x.Children.OfType<DataGrid>().Count()==2);
+        var groupPanel=GroupPanel();
+        var groupGrids=groupPanel.Children.OfType<DataGrid>().ToArray();
+        var groupAdd=groupPanel.Children.OfType<Button>().Single(x=>x.Content.ToString()=="選択した明細を1組にする");
+        var groupConfirm=((StackPanel)content.Content).Children.OfType<CheckBox>().Single();
+        var openingFields=Fields((StackPanel)content.Content).ToArray();
+        if(openingFields.Length!=4||openingFields.Any(x=>x.Text!=""))throw new InvalidOperationException("manual grouping blank opening");
+        string[] groupOpening=["0","0","100","12000"];
+        for(int i=0;i<4;i++)openingFields[i].Text=groupOpening[i];
+        groupConfirm.IsChecked=true;
+        ClickLabel("確認済み内部移管を参考計算する");
+        if(step!=4)throw new InvalidOperationException("manual grouping incomplete coverage blocked");
+        groupGrids[0].SelectedItems.Add(groupGrids[0].Items[0]);
+        groupGrids[1].SelectedItems.Add(groupGrids[1].Items[0]);
+        groupAdd.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(groupGrids.Any(x=>x.Items.Count!=2)||Fields(groupPanel).Any())
+            throw new InvalidOperationException("manual grouping mismatch rejected");
+        foreach(var grid in groupGrids){grid.SelectedItems.Clear();foreach(var item in grid.Items)grid.SelectedItems.Add(item);}
+        groupAdd.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(groupGrids.Any(x=>x.Items.Count!=0)||groupConfirm.IsChecked==true||Fields(groupPanel).Count()!=2)
+            throw new InvalidOperationException("manual grouping selected rows reserved");
+        var remove=groupPanel.Children.OfType<StackPanel>().SelectMany(x=>x.Children.OfType<StackPanel>()).SelectMany(x=>x.Children.OfType<Button>()).Single(x=>x.Content.ToString()=="この組合せを解除");
+        remove.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(groupGrids.Any(x=>x.Items.Count!=2)||Fields(groupPanel).Any())throw new InvalidOperationException("manual grouping release returns rows");
+        foreach(var grid in groupGrids)foreach(var item in grid.Items)grid.SelectedItems.Add(item);
+        groupAdd.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var groupCosts=Fields(groupPanel).ToArray();
+        groupCosts[0].Text="4800";groupCosts[1].Text="synthetic group evidence";groupConfirm.IsChecked=true;
+        ClickLabel("確認済み内部移管を参考計算する");
+        if(step!=5||title.Text!="内部移管を含む参考計算結果")throw new InvalidOperationException("manual grouping calculation navigation");
+        ((StackPanel)content.Content).Children.OfType<TextBox>().Single().Text="synthetic-group-move";
+        ClickLabel("A4まとめ表・明細／Excel");
+        if(title.Text!="A4縦の帳票プレビュー"||!((Button)actions.Children[0]).IsEnabled)throw new InvalidOperationException("manual grouping report");
+        ClickLabel("計算結果へ戻る");ClickLabel("確認入力へ戻る");
+        groupPanel=GroupPanel();
+        if(!Fields(groupPanel).Select(x=>x.Text).SequenceEqual(new[]{"4800","synthetic group evidence"})||
+            groupPanel.Children.OfType<DataGrid>().Any(x=>x.Items.Count!=0)||((StackPanel)content.Content).Children.OfType<CheckBox>().Single().IsChecked==true)
+            throw new InvalidOperationException("manual grouping report back retains rows and basis without confirmation");
         Home();
 
     }
