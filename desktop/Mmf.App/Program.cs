@@ -223,7 +223,7 @@ public sealed class MainWindow : Window
             inventory.Children.Clear();
             inventory.Children.Add(new TextBlock{Text="保存済み全銘柄原本の残高照合（全口座数量・参考）",FontWeight=FontWeights.Bold,TextWrapping=TextWrapping.Wrap});
             inventory.Children.Add(new TextBlock{Text=rows.Length==0?"基準日の保有銘柄を確認できる原本残高なし。原本と別途照合してください。":
-                "原本残高あり "+rows.Length+"銘柄 / 選択履歴照合済 "+rows.Count(x=>x.Status.EndsWith("照合済",StringComparison.Ordinal))+"銘柄。別原本・口座区分・未保存履歴は別途確認してください。",TextWrapping=TextWrapping.Wrap});
+                "原本残高あり "+rows.Length+"銘柄 / 選択済・数量範囲内 "+rows.Count(x=>x.Status=="選択済・全口座数量範囲内"||x.Status=="一般口座数量ゼロ・選択済")+"銘柄。全口座数量との範囲確認であり、口座別残高・別原本は別途確認してください。",TextWrapping=TextWrapping.Wrap});
             if(rows.Length>0)inventory.Children.Add(Grid(rows,("銘柄コード","Code"),("銘柄","Security"),("全口座数量","TotalQuantity"),("照合状態","Status")));
         }
         void Refresh(){unique.IsEnabled=loaded!=null&&candidates.Items.Count>0;check.IsEnabled=loaded!=null&&date.SelectedDate!=null&&candidates.SelectedItems.Count>0;report.IsEnabled=check.IsEnabled&&verified!=null&&confirm.IsChecked==true;}

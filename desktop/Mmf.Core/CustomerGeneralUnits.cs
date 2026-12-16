@@ -34,7 +34,7 @@ public sealed partial class WorkStore
                 if(total==null||names.Length!=1||total<0||g.Any(x=>!x.Checked))status="原本残高・照合要確認";
                 else if(rows.Length==0)status="未照合（未計算・未選択を含む）";
                 else if(rows.Length!=1||rows[0].Quantity<0||rows[0].Quantity>total)status="選択履歴・数量要確認";
-                else status=rows[0].Quantity==0?"一般口座数量ゼロ・照合済":"選択履歴照合済";
+                else status=rows[0].Quantity==0?"一般口座数量ゼロ・選択済":"選択済・全口座数量範囲内";
                 return new CustomerUnitInventoryRow(g.Key,names[0],total,status);
             }).ToArray();
     }

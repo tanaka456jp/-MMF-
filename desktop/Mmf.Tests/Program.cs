@@ -1442,11 +1442,11 @@ try
     ]){CheckComplete=true};
     var auditSelected=usdChoice with {Quantity=5};
     var coverage=WorkStore.AuditCustomerUnitInventory([auditSource],uniqueDay,[auditSelected]);
-    Check(coverage.Length==2&&coverage.Single(x=>x.Code=="A").Status=="選択履歴照合済"&&coverage.Single(x=>x.Code=="UNSELECTED").Status.StartsWith("未照合"),"customer inventory reveals omitted original holdings and excludes zero/other dates");
+    Check(coverage.Length==2&&coverage.Single(x=>x.Code=="A").Status=="選択済・全口座数量範囲内"&&coverage.Single(x=>x.Code=="UNSELECTED").Status.StartsWith("未照合"),"customer inventory reveals omitted original holdings and excludes zero/other dates");
     Check(WorkStore.AuditCustomerUnitInventory([auditSource,auditSource with {Holdings=[auditSource.Holdings[0] with {Quantity=11}]}],uniqueDay,[auditSelected]).Single(x=>x.Code=="A").Status=="原本残高・照合要確認","customer inventory refuses conflicting original quantities");
     Check(WorkStore.AuditCustomerUnitInventory([auditSource],uniqueDay,[auditSelected with {Quantity=11}]).Single(x=>x.Code=="A").Status=="選択履歴・数量要確認","customer inventory refuses general quantity above all accounts");
     Check(WorkStore.AuditCustomerUnitInventory([auditSource],uniqueDay.AddDays(1),[auditSelected]).Length==0,"customer inventory does not project another date");
-    Check(WorkStore.CustomerGeneralUnitInventory("synthetic-e2e",uniqueDay,[usdChoice]).Any(x=>x.Code=="A"),"customer inventory loads saved original source");
+    Check(storeE2e.CustomerGeneralUnitInventory("synthetic-e2e",uniqueDay,[usdChoice]).Any(x=>x.Code=="A"),"customer inventory loads saved original source");
     var alteredChecks=nativeEvidence.Source.Checks.Select(x=>x.Code=="A"?x with {Prior=x.Prior+1,Closing=x.Closing+1,ReportedPrior=x.ReportedPrior+1,ReportedClosing=x.ReportedClosing+1}:x).ToArray();
     var changedNative=nativeEvidence.Source with {Checks=alteredChecks};
     var changedPreview=NativeCalculation.Prepare(changedNative,["A","B"],true);
