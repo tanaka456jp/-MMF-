@@ -19,12 +19,16 @@ public static class Scope
 {
     static SecurityKey Key(Trade t)=>new(t.Security,t.Currency);
     static decimal Delta(Trade t)=>t.Kind==Kind.Sell?-t.Quantity:t.Quantity;
-    static bool ZeroReference(Preview p,QuantityReference r)=>r.NoTradeYear is int year &&
-        year>=1&&year<=9999&&r.LastCheckpoint==new DateOnly(year,12,31)&&r.BeforeFirstTrade>=0&&!p.Trades.Any(t=>Key(t)==r.Key);
+    static bool StandaloneZero(Preview p,QuantityReference r)=>p.NativeEvidence is {StandaloneNoTrade:true} n &&
+        n.Identities.Length==1&&n.Identities[0].Key==r.Key&&r.NoTradeYear==null&&r.ExplicitOpeningQuantity&&
+        n.Start<n.End&&r.LastCheckpoint==n.End&&r.BeforeFirstTrade>=0&&p.Trades.Count==0;
+    static bool ZeroReference(Preview p,QuantityReference r)=>StandaloneZero(p,r)||(r.NoTradeYear is int year &&
+        year>=1&&year<=9999&&r.LastCheckpoint==new DateOnly(year,12,31)&&r.BeforeFirstTrade>=0&&!p.Trades.Any(t=>Key(t)==r.Key));
     public static SecurityKey[] Keys(Preview p)=>p.Trades.Select(Key).Concat(p.References.Where(r=>ZeroReference(p,r)).Select(r=>r.Key)).Distinct().ToArray();
     public static (DateOnly Start,DateOnly End) DateRange(Preview p)
     {
         if(p.Trades.Count>0)return (p.Trades.Min(t=>t.Date),p.Trades.Max(t=>t.Date));
+        if(p.NativeEvidence is {StandaloneNoTrade:true} n&&p.References.Count==1&&StandaloneZero(p,p.References[0]))return (n.Start.AddDays(1),n.End);
         var years=p.References.Where(r=>ZeroReference(p,r)).Select(r=>r.NoTradeYear!.Value).Distinct().ToArray();
         if(years.Length!=1)throw new InvalidDataException("収録期間を確認してください。");
         return (new(years[0],1,1),new(years[0],12,31));
@@ -37,7 +41,7 @@ public static class Scope
         var range=DateRange(p);
         if(start<range.Start||end>range.End)throw new InvalidDataException("原本の収録期間内を選んでください。");
         foreach(var key in selected.Where(k=>!p.Trades.Any(t=>Key(t)==k)))
-            if(!p.References.Any(r=>r.Key==key&&ZeroReference(p,r)&&r.NoTradeYear==start.Year&&r.NoTradeYear==end.Year))
+            if(!p.References.Any(r=>r.Key==key&&ZeroReference(p,r)&&(StandaloneZero(p,r)?start==range.Start&&end==range.End:r.NoTradeYear==start.Year&&r.NoTradeYear==end.Year)))
                 throw new InvalidDataException("無取引銘柄の原本照合対象年と一致しません。");
         var rows=p.Trades.Where(t=>selected.Contains(Key(t)) && t.Date>=start && t.Date<=end).ToArray();
         if(rows.Length==0 && selected.Any(k=>p.Trades.Any(t=>Key(t)==k)))throw new InvalidDataException("選択期間に取引がありません。");
@@ -79,7 +83,7 @@ public static class Scope
         {
             var reference=p.Issues.Count==0?p.References.SingleOrDefault(x=>x.Key==k):null;
             decimal? total=null;
-            if(reference!=null && selection.Start<=reference.LastCheckpoint && (ZeroReference(p,reference)?reference.NoTradeYear==selection.Start.Year&&reference.NoTradeYear==selection.End.Year:p.Trades.Count>0&&selection.Start>=p.Trades.Min(t=>t.Date)))
+            if(reference!=null && selection.Start<=reference.LastCheckpoint && (ZeroReference(p,reference)?(StandaloneZero(p,reference)?selection.Start==p.NativeEvidence!.Start.AddDays(1)&&selection.End==reference.LastCheckpoint:reference.NoTradeYear==selection.Start.Year&&reference.NoTradeYear==selection.End.Year):p.Trades.Count>0&&selection.Start>=p.Trades.Min(t=>t.Date)))
                 total=reference.BeforeFirstTrade+p.Trades.Where(t=>Key(t)==k && t.Date<selection.Start).Sum(Delta);
             foreach(var account in new[]{Account.General,Account.Specific})
             {

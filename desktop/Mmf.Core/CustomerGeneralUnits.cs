@@ -86,7 +86,8 @@ public sealed partial class WorkStore
                 // not merely the date of its last purchase/sale. No period projection.
                 bool full=checkpoint!=null&&original.SequenceEqual(selected)&&
                     original.All(t=>t.Receipt.HasValue&&t.Receipt>=t.Date&&t.Receipt<=checkpoint.LastCheckpoint)&&
-                    (original.Length>0||checkpoint.NoTradeYear==checkpoint.LastCheckpoint.Year);
+                    (original.Length>0||checkpoint.NoTradeYear==checkpoint.LastCheckpoint.Year||
+                    (snapshot.Preview.NativeEvidence is {StandaloneNoTrade:true} noTrade&&snapshot.Start==noTrade.Start.AddDays(1)&&snapshot.End==noTrade.End));
                 if(full)
                 {
                     var specific=result.Accounts.Single(x=>x.Key==new AccountKey(key,Account.Specific));

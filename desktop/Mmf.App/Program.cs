@@ -730,6 +730,18 @@ public sealed class MainWindow : Window
         list.SelectionChanged+=(_,_)=>external.IsEnabled=list.SelectedItem is NativeSecurity s && p.CheckComplete && transferReview.Legs.Any(x=>x.Code==s.Code)&&transferReview.Legs.Where(x=>x.Code==s.Code).All(TransferReviewService.ExternalEligible) && p.Rows.Where(t=>t.Code==s.Code).Select(t=>t.Currency).Distinct().Count()==1 && p.Rows.Where(t=>t.Code==s.Code).All(t=>t.Currency=="JPY"||MurcAnnual.SupportedCurrencies.Contains(t.Currency));
         var bond=Action("選択銘柄の外国債券を確認する",()=>{if(list.SelectedItem is NativeSecurity s)BondInput(p,s.Code);});bond.IsEnabled=false;
         list.SelectionChanged+=(_,_)=>bond.IsEnabled=list.SelectedItem is NativeSecurity s && p.CheckComplete && !s.Name.Contains("MMF",StringComparison.OrdinalIgnoreCase) && p.Rows.Any(t=>t.Code==s.Code) && p.Rows.Where(t=>t.Code==s.Code).All(t=>MurcAnnual.SupportedCurrencies.Contains(t.Currency));
+        var holding=Action("選択銘柄の無取引残高・取得単価を確認する",()=>{
+            if(list.SelectedItem is not NativeSecurity s)return;
+            if(MessageBox.Show(this,"対象銘柄が円建てであり、全期間の売買・その他数量異動がないことを根拠資料で確認しましたか？ 取得費と口座別数量は次の画面で入力します。","無取引銘柄の確認",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+            try
+            {
+                preview=NativeCalculation.PrepareHolding(p,s.Code,"JPY",true);
+                selection=null;openings.Clear();openingEvidence=[];fxOverrides.Clear();savedQuotes=[];currentFx=null;fxNotice="";customerCode="";savedWorkId=null;savedWork=null;continuationParent=null;basisCarry=[];
+                ScopeStep();
+            }
+            catch(System.IO.InvalidDataException ex){MessageBox.Show(this,ex.Message,"原本確認");}
+        });holding.IsEnabled=false;
+        list.SelectionChanged+=(_,_)=>holding.IsEnabled=list.SelectedItem is NativeSecurity s&&s.TradeCount==0&&s.Opening>0&&p.CheckComplete&&p.CheckIssues.Count==0;
         var corporate=Action("選択銘柄の株式分割・併合を確認する",()=>{if(list.SelectedItem is NativeSecurity s)InternalInput(p,s.Code,previousCorporate:[]);});corporate.IsEnabled=false;
         list.SelectionChanged+=(_,_)=>corporate.IsEnabled=list.SelectedItem is NativeSecurity s&&p.CheckComplete&&p.CheckIssues.Count==0&&
             transferReview.Legs.Any(x=>x.Code==s.Code&&x.Status=="分割・併合の数量異動・移管対象外")&&
