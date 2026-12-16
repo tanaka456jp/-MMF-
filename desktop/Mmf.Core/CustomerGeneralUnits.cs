@@ -20,11 +20,12 @@ public sealed partial class WorkStore
     }
     public static CustomerUnitInventoryRow[] AuditCustomerUnitInventory(IEnumerable<NativePreview> sources,DateOnly asOf,IEnumerable<CustomerUnitRow> verified)
     {
-        var selected=verified.Where(x=>x.AsOf==asOf&&x.Choice.Ready&&!string.IsNullOrEmpty(x.Choice.Code)).ToArray();
+        var readyRows=verified.Where(x=>x.AsOf==asOf&&x.Choice.Ready).ToArray();
+        var selected=readyRows.Where(x=>!string.IsNullOrEmpty(x.Choice.Code)).ToArray();
         var holdings=sources.SelectMany(p=>p.Holdings.Where(h=>h.Date==asOf)
             .Select(h=>(Holding:h,Checked:p.CheckComplete&&p.CheckIssues.Count==0&&p.Checks.All(c=>c.Matches)))).ToArray();
-        return holdings.GroupBy(x=>x.Holding.Code,StringComparer.Ordinal)
-            .Where(g=>g.Any(x=>x.Holding.Quantity!=0))
+        var inventory=holdings.GroupBy(x=>x.Holding.Code,StringComparer.Ordinal)
+            .Where(g=>g.Any(x=>x.Holding.Quantity!=0)||selected.Any(x=>x.Choice.Code==g.Key&&x.Quantity!=0))
             .OrderBy(g=>g.Key,StringComparer.Ordinal).Select(g=>{
                 var quantities=g.Select(x=>x.Holding.Quantity).Distinct().ToArray();
                 var names=g.Select(x=>x.Holding.Name).Distinct(StringComparer.Ordinal).ToArray();
@@ -36,7 +37,15 @@ public sealed partial class WorkStore
                 else if(rows.Length!=1||rows[0].Quantity<0||rows[0].Quantity>total)status="選択履歴・数量要確認";
                 else status=rows[0].Quantity==0?"一般口座数量ゼロ・選択済":"選択済・全口座数量範囲内";
                 return new CustomerUnitInventoryRow(g.Key,names[0],total,status);
-            }).ToArray();
+            }).ToList();
+        // Positive selected holdings must not disappear when the dated source is absent.
+        // A code-less history cannot be linked safely by security name alone.
+        foreach(var row in readyRows.Where(x=>x.Quantity!=0))
+        {
+            if(string.IsNullOrEmpty(row.Choice.Code)||!holdings.Any(x=>x.Holding.Code==row.Choice.Code))
+                inventory.Add(new(row.Choice.Code,row.Security,null,"同一基準日の原本残高なし・別途確認"));
+        }
+        return inventory.ToArray();
     }
     static bool NativeUnitCheckpoint(WorkSnapshot snapshot,AccountSummary general,NativeIdentity identity,DateOnly end)
     {

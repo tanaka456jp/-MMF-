@@ -1446,6 +1446,11 @@ try
     Check(WorkStore.AuditCustomerUnitInventory([auditSource,auditSource with {Holdings=[auditSource.Holdings[0] with {Quantity=11}]}],uniqueDay,[auditSelected]).Single(x=>x.Code=="A").Status=="原本残高・照合要確認","customer inventory refuses conflicting original quantities");
     Check(WorkStore.AuditCustomerUnitInventory([auditSource],uniqueDay,[auditSelected with {Quantity=11}]).Single(x=>x.Code=="A").Status=="選択履歴・数量要確認","customer inventory refuses general quantity above all accounts");
     Check(WorkStore.AuditCustomerUnitInventory([auditSource],uniqueDay.AddDays(1),[auditSelected]).Length==0,"customer inventory does not project another date");
+    Check(WorkStore.AuditCustomerUnitInventory([auditSource],uniqueDay,[auditSelected with {Choice=auditSelected.Choice with {Code="ZERO"}}]).Single(x=>x.Code=="ZERO").Status=="選択履歴・数量要確認","customer inventory reveals selected positive quantity against zero original");
+    Check(WorkStore.AuditCustomerUnitInventory([auditSource],uniqueDay,[auditSelected with {Choice=auditSelected.Choice with {Code="MISSING"}}]).Single(x=>x.Code=="MISSING").Status=="同一基準日の原本残高なし・別途確認","customer inventory reveals missing selected code");
+    Check(WorkStore.AuditCustomerUnitInventory([auditSource],uniqueDay,[auditSelected with {Choice=auditSelected.Choice with {Code=""}}]).Single(x=>x.Code=="").TotalQuantity==null,"customer inventory refuses name-only matching");
+    Check(WorkStore.AuditCustomerUnitInventory([],uniqueDay,[auditSelected]).Single().Status=="同一基準日の原本残高なし・別途確認","customer inventory reveals positive selection without original sources");
+    Check(WorkStore.AuditCustomerUnitInventory([auditSource],uniqueDay,[auditSelected with {Choice=auditSelected.Choice with {Code="OTHERDAY"}}]).Single(x=>x.Code=="OTHERDAY").TotalQuantity==null,"customer inventory refuses cross-date matching");
     Check(storeE2e.CustomerGeneralUnitInventory("synthetic-e2e",uniqueDay,[usdChoice]).Any(x=>x.Code=="A"),"customer inventory loads saved original source");
     var alteredChecks=nativeEvidence.Source.Checks.Select(x=>x.Code=="A"?x with {Prior=x.Prior+1,Closing=x.Closing+1,ReportedPrior=x.ReportedPrior+1,ReportedClosing=x.ReportedClosing+1}:x).ToArray();
     var changedNative=nativeEvidence.Source with {Checks=alteredChecks};

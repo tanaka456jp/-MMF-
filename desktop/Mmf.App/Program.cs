@@ -213,7 +213,7 @@ public sealed class MainWindow : Window
         candidates.SelectionMode=DataGridSelectionMode.Extended;candidates.SelectionUnit=DataGridSelectionUnit.FullRow;
         panel.Children.Add(new TextBlock{Text="採用する履歴を銘柄ごとに1件選択（複数選択 Ctrl / Shift）",TextWrapping=TextWrapping.Wrap});panel.Children.Add(candidates);
         var unique=new Button{Content="候補が1件だけの銘柄をまとめて選択",IsEnabled=false,HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(8),Margin=new Thickness(0,4,0,8)};panel.Children.Add(unique);
-        var confirm=new CheckBox{Content=new TextBlock{Text="対象銘柄・基準日・選択した履歴を確認しました",TextWrapping=TextWrapping.Wrap}};panel.Children.Add(confirm);
+        var confirm=new CheckBox{Content=new TextBlock{Text="対象銘柄・基準日・選択履歴・原本照合の要確認事項を確認しました",TextWrapping=TextWrapping.Wrap}};panel.Children.Add(confirm);
         var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DarkRed};panel.Children.Add(status);
         var inventory=new StackPanel();panel.Children.Add(inventory);
         var output=new StackPanel();panel.Children.Add(output);
@@ -223,7 +223,7 @@ public sealed class MainWindow : Window
             inventory.Children.Clear();
             inventory.Children.Add(new TextBlock{Text="保存済み全銘柄原本の残高照合（全口座数量・参考）",FontWeight=FontWeights.Bold,TextWrapping=TextWrapping.Wrap});
             inventory.Children.Add(new TextBlock{Text=rows.Length==0?"基準日の保有銘柄を確認できる原本残高なし。原本と別途照合してください。":
-                "原本残高あり "+rows.Length+"銘柄 / 選択済・数量範囲内 "+rows.Count(x=>x.Status=="選択済・全口座数量範囲内"||x.Status=="一般口座数量ゼロ・選択済")+"銘柄。全口座数量との範囲確認であり、口座別残高・別原本は別途確認してください。",TextWrapping=TextWrapping.Wrap});
+                "照合対象 "+rows.Length+"件 / 選択済・数量範囲内 "+rows.Count(x=>x.Status=="選択済・全口座数量範囲内"||x.Status=="一般口座数量ゼロ・選択済")+"銘柄。全口座数量との範囲確認であり、口座別残高・別原本は別途確認してください。",TextWrapping=TextWrapping.Wrap});
             if(rows.Length>0)inventory.Children.Add(Grid(rows,("銘柄コード","Code"),("銘柄","Security"),("全口座数量","TotalQuantity"),("照合状態","Status")));
         }
         void Refresh(){unique.IsEnabled=loaded!=null&&candidates.Items.Count>0;check.IsEnabled=loaded!=null&&date.SelectedDate!=null&&candidates.SelectedItems.Count>0;report.IsEnabled=check.IsEnabled&&verified!=null&&confirm.IsChecked==true;}
@@ -238,7 +238,8 @@ public sealed class MainWindow : Window
                 var inventoryRows=await Task.Run(()=>workStore.CustomerGeneralUnitInventory(code,day,checkedRows));
                 verified=checkedRows;ShowInventory(inventoryRows);
                 output.Children.Add(Grid(verified,("銘柄","Security"),("通貨","Currency"),("数量","Quantity"),("取得費（円）","YenCost"),("基準数量","Quote"),("小数桁","Decimals"),("取得単価（円）","Unit")));
-                status.Text=verified.Length+"銘柄の照合が完了しました。確認後にA4帳票・Excelを出力できます。";
+                var pending=inventoryRows.Count(x=>x.Status!="選択済・全口座数量範囲内"&&x.Status!="一般口座数量ゼロ・選択済");
+                status.Text=verified.Length+"銘柄の取得単価照合が完了しました。"+(inventoryRows.Length==0?"原本残高なし。別途確認してください。":pending>0?"原本照合の要確認 "+pending+"件。別途確認してください。":"全口座数量の範囲確認済み。口座別残高は別途確認してください。")+" 確認後にA4帳票・Excelを出力できます。";
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="照合できません："+ex.Message;}
             finally{actions.IsEnabled=true;panel.IsEnabled=true;Refresh();}
