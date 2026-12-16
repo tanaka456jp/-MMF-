@@ -2051,12 +2051,12 @@ public sealed class MainWindow : Window
         nativePanel.Children.OfType<DataGrid>().First().SelectedItem=nativeMove.Securities[0];
         ClickLabel("選択銘柄の内部移管を確認する");
         if(step!=4)throw new InvalidOperationException("internal transfer input");
-        IEnumerable<TextBox> Fields(StackPanel panel)
+        IEnumerable<TextBox> Fields(Panel panel)
         {
             foreach(var child in panel.Children)
             {
                 if(child is TextBox box)yield return box;
-                if(child is StackPanel nested)foreach(var field in Fields(nested))yield return field;
+                if(child is StackPanel or WrapPanel)foreach(var field in Fields((Panel)child))yield return field;
             }
         }
         var fields=Fields((StackPanel)content.Content).ToArray();
@@ -2240,6 +2240,35 @@ public sealed class MainWindow : Window
             comparisonPanel.Children.OfType<CheckBox>().Last().IsChecked==true||
             actions.Children.OfType<Button>().Single(x=>x.Content.ToString()=="一般口座の商品別比較を顧客別保存").IsEnabled)
             throw new InvalidOperationException("general comparison report restores rule but requires renewed confirmation");
+        var corporateFixture=compactMove with {
+            Securities=[compactMove.Securities[0] with {Opening=120,Closing=230}],
+            Rows=[compactMove.Rows[0] with {Kind="お預り",Buy=100,Sell=null,Note="株式分割追加発行"},compactMove.Rows[1] with {Buy=20,Note="株式分割追加発行"},compactMove.Rows[2]],
+            Holdings=[compactMove.Holdings[0] with {Quantity=120},compactMove.Holdings[1] with {Quantity=230}],
+            Checks=[new(new(2025,12,31),"X",120,110,230,120,110,230)]};
+        NativeStep(corporateFixture);
+        var corporateButton=actions.Children.OfType<Button>().Single(x=>x.Content.ToString()=="選択銘柄の株式分割・併合を確認する");
+        if(corporateButton.IsEnabled)throw new InvalidOperationException("corporate action selection gate");
+        ((StackPanel)content.Content).Children.OfType<DataGrid>().First().SelectedItem=corporateFixture.Securities[0];
+        ClickLabel("選択銘柄の株式分割・併合を確認する");
+        if(step!=4||title.Text!="株式分割・併合を確認する")throw new InvalidOperationException("corporate action input navigation");
+        var corporatePanel=(StackPanel)content.Content;var corporateBoxes=Fields(corporatePanel).ToArray();
+        string[] corporateValues=["20","2000","100","12000","2","1","40","200","synthetic ratio notice"];
+        if(corporateBoxes.Length!=corporateValues.Length||corporateBoxes.Any(x=>x.Text!=""))throw new InvalidOperationException("corporate action evidence starts blank");
+        for(int i=0;i<corporateValues.Length;i++)corporateBoxes[i].Text=corporateValues[i];
+        ClickLabel("確認済み株式分割・併合を参考計算する");
+        if(step!=4)throw new InvalidOperationException("corporate action confirmation required");
+        var corporateConfirm=corporatePanel.Children.OfType<CheckBox>().Single();corporateConfirm.IsChecked=true;
+        corporateBoxes[4].Text="3";if(corporateConfirm.IsChecked==true)throw new InvalidOperationException("corporate action edit resets confirmation");
+        corporateConfirm.IsChecked=true;ClickLabel("確認済み株式分割・併合を参考計算する");
+        if(step!=4)throw new InvalidOperationException("corporate action wrong ratio blocked");
+        corporateBoxes[4].Text="2";corporateConfirm.IsChecked=true;ClickLabel("確認済み株式分割・併合を参考計算する");
+        if(step!=5||title.Text!="株式分割・併合を含む参考計算結果")throw new InvalidOperationException("corporate action result navigation");
+        ((StackPanel)content.Content).Children.OfType<TextBox>().Single().Text="synthetic-corporate-ui";
+        ClickLabel("A4まとめ表・明細／Excel");
+        if(title.Text!="A4縦の帳票プレビュー")throw new InvalidOperationException("corporate action report preview");
+        ClickLabel("計算結果へ戻る");ClickLabel("確認入力へ戻る");
+        corporatePanel=(StackPanel)content.Content;
+        if(!Fields(corporatePanel).Select(x=>x.Text).SequenceEqual(corporateValues)||corporatePanel.Children.OfType<CheckBox>().Single().IsChecked==true)throw new InvalidOperationException("corporate action report back retains evidence without confirmation");
         var externalMove=compactMove with {
             Securities=[compactMove.Securities[0] with {TradeCount=2,Opening=20,Closing=50}],
             Rows=[compactMove.Rows[1] with {Currency="USD"},compactMove.Rows[2] with {Currency="USD",ForeignAmount=10,YenAmount=null}],
