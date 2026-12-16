@@ -96,6 +96,7 @@ public static class AcceptanceReadiness
         {
             AddOpeningReferenceSheet(wb,native);
             AddTransferSheets(wb,native);
+            AddCorporateActionSheet(wb,native);
         }
         using var bytes=new MemoryStream();wb.SaveAs(bytes);
         if(!before.SequenceEqual(Hash()))throw new InvalidDataException("原本が変更されたため確認表を保存しません。");
@@ -129,6 +130,38 @@ public static class AcceptanceReadiness
         ws.Range(4,1,4,headings.Length).Style.Font.Bold=true;
         ws.Columns(1,headings.Length).Width=22;
         ws.Column(2).Width=42;ws.Column(7).Width=65;ws.Column(7).Style.Alignment.WrapText=true;ws.Column(8).Width=45;ws.Column(10).Width=42;
+        ws.SheetView.FreezeRows(4);
+    }
+    static void AddCorporateActionSheet(ClosedXML.Excel.XLWorkbook wb,NativePreview native)
+    {
+        var rows=TransferReviewService.Assess(native).Legs.Where(x=>x.Status=="分割・併合の数量異動・移管対象外").ToArray();
+        if(rows.Length==0)return;
+        var ws=wb.AddWorksheet("分割併合資料確認");
+        ws.Cell(1,1).Value="顧客情報を含むローカル確認用・外部送信禁止・申告不可";
+        ws.Cell(2,1).Value="銘柄・受渡日別の参考集約。効力日・比率・異動後口座別数量・端数精算の有無は根拠資料で確認してください。";
+        string[] headings=["銘柄コード","銘柄","受渡日候補","原本行一覧","一般口座増減","特定口座増減","出典・頁","判定","確認済効力日","新株数比率","旧株数比率","一般異動後数量","特定異動後数量","比率・効力日根拠","端数精算・備考"];
+        for(int i=0;i<headings.Length;i++)ws.Cell(4,i+1).Value=headings[i];
+        string Delta(TransferReviewRow[] group,string account)
+        {
+            var selected=group.Where(x=>x.Account==account).ToArray();
+            if(selected.Any(x=>x.Quantity is null or <=0))return "";
+            return selected.Sum(x=>x.Kind=="お預り"?x.Quantity!.Value:-x.Quantity!.Value).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        int row=5;
+        foreach(var g in rows.GroupBy(x=>(x.Code,x.Settlement)).OrderBy(g=>g.Key.Code,StringComparer.Ordinal).ThenBy(g=>g.Key.Settlement))
+        {
+            var items=g.OrderBy(x=>x.Row).ToArray();
+            string[] values=[g.Key.Code,items[0].Trade.Name,g.Key.Settlement?.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture)??"",
+                string.Join(", ",items.Select(x=>x.Row)),Delta(items,"一般口座"),Delta(items,"特定口座"),
+                string.Join("\n",items.Select(x=>x.Source+" / p."+x.Page).Distinct(StringComparer.Ordinal)),
+                "未確定・資料確認"];
+            for(int i=0;i<values.Length;i++)ws.Cell(row,i+1).Value=values[i];
+            row++;
+        }
+        ws.Range(4,1,4,headings.Length).Style.Font.Bold=true;
+        ws.Columns(1,headings.Length).Width=22;
+        ws.Column(2).Width=42;ws.Column(4).Width=36;ws.Column(7).Width=55;ws.Column(14).Width=42;
+        ws.Column(4).Style.Alignment.WrapText=true;ws.Column(7).Style.Alignment.WrapText=true;
         ws.SheetView.FreezeRows(4);
     }
     static void AddTransferSheets(ClosedXML.Excel.XLWorkbook wb,NativePreview native)

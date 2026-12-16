@@ -1243,6 +1243,23 @@ try
         wb.Worksheet(NativeLedger.Index).Cell(6,4).Value="5";
         wb.SaveAs(transferLedger);
     }
+    var corporateLedger=Path.Combine(e2eDir,"synthetic-corporate-evidence.xlsx");
+    using(var wb=new XLWorkbook(transferLedger))
+    {
+        var tx=wb.Worksheet(NativeLedger.Integrated);
+        tx.Cell(11,10).Value="株式分割・併合";tx.Cell(12,10).Value="株式分割・併合";
+        wb.SaveAs(corporateLedger);
+    }
+    var corporateHash=System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(corporateLedger));
+    var corporateEvidence=Path.Combine(e2eDir,"corporate-evidence.xlsx");
+    AcceptanceReadiness.ExportLocal(corporateLedger,corporateEvidence);
+    using(var wb=new XLWorkbook(corporateEvidence))
+    {
+        var ws=wb.Worksheet("分割併合資料確認");
+        Check(ws.LastRowUsed()!.RowNumber()==5&&ws.Cell(5,4).GetString()=="11, 12"&&ws.Cell(5,5).GetString()=="20"&&ws.Cell(5,6).GetString()=="-20"&&ws.Cell(5,7).GetString().Contains("synthetic.pdf"),"corporate checklist groups original rows and account deltas");
+        Check(Enumerable.Range(9,7).All(col=>ws.Cell(5,col).IsEmpty())&&ws.CellsUsed().All(c=>!c.HasFormula),"corporate checklist never guesses confirmation facts");
+    }
+    Check(corporateHash.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(corporateLedger))),"corporate checklist source unchanged");
     var transferHash=System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(transferLedger));
     var transferEvidence=Path.Combine(e2eDir,"transfer-evidence.xlsx");
     AcceptanceReadiness.ExportLocal(transferLedger,transferEvidence);

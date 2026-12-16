@@ -675,7 +675,7 @@ public sealed class MainWindow : Window
         var panel=new StackPanel();
         panel.Children.Add(new TextBlock {Text=p.CheckComplete?$"独立数量照合：{p.Checks.Count} 件一致（受渡日・銘柄合計、残高記載なしはゼロ）":$"独立数量照合：要確認 {p.CheckIssues.Count} 件。",Foreground=p.CheckComplete?Brushes.DarkGreen:Brushes.DarkRed,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)});
         if(p.CheckIssues.Count>0)panel.Children.Add(new ListBox{ItemsSource=p.CheckIssues,MaxHeight=120});
-        panel.Children.Add(new TextBlock {Text="原本の情報を表示しています。通常取引のみの対象銘柄は参考計算候補にできます。円建ての外部入出庫は銘柄選択後に確認入力できます。一意に照合できる内部移管は確認入力できます。分割などの未対応取引は別途確認が必要です。NISA・未対応外貨商品も対象外です。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)});
+        panel.Children.Add(new TextBlock {Text="原本の情報を表示しています。通常取引のみの対象銘柄は参考計算候補にできます。円建ての外部入出庫は銘柄選択後に確認入力できます。一意に照合できる内部移管は確認入力できます。円建ての分割・併合は専用確認へ進めます。端数精算や移管との混在は別途確認が必要です。NISA・未対応外貨商品も対象外です。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)});
         var list=Grid(p.Securities,("銘柄コード","Code"),("銘柄名","Name"),("取引件数","TradeCount"),("期首数量","Opening"),("期末数量","Closing"));
         list.SelectionMode=DataGridSelectionMode.Single;
         panel.Children.Add(new TextBlock{Text="銘柄を選択すると明細を絞り込めます。",Margin=new Thickness(0,0,0,6)});
