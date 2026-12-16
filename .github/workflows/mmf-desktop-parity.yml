@@ -6,9 +6,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: mmf-excel-smoke
-  cancel-in-progress: false
+# Only the actual Excel job needs the shared trusted-runner lock.
+# Hosted fixture generation must remain available while Excel is offline.
 jobs:
   fixture:
     runs-on: windows-latest
@@ -46,6 +45,9 @@ jobs:
           retention-days: 7
   excel:
     needs: fixture
+    concurrency:
+      group: mmf-excel-smoke
+      cancel-in-progress: false
     if: github.ref == 'refs/heads/feature/csharp-desktop-20261211' && vars.MMF_EXCEL_RUNNER_ENABLED == 'true'
     runs-on: [self-hosted, Windows, mmf-excel]
     timeout-minutes: 10
