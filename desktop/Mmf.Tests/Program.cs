@@ -34,9 +34,9 @@ try {
         var ws=wb.AddWorksheet("SyntheticUSD"); ws.Cell("A2").Value="synthetic｜USD｜fixture";
         string[] headers=["約定日","取引区分","買付数量","買付単価","売付数量","外貨約定額","円貨約定額","受渡日","原本の金額欄","備考","出典PDF","PDF頁"];
         for(int i=0;i<headers.Length;i++) ws.Cell(5,i+1).Value=headers[i];
-        ws.Cell("A6").Value=new DateTime(2025,1,6); ws.Cell("B6").Value="買付"; ws.Cell("C6").Value=100; ws.Cell("F6").Value=100;
+        ws.Cell("A6").Value=new DateTime(2025,1,6); ws.Cell("B6").Value="買付"; ws.Cell("C6").Value=100; ws.Cell("F6").Value=123.44999999999999d;
         ws.Cell("J6").Value="一般口座（特定対象記載なし）／利金・分配金等からの振替";
-        ws.Cell("A7").Value=new DateTime(2025,1,7); ws.Cell("B7").Value="売付"; ws.Cell("E7").Value=10; ws.Cell("F7").Value=10; ws.Cell("J7").Value="特定口座";
+        ws.Cell("A7").Value=new DateTime(2025,1,7); ws.Cell("B7").Value="売付"; ws.Cell("E7").Value=10; ws.Cell("F7").Value=12.36d; ws.Cell("J7").Value="特定口座";
         ws.Cell("A8").Value=new DateTime(2025,1,8); ws.Cell("B8").Value="移管";
         ws.Cell("A9").FormulaA1="1+1";
         wb.SaveAs(path);
@@ -45,6 +45,7 @@ try {
     var p=LedgerReader.Read(path);
     Check(p.Trades.Count==2 && p.Issues.Count==2,"read legacy and reject unsupported");
     Check(p.Trades[0].Account==Account.General && p.Trades[1].Account==Account.Specific && p.Trades[0].Yen==null,"account and blank yen");
+    Check(decimal.Round(p.Trades[0].ForeignAmount,2)==123.45m && decimal.Round(p.Trades[1].ForeignAmount,2)==12.36m && decimal.Round(p.Trades[1].ForeignAmount,2)!=12.35m,"legacy Excel numeric representation does not imply a cent mismatch");
     Check(before.SequenceEqual(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))),"source unchanged");
 } finally { File.Delete(path); }
 
@@ -216,6 +217,11 @@ try
     Check(p.Issues.Count==0 && p.Native?.Securities.Count==2 && p.Native.Rows.Count==2 && p.Native.Holdings.Count==4 && p.Trades.Count==0,"native catalog including zero trades and no tax inference");
     Check(p.Native!.Rows[1].TradeDate==null && p.Native.Rows[1].SettlementDate==new DateOnly(2025,1,9) && p.Native.Rows[1].Account=="NISA" && p.Native.Rows[0].Currency=="JPY","native preserves dates and account");
     Check(p.Native!.CheckComplete && p.Native.Checks.Count==2 && p.Native.Checks.All(x=>x.Matches),"native independent settlement reconciliation");
+    tx.Cell(5,10).Value=123.44999999999999d;
+    Check(decimal.Round(NativeLedger.Read(book).Native!.Rows[0].ForeignAmount!.Value,2)==123.45m,"native Excel numeric representation preserves cents");
+    tx.Cell(5,10).Value=123.46d;
+    Check(decimal.Round(NativeLedger.Read(book).Native!.Rows[0].ForeignAmount!.Value,2)==123.46m,"native Excel genuine cent difference preserved");
+    tx.Cell(5,10).Clear(XLClearOptions.Contents);
     check.Cell(6,4).Value="2";
     Check(NativeLedger.Read(book).Native?.CheckComplete==false,"native reported delta mismatch");
     check.Cell(6,4).Value="1";
