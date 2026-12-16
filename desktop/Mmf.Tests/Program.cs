@@ -355,23 +355,23 @@ var assessment=NativeCalculation.Assess(candidatePreview);
 Check(assessment[0].Eligible && !assessment[1].Eligible,"native candidate segregates whole unsupported security");
 Reject(()=>NativeCalculation.Prepare(candidatePreview,["X","Y"],true),"native special security never partially converted");
 Reject(()=>NativeCalculation.Prepare(candidatePreview,["X"],false),"native amount confirmation required");
-var zeroStart=new DateOnly(2023,6,30);var zeroEnd=new DateOnly(2026,9,30);
-var zeroNative=new NativePreview([new("Z","Synthetic holding","Z",0,100,100)],[],
-    [new(zeroStart,"Z","Synthetic holding",100,"100","","","synthetic.pdf","1"),new(zeroEnd,"Z","Synthetic holding",100,"100","","","synthetic.pdf","2")])
-    {CheckComplete=true,Checks=[new(zeroEnd,"Z",100,0,100,100,0,100)]};
-var holdingPreview=NativeCalculation.PrepareHolding(zeroNative,"Z","JPY",true);
-var holdingKey=Scope.Keys(holdingPreview).Single();
-var holdingSelection=Scope.Select(holdingPreview,zeroStart.AddDays(1),zeroEnd,[holdingKey]);
-var holdingOpenings=new Dictionary<AccountKey,Opening>{{new(holdingKey,Account.General),new(40,8000,8000)},{new(holdingKey,Account.Specific),new(60,9000,9000)}};
-var holdingSnapshot=WorkSnapshot.Capture("synthetic-holding",holdingPreview,holdingSelection,holdingOpenings,[],new Dictionary<(string,int),FxOverride>())
-    .WithBasis(new(holdingKey,Account.General),new(BasisProfile.GeneralShares,1,0),true);
-Check(holdingSnapshot.Replay().Details.Count==0&&holdingSnapshot.Result.Accounts[0].Quantity==40&&holdingSnapshot.BasisComparisons.Single().ClosingUnit==200&&WorkStore.VerifyMemoryRoundTrip(holdingSnapshot),"initial zero-trade holding preserves general basis through SQLite");
-Reject(()=>NativeCalculation.PrepareHolding(zeroNative,"Z","JPY",false),"initial zero-trade currency confirmation required");
-Reject(()=>NativeCalculation.PrepareHolding(zeroNative,"Z","USD",true),"initial zero-trade unsupported currency rejected");
-Reject(()=>NativeCalculation.PrepareHolding(zeroNative with {Holdings=[zeroNative.Holdings[0]]},"Z","JPY",true),"initial zero-trade boundary missing rejected");
-Reject(()=>NativeCalculation.PrepareHolding(zeroNative with {Checks=[]},"Z","JPY",true),"initial zero-trade missing checkpoint rejected");
-Reject(()=>Scope.Select(holdingPreview,zeroStart.AddDays(2),zeroEnd,[holdingKey]),"initial zero-trade period cannot be projected");
-Reject(()=>NativeCalculation.Verify(holdingPreview with {NativeEvidence=holdingPreview.NativeEvidence! with {StandaloneNoTrade=false}}),"initial zero-trade replay rejects modified mode");
+var initialZeroStart=new DateOnly(2023,6,30);var initialZeroEnd=new DateOnly(2026,9,30);
+var initialZeroNative=new NativePreview([new("Z","Synthetic holding","Z",0,100,100)],[],
+    [new(initialZeroStart,"Z","Synthetic holding",100,"100","","","synthetic.pdf","1"),new(initialZeroEnd,"Z","Synthetic holding",100,"100","","","synthetic.pdf","2")])
+    {CheckComplete=true,Checks=[new(initialZeroEnd,"Z",100,0,100,100,0,100)]};
+var initialHoldingPreview=NativeCalculation.PrepareHolding(initialZeroNative,"Z","JPY",true);
+var initialHoldingKey=Scope.Keys(initialHoldingPreview).Single();
+var initialHoldingSelection=Scope.Select(initialHoldingPreview,initialZeroStart.AddDays(1),initialZeroEnd,[initialHoldingKey]);
+var initialHoldingOpenings=new Dictionary<AccountKey,Opening>{{new(initialHoldingKey,Account.General),new(40,8000,8000)},{new(initialHoldingKey,Account.Specific),new(60,9000,9000)}};
+var initialHoldingSnapshot=WorkSnapshot.Capture("synthetic-holding",initialHoldingPreview,initialHoldingSelection,initialHoldingOpenings,[],new Dictionary<(string,int),FxOverride>())
+    .WithBasis(new(initialHoldingKey,Account.General),new(BasisProfile.GeneralShares,1,0),true);
+Check(initialHoldingSnapshot.Replay().Details.Count==0&&initialHoldingSnapshot.Result.Accounts[0].Quantity==40&&initialHoldingSnapshot.BasisComparisons.Single().ClosingUnit==200&&WorkStore.VerifyMemoryRoundTrip(initialHoldingSnapshot),"initial zero-trade holding preserves general basis through SQLite");
+Reject(()=>NativeCalculation.PrepareHolding(initialZeroNative,"Z","JPY",false),"initial zero-trade currency confirmation required");
+Reject(()=>NativeCalculation.PrepareHolding(initialZeroNative,"Z","USD",true),"initial zero-trade unsupported currency rejected");
+Reject(()=>NativeCalculation.PrepareHolding(initialZeroNative with {Holdings=[initialZeroNative.Holdings[0]]},"Z","JPY",true),"initial zero-trade boundary missing rejected");
+Reject(()=>NativeCalculation.PrepareHolding(initialZeroNative with {Checks=[]},"Z","JPY",true),"initial zero-trade missing checkpoint rejected");
+Reject(()=>Scope.Select(initialHoldingPreview,initialZeroStart.AddDays(2),initialZeroEnd,[initialHoldingKey]),"initial zero-trade period cannot be projected");
+Reject(()=>NativeCalculation.Verify(initialHoldingPreview with {NativeEvidence=initialHoldingPreview.NativeEvidence! with {StandaloneNoTrade=false}}),"initial zero-trade replay rejects modified mode");
 var candidate=NativeCalculation.Prepare(candidatePreview,["X"],true);
 var candidateKey=new SecurityKey("Synthetic fund [X]","JPY");
 var candidateSelection=Scope.Select(candidate,new(2025,1,6),new(2025,2,3),[candidateKey]);
