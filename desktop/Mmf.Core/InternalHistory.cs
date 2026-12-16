@@ -5,6 +5,7 @@ namespace Mmf.Core;
 public record InternalBasis(int OutRow,int InRow,DateOnly Date,decimal ForeignCost,decimal YenCost,string BasisEvidence);
 public record InternalGroupBasis(int[] OutRows,int[] InRows,DateOnly Date,decimal ForeignCost,decimal YenCost,string BasisEvidence);
 public record InternalRateOverride(int Row,FxType Type,decimal? Specified,string Evidence);
+public record CorporateActionBasis(DateOnly Date,int[] Rows,decimal Numerator,decimal Denominator,decimal GeneralAfter,decimal SpecificAfter,string RatioEvidence);
 public record InternalFxResult(ExternalHistoryResult History,IReadOnlyList<FxResolution> Rates);
 public static class InternalHistory
 {
@@ -28,7 +29,7 @@ public static class InternalHistory
         IEnumerable<InternalBasis> confirmedPairs,bool confirmed)=>
         RunWithFx(p,code,general,specific,confirmedPairs,confirmed,new FxTable([])).History;
     public static InternalFxResult RunWithFx(NativePreview p,string code,Opening general,Opening specific,
-        IEnumerable<InternalBasis> confirmedPairs,bool confirmed,FxTable table,IEnumerable<InternalRateOverride>? overrides=null,IEnumerable<InternalGroupBasis>? confirmedGroups=null,IEnumerable<ExternalBasis>? confirmedExternal=null)
+        IEnumerable<InternalBasis> confirmedPairs,bool confirmed,FxTable table,IEnumerable<InternalRateOverride>? overrides=null,IEnumerable<InternalGroupBasis>? confirmedGroups=null,IEnumerable<ExternalBasis>? confirmedExternal=null,IEnumerable<CorporateActionBasis>? confirmedCorporateActions=null)
     {
         void Need(bool ok,string message){if(!ok)throw new InvalidDataException(message);}
         Need(confirmed&&p.CheckComplete&&p.CheckIssues.Count==0&&p.Checks.All(x=>x.Matches),
@@ -50,15 +51,18 @@ public static class InternalHistory
         var candidates=TransferReviewService.Assess(p).Pairs.Where(x=>x.Code==code).ToArray();
         var input=confirmedPairs.ToArray();
         var groups=(confirmedGroups??[]).ToArray();var external=(confirmedExternal??[]).ToArray();
+        var corporate=(confirmedCorporateActions??[]).ToArray();
+        Need(corporate.All(x=>x.Rows!=null&&x.Rows.Length>0)&&corporate.Select(x=>x.Date).Distinct().Count()==corporate.Length,"分割・併合の原本行と効力日を確認してください。");
         Need(groups.All(x=>x.OutRows!=null&&x.InRows!=null&&x.OutRows.Length>0&&x.InRows.Length>0),"手動移管の原本行を確認してください。");
-        var consumed=input.SelectMany(x=>new[]{x.OutRow,x.InRow}).Concat(groups.SelectMany(x=>x.OutRows.Concat(x.InRows))).Concat(external.Select(x=>x.Row)).ToArray();
+        var consumed=input.SelectMany(x=>new[]{x.OutRow,x.InRow}).Concat(groups.SelectMany(x=>x.OutRows.Concat(x.InRows))).Concat(external.Select(x=>x.Row)).Concat(corporate.SelectMany(x=>x.Rows)).ToArray();
         Need(legs.Count>0&&consumed.Length==consumed.Distinct().Count()&&legs.SetEquals(consumed)&&
-            (groups.Length>0||candidates.Length==input.Length)&&input.Length+groups.Length>0,"すべての入出庫を重複なく内部・外部移管として確認してください。");
+            (groups.Length>0||candidates.Length==input.Length)&&input.Length+groups.Length+corporate.Length>0,"すべての入出庫・分割併合を重複なく確認してください。");
         // A manually aggregated transfer is an atomic event. Do not assume
         // ordering if its raw row interval interleaves with another transfer.
         var spans=input.Select(x=>(x.Date,First:Math.Min(x.OutRow,x.InRow),Last:Math.Max(x.OutRow,x.InRow),Manual:false))
             .Concat(groups.Select(x=>(x.Date,First:x.OutRows.Concat(x.InRows).Min(),Last:x.OutRows.Concat(x.InRows).Max(),Manual:true)))
-            .Concat(external.Select(x=>(x.Date,First:x.Row,Last:x.Row,Manual:true))).ToArray();
+            .Concat(external.Select(x=>(x.Date,First:x.Row,Last:x.Row,Manual:true)))
+            .Concat(corporate.Select(x=>(x.Date,First:x.Rows.Min(),Last:x.Rows.Max(),Manual:true))).ToArray();
         for(int a=0;a<spans.Length;a++)for(int b=a+1;b<spans.Length;b++)
             if((spans[a].Manual||spans[b].Manual)&&spans[a].Date==spans[b].Date&&spans[a].First<=spans[b].Last&&spans[b].First<=spans[a].Last)
                 throw new InvalidDataException("同日移管の原本行順序が交錯しています。移管順序を別途確認してください。");
@@ -106,7 +110,23 @@ public static class InternalHistory
             rates.Add(resolved);
             events.Add(new OrdinaryEvent(day,t.Row,evidence,trade with {Yen=resolved.Yen}));
         }
-        Need(events.Count+consumed.Length-input.Length-groups.Length-external.Length==rows.Length,"未処理明細があります。");
+        // Resolve each corporate action using the balance immediately before its
+        // effective date. Replay disjoint intervening segments; the complete
+        // final replay below independently checks global ordering and evidence.
+        var ordered=events.OrderBy(x=>x.Date).ThenBy(x=>x.Sequence).ToArray();
+        int next=0;var priorGeneral=general;var priorSpecific=specific;
+        foreach(var action in corporate.OrderBy(x=>x.Date))
+        {
+            int first=next;
+            while(next<ordered.Length&&ordered[next].Date<action.Date)next++;
+            var preceding=SpecialCalculation.Run(key,priorGeneral,priorSpecific,ordered.Skip(first).Take(next-first));
+            var split=CorporateActionReview.Confirm(p,code,action.Date,action.Rows,preceding.General,preceding.Specific,
+                action.Numerator,action.Denominator,action.GeneralAfter,action.SpecificAfter,action.RatioEvidence,confirmed);
+            events.Add(split);
+            priorGeneral=preceding.General with {Quantity=split.GeneralAfter};
+            priorSpecific=preceding.Specific with {Quantity=split.SpecificAfter};
+        }
+        Need(events.Count+consumed.Length-input.Length-groups.Length-external.Length-corporate.Length==rows.Length,"未処理明細があります。");
         // Independently reconcile every settlement checkpoint against raw rows,
         // not the tax/contract-date cost calculation.
         var checkpoints=p.Checks.Where(x=>x.Code==code).OrderBy(x=>x.Date).ToArray();

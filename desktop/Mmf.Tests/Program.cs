@@ -417,6 +417,22 @@ var consolidationSource=splitSource with {Securities=[new("X","Synthetic fund","
 var sourceConsolidation=CorporateActionReview.Confirm(consolidationSource,"X",transferDate,[100,101],g0,s0,1,2,10,50,"synthetic consolidation notice",true);
 Check(SpecialCalculation.Run(new("Synthetic fund","JPY"),g0,s0,[sourceConsolidation]).General==new Opening(10,2000,2000),"original linked consolidation preserves cost");
 Reject(()=>CorporateActionReview.Confirm(splitSource with {Rows=[splitSource.Rows[0] with {YenAmount=1},splitSource.Rows[1]]},"X",transferDate,[100,101],g0,s0,2,1,40,200,"synthetic ratio notice",true),"corporate action cash settlement blocked");
+var actionBasis=new CorporateActionBasis(transferDate,[100,101],2,1,40,200,"synthetic ratio notice");
+var historyStart=transferDate.AddDays(-3);var historyEnd=transferDate.AddDays(3);
+var historySplit=splitSource with {
+    Securities=[new("X","Synthetic fund","X",4,120,250)],
+    Holdings=[new(historyStart,"X","Synthetic fund",120,"120","","","",""),new(historyEnd,"X","Synthetic fund",250,"250","","","","")],
+    Checks=[new(historyEnd,"X",120,130,250,120,130,250)],
+    Rows=[outLeg with {Row=99,Account="一般口座",Kind="買",Buy=10,Sell=null,YenAmount=1000,TradeDate=transferDate.AddDays(-2),SettlementDate=transferDate.AddDays(-1)},
+        splitSource.Rows[0],splitSource.Rows[1] with {Buy=30},
+        inLeg with {Row=102,Kind="売",Buy=null,Sell=10,YenAmount=700,TradeDate=transferDate.AddDays(1),SettlementDate=transferDate.AddDays(2)}]};
+var historyBasis=actionBasis with {GeneralAfter=60};
+var combinedSplit=InternalHistory.RunWithFx(historySplit,"X",g0,s0,[],true,new FxTable([]),confirmedCorporateActions:[historyBasis]).History.Result;
+Check(combinedSplit.Details.Count==3&&combinedSplit.Details[1].Event is SplitEvent&&combinedSplit.Details[1].General==new Opening(60,3000,3000)&&combinedSplit.General==new Opening(50,2500,2500)&&combinedSplit.Specific==new Opening(200,12000,12000)&&combinedSplit.Details[2].SaleCost==500&&combinedSplit.Details[2].Gain==200,"corporate history buy split sell preserves basis and sale gain");
+Reject(()=>InternalHistory.RunWithFx(historySplit,"X",g0,s0,[],true,new FxTable([])),"corporate history cannot skip split");
+Reject(()=>InternalHistory.RunWithFx(historySplit,"X",g0,s0,[],true,new FxTable([]),confirmedCorporateActions:[historyBasis with {GeneralAfter=40}]),"corporate history uses actual preceding balance");
+Reject(()=>InternalHistory.RunWithFx(historySplit,"X",g0,s0,[],true,new FxTable([]),confirmedCorporateActions:[historyBasis,historyBasis]),"corporate history rejects duplicate event");
+Reject(()=>InternalHistory.RunWithFx(historySplit with {Checks=[new(historyEnd,"X",120,129,249,120,129,249)]},"X",g0,s0,[],true,new FxTable([]),confirmedCorporateActions:[historyBasis]),"corporate history independently checks raw checkpoint delta");
 var reviewed=TransferReviewService.Assess(transferFixture);
 Check(reviewed.Pairs.Count==1 && reviewed.Legs.All(x=>x.Status=="候補あり・未確定"),"transfer unique candidate remains unconfirmed");
 var corporateFixture=transferFixture with {Rows=[outLeg with {Note="合成 株式併合"},inLeg with {OriginalAmount="合成 株式分割追加発行"}]};
