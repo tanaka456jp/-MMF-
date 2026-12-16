@@ -45,7 +45,9 @@ public static class TransferReviewService
     static Account? ParseAccount(string a)=>a switch {"一般口座"=>Account.General,"特定口座"=>Account.Specific,_=>null};
     static bool IsLeg(NativeTrade t)=>t.Kind is "お預り" or "お引出し";
     static decimal? Quantity(NativeTrade t)=>t.Kind=="お預り"?t.Buy:t.Sell;
-    static bool Valid(NativeTrade t)=>IsLeg(t) && !string.IsNullOrWhiteSpace(t.Code) && t.Row>0 &&
+    // Corporate actions are quantity changes, not evidence of a custody transfer.
+    static bool CorporateAction(NativeTrade t)=>new[]{"分割","併合"}.Any(word=>t.Note.Contains(word,StringComparison.Ordinal)||t.OriginalAmount.Contains(word,StringComparison.Ordinal));
+    static bool Valid(NativeTrade t)=>IsLeg(t) && !CorporateAction(t) && !string.IsNullOrWhiteSpace(t.Code) && t.Row>0 &&
         ParseAccount(t.Account)!=null && t.SettlementDate.HasValue &&
         (t.Currency=="JPY" || MurcAnnual.SupportedCurrencies.Contains(t.Currency)) &&
         Quantity(t)>0 && (t.Kind=="お預り"?(t.Sell??0)==0:(t.Buy??0)==0) &&
@@ -156,7 +158,7 @@ public static class TransferReviewService
                 statuses[t.Row]="外部候補・複数明細要確認";
         }
         if(limited)foreach(var t in valid)statuses[t.Row]="候補探索上限・要確認";
-        return new(safePairs,legs.Select(t=>new TransferReviewRow(t,duplicateRows.Contains(t.Row)?"行識別重複":!Valid(t)?"数量・口座・日付・金額・出典を確認":statuses.GetValueOrDefault(t.Row,"未照合"))).ToArray())
+        return new(safePairs,legs.Select(t=>new TransferReviewRow(t,duplicateRows.Contains(t.Row)?"行識別重複":CorporateAction(t)?"分割・併合の数量異動・移管対象外":!Valid(t)?"数量・口座・日付・金額・出典を確認":statuses.GetValueOrDefault(t.Row,"未照合"))).ToArray())
             {Groups=suggestions.ToArray(),GroupSearchLimited=limited};
     }
     public static bool ExternalEligible(TransferReviewRow row)=>row.Status is "反対口座の対応明細なし" or "外部候補・複数明細要確認";

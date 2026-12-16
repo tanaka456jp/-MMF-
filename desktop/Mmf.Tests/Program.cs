@@ -407,6 +407,12 @@ var inLeg=new NativeTrade("X","Synthetic fund","一般口座","JPY",null,transfe
 var transferFixture=candidatePreview with {Rows=[outLeg,inLeg]};
 var reviewed=TransferReviewService.Assess(transferFixture);
 Check(reviewed.Pairs.Count==1 && reviewed.Legs.All(x=>x.Status=="候補あり・未確定"),"transfer unique candidate remains unconfirmed");
+var corporateFixture=transferFixture with {Rows=[outLeg with {Note="合成 株式併合"},inLeg with {OriginalAmount="合成 株式分割追加発行"}]};
+var corporateReview=TransferReviewService.Assess(corporateFixture);
+Check(corporateReview.Pairs.Count==0&&corporateReview.Groups.Count==0&&corporateReview.Legs.Count==2&&corporateReview.Legs.All(x=>x.Status=="分割・併合の数量異動・移管対象外"&&!TransferReviewService.ExternalEligible(x)),"corporate action legs retained but excluded from transfer candidates");
+Reject(()=>TransferReviewService.ConfirmExternal(corporateFixture with {Rows=[corporateFixture.Rows[1]]},101,transferDate,101,4800,4800,"basis","counterparty",true),"corporate action cannot be confirmed external");
+Reject(()=>TransferReviewService.ConfirmGroup(corporateFixture,[100],[101],transferDate,4800,4800,"basis",true),"corporate action cannot be manually grouped as transfer");
+Reject(()=>TransferReviewService.Confirm(corporateFixture,100,101,transferDate,1,4800,4800,"basis",true),"corporate action cannot be confirmed internal");
 var splitIn=transferFixture with {Rows=[outLeg,inLeg with {Buy=15},inLeg with {Row=102,Buy=25}]};
 var splitReview=TransferReviewService.Assess(splitIn);
 Check(splitReview.Pairs.Count==0&&splitReview.Groups.Count==1&&splitReview.Groups[0].Quantity==40&&splitReview.Groups[0].OutRows=="100"&&splitReview.Groups[0].InRows=="101, 102","transfer one to many exact quantity");
