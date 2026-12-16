@@ -164,10 +164,11 @@ public static class ReferenceReports
         var calculation=snapshot.Replay();var result=calculation.History;
         var g=result.Result.General;var s=result.Result.Specific;
         var mixed=snapshot.ExternalBases.Length>0;
+        var corporate=snapshot.CorporateActions.Length>0;
         string[] Line(string label,decimal? a,decimal? b)=>[label,N(a),N(b)];
         decimal Gain(Account account)=>result.Result.Details.Where(x=>x.Event is OrdinaryEvent e&&e.Trade.Account==account).Sum(x=>x.Gain??0);
         decimal Sold(Account account)=>result.Result.Details.Where(x=>x.Event is OrdinaryEvent e&&e.Trade.Account==account).Sum(x=>x.SaleCost??0);
-        var pages=new List<ReportPage>{new(mixed?"内部・外部移管・口座別まとめ表":"内部移管・口座別まとめ表",result.Key.Name,result.Key.Currency,"確認済み簿価引継ぎ・口座合算単価なし",
+        var pages=new List<ReportPage>{new(corporate?"分割・併合を含む口座別まとめ表":mixed?"内部・外部移管・口座別まとめ表":"内部移管・口座別まとめ表",result.Key.Name,result.Key.Currency,"確認済み簿価引継ぎ・口座合算単価なし",
             ["項目","一般口座","特定口座"],[
                 Line("期首数量",snapshot.General.Quantity,snapshot.Specific.Quantity),
                 Line("期首外貨取得費",snapshot.General.ForeignCost,snapshot.Specific.ForeignCost),
@@ -180,7 +181,7 @@ public static class ReferenceReports
         var headers=new[]{"取引日・口座","取引・為替","残高・参考損益","原本・確認根拠"};
         var widths=ColumnWidths(headers.Length);
         var period=Period(result.Start,result.End);
-        string mode=mixed?"内部・外部移管を含む丸め前参考計算":"内部移管を含む丸め前参考計算", scope="一般・特定口座の同時残高", heading=mixed?"内部・外部移管・取引明細":"内部移管・取引明細";
+        string mode=corporate?"分割・併合を含む丸め前参考計算":mixed?"内部・外部移管を含む丸め前参考計算":"内部移管を含む丸め前参考計算", scope="一般・特定口座の同時残高", heading=corporate?"特殊取引・取引明細":mixed?"内部・外部移管・取引明細":"内部移管・取引明細";
         // Shared conservative page budget; no truncation of evidence.
         var chrome=TextHeight(ReportBook.Warning+" | "+heading,widths.Sum(),15,30)
             +TextHeight("顧客："+snapshot.CustomerCode+" / "+period,widths.Sum(),11,34)
@@ -216,6 +217,12 @@ public static class ReferenceReports
                 label=o.Trade.KindName+" / "+o.Trade.AccountName;
                 amount="数量 "+N(o.Trade.Quantity)+"\\n外貨 "+N(o.Trade.ForeignAmount)+"\\n円貨 "+N(fx.Yen)+"\\n"+fx.Type+" "+N(fx.Rate)+"\\n"+fx.Source;
                 evidence=o.Evidence;
+            }
+            else if(e is SplitEvent split)
+            {
+                label=split.Numerator>split.Denominator?"株式分割":"株式併合";
+                amount="比率 "+N(split.Numerator)+" : "+N(split.Denominator)+"\n取得費総額維持・譲渡損益なし";
+                evidence=split.Evidence;
             }
             else throw new InvalidDataException("未対応の内部移管帳票イベントです。");
             string[] row=[Day(e.Date)+"\\n"+label+"\\n行 "+e.Sequence,amount,

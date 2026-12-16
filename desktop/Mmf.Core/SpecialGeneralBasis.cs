@@ -87,6 +87,13 @@ public static class SpecialGeneralBasis
                 if(tExternal.Account==Account.General)
                 {var sign=tExternal.Incoming?1:-1;q+=sign*tExternal.Quantity;y+=sign*tExternal.YenCost;}
             }
+            else if(e is SplitEvent split)
+            {
+                kind=split.Numerator>split.Denominator?"株式分割":"株式併合";
+                // Preserve the separate rounded comparison cost, not the reference engine cost.
+                Need(history.Key.Currency=="JPY"&&q*split.Numerator==split.GeneralAfter*split.Denominator,"一般口座の分割・併合比率が一致しません。");
+                q=split.GeneralAfter;
+            }
             else throw new InvalidDataException("商品別比較の未対応イベントです。");
             Need(receipt>=priorReceipt&&receipt<=history.End,"約定・受渡順が交錯しています。年度比較を確定できません。");
             priorReceipt=receipt;

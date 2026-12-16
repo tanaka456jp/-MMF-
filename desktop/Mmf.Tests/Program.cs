@@ -433,6 +433,14 @@ Reject(()=>InternalHistory.RunWithFx(historySplit,"X",g0,s0,[],true,new FxTable(
 Reject(()=>InternalHistory.RunWithFx(historySplit,"X",g0,s0,[],true,new FxTable([]),confirmedCorporateActions:[historyBasis with {GeneralAfter=40}]),"corporate history uses actual preceding balance");
 Reject(()=>InternalHistory.RunWithFx(historySplit,"X",g0,s0,[],true,new FxTable([]),confirmedCorporateActions:[historyBasis,historyBasis]),"corporate history rejects duplicate event");
 Reject(()=>InternalHistory.RunWithFx(historySplit with {Checks=[new(historyEnd,"X",120,129,249,120,129,249)]},"X",g0,s0,[],true,new FxTable([]),confirmedCorporateActions:[historyBasis]),"corporate history independently checks raw checkpoint delta");
+var splitSnapshot=InternalSnapshot.Capture("synthetic-corporate",historySplit,"X",g0,s0,[],[],true,corporateActions:[historyBasis]);
+Check(splitSnapshot.Version==6&&splitSnapshot.Replay().History.Result.General==new Opening(50,2500,2500),"corporate snapshot replays confirmed ratio");
+var splitCompared=splitSnapshot.WithGeneralComparison(new BasisRule(BasisProfile.GeneralShares,1,0));
+Check(splitCompared.Version==7&&splitCompared.GeneralComparison!.ClosingUnit==50&&splitCompared.GeneralComparison.YenCost==2500&&splitCompared.GeneralComparison.Rows[1].YenCost==3000&&splitCompared.GeneralComparison.Rows[2].Gain==200,"corporate general comparison preserves distinct rounded cost");
+Reject(()=>(splitSnapshot with {CorporateActions=[]}).Replay(),"corporate snapshot missing confirmation rejected");
+Reject(()=>(splitSnapshot with {Version=5}).Replay(),"corporate snapshot legacy version rejected");
+Reject(()=>(splitSnapshot with {CorporateActions=[historyBasis with {Numerator=3}]}).Replay(),"corporate snapshot modified ratio rejected");
+Check(ReferenceReports.BuildInternal(splitCompared).Pages.SelectMany(p=>p.Rows).SelectMany(r=>r).Any(v=>v.Contains("株式分割")),"corporate report retains event label");
 var reviewed=TransferReviewService.Assess(transferFixture);
 Check(reviewed.Pairs.Count==1 && reviewed.Legs.All(x=>x.Status=="候補あり・未確定"),"transfer unique candidate remains unconfirmed");
 var corporateFixture=transferFixture with {Rows=[outLeg with {Note="合成 株式併合"},inLeg with {OriginalAmount="合成 株式分割追加発行"}]};
@@ -688,6 +696,10 @@ try
     var extManualLoaded=new WorkStore(Path.Combine(externalStoreDir,"fx-fixture.sqlite")).LoadExternal(extManualSaved.Id,"synthetic-external-manual");
     Check(extManualLoaded.Overrides.SequenceEqual(extManualSnapshot.Overrides)&&extManualLoaded.Rates.SequenceEqual(extManualSnapshot.Rates)&&extManualLoaded.Replay().Result.Details[1].Gain==452.5m,"external manual SQLite replay");
     var mixedStore=new WorkStore(Path.Combine(externalStoreDir,"mixed-fixture.sqlite"));
+    var corporateSaved=mixedStore.SaveInternal(splitCompared);
+    var corporateLoaded=mixedStore.LoadInternal(corporateSaved.Id,"synthetic-corporate");
+    Check(corporateLoaded.Version==7&&corporateLoaded.CorporateActions.Single().Rows.SequenceEqual(historyBasis.Rows)&&corporateLoaded.GeneralComparison!.ClosingUnit==50&&corporateLoaded.Replay().History.Result.General.YenCost==2500,"corporate SQLite round trip and verified basis");
+    Reject(()=>mixedStore.LoadInternal(corporateSaved.Id,"other-customer"),"corporate SQLite customer isolation");
     var comparedSaved=mixedStore.SaveInternal(mixedCompared);
     var comparedLoaded=mixedStore.LoadInternal(comparedSaved.Id,"synthetic-mixed");
     Check(comparedLoaded.GeneralComparison!.Rows.SequenceEqual(mixedCompared.GeneralComparison!.Rows)&&comparedLoaded.GeneralComparison.Checkpoints.SequenceEqual(mixedCompared.GeneralComparison.Checkpoints),"mixed saved general comparison SQLite replay");
