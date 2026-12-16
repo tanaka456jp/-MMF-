@@ -730,6 +730,10 @@ public sealed class MainWindow : Window
         list.SelectionChanged+=(_,_)=>external.IsEnabled=list.SelectedItem is NativeSecurity s && p.CheckComplete && transferReview.Legs.Any(x=>x.Code==s.Code)&&transferReview.Legs.Where(x=>x.Code==s.Code).All(TransferReviewService.ExternalEligible) && p.Rows.Where(t=>t.Code==s.Code).Select(t=>t.Currency).Distinct().Count()==1 && p.Rows.Where(t=>t.Code==s.Code).All(t=>t.Currency=="JPY"||MurcAnnual.SupportedCurrencies.Contains(t.Currency));
         var bond=Action("選択銘柄の外国債券を確認する",()=>{if(list.SelectedItem is NativeSecurity s)BondInput(p,s.Code);});bond.IsEnabled=false;
         list.SelectionChanged+=(_,_)=>bond.IsEnabled=list.SelectedItem is NativeSecurity s && p.CheckComplete && !s.Name.Contains("MMF",StringComparison.OrdinalIgnoreCase) && p.Rows.Any(t=>t.Code==s.Code) && p.Rows.Where(t=>t.Code==s.Code).All(t=>MurcAnnual.SupportedCurrencies.Contains(t.Currency));
+        var corporate=Action("選択銘柄の株式分割・併合を確認する",()=>{if(list.SelectedItem is NativeSecurity s)InternalInput(p,s.Code,previousCorporate:[]);});corporate.IsEnabled=false;
+        list.SelectionChanged+=(_,_)=>corporate.IsEnabled=list.SelectedItem is NativeSecurity s&&p.CheckComplete&&p.CheckIssues.Count==0&&
+            transferReview.Legs.Any(x=>x.Code==s.Code&&x.Status=="分割・併合の数量異動・移管対象外")&&
+            transferReview.Legs.Where(x=>x.Code==s.Code).All(x=>x.Status=="分割・併合の数量異動・移管対象外"&&x.Settlement.HasValue)&&p.Rows.Where(x=>x.Code==s.Code).All(x=>x.Currency=="JPY");
         Action("別の台帳を選ぶ",Choose);Action("最初に戻る",Home);
     }
 
@@ -823,7 +827,7 @@ public sealed class MainWindow : Window
         };
     }
 
-    void InternalInput(NativePreview p,string code,Opening? previousGeneral=null,Opening? previousSpecific=null,IReadOnlyList<InternalBasis>? previous=null,IReadOnlyList<FxQuote>? previousQuotes=null,string? previousCustomer=null,IReadOnlyList<InternalRateOverride>? previousOverrides=null,IReadOnlyList<InternalGroupBasis>? previousGroups=null,IReadOnlyList<ExternalBasis>? previousExternal=null)
+    void InternalInput(NativePreview p,string code,Opening? previousGeneral=null,Opening? previousSpecific=null,IReadOnlyList<InternalBasis>? previous=null,IReadOnlyList<FxQuote>? previousQuotes=null,string? previousCustomer=null,IReadOnlyList<InternalRateOverride>? previousOverrides=null,IReadOnlyList<InternalGroupBasis>? previousGroups=null,IReadOnlyList<ExternalBasis>? previousExternal=null,IReadOnlyList<CorporateActionBasis>? previousCorporate=null)
     {
         var security=p.Securities.Single(x=>x.Code==code);
         var rows=p.Rows.Where(x=>x.Code==code).ToArray();
@@ -831,7 +835,8 @@ public sealed class MainWindow : Window
         var pairs=review.Pairs.Where(x=>x.Code==code).ToArray();
         var legs=review.Legs.Where(x=>x.Code==code).ToArray();
         bool jpy=rows.All(x=>x.Currency=="JPY");
-        Frame(4,"内部移管の取得費を確認する",security.Name+" / 全収録期間・参考計算。移管元と移管先の同一所有者・引継ぎの適否を資料で確認してください。外貨売買は原本円貨額を優先し、空欄の場合は確認済みの当日公表為替を使用します。移管取得費は自動算定しません。");
+        bool corporateMode=previousCorporate!=null;
+        Frame(4,corporateMode?"株式分割・併合を確認する":"内部移管の取得費を確認する",security.Name+" / 全収録期間・参考計算。移管元と移管先の同一所有者・引継ぎの適否を資料で確認してください。外貨売買は原本円貨額を優先し、空欄の場合は確認済みの当日公表為替を使用します。移管取得費は自動算定しません。");
         var panel=new StackPanel();content.Content=panel;
         panel.Children.Add(Grid(pairs,("移管日候補","Settlement"),("移管元","From"),("移管先","To"),("数量","Quantity"),("出庫行","OutRow"),("入庫行","InRow")));
         panel.Children.Add(Grid(rows,("原本行","Row"),("約定日","TradeDate"),("受渡日","SettlementDate"),("区分","Kind"),("口座","Account"),("外貨額","ForeignAmount"),("円貨額","YenAmount"),("出典","Source"),("頁","Page")));
@@ -874,8 +879,27 @@ public sealed class MainWindow : Window
             var counterparty=Field(panel,"外部保管先・同一所有者・引継適否の根拠資料",old?.CounterpartyEvidence??"");counterparty.Width=400;
             return (Leg:l,Yen:yen,Fx:fx,Basis:basis,Other:counterparty);
         }).ToArray();
-        var confirm=new CheckBox{Content=new TextBlock{Text="同一所有者・取得費引継ぎの適否、移管日、全明細の金額・手数料・取引順を根拠資料で確認しました",TextWrapping=TextWrapping.Wrap},Margin=new Thickness(0,12,0,0)};
+        var corporateFields=new List<(DateOnly Day,int[] Rows,TextBox Numerator,TextBox Denominator,TextBox General,TextBox Specific,TextBox Evidence)>();
+        if(corporateMode)
+        {
+            panel.Children.Add(new TextBlock{Text="分割・併合の比率は新株数：旧株数で入力。各口座の異動後数量を資料から確認してください。金銭による端数精算は対象外です。",TextWrapping=TextWrapping.Wrap});
+            foreach(var bucket in legs.Where(x=>x.Status=="分割・併合の数量異動・移管対象外"&&x.Settlement.HasValue).GroupBy(x=>x.Settlement!.Value).OrderBy(x=>x.Key))
+            {
+                var old=previousCorporate!.SingleOrDefault(x=>x.Date==bucket.Key);
+                panel.Children.Add(new TextBlock{Text=bucket.Key+" / 原本行 "+string.Join(", ",bucket.Select(x=>x.Row)),FontWeight=FontWeights.Bold,TextWrapping=TextWrapping.Wrap});
+                panel.Children.Add(Grid(bucket.ToArray(),("原本行","Row"),("口座","Account"),("区分","Kind"),("数量","Quantity"),("出典","Source"),("頁","Page")));
+                var fields=new WrapPanel();panel.Children.Add(fields);
+                var holder=new StackPanel{Orientation=Orientation.Horizontal};fields.Children.Add(holder);
+                var n=Field(holder,"新株数（比率）",F(old?.Numerator));var d=Field(holder,"旧株数（比率）",F(old?.Denominator));
+                var amounts=new StackPanel{Orientation=Orientation.Horizontal};fields.Children.Add(amounts);
+                var ga=Field(amounts,"一般口座 異動後数量",F(old?.GeneralAfter));var sa=Field(amounts,"特定口座 異動後数量",F(old?.SpecificAfter));
+                var evidence=Field(panel,"比率・効力日の根拠資料",old?.RatioEvidence??"");evidence.Width=400;
+                corporateFields.Add((bucket.Key,bucket.Select(x=>x.Row).Order().ToArray(),n,d,ga,sa,evidence));
+            }
+        }
+        var confirm=new CheckBox{Content=new TextBlock{Text=corporateMode?"分割比率・効力日・口座別数量・全取引金額と順序を根拠資料で確認しました":"同一所有者・取得費引継ぎの適否、移管日、全明細の金額・手数料・取引順を根拠資料で確認しました",TextWrapping=TextWrapping.Wrap},Margin=new Thickness(0,12,0,0)};
         panel.Children.Add(confirm);
+        foreach(var field in corporateFields.SelectMany(x=>new[]{x.Numerator,x.Denominator,x.General,x.Specific,x.Evidence}))field.TextChanged+=(_,_)=>confirm.IsChecked=false;
         var error=new TextBlock{Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap};panel.Children.Add(error);
         var groupFields=new List<(int[] Out,int[] In,DateOnly Day,TextBox Fx,TextBox Yen,TextBox Evidence,StackPanel Panel)>();
         if(manual)
@@ -1015,10 +1039,10 @@ public sealed class MainWindow : Window
                 await Load(folder.FolderName);
             };
         }
-        AddTransferSheetTools(panel,p,code,()=>inputs.Select(x=>new TransferSheetField(new("内部",[x.Pair.OutRow],[x.Pair.InRow],x.Pair.Settlement??throw new System.IO.InvalidDataException("移管日不明")),x.Fx,x.Yen,x.Evidence,null))
+        if(!corporateMode)AddTransferSheetTools(panel,p,code,()=>inputs.Select(x=>new TransferSheetField(new("内部",[x.Pair.OutRow],[x.Pair.InRow],x.Pair.Settlement??throw new System.IO.InvalidDataException("移管日不明")),x.Fx,x.Yen,x.Evidence,null))
             .Concat(groupFields.Select(x=>new TransferSheetField(new("手動",x.Out,x.In,x.Day),x.Fx,x.Yen,x.Evidence,null)))
             .Concat(externalFields.Select(x=>new TransferSheetField(new("外部",x.Leg.Kind=="お引出し"?[x.Leg.Row]:[],x.Leg.Kind=="お預り"?[x.Leg.Row]:[],x.Leg.Settlement??throw new System.IO.InvalidDataException("移管日不明")),x.Fx,x.Yen,x.Basis,x.Other))).ToArray(),confirm,error);
-        Action("確認済み内部移管を参考計算する",()=>{
+        Action(corporateMode?"確認済み株式分割・併合を参考計算する":"確認済み内部移管を参考計算する",()=>{
             try
             {
                 var general=new Opening(Num(g.Q),Num(g.Fx),Num(g.Y));var specific=new Opening(Num(s.Q),Num(s.Fx),Num(s.Y));
@@ -1028,21 +1052,22 @@ public sealed class MainWindow : Window
                 var choices=Choices();
                 var required=InternalHistory.RequiredYears(p,code,choices);
                 if(required.Any(y=>!quotes.Any(q=>q.Date.Year==y)))throw new System.IO.InvalidDataException("必要年の公表為替を取得してください。");
-                var result=InternalHistory.RunWithFx(p,code,general,specific,bases,confirm.IsChecked==true,new FxTable(quotes),choices,groups,ext);
-                InternalResults(result,p,code,general,specific,bases,quotes,previousCustomer,overrides:choices,groups:manual?groups:null,external:mixed?ext:null);
+                var corporate=corporateFields.Select(x=>new CorporateActionBasis(x.Day,x.Rows,Num(x.Numerator),Num(x.Denominator),Num(x.General),Num(x.Specific),x.Evidence.Text.Trim())).ToArray();
+                var result=InternalHistory.RunWithFx(p,code,general,specific,bases,confirm.IsChecked==true,new FxTable(quotes),choices,groups,ext,corporate);
+                InternalResults(result,p,code,general,specific,bases,quotes,previousCustomer,overrides:choices,groups:manual?groups:null,external:mixed?ext:null,corporate:corporateMode?corporate:null);
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException or ArgumentException){error.Text=ex.Message;}
-        },true).IsEnabled=p.CheckComplete&&(manual?legs.Length>0:pairs.Length>0&&legs.All(x=>x.Status=="候補あり・未確定"||(mixed&&TransferReviewService.ExternalEligible(x))));
+        },true).IsEnabled=p.CheckComplete&&(corporateMode?corporateFields.Count>0:manual?legs.Length>0:pairs.Length>0&&legs.All(x=>x.Status=="候補あり・未確定"||(mixed&&TransferReviewService.ExternalEligible(x))));
         Action("原本確認へ戻る",()=>NativeStep(p));Action("最初に戻る",Home);
     }
-    void InternalResults(InternalFxResult calculation,NativePreview p,string code,Opening general,Opening specific,IReadOnlyList<InternalBasis> bases,IReadOnlyList<FxQuote> quotes,string? existingCustomer=null,string? draftCustomer=null,IReadOnlyList<InternalRateOverride>? overrides=null,IReadOnlyList<InternalGroupBasis>? groups=null,IReadOnlyList<ExternalBasis>? external=null,SpecialGeneralComparison? storedComparison=null)
+    void InternalResults(InternalFxResult calculation,NativePreview p,string code,Opening general,Opening specific,IReadOnlyList<InternalBasis> bases,IReadOnlyList<FxQuote> quotes,string? existingCustomer=null,string? draftCustomer=null,IReadOnlyList<InternalRateOverride>? overrides=null,IReadOnlyList<InternalGroupBasis>? groups=null,IReadOnlyList<ExternalBasis>? external=null,SpecialGeneralComparison? storedComparison=null,IReadOnlyList<CorporateActionBasis>? corporate=null)
     {
         var result=calculation.History;
-        Frame(5,external?.Count>0?"内部・外部移管を含む参考計算結果":"内部移管を含む参考計算結果","申告不可 / "+result.Key.Name+" / "+result.Start+" ～ "+result.End+"。原本数量照合済み。顧客別保存・A4参考帳票に対応します。");
+        Frame(5,corporate?.Count>0?"株式分割・併合を含む参考計算結果":external?.Count>0?"内部・外部移管を含む参考計算結果":"内部移管を含む参考計算結果","申告不可 / "+result.Key.Name+" / "+result.Start+" ～ "+result.End+"。原本数量照合済み。顧客別保存・A4参考帳票に対応します。");
         var panel=new StackPanel();content.Content=panel;
         panel.Children.Add(Grid(new[]{new {Account="一般口座",result.Result.General.Quantity,result.Result.General.ForeignCost,result.Result.General.YenCost},new {Account="特定口座",result.Result.Specific.Quantity,result.Result.Specific.ForeignCost,result.Result.Specific.YenCost}},
             ("口座","Account"),("期末数量","Quantity"),("外貨取得費","ForeignCost"),("円貨取得費","YenCost")));
-        panel.Children.Add(Grid(result.Result.Details.Select(x=>new {x.Event.Date,x.Event.Sequence,Kind=x.Event is TransferEvent t?(t.From==Account.General?"一般 → 特定":"特定 → 一般"):x.Event is ExternalTransferEvent et?(et.Incoming?"外部入庫":"外部出庫"):((OrdinaryEvent)x.Event).Trade.KindName,General=x.General.Quantity,GeneralCost=x.General.YenCost,Specific=x.Specific.Quantity,SpecificCost=x.Specific.YenCost,x.SaleCost,x.Gain,x.Event.Evidence}).ToArray(),
+        panel.Children.Add(Grid(result.Result.Details.Select(x=>new {x.Event.Date,x.Event.Sequence,Kind=x.Event is TransferEvent t?(t.From==Account.General?"一般 → 特定":"特定 → 一般"):x.Event is ExternalTransferEvent et?(et.Incoming?"外部入庫":"外部出庫"):x.Event is SplitEvent split?(split.Numerator>split.Denominator?"株式分割":"株式併合"):((OrdinaryEvent)x.Event).Trade.KindName,General=x.General.Quantity,GeneralCost=x.General.YenCost,Specific=x.Specific.Quantity,SpecificCost=x.Specific.YenCost,x.SaleCost,x.Gain,x.Event.Evidence}).ToArray(),
             ("日付","Date"),("原本行","Sequence"),("区分","Kind"),("一般数量","General"),("一般簿価","GeneralCost"),("特定数量","Specific"),("特定簿価","SpecificCost"),("売却取得費","SaleCost"),("参考損益","Gain"),("根拠","Evidence")));
         if(calculation.Rates.Count>0)
         {
@@ -1056,7 +1081,7 @@ public sealed class MainWindow : Window
         if(storedComparison!=null)panel.Children.Add(new TextBlock{Text="保存済み一般口座比較単価（"+storedComparison.Rule.Quote+"数量単位）："+ReferenceReports.N(storedComparison.ClosingUnit)+" 円 / 参考値",TextWrapping=TextWrapping.Wrap});
         InternalSnapshot Capture(string name)
         {
-            var snapshot=InternalSnapshot.Capture(name,p,code,general,specific,bases,quotes,true,overrides,groups,external);
+            var snapshot=InternalSnapshot.Capture(name,p,code,general,specific,bases,quotes,true,overrides,groups,external,corporate);
             return storedComparison==null?snapshot:snapshot.WithGeneralComparison(storedComparison.Rule);
         }
         Action("顧客別に保存する",async ()=>{
@@ -1075,7 +1100,7 @@ public sealed class MainWindow : Window
             {
                 var draft=WorkSnapshot.Customer(customer.Text);
                 var snapshot=Capture(draft);
-                ReportPreview(ReferenceReports.BuildInternal(snapshot),()=>InternalResults(calculation,p,code,general,specific,bases,quotes,customer.IsReadOnly?draft:existingCustomer,draft,overrides,groups,external,storedComparison));
+                ReportPreview(ReferenceReports.BuildInternal(snapshot),()=>InternalResults(calculation,p,code,general,specific,bases,quotes,customer.IsReadOnly?draft:existingCustomer,draft,overrides,groups,external,storedComparison,corporate));
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException or ArgumentException){status.Text=ex.Message;}
         });
@@ -1085,13 +1110,13 @@ public sealed class MainWindow : Window
                 var draft=WorkSnapshot.Customer(customer.Text);
                 var snapshot=Capture(draft);
                 SpecialBasisScreen(result.Key,rule=>SpecialGeneralBasis.Calculate(snapshot,rule),rule=>ReferenceReports.BuildSpecialGeneral(snapshot,rule),
-                    ()=>InternalResults(calculation,p,code,general,specific,bases,quotes,customer.IsReadOnly?draft:existingCustomer,draft,overrides,groups,external,storedComparison),
+                    ()=>InternalResults(calculation,p,code,general,specific,bases,quotes,customer.IsReadOnly?draft:existingCustomer,draft,overrides,groups,external,storedComparison,corporate),
                     async rule=>{var compared=snapshot.WithGeneralComparison(rule);await Task.Run(()=>workStore.SaveInternal(compared));storedComparison=compared.GeneralComparison;customer.IsReadOnly=true;},
                     storedComparison?.Rule);
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or ArgumentException or OverflowException){status.Text=ex.Message;}
         });
-        Action("確認入力へ戻る",()=>InternalInput(p,code,general,specific,bases,quotes,customer.IsReadOnly?customer.Text:existingCustomer,overrides,groups,external));
+        Action("確認入力へ戻る",()=>InternalInput(p,code,general,specific,bases,quotes,customer.IsReadOnly?customer.Text:existingCustomer,overrides,groups,external,corporate));
         Action("最初に戻る",Home);
     }
 
@@ -1707,7 +1732,7 @@ public sealed class MainWindow : Window
                     if(item.Internal)
                     {
                         var move=await Task.Run(()=>workStore.LoadInternal(item.Id,item.CustomerCode));
-                        InternalResults(move.Replay(),move.Preview,move.Code,move.General,move.Specific,move.Bases,move.Quotes,move.CustomerCode,overrides:move.Overrides,groups:move.GroupBases.Length>0?move.GroupBases:null,external:move.ExternalBases.Length>0?move.ExternalBases:null,storedComparison:move.GeneralComparison);return;
+                        InternalResults(move.Replay(),move.Preview,move.Code,move.General,move.Specific,move.Bases,move.Quotes,move.CustomerCode,overrides:move.Overrides,groups:move.GroupBases.Length>0?move.GroupBases:null,external:move.ExternalBases.Length>0?move.ExternalBases:null,storedComparison:move.GeneralComparison,corporate:move.CorporateActions.Length>0?move.CorporateActions:null);return;
                     }
                     if(item.Special){var ext=await Task.Run(()=>workStore.LoadExternal(item.Id,item.CustomerCode));ExternalResults(ext,item.Id);return;}
                     var snapshot=await Task.Run(()=>workStore.Load(item.Id,item.CustomerCode));
