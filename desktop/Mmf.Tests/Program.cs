@@ -1163,6 +1163,11 @@ try
 {
     var e2ePath=Path.Combine(e2eDir,"synthetic.xlsx");
     AuditFixture.Write(e2ePath);
+    using(var sourceBook=new XLWorkbook(e2ePath))
+    {
+        sourceBook.Worksheet(NativeLedger.Holdings).Cell(6,7).Value="Synthetic source wording / 特定対象:0口";
+        sourceBook.Save();
+    }
     var beforeE2e=System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(e2ePath));
     var readiness=AcceptanceReadiness.Read(e2ePath);
     Check(readiness.Count(x=>x.Ordinary)==4&&readiness.Where(x=>x.Ordinary).All(x=>x.OpeningMinimum==0&&x.OpeningMaximum==0),"readiness explicit zero opening account ranges");
@@ -1174,6 +1179,9 @@ try
         var evidenceSheet=evidenceBook.Worksheet(1);
         Check(evidenceSheet.Cell(4,11).GetString()=="確認済期首数量"&&evidenceSheet.Cell(5,11).IsEmpty()&&evidenceSheet.Cell(5,12).IsEmpty()&&evidenceSheet.Cell(5,13).IsEmpty(),"local checklist leaves unverified evidence blank");
         Check(evidenceSheet.Cell(5,1).GetString()==readiness[0].Security&&!evidenceSheet.Cell(5,1).HasFormula,"local checklist preserves source identity as text");
+        var openingRef=evidenceBook.Worksheet("原本期首残高参考");
+        Check(openingRef.LastRowUsed()!.RowNumber()==6&&openingRef.Cell(5,1).GetString()=="A"&&openingRef.Cell(5,3).GetString()=="2024-12-31"&&openingRef.Cell(5,5).GetString()=="0"&&openingRef.Cell(5,7).GetString()=="Synthetic source wording / 特定対象:0口"&&openingRef.Cell(5,8).GetString()=="synthetic.pdf"&&openingRef.Cell(5,9).GetString()=="1","local opening reference retains original wording date and provenance");
+        Check(openingRef.Cell(5,10).GetString().Contains("未確定")&&openingRef.CellsUsed().All(c=>!c.HasFormula),"local opening reference never confirms account split or basis");
     }
     var evidenceBytes=File.ReadAllBytes(evidenceFile);
     Reject(()=>AcceptanceReadiness.ExportLocal(e2ePath,evidenceFile),"local checklist refuses overwrite");
@@ -1194,7 +1202,7 @@ try
     AcceptanceReadiness.ExportLocal(transferLedger,transferEvidence);
     using(var wb=new XLWorkbook(transferEvidence))
     {
-        Check(wb.Worksheets.Count==4,"local checklist includes three transfer sheets");
+        Check(wb.Worksheets.Count==5,"local checklist includes opening reference and three transfer sheets");
         var pair=wb.Worksheet("内部移管候補");
         Check(pair.Cell(5,8).GetString()=="11"&&pair.Cell(5,9).GetString()=="12"&&pair.Cell(5,14).GetString()=="要原本・簿価確認","local transfer candidate original row and unconfirmed status");
         Check(Enumerable.Range(15,5).All(col=>pair.Cell(5,col).IsEmpty()),"local transfer basis evidence remains blank");

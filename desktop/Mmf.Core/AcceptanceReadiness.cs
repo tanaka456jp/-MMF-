@@ -92,7 +92,11 @@ public static class AcceptanceReadiness
         sheet.Columns(1,headings.Length).Width=20;
         sheet.Column(1).Width=40;sheet.Column(7).Width=38;sheet.Column(10).Width=65;
         sheet.Column(10).Style.Alignment.WrapText=true;
-        if(source.Native is NativePreview native)AddTransferSheets(wb,native);
+        if(source.Native is NativePreview native)
+        {
+            AddOpeningReferenceSheet(wb,native);
+            AddTransferSheets(wb,native);
+        }
         using var bytes=new MemoryStream();wb.SaveAs(bytes);
         if(!before.SequenceEqual(Hash()))throw new InvalidDataException("原本が変更されたため確認表を保存しません。");
         bool created=false;
@@ -102,6 +106,30 @@ public static class AcceptanceReadiness
             created=true;bytes.Position=0;bytes.CopyTo(output);
         }
         catch{if(created)File.Delete(outputPath);throw;}
+    }
+    // Reference only: preserve source wording and provenance without inferring account splits or basis.
+    static void AddOpeningReferenceSheet(ClosedXML.Excel.XLWorkbook wb,NativePreview native)
+    {
+        var ws=wb.AddWorksheet("原本期首残高参考");
+        ws.Cell(1,1).Value="顧客情報を含むローカル確認用・外部送信禁止・申告不可";
+        ws.Cell(2,1).Value="原本記載の参考転記です。口座別数量・取得費は自動確定しません。資料名・頁から根拠を確認してください。";
+        string[] headings=["銘柄コード","銘柄","原本基準日","取引件数","原本期首合計数量","原本数量記載","原本参考記載","出典PDF","頁","確認状態"];
+        for(int i=0;i<headings.Length;i++)ws.Cell(4,i+1).Value=headings[i];
+        var first=native.Holdings.Select(x=>(DateOnly?)x.Date).Min();
+        var holdings=native.Holdings.Where(x=>x.Date==first).ToDictionary(x=>x.Code,StringComparer.Ordinal);
+        string Num(decimal? n)=>n?.ToString(System.Globalization.CultureInfo.InvariantCulture)??"";
+        int row=5;
+        foreach(var s in native.Securities.OrderBy(x=>x.Code,StringComparer.Ordinal))
+        {
+            holdings.TryGetValue(s.Code,out var h);
+            string[] values=[s.Code,s.Name,first?.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture)??"",Num(s.TradeCount),Num(s.Opening),h?.OriginalQuantity??"",h?.Note??"",h?.Source??"",h?.Page??"",h==null?"原本残高行なし・要確認":"原本記載あり・口座配分と取得費は未確定"];
+            for(int i=0;i<values.Length;i++)ws.Cell(row,i+1).Value=values[i];
+            row++;
+        }
+        ws.Range(4,1,4,headings.Length).Style.Font.Bold=true;
+        ws.Columns(1,headings.Length).Width=22;
+        ws.Column(2).Width=42;ws.Column(7).Width=65;ws.Column(7).Style.Alignment.WrapText=true;ws.Column(8).Width=45;ws.Column(10).Width=42;
+        ws.SheetView.FreezeRows(4);
     }
     static void AddTransferSheets(ClosedXML.Excel.XLWorkbook wb,NativePreview native)
     {
