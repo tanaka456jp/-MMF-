@@ -7,8 +7,37 @@ public record CustomerUnitRow(CustomerUnitChoice Choice,decimal Quantity,decimal
     public string Currency=>Choice.Key.Currency;
     public DateOnly? AsOf=>Choice.AsOf;
 }
+public record CustomerUnitInventoryRow(string Code,string Security,decimal? TotalQuantity,string Status);
 public sealed partial class WorkStore
 {
+    // All-account holdings are only a coverage reference; they never supply general-account cost.
+    public CustomerUnitInventoryRow[] CustomerGeneralUnitInventory(string customer,DateOnly asOf,IEnumerable<CustomerUnitRow> verified)
+    {
+        customer=WorkSnapshot.Customer(customer);
+        var sources=History().Where(x=>x.CustomerCode==customer&&!x.Special)
+            .Select(x=>Load(x.Id,customer).Preview.NativeEvidence?.Source).OfType<NativePreview>();
+        return AuditCustomerUnitInventory(sources,asOf,verified);
+    }
+    public static CustomerUnitInventoryRow[] AuditCustomerUnitInventory(IEnumerable<NativePreview> sources,DateOnly asOf,IEnumerable<CustomerUnitRow> verified)
+    {
+        var selected=verified.Where(x=>x.AsOf==asOf&&x.Choice.Ready&&!string.IsNullOrEmpty(x.Choice.Code)).ToArray();
+        var holdings=sources.SelectMany(p=>p.Holdings.Where(h=>h.Date==asOf)
+            .Select(h=>(Holding:h,Checked:p.CheckComplete&&p.CheckIssues.Count==0&&p.Checks.All(c=>c.Matches)))).ToArray();
+        return holdings.GroupBy(x=>x.Holding.Code,StringComparer.Ordinal)
+            .Where(g=>g.Any(x=>x.Holding.Quantity!=0))
+            .OrderBy(g=>g.Key,StringComparer.Ordinal).Select(g=>{
+                var quantities=g.Select(x=>x.Holding.Quantity).Distinct().ToArray();
+                var names=g.Select(x=>x.Holding.Name).Distinct(StringComparer.Ordinal).ToArray();
+                var rows=selected.Where(x=>x.Choice.Code==g.Key).ToArray();
+                decimal? total=quantities.Length==1?quantities[0]:null;
+                string status;
+                if(total==null||names.Length!=1||total<0||g.Any(x=>!x.Checked))status="原本残高・照合要確認";
+                else if(rows.Length==0)status="未照合（未計算・未選択を含む）";
+                else if(rows.Length!=1||rows[0].Quantity<0||rows[0].Quantity>total)status="選択履歴・数量要確認";
+                else status=rows[0].Quantity==0?"一般口座数量ゼロ・照合済":"選択履歴照合済";
+                return new CustomerUnitInventoryRow(g.Key,names[0],total,status);
+            }).ToArray();
+    }
     static bool NativeUnitCheckpoint(WorkSnapshot snapshot,AccountSummary general,NativeIdentity identity,DateOnly end)
     {
         var p=snapshot.Preview.NativeEvidence!.Source;

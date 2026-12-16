@@ -215,17 +215,28 @@ public sealed class MainWindow : Window
         var unique=new Button{Content="候補が1件だけの銘柄をまとめて選択",IsEnabled=false,HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(8),Margin=new Thickness(0,4,0,8)};panel.Children.Add(unique);
         var confirm=new CheckBox{Content=new TextBlock{Text="対象銘柄・基準日・選択した履歴を確認しました",TextWrapping=TextWrapping.Wrap}};panel.Children.Add(confirm);
         var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DarkRed};panel.Children.Add(status);
+        var inventory=new StackPanel();panel.Children.Add(inventory);
         var output=new StackPanel();panel.Children.Add(output);
         string? loaded=null;CustomerUnitRow[]? verified=null;Button check=null!,report=null!;
+        void ShowInventory(CustomerUnitInventoryRow[] rows)
+        {
+            inventory.Children.Clear();
+            inventory.Children.Add(new TextBlock{Text="保存済み全銘柄原本の残高照合（全口座数量・参考）",FontWeight=FontWeights.Bold,TextWrapping=TextWrapping.Wrap});
+            inventory.Children.Add(new TextBlock{Text=rows.Length==0?"基準日の保有銘柄を確認できる原本残高なし。原本と別途照合してください。":
+                "原本残高あり "+rows.Length+"銘柄 / 選択履歴照合済 "+rows.Count(x=>x.Status.EndsWith("照合済",StringComparison.Ordinal))+"銘柄。別原本・口座区分・未保存履歴は別途確認してください。",TextWrapping=TextWrapping.Wrap});
+            if(rows.Length>0)inventory.Children.Add(Grid(rows,("銘柄コード","Code"),("銘柄","Security"),("全口座数量","TotalQuantity"),("照合状態","Status")));
+        }
         void Refresh(){unique.IsEnabled=loaded!=null&&candidates.Items.Count>0;check.IsEnabled=loaded!=null&&date.SelectedDate!=null&&candidates.SelectedItems.Count>0;report.IsEnabled=check.IsEnabled&&verified!=null&&confirm.IsChecked==true;}
-        void Reset(){verified=null;output.Children.Clear();confirm.IsChecked=false;status.Text="";Refresh();}
+        void Reset(){verified=null;output.Children.Clear();inventory.Children.Clear();confirm.IsChecked=false;status.Text="";Refresh();}
         check=Action("選択銘柄の取得単価を照合",async ()=>{
             if(loaded==null||date.SelectedDate==null)return;
             Reset();var chosen=candidates.SelectedItems.Cast<CustomerUnitRow>().Select(x=>x.Choice).ToArray();var day=DateOnly.FromDateTime(date.SelectedDate.Value);var code=loaded;
             actions.IsEnabled=false;panel.IsEnabled=false;
             try
             {
-                verified=await Task.Run(()=>workStore.PrepareCustomerGeneralUnits(code,day,chosen));
+                var checkedRows=await Task.Run(()=>workStore.PrepareCustomerGeneralUnits(code,day,chosen));
+                var inventoryRows=await Task.Run(()=>workStore.CustomerGeneralUnitInventory(code,day,checkedRows));
+                verified=checkedRows;ShowInventory(inventoryRows);
                 output.Children.Add(Grid(verified,("銘柄","Security"),("通貨","Currency"),("数量","Quantity"),("取得費（円）","YenCost"),("基準数量","Quote"),("小数桁","Decimals"),("取得単価（円）","Unit")));
                 status.Text=verified.Length+"銘柄の照合が完了しました。確認後にA4帳票・Excelを出力できます。";
             }
@@ -259,6 +270,7 @@ public sealed class MainWindow : Window
                 var rows=await Task.Run(()=>workStore.CustomerGeneralUnitOptions(code));
                 loaded=code;candidates.ItemsSource=rows.Where(x=>x.AsOf==day||x.AsOf==null).ToArray();
                 if(restore!=null)foreach(var row in candidates.Items.Cast<CustomerUnitRow>().Where(x=>restore.Any(y=>y.Reference==x.Choice.Reference&&y.Key==x.Choice.Key)))candidates.SelectedItems.Add(row);
+                ShowInventory(await Task.Run(()=>workStore.CustomerGeneralUnitInventory(code,day,Array.Empty<CustomerUnitRow>())));
                 status.Text=restore!=null?"直前の選択を復元しました。再照合・確認が必要です。":"対象基準日の履歴から選択してください。基準日未確認の履歴は参考表示のみです。";
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="履歴を取得できません："+ex.Message;}
