@@ -854,15 +854,15 @@ try
     var batchHoldingKeys=Scope.Keys(batchHolding);
     var batchHoldingSelection=Scope.Select(batchHolding,batchRange.Start,batchRange.End,batchHoldingKeys);
     var batchHoldingOpenings=new Dictionary<AccountKey,Opening>();
-    foreach(var key in batchHoldingKeys)
+    foreach(var batchHoldingSecurityKey in batchHoldingKeys)
     {
-        var unit=key.Name.EndsWith("[Z]")?200m:300m;
-        batchHoldingOpenings.Add(new(key,Account.General),new(40,40*unit,40*unit));
-        batchHoldingOpenings.Add(new(key,Account.Specific),new(60,9000,9000));
+        var unit=batchHoldingSecurityKey.Name.EndsWith("[Z]")?200m:300m;
+        batchHoldingOpenings.Add(new(batchHoldingSecurityKey,Account.General),new(40,40*unit,40*unit));
+        batchHoldingOpenings.Add(new(batchHoldingSecurityKey,Account.Specific),new(60,9000,9000));
     }
     var batchHoldingSnapshot=WorkSnapshot.Capture("synthetic-batch-holding",batchHolding,batchHoldingSelection,batchHoldingOpenings,[],new Dictionary<(string,int),FxOverride>());
-    foreach(var key in batchHoldingKeys)
-        batchHoldingSnapshot=batchHoldingSnapshot.WithBasis(new(key,Account.General),new(BasisProfile.GeneralShares,1,0),true);
+    foreach(var batchHoldingSecurityKey in batchHoldingKeys)
+        batchHoldingSnapshot=batchHoldingSnapshot.WithBasis(new(batchHoldingSecurityKey,Account.General),new(BasisProfile.GeneralShares,1,0),true);
     Check(WorkStore.VerifyMemoryRoundTrip(batchHoldingSnapshot),"batch holding SQLite replay");
     annualStore.Save(batchHoldingSnapshot);
     var batchHoldingOptions=annualStore.CustomerGeneralUnitOptions("synthetic-batch-holding");
