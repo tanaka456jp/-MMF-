@@ -44,8 +44,8 @@ public static class Program
 }
 public sealed class MainWindow : Window
 {
-    readonly StackPanel body = new() { Margin = new Thickness(32) };
-    readonly TextBlock progress = new() { FontSize=15, Foreground=Brushes.White, Margin=new Thickness(28,14,20,14) };
+    readonly StackPanel body = new() { Margin = new Thickness(20) };
+    readonly TextBlock progress = new() { FontSize=14, Foreground=Brushes.White, Margin=new Thickness(16,8,16,8), TextWrapping=TextWrapping.Wrap };
     readonly TextBlock title = new() { FontSize=27, FontWeight=FontWeights.SemiBold, Margin=new Thickness(0,0,0,8), TextWrapping=TextWrapping.Wrap };
     readonly TextBlock guide = new() { FontSize=15, TextWrapping=TextWrapping.Wrap, Margin=new Thickness(0,0,0,20) };
     readonly WrapPanel actions = new() { Orientation=Orientation.Horizontal, Margin=new Thickness(0) };
@@ -69,12 +69,17 @@ public sealed class MainWindow : Window
     BasisCarry[] basisCarry=[];
     public MainWindow()
     {
-        Title="有価証券取得費計算 — 開発試験版"; Width=1100; Height=760; MinWidth=760; MinHeight=560;
+        Title="有価証券取得費計算 — 開発試験版";
+        var area=SystemParameters.WorkArea;
+        var size=FitWindow(area.Width,area.Height);
+        MinWidth=Math.Min(640,size.Width); MinHeight=Math.Min(360,size.Height);
+        Width=size.Width; Height=size.Height; WindowStartupLocation=WindowStartupLocation.CenterScreen;
         FontFamily=new FontFamily("Yu Gothic UI"); FontSize=14; Background=new SolidColorBrush(Color.FromRgb(246,248,251));
         var dock=new DockPanel(); var header=new Border { Background=new SolidColorBrush(Color.FromRgb(23,45,71)), Child=progress };
         DockPanel.SetDock(header,Dock.Top); dock.Children.Add(header);
-        var scroll=new ScrollViewer { VerticalScrollBarVisibility=ScrollBarVisibility.Auto, Content=body };
-        var footer=new Border{Child=actions,Background=Brushes.White,Padding=new Thickness(24,8,24,12),BorderBrush=Brushes.LightGray,BorderThickness=new Thickness(0,1,0,0)};
+        var scroll=new ScrollViewer { VerticalScrollBarVisibility=ScrollBarVisibility.Auto, HorizontalScrollBarVisibility=ScrollBarVisibility.Auto, Content=body };
+        var footerScroll=new ScrollViewer{Content=actions,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,MaxHeight=Math.Min(180,size.Height*0.36)};
+        var footer=new Border{Child=footerScroll,Background=Brushes.White,Padding=new Thickness(12,4,12,4),BorderBrush=Brushes.LightGray,BorderThickness=new Thickness(0,1,0,0)};
         DockPanel.SetDock(footer,Dock.Bottom);dock.Children.Add(footer);dock.Children.Add(scroll); Content=dock;
         body.Children.Add(title); body.Children.Add(guide); body.Children.Add(content);
         Home();
@@ -2001,8 +2006,13 @@ public sealed class MainWindow : Window
         content.Content=Grid(items,("口座","AccountName"),("取引","KindName"),("日付","Date"),("残高数量","Quantity"),("取得費 円","YenCost"),("単価 円","UnitCost"),("売却取得費","SaleCost"),("損益","Gain"));
         Action("最初に戻る",Home,true); Action("期首確認に戻る",OpeningStep);
     }
+    internal static Size FitWindow(double width,double height)=>new(Math.Min(1100,Math.Max(1,width-16)),Math.Min(760,Math.Max(1,height-16)));
     public void RunSmoke()
     {
+        var compact=FitWindow(1366d/1.5,480);
+        if(compact.Width>1366d/1.5||compact.Height>480||compact.Height<360)throw new InvalidOperationException("Compact window bounds");
+        var normal=FitWindow(1920,1040);
+        if(normal.Width!=1100||normal.Height!=760)throw new InvalidOperationException("Normal window bounds");
         void Click(int index=0) => ((Button)actions.Children[index]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if(step!=1) throw new InvalidOperationException();
         Click(1); if(step!=1 || actions.Children.Count!=2) throw new InvalidOperationException();
