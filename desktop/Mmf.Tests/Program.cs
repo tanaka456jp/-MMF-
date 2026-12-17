@@ -851,6 +851,25 @@ try
     }
     var batchSaved=annualStore.SaveSpecialAnnualBatch("synthetic-mixed",batchPairs,true);
     Check(batchSaved.Length==2&&annualStore.ListSpecialAnnual().Count==beforeBatch+2&&batchSaved.All(x=>annualStore.LoadSpecialAnnual(x.Id,"synthetic-mixed").Plan.Comparison.YenCost==9100),"multi security atomic saved replay");
+    var batchHoldingKeys=Scope.Keys(batchHolding);
+    var batchHoldingSelection=Scope.Select(batchHolding,batchRange.Start,batchRange.End,batchHoldingKeys);
+    var batchHoldingOpenings=new Dictionary<AccountKey,Opening>();
+    foreach(var key in batchHoldingKeys)
+    {
+        var unit=key.Name.EndsWith("[Z]")?200m:300m;
+        batchHoldingOpenings.Add(new(key,Account.General),new(40,40*unit,40*unit));
+        batchHoldingOpenings.Add(new(key,Account.Specific),new(60,9000,9000));
+    }
+    var batchHoldingSnapshot=WorkSnapshot.Capture("synthetic-batch-holding",batchHolding,batchHoldingSelection,batchHoldingOpenings,[],new Dictionary<(string,int),FxOverride>());
+    foreach(var key in batchHoldingKeys)
+        batchHoldingSnapshot=batchHoldingSnapshot.WithBasis(new(key,Account.General),new(BasisProfile.GeneralShares,1,0),true);
+    Check(WorkStore.VerifyMemoryRoundTrip(batchHoldingSnapshot),"batch holding SQLite replay");
+    annualStore.Save(batchHoldingSnapshot);
+    var batchHoldingOptions=annualStore.CustomerGeneralUnitOptions("synthetic-batch-holding");
+    Check(batchHoldingOptions.Count()==2&&batchHoldingOptions.All(x=>x.Choice.Ready&&x.Quantity==40)&&batchHoldingOptions.Select(x=>x.Unit).Order().SequenceEqual(new decimal?[]{200,300}),"batch holding general units exclude specific cost");
+    var batchHoldingBook=annualStore.BuildCustomerGeneralUnitReport("synthetic-batch-holding",initialZeroEnd,batchHoldingOptions.Select(x=>x.Choice).ToArray());
+    Check(batchHoldingBook.Pages.Sum(x=>x.Rows.Length)==2&&batchHoldingBook.Pages.All(x=>x.Scope.StartsWith("一般口座のみ")),"batch holding general-only A4 report");
+    using(var batchHoldingExcel=new MemoryStream()){ReferenceReports.WriteExcel(batchHoldingBook,batchHoldingExcel);Check(batchHoldingExcel.Length>0,"batch holding Excel output");}
     var initialHoldingSaved=annualStore.Save(initialHoldingSnapshot);
     var initialHoldingOption=annualStore.CustomerGeneralUnitOptions("synthetic-holding").Single();
     Check(initialHoldingOption.Choice.Reference.Id==initialHoldingSaved.Id&&initialHoldingOption.Choice.Ready&&initialHoldingOption.AsOf==initialZeroEnd&&initialHoldingOption.Quantity==40&&initialHoldingOption.YenCost==8000&&initialHoldingOption.Unit==200,"initial holding general-only verified checkpoint listing");
