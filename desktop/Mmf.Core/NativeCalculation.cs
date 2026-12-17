@@ -50,14 +50,19 @@ public static class NativeCalculation
     // Initial holding only: currency is explicitly confirmed, not inferred from a name.
     public static Preview PrepareHolding(NativePreview p,string code,string currency,bool confirmed)
     {
-        var securities=p.Securities.Where(s=>s.Code==code).ToArray();
-        if(!confirmed||securities.Length!=1||securities[0].TradeCount!=0||currency!="JPY")
+        return PrepareHoldings(p,[code],currency,confirmed);
+    }
+    public static Preview PrepareHoldings(NativePreview p,IEnumerable<string> codes,string currency,bool confirmed)
+    {
+        var requested=codes.ToArray();
+        var securities=p.Securities.Where(s=>requested.Contains(s.Code,StringComparer.Ordinal)).ToArray();
+        if(!confirmed||requested.Length==0||requested.Distinct(StringComparer.Ordinal).Count()!=requested.Length||securities.Length!=requested.Length||requested.Any(c=>securities.Count(s=>s.Code==c)!=1)||securities.Any(s=>s.TradeCount!=0)||currency!="JPY")
             throw new InvalidDataException("無取引の円建て銘柄・通貨を根拠資料で確認してください。");
-        return PrepareIdentities(p,[new(code,new(securities[0].Name+" ["+code+"]",currency))],true);
+        return PrepareIdentities(p,securities.Select(s=>new NativeIdentity(s.Code,new(s.Name+" ["+s.Code+"]",currency))).ToArray(),true);
     }
     static Preview PrepareIdentities(NativePreview p,NativeIdentity[] ids,bool standalone=false)
     {
-        if((standalone&&(ids.Length!=1||ids[0].Key.Currency!="JPY"))||ids.Length==0||ids.Select(i=>i.Code).Distinct(StringComparer.Ordinal).Count()!=ids.Length||
+        if((standalone&&ids.Any(i=>i.Key.Currency!="JPY"))||ids.Length==0||ids.Select(i=>i.Code).Distinct(StringComparer.Ordinal).Count()!=ids.Length||
             ids.Select(i=>i.Key).Distinct().Count()!=ids.Length)
             throw new InvalidDataException("銘柄コードが重複または未確認です。");
         var rows=new List<Trade>();var refs=new List<QuantityReference>();

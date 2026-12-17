@@ -742,6 +742,20 @@ public sealed class MainWindow : Window
             catch(System.IO.InvalidDataException ex){MessageBox.Show(this,ex.Message,"原本確認");}
         });holding.IsEnabled=false;
         list.SelectionChanged+=(_,_)=>holding.IsEnabled=list.SelectedItem is NativeSecurity s&&s.TradeCount==0&&s.Opening>0&&p.CheckComplete&&p.CheckIssues.Count==0;
+        Action("無取引保有銘柄をまとめて確認する",()=>{
+            Frame(2,"無取引保有銘柄を選ぶ","円建て・取得費に変動がないことを資料で確認できる銘柄だけ選択してください。");
+            var panel=new StackPanel();content.Content=panel;
+            var choices=p.Securities.Where(s=>s.TradeCount==0&&s.Opening>0).Select(s=>(Security:s,Box:new CheckBox{Content=s.Name+" ["+s.Code+"]",Margin=new Thickness(0,5,0,5)})).ToArray();
+            foreach(var x in choices)panel.Children.Add(x.Box);
+            var confirm=new CheckBox{Content=new TextBlock{Text="選択した全銘柄の円建て・無取引・取得費変動なしを資料で確認しました",TextWrapping=TextWrapping.Wrap}};panel.Children.Add(confirm);
+            foreach(var x in choices){x.Box.Checked+=(_,_)=>confirm.IsChecked=false;x.Box.Unchecked+=(_,_)=>confirm.IsChecked=false;}
+            var error=new TextBlock{Foreground=Brushes.DarkRed,TextWrapping=TextWrapping.Wrap};panel.Children.Add(error);
+            Action("選択銘柄の期首確認へ",()=>{try{
+                preview=NativeCalculation.PrepareHoldings(p,choices.Where(x=>x.Box.IsChecked==true).Select(x=>x.Security.Code),"JPY",confirm.IsChecked==true);
+                selection=null;openings.Clear();openingEvidence=[];fxOverrides.Clear();savedQuotes=[];currentFx=null;fxNotice="";customerCode="";savedWorkId=null;savedWork=null;continuationParent=null;basisCarry=[];ScopeStep();
+            }catch(System.IO.InvalidDataException ex){error.Text=ex.Message;}},true);
+            Action("全銘柄に戻る",()=>NativeStep(p));
+        }).IsEnabled=p.CheckComplete&&p.CheckIssues.Count==0&&p.Securities.Any(s=>s.TradeCount==0&&s.Opening>0);
         var corporate=Action("選択銘柄の株式分割・併合を確認する",()=>{if(list.SelectedItem is NativeSecurity s)InternalInput(p,s.Code,previousCorporate:[]);});corporate.IsEnabled=false;
         list.SelectionChanged+=(_,_)=>corporate.IsEnabled=list.SelectedItem is NativeSecurity s&&p.CheckComplete&&p.CheckIssues.Count==0&&
             transferReview.Legs.Any(x=>x.Code==s.Code&&x.Status=="分割・併合の数量異動・移管対象外")&&

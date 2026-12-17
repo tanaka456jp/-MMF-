@@ -20,7 +20,7 @@ public static class Scope
     static SecurityKey Key(Trade t)=>new(t.Security,t.Currency);
     static decimal Delta(Trade t)=>t.Kind==Kind.Sell?-t.Quantity:t.Quantity;
     static bool StandaloneZero(Preview p,QuantityReference r)=>p.NativeEvidence is {StandaloneNoTrade:true} n &&
-        n.Identities.Length==1&&n.Identities[0].Key==r.Key&&r.NoTradeYear==null&&r.ExplicitOpeningQuantity&&
+        n.Identities.Count(i=>i.Key==r.Key)==1&&r.NoTradeYear==null&&r.ExplicitOpeningQuantity&&
         n.Start<n.End&&r.LastCheckpoint==n.End&&r.BeforeFirstTrade>=0&&p.Trades.Count==0;
     static bool ZeroReference(Preview p,QuantityReference r)=>StandaloneZero(p,r)||(r.NoTradeYear is int year &&
         year>=1&&year<=9999&&r.LastCheckpoint==new DateOnly(year,12,31)&&r.BeforeFirstTrade>=0&&!p.Trades.Any(t=>Key(t)==r.Key));
@@ -28,7 +28,7 @@ public static class Scope
     public static (DateOnly Start,DateOnly End) DateRange(Preview p)
     {
         if(p.Trades.Count>0)return (p.Trades.Min(t=>t.Date),p.Trades.Max(t=>t.Date));
-        if(p.NativeEvidence is {StandaloneNoTrade:true} n&&p.References.Count==1&&StandaloneZero(p,p.References[0]))return (n.Start.AddDays(1),n.End);
+        if(p.NativeEvidence is {StandaloneNoTrade:true} n&&p.References.Count>0&&p.References.All(r=>StandaloneZero(p,r)))return (n.Start.AddDays(1),n.End);
         var years=p.References.Where(r=>ZeroReference(p,r)).Select(r=>r.NoTradeYear!.Value).Distinct().ToArray();
         if(years.Length!=1)throw new InvalidDataException("収録期間を確認してください。");
         return (new(years[0],1,1),new(years[0],12,31));

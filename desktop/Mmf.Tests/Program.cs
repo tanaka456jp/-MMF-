@@ -359,6 +359,14 @@ var initialZeroStart=new DateOnly(2023,6,30);var initialZeroEnd=new DateOnly(202
 var initialZeroNative=new NativePreview([new("Z","Synthetic holding","Z",0,100,100)],[],
     [new(initialZeroStart,"Z","Synthetic holding",100,"100","","","synthetic.pdf","1"),new(initialZeroEnd,"Z","Synthetic holding",100,"100","","","synthetic.pdf","2")])
     {CheckComplete=true,Checks=[new(initialZeroEnd,"Z",100,0,100,100,0,100)]};
+var batchNative=initialZeroNative with {Securities=[..initialZeroNative.Securities,..initialZeroNative.Securities.Select(x=>x with {Code="Y"})],Holdings=[..initialZeroNative.Holdings,..initialZeroNative.Holdings.Select(x=>x with {Code="Y"})],Checks=[..initialZeroNative.Checks,..initialZeroNative.Checks.Select(x=>x with {Code="Y"})]};
+var batchHolding=NativeCalculation.PrepareHoldings(batchNative,["Z","Y"],"JPY",true);
+NativeCalculation.Verify(batchHolding);
+var batchRange=Scope.DateRange(batchHolding);
+Check(Scope.Requirements(batchHolding,Scope.Select(batchHolding,batchRange.Start,batchRange.End,Scope.Keys(batchHolding))).Count==4,"batch holding two securities four account requirements");
+Reject(()=>NativeCalculation.PrepareHoldings(batchNative,["Z","Z"],"JPY",true),"batch duplicate rejected");
+Reject(()=>NativeCalculation.PrepareHoldings(batchNative,["Z","missing"],"JPY",true),"batch missing rejected");
+Reject(()=>NativeCalculation.PrepareHoldings(batchNative,["Z","Y"],"JPY",false),"batch confirmation required");
 var initialHoldingPreview=NativeCalculation.PrepareHolding(initialZeroNative,"Z","JPY",true);
 var initialHoldingKey=Scope.Keys(initialHoldingPreview).Single();
 var initialHoldingSelection=Scope.Select(initialHoldingPreview,initialZeroStart.AddDays(1),initialZeroEnd,[initialHoldingKey]);
