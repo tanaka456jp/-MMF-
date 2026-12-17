@@ -843,6 +843,13 @@ try
     }
     var batchSaved=annualStore.SaveSpecialAnnualBatch("synthetic-mixed",batchPairs,true);
     Check(batchSaved.Length==2&&annualStore.ListSpecialAnnual().Count==beforeBatch+2&&batchSaved.All(x=>annualStore.LoadSpecialAnnual(x.Id,"synthetic-mixed").Plan.Comparison.YenCost==9100),"multi security atomic saved replay");
+    var initialHoldingSaved=annualStore.Save(initialHoldingSnapshot);
+    var initialHoldingOption=annualStore.CustomerGeneralUnitOptions("synthetic-holding").Single();
+    Check(initialHoldingOption.Choice.Reference.Id==initialHoldingSaved.Id&&initialHoldingOption.Choice.Ready&&initialHoldingOption.AsOf==initialZeroEnd&&initialHoldingOption.Quantity==40&&initialHoldingOption.YenCost==8000&&initialHoldingOption.Unit==200,"initial holding general-only verified checkpoint listing");
+    var initialHoldingBook=annualStore.BuildCustomerGeneralUnitReport("synthetic-holding",initialZeroEnd,[initialHoldingOption.Choice]);
+    Check(initialHoldingBook.Pages.Count==1&&initialHoldingBook.Pages[0].Rows.Length==1&&initialHoldingBook.Pages[0].Scope.StartsWith("一般口座のみ"),"initial holding A4 general-only report");
+    using(var initialHoldingExcel=new MemoryStream()){ReferenceReports.WriteExcel(initialHoldingBook,initialHoldingExcel);Check(initialHoldingExcel.Length>0,"initial holding Excel export");}
+    Reject(()=>annualStore.PrepareCustomerGeneralUnits("synthetic-holding",initialZeroEnd.AddDays(-1),[initialHoldingOption.Choice]),"initial holding cannot project unit date");
     var unitOptions=annualStore.CustomerGeneralUnitOptions("synthetic-mixed");
     var selectedUnits=batchSaved.Select(x=>unitOptions.Single(y=>y.Choice.Reference==new SpecialHistoryRef(x.Id,SpecialHistoryKind.Annual)).Choice).ToArray();
     var unitRows=annualStore.PrepareCustomerGeneralUnits("synthetic-mixed",new(2026,12,31),selectedUnits);
