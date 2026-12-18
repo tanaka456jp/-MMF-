@@ -895,6 +895,19 @@ try
     Check(ordinaryReady.AsOf==new DateOnly(2026,12,31)&&ordinaryReady.Choice.Ready&&ordinaryReady.YenCost==9101,"customer units ordinary checkpoint not last trade date");
     var mixedUnit=unitOptions.Single(x=>x.Choice.Reference==priorRef);
     Check(mixedUnit.YenCost==7900&&mixedUnit.Unit==113&&mixedUnit.Quantity==70,"customer units mixed history no specific account aggregation");
+    var inventoryInternalCustomer="synthetic-inventory-internal";
+    annualStore.SaveInternal(mixedCompared with {CustomerCode=inventoryInternalCustomer});
+    var inventoryInternalRows=annualStore.CustomerGeneralUnitOptions(inventoryInternalCustomer);
+    var inventoryInternal=annualStore.CustomerGeneralUnitInventory(inventoryInternalCustomer,new(2025,12,31),inventoryInternalRows).Single();
+    Check(inventoryInternal.Code=="X"&&inventoryInternal.TotalQuantity==130&&inventoryInternal.Status=="選択済・全口座数量範囲内","customer inventory includes internal-only native source");
+    Check(annualStore.CustomerGeneralUnitInventory(inventoryInternalCustomer,new(2025,12,31),[]).Single().Status.StartsWith("未照合"),"customer inventory includes unselected internal holding");
+    var inventoryExternalCustomer="synthetic-inventory-external";
+    annualStore.SaveExternal(nextSpecial with {CustomerCode=inventoryExternalCustomer});
+    var inventoryExternal=annualStore.CustomerGeneralUnitInventory(inventoryExternalCustomer,new(2026,12,31),[]).Single();
+    Check(inventoryExternal.Code=="X"&&inventoryExternal.TotalQuantity==140&&inventoryExternal.Status.StartsWith("未照合"),"customer inventory includes external-only native source");
+    Check(annualStore.CustomerGeneralUnitInventory(inventoryExternalCustomer,new(2025,12,31),[]).Single().TotalQuantity==130,"customer inventory uses matching dated special source only");
+    Check(annualStore.CustomerGeneralUnitInventory("synthetic-inventory-other",new(2026,12,31),[]).Length==0,"customer inventory cannot use another customer's special source");
+
     // Corrupt a predecessor, not the leaf: subsequent years must fail closed.
     using(var chainDb=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+Path.Combine(externalStoreDir,"mixed-fixture.sqlite")+";Pooling=False"))
     {chainDb.Open();using var cmd=chainDb.CreateCommand();cmd.CommandText="UPDATE special_annual SET digest='bad' WHERE id=$id";cmd.Parameters.AddWithValue("$id",annualSaved.Id.ToString("D"));cmd.ExecuteNonQuery();}

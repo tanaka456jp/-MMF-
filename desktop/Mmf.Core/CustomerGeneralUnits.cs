@@ -14,8 +14,12 @@ public sealed partial class WorkStore
     public CustomerUnitInventoryRow[] CustomerGeneralUnitInventory(string customer,DateOnly asOf,IEnumerable<CustomerUnitRow> verified)
     {
         customer=WorkSnapshot.Customer(customer);
-        var sources=History().Where(x=>x.CustomerCode==customer&&!x.Special)
-            .Select(x=>Load(x.Id,customer).Preview.NativeEvidence?.Source).OfType<NativePreview>();
+        // Special histories preserve the full native source too. A customer
+        // with only transfer histories must not lose the other original holdings.
+        var sources=History().Where(x=>x.CustomerCode==customer)
+            .Select(x=>x.Special
+                ?(x.Internal?LoadInternal(x.Id,customer).Preview:LoadExternal(x.Id,customer).Preview)
+                :Load(x.Id,customer).Preview.NativeEvidence?.Source).OfType<NativePreview>();
         return AuditCustomerUnitInventory(sources,asOf,verified);
     }
     public static CustomerUnitInventoryRow[] AuditCustomerUnitInventory(IEnumerable<NativePreview> sources,DateOnly asOf,IEnumerable<CustomerUnitRow> verified)
