@@ -2013,7 +2013,30 @@ public sealed class MainWindow : Window
         if(compact.Width>1366d/1.5||compact.Height>480||compact.Height<360)throw new InvalidOperationException("Compact window bounds");
         var normal=FitWindow(1920,1040);
         if(normal.Width!=1100||normal.Height!=760)throw new InvalidOperationException("Normal window bounds");
-        void Click(int index=0) => ((Button)actions.Children[index]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        // Exercise actual WPF layout at a compact logical viewport without changing desktop DPI.
+        void CheckCompactLayout()
+        {
+            var root=(DockPanel)Content;
+            root.Measure(compact);root.Arrange(new Rect(new Point(0,0),compact));root.UpdateLayout();
+            var footer=(Border)root.Children[1];
+            var footerScroll=(ScrollViewer)footer.Child;
+            var mainScroll=(ScrollViewer)root.Children[2];
+            if(mainScroll.ActualHeight<=0||footerScroll.ActualHeight<=0||footerScroll.ActualHeight>180.1)
+                throw new InvalidOperationException("Compact layout must retain content and action viewports");
+            foreach(var button in actions.Children.OfType<Button>())
+            {
+                button.BringIntoView();root.UpdateLayout();
+                if(button.ActualHeight<=0||button.ActualWidth<=0)
+                    throw new InvalidOperationException("Compact action layout");
+            }
+            footerScroll.ScrollToTop();mainScroll.ScrollToTop();
+        }
+        CheckCompactLayout();
+        void Click(int index=0)
+        {
+            ((Button)actions.Children[index]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            CheckCompactLayout();
+        }
         if(step!=1) throw new InvalidOperationException();
         Click(1); if(step!=1 || actions.Children.Count!=2) throw new InvalidOperationException();
         Click(1); if(step!=1) throw new InvalidOperationException();
