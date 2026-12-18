@@ -869,6 +869,7 @@ try
     Check(batchHoldingOptions.Count()==2&&batchHoldingOptions.All(x=>x.Choice.Ready&&x.Quantity==40)&&batchHoldingOptions.Select(x=>x.Unit).Order().SequenceEqual(new decimal?[]{200,300}),"batch holding general units exclude specific cost");
     var batchHoldingBook=annualStore.BuildCustomerGeneralUnitReport("synthetic-batch-holding",initialZeroEnd,batchHoldingOptions.Select(x=>x.Choice).ToArray());
     Check(batchHoldingBook.Pages.Sum(x=>x.Rows.Length)==2&&batchHoldingBook.Pages.All(x=>x.Scope.StartsWith("一般口座のみ")),"batch holding general-only A4 report");
+    Check(batchHoldingBook.Pages.All(x=>x.Scope.Contains("対象2件・範囲確認2件・要確認0件")&&x.Scope.Contains("口座別残高は別途確認")),"general units report persists quantity coverage without basis certification");
     using(var batchHoldingExcel=new MemoryStream()){ReferenceReports.WriteExcel(batchHoldingBook,batchHoldingExcel);Check(batchHoldingExcel.Length>0,"batch holding Excel output");}
     var initialHoldingSaved=annualStore.Save(initialHoldingSnapshot);
     var initialHoldingOption=annualStore.CustomerGeneralUnitOptions("synthetic-holding").Single();
@@ -1593,6 +1594,14 @@ try
     Check(WorkStore.AuditCustomerUnitInventory([],uniqueDay,[auditSelected]).Single().Status=="同一基準日の原本残高なし・別途確認","customer inventory reveals positive selection without original sources");
     Check(WorkStore.AuditCustomerUnitInventory([auditSource],uniqueDay,[auditSelected with {Choice=auditSelected.Choice with {Code="OTHERDAY"}}]).Single(x=>x.Code=="OTHERDAY").TotalQuantity==null,"customer inventory refuses cross-date matching");
     Check(storeE2e.CustomerGeneralUnitInventory("synthetic-e2e",uniqueDay,[usdChoice]).Any(x=>x.Code=="A"),"customer inventory loads saved original source");
+    var partialCoverageBook=storeE2e.BuildCustomerGeneralUnitReport("synthetic-e2e",uniqueDay,[usdChoice.Choice]);
+    Check(partialCoverageBook.Pages.All(x=>x.Scope.Contains("対象2件・範囲確認1件・要確認1件")&&x.Scope.Contains("全保有銘柄")),"partial general units report persists unresolved holding count");
+    using(var partialCoverageExcel=new MemoryStream())
+    {
+        ReferenceReports.WriteExcel(partialCoverageBook,partialCoverageExcel);partialCoverageExcel.Position=0;
+        using var wb=new XLWorkbook(partialCoverageExcel);
+        Check(wb.Worksheet(1).Cell(4,1).GetString().Contains("要確認1件"),"general units Excel retains coverage warning");
+    }
     var alteredChecks=nativeEvidence.Source.Checks.Select(x=>x.Code=="A"?x with {Prior=x.Prior+1,Closing=x.Closing+1,ReportedPrior=x.ReportedPrior+1,ReportedClosing=x.ReportedClosing+1}:x).ToArray();
     var changedNative=nativeEvidence.Source with {Checks=alteredChecks};
     var changedPreview=NativeCalculation.Prepare(changedNative,["A","B"],true);

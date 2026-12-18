@@ -45,13 +45,19 @@ public static class ReferenceReports
         if(pages.Count is <1 or >500)throw new InvalidDataException("帳票は1～500ページの範囲で銘柄を選択してください。");
         return new(WorkSnapshot.Customer(customer),period,mode,pages);
     }
-    internal static ReportBook BuildCustomerGeneralUnits(string customer,DateOnly asOf,CustomerUnitRow[] rows)
+    internal static ReportBook BuildCustomerGeneralUnits(string customer,DateOnly asOf,CustomerUnitRow[] rows,CustomerUnitInventoryRow[] inventory)
     {
         if(rows.Length is <1 or >100||rows.Any(x=>x.AsOf!=asOf||!x.Choice.Ready||x.YenCost==null||x.Quote==null||x.Decimals==null))
             throw new InvalidDataException("基準日の確認済み一般口座比較を選択してください。");
+        var matched=inventory.Count(x=>x.Status is "選択済・全口座数量範囲内" or "一般口座数量ゼロ・選択済");
+        var coverage=inventory.Length==0?"原本残高照合対象なし・別途確認":
+            $"原本残高照合：対象{inventory.Length}件・範囲確認{matched}件・要確認{inventory.Length-matched}件";
+        // Persist coverage on EVERY output page without suggesting that an
+        // all-account quantity range certifies the general-account basis.
+        var scope="一般口座のみ・選択履歴の参考比較\n"+coverage+"（全保有銘柄・口座別残高は別途確認）";
         var pages=new List<ReportPage>();
         foreach(var chunk in rows.Chunk(4))
-            pages.Add(new("選択銘柄・一般口座円貨取得単価一覧","基準日 "+Day(asOf),"銘柄別通貨","一般口座のみ・選択履歴の参考比較（全保有銘柄の網羅性は別途確認）",
+            pages.Add(new("選択銘柄・一般口座円貨取得単価一覧","基準日 "+Day(asOf),"銘柄別通貨",scope,
                 ["銘柄・通貨","数量・円貨取得費","円貨単価・基準数量","商品別規則・履歴ID"],
                 chunk.Select(x=>new[]{
                     x.Security+"\n"+x.Currency,

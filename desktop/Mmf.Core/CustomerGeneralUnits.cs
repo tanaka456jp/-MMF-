@@ -174,5 +174,8 @@ public sealed partial class WorkStore
         return rows.OrderBy(x=>x.Security,StringComparer.Ordinal).ThenBy(x=>x.Currency,StringComparer.Ordinal).ToArray();
     }
     public ReportBook BuildCustomerGeneralUnitReport(string customer,DateOnly asOf,IEnumerable<CustomerUnitChoice> choices)
-        =>ReferenceReports.BuildCustomerGeneralUnits(customer,asOf,PrepareCustomerGeneralUnits(customer,asOf,choices));
+    {
+        var rows=PrepareCustomerGeneralUnits(customer,asOf,choices);
+        return ReferenceReports.BuildCustomerGeneralUnits(customer,asOf,rows,CustomerGeneralUnitInventory(customer,asOf,rows));
+    }
 }
