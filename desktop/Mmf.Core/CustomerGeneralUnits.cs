@@ -55,15 +55,31 @@ public sealed partial class WorkStore
         var dates=p.Holdings.Select(x=>x.Date).Distinct().Order().ToArray();
         if(dates.Length<2||dates[^1]!=end||!p.CheckComplete||p.CheckIssues.Count!=0||p.Checks.Any(x=>!x.Matches))return false;
         var raw=p.Rows.Where(x=>x.Code==identity.Code).ToArray();
-        var checks=p.Checks.Where(x=>x.Code==identity.Code).OrderBy(x=>x.Date).ToArray();
+        var checks=p.Checks.Where(x=>x.Code==identity.Code).ToArray();
+        var holdings=p.Holdings.Where(x=>x.Code==identity.Code).ToArray();
+        if(checks.Select(x=>x.Date).Distinct().Count()!=checks.Length||checks.Any(x=>!dates.Skip(1).Contains(x.Date))||
+            holdings.Select(x=>x.Date).Distinct().Count()!=holdings.Length||holdings.Any(x=>x.Quantity<0)||
+            raw.Any(x=>x.SettlementDate is not DateOnly day||day<=dates[0]||day>end||x.Buy is <0||x.Sell is <0||(x.Buy==null&&x.Sell==null)))return false;
+        var byDate=checks.ToDictionary(x=>x.Date);
+        var quantities=holdings.ToDictionary(x=>x.Date,x=>x.Quantity);
+        // NativeLedger's sparse format permits absent holdings to represent zero;
+        // a missing check is allowed ONLY for a zero-to-zero interval with no trades.
+        // Revalidate actual source holdings, not just a self-consistent check chain.
         decimal prior=general.Opening.Quantity+specific.Opening.Quantity;
-        if(s.Opening!=prior||s.TradeCount!=raw.Length||!checks.Select(x=>x.Date).SequenceEqual(dates.Skip(1)))return false;
-        var from=dates[0];
-        foreach(var cp in checks)
+        if(s.Opening!=prior||s.TradeCount!=raw.Length||quantities.GetValueOrDefault(dates[0])!=prior)return false;
+        for(int i=1;i<dates.Length;i++)
         {
-            var delta=raw.Where(x=>x.SettlementDate>from&&x.SettlementDate<=cp.Date).Sum(x=>(x.Buy??0)-(x.Sell??0));
-            if(cp.Prior!=prior||cp.Delta!=delta||cp.Closing!=prior+delta)return false;
-            prior=cp.Closing;from=cp.Date;
+            var from=dates[i-1];var day=dates[i];
+            var period=raw.Where(x=>x.SettlementDate>from&&x.SettlementDate<=day).ToArray();
+            var delta=period.Sum(x=>(x.Buy??0)-(x.Sell??0));
+            var closing=quantities.GetValueOrDefault(day);
+            if(prior+delta!=closing)return false;
+            if(byDate.TryGetValue(day,out var cp))
+            {
+                if(cp.Prior!=prior||cp.Delta!=delta||cp.Closing!=closing)return false;
+            }
+            else if(prior!=0||closing!=0||period.Length!=0)return false;
+            prior=closing;
         }
         return prior==s.Closing&&prior==general.Quantity+specific.Quantity;
     }

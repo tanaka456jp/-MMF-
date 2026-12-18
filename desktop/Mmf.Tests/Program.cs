@@ -1588,6 +1588,31 @@ try
     storeE2e.Save(changedWork);
     var changedUnits=storeE2e.CustomerGeneralUnitOptions("synthetic-unit-checkpoint");
     Check(changedUnits.Single(x=>x.Currency=="USD").AsOf==null&&!changedUnits.Single(x=>x.Currency=="USD").Choice.Ready,"customer units independently reject self-consistent but incorrect native checkpoint");
+    // A real native layout may omit a security's check before its first trade,
+    // but it must never omit a check in any period with holdings or trade activity.
+    var unitSource=nativeEvidence.Source;
+    var beforeTradeDay=new DateOnly(2025,1,2);
+    var zeroMarker=unitSource.Holdings.First(x=>x.Code=="B") with {Date=beforeTradeDay,Quantity=0};
+    var sparseUnitSource=unitSource with {Holdings=[..unitSource.Holdings,zeroMarker]};
+    CustomerUnitRow UnitFromSource(NativePreview source,string customer)
+    {
+        var preview=NativeCalculation.Prepare(source,["A","B"],true);
+        var work=WorkSnapshot.Capture(customer,preview,Scope.Select(preview,selectedE2e.Start,selectedE2e.End,selectedE2e.Keys),openE2e,quotesE2e,overridesE2e)
+            .WithBasis(aGeneral.Key,new(BasisProfile.GeneralMmf,100,2),true);
+        storeE2e.Save(work);
+        return storeE2e.CustomerGeneralUnitOptions(customer).Single(x=>x.Currency=="USD");
+    }
+    var sparseUnit=UnitFromSource(sparseUnitSource,"sparse-zero-unit");
+    Check(sparseUnit.Choice.Ready&&sparseUnit.AsOf==uniqueDay&&sparseUnit.Unit==usdChoice.Unit,"customer units accept omitted zero-to-zero no-trade checkpoint");
+    var activeMarker=unitSource.Holdings.Single(x=>x.Code=="A"&&x.Date==uniqueDay) with {Date=new DateOnly(2025,3,31)};
+    Check(!UnitFromSource(unitSource with {Holdings=[..unitSource.Holdings,activeMarker]},"sparse-active-unit").Choice.Ready,"customer units reject omitted active checkpoint");
+    var finalHolding=unitSource.Holdings.Single(x=>x.Code=="A"&&x.Date==uniqueDay);
+    Check(!UnitFromSource(unitSource with {Holdings=unitSource.Holdings.Select(x=>x==finalHolding?x with {Quantity=x.Quantity+1}:x).ToArray()},"wrong-unit-holding").Choice.Ready,"customer units reject inconsistent original holding despite matching check chain");
+    Check(!UnitFromSource(unitSource with {Holdings=[..unitSource.Holdings,finalHolding]},"duplicate-unit-holding").Choice.Ready,"customer units reject duplicate holding");
+    var finalCheck=unitSource.Checks.Single(x=>x.Code=="A");
+    Check(!UnitFromSource(unitSource with {Checks=[..unitSource.Checks,finalCheck]},"duplicate-unit-check").Choice.Ready,"customer units reject duplicate checkpoint");
+    Check(!UnitFromSource(unitSource with {Checks=[..unitSource.Checks,finalCheck with {Date=beforeTradeDay}]},"outside-unit-check").Choice.Ready,"customer units reject checkpoint outside source dates");
+
 
 
     var bookE2e=ReferenceReports.Build(restoredE2e.CustomerCode,restoredE2e.Start,restoredE2e.End,restoredE2e.Replay());
