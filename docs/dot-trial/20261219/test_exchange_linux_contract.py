@@ -327,6 +327,100 @@ class ExchangeContract(unittest.TestCase):
                 manifest.write_text(raw, encoding="utf-8")
                 self.reject(f"non_finite_manifest_{index}", "non-finite request manifest number")
 
+    def test_dotnet_utf16_limit_is_checked_before_generation(self):
+        self.data["transactions"][0]["note"] = "日本語" + "😀" * 1999
+        self.reject("too_long_for_dotnet", "literal trimmed text required")
+
+    def test_dotnet_utf16_exact_limit_roundtrips(self):
+        note = "日本" + "😀" * 1999
+        self.data["transactions"][0]["note"] = note
+        result, output = self.invoke("dotnet_exact_length")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with output.open("rb") as f:
+            w = load_workbook(f, read_only=True)
+            try:
+                self.assertEqual(w["_MMF_TRANSACTIONS"]["R2"].value, note)
+            finally:
+                w.close()
+
+    def test_non_object_extraction_has_a_clear_diagnostic(self):
+        for index, raw in enumerate(("null", "[]", "42", '"example"')):
+            with self.subTest(raw=raw):
+                result, output = self.invoke(f"not_object_{index}", raw)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("expected extracted JSON object", result.stderr)
+                self.assertFalse(output.exists())
+
+    def test_field_level_preview_separates_review_rows_without_running_csharp(self):
+        source = self.data["transactions"][0]
+        cases = [
+            {},
+            {"fee_foreign": ""},
+            {"account_type": "NISA"},
+            {"transaction_type": "TRANSFER_IN"},
+            {"yen_amount": "0"},
+            {"fee_foreign": "0.00", "fee_yen": "0.000"},
+        ]
+        self.data["transactions"] = [
+            source | changes | {"trade_id": str(i), "source_row": str(i + 1)}
+            for i, changes in enumerate(cases)
+        ]
+        new = {
+            "security_id": "s1", "as_of": "2025-03-31", "account_type": "ALL",
+            "closing_quantity": "0", "prior_quantity": "", "buy_quantity": "100",
+            "sell_quantity": "0", "source_file": source["source_file"],
+            "source_page": "sheet1", "source_row": "9",
+        }
+        self.data["balances"] = [new, new | {"as_of": "2025-04-30", "sell_quantity": ""}]
+        self.data["issues"] = [{k: source[k] for k in ("source_file", "source_page", "source_row")}
+                              | {"description": "synthetic unresolved row"}]
+        generated, output = self.invoke("preview_summary")
+        self.assertEqual(generated.returncode, 0, generated.stderr)
+        raw = output.read_bytes()
+        verify = subprocess.run([sys.executable, str(self.root / TOOLS[1]), str(output),
+                                 "--explain-preview"], capture_output=True, text=True, timeout=20)
+        self.assertEqual(verify.returncode, 0, verify.stderr)
+        self.assertEqual(json.loads(verify.stdout), {
+            "format": "PASS", "eligible_trade_rows": 2, "review_trade_rows": 4,
+            "candidate_balance_rows": 1, "review_balance_rows": 1, "explicit_issue_rows": 1,
+            "balance_reconciliation":"NOT_RUN", "csharp": "NOT_RUN", "tax": "NOT_VERIFIED",
+        })
+        self.assertEqual(output.read_bytes(), raw)
+
+    def test_ordered_multisource_delivery_preview_is_read_only(self):
+        second = self.register_second_synthetic_source()
+        first = self.data["transactions"][0]
+        self.data["transactions"] = [
+            first | {"trade_id": "z_before_a", "currency": "AUD", "note": "単位は原本のまま"},
+            first | {"trade_id": "a_after_z", "currency": "AUD", "source_file": second,
+                     "quantity": "", "note": "数量は原本で未確認"},
+        ]
+        self.data["issues"].append({
+            "source_file": second, "source_page": "1", "source_row": "1",
+            "description": "取引数量の確認が必要な合成ケース",
+        })
+        generated, output = self.invoke("ordered_preview")
+        self.assertEqual(generated.returncode, 0, generated.stderr)
+        before = hashlib.sha256(output.read_bytes()).hexdigest()
+        with output.open("rb") as file:
+            workbook = load_workbook(file, data_only=False, read_only=True)
+            try:
+                ws = workbook["_MMF_TRANSACTIONS"]
+                data_rows = list(ws.iter_rows(min_row=2, values_only=True))
+                self.assertEqual([r[0] for r in data_rows], ["z_before_a", "a_after_z"])
+                self.assertEqual([r[9] for r in data_rows], ["100", None])
+                self.assertEqual([r[14] for r in data_rows], [first["source_file"], second])
+            finally:
+                workbook.close()
+        result = subprocess.run([sys.executable, str(self.root / TOOLS[1]), "--explain-preview",
+                                 str(output)], capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual((report["eligible_trade_rows"], report["review_trade_rows"],
+                          report["explicit_issue_rows"]), (1, 1, 1))
+        self.assertNotIn(second, result.stdout)
+        self.assertEqual(hashlib.sha256(output.read_bytes()).hexdigest(), before)
+
     def test_explicit_issue_only_remains_format_only(self):
         self.data["transactions"] = []
         self.data["issues"] = [{"source_file":"sources/0001.csv","source_page":"1","source_row":"1","description":"review needed"}]

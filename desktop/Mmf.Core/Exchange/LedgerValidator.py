@@ -1,4 +1,4 @@
-import json, sys, re, hashlib
+import argparse, json, re, hashlib
 from pathlib import Path
 from datetime import date
 from decimal import Decimal
@@ -85,14 +85,25 @@ def number(s, positive=False):
     n=Decimal(s)
     need(not positive or n>0,"nonpositive quantity/amount")
     return n
+def valid_literal(value):
+    if not isinstance(value, str) or value != value.strip():
+        return False
+    # C# String.Length counts UTF-16 code units rather than Python code points.
+    try:
+        return len(value.encode("utf-16-le")) <= 8000
+    except UnicodeEncodeError:
+        return False
+
+
 def validate_data(data):
+    need(isinstance(data, dict), "expected extracted JSON object")
     need(set(data)=={"request_id","transactions","balances","issues"},"unexpected data keys")
     need(data["request_id"]==REQUEST["request_id"],"request id mismatch")
     for key,sheet in [("transactions","_MMF_TRANSACTIONS"),("balances","_MMF_BALANCES"),("issues","_MMF_ISSUES")]:
         need(isinstance(data[key],list) and len(data[key])<=100000,"row limit")
         for row in data[key]:
             need(isinstance(row,dict) and set(row)==set(SHEETS[sheet]),"invalid row keys")
-            need(all(isinstance(v,str) and len(v)<=4000 and v==v.strip() for v in row.values()),"literal trimmed text required")
+            need(all(valid_literal(v) for v in row.values()),"literal trimmed text required")
             need(row["source_file"] in SOURCES and bool(row["source_page"]) and bool(row["source_row"]),"invalid source location")
     covered={row["source_file"] for k in ("transactions","balances","issues") for row in data[k]}
     need(covered==SOURCES,"missing source coverage")
@@ -143,6 +154,52 @@ def read_workbook(path):
         validate_data(result)
         return result
     finally: w.close()
+def preview_shape_report(data):
+    """Describe field-level C# preview candidates, not reconciliation or tax acceptance."""
+    def positive(value):
+        return bool(value) and Decimal(value) > 0
+
+    def explicit_zero(value):
+        return bool(value) and Decimal(value) == 0
+
+    eligible = sum(
+        row["security_type"] == "MMF"
+        and row["currency"] in ("USD", "AUD")
+        and row["account_type"] in ("GENERAL", "SPECIFIC")
+        and row["transaction_type"] in ("BUY", "SELL", "REINVEST")
+        and positive(row["quantity"])
+        and positive(row["foreign_amount"])
+        and (not row["yen_amount"] or positive(row["yen_amount"]))
+        and explicit_zero(row["fee_foreign"])
+        and explicit_zero(row["fee_yen"])
+        for row in data["transactions"]
+    )
+    balances = sum(
+        row["account_type"] == "ALL"
+        and all(row[key] != "" for key in ("closing_quantity", "buy_quantity", "sell_quantity"))
+        for row in data["balances"]
+    )
+    return {
+        "format": "PASS",
+        "eligible_trade_rows": eligible,
+        "review_trade_rows": len(data["transactions"]) - eligible,
+        "candidate_balance_rows": balances,
+        "review_balance_rows": len(data["balances"]) - balances,
+        "explicit_issue_rows": len(data["issues"]),
+        "balance_reconciliation": "NOT_RUN",
+        "csharp": "NOT_RUN",
+        "tax": "NOT_VERIFIED",
+    }
+
+
 if __name__=="__main__":
-    result=read_workbook(sys.argv[1])
-    print("FORMAT_PASS; transactions=",len(result["transactions"]),"; unresolved=",len(result["issues"]),"; NOT_TAX_VERIFIED")
+    parser = argparse.ArgumentParser(description="Check literal ledger format without tax verification.")
+    parser.add_argument("delivery", type=Path)
+    parser.add_argument("--explain-preview", action="store_true",
+                        help="report field-level candidates without computing balances or tax")
+    args = parser.parse_args()
+    result = read_workbook(args.delivery)
+    if args.explain_preview:
+        print(json.dumps(preview_shape_report(result), sort_keys=True))
+    else:
+        print("FORMAT_PASS; transactions=",len(result["transactions"]),"; unresolved=",len(result["issues"]),"; NOT_TAX_VERIFIED")
