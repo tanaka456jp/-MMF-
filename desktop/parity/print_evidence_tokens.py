@@ -9,7 +9,7 @@ UNSIGNED = r"(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?"
 NUMBER = re.compile(
     rf"(?<![\d.,])(?:\([ \t]*(?P<accounting>{UNSIGNED})[ \t]*\)"
     rf"|(?P<signed>(?:[-+−△▲][ \t]*)?{UNSIGNED}))"
-    r"(?P<exponent>[eE][+-]?[0-9]+)?(?!\d|[.,]\d)"
+    r"(?P<exponent>[eE][+−-]?[0-9]+)?(?P<trailing>[-−])?(?!\d|[.,]\d)"
 )
 
 
@@ -21,7 +21,8 @@ def _decimal_token(match):
         return -Decimal(accounting.replace(",", ""))
     # Only horizontal spacing following an explicit sign is recognized.
     signed = match["signed"].replace(",", "").replace("−", "-").replace("△", "-").replace("▲", "-")
-    return Decimal(signed.replace(" ", "").replace("\t", ""))
+    value = Decimal(signed.replace(" ", "").replace("\t", ""))
+    return -abs(value) if match["trailing"] else value
 
 
 def required_token_present(text, token):

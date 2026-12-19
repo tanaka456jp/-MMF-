@@ -49,7 +49,7 @@ class XpsParityTests(unittest.TestCase):
         self.assertEqual(actual, "")
 
     def test_signed_and_exponent_displays_never_match_a_positive_literal(self):
-        for wrong in ("(30,082)", "△30,082", "▲30,082", "- 30,082", "1e30082", "1E+30082"):
+        for wrong in ("(30,082)", "△30,082", "▲30,082", "- 30,082", "1e30082", "1E+30082", "30082E−1", "30,082-", "30,082−"):
             with self.subTest(display=wrong):
                 actual = self.invoke(lambda i, ts: tuple(
                     wrong if i==6 and t=="30082" else t for t in ts), False)

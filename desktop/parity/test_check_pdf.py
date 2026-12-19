@@ -20,7 +20,7 @@ class PdfParityTests(unittest.TestCase):
             doc.save(path)
 
     def test_numeric_window_rejects_partial_sign_and_decimal(self):
-        for text in ("130082", "300820", "30,082.99", "-30082", "30082e2", "(30,082)", "△30,082", "▲30,082", "- 30,082", "1e30082", "1E+30082", "300\\n82"):
+        for text in ("130082", "300820", "30,082.99", "-30082", "30082e2", "(30,082)", "△30,082", "▲30,082", "- 30,082", "1e30082", "1E+30082", "30082E−1", "30,082-", "30,082−", "300\\n82"):
             with self.subTest(text=text):
                 self.assertFalse(required_token_present(text.replace("\\n", "\n"), "30082"))
         self.assertFalse(required_token_present("150.419", "150.41"))
