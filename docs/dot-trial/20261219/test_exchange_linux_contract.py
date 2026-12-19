@@ -25,20 +25,21 @@ class ExchangeContract(unittest.TestCase):
         src = b"synthetic-only\n"
         (cls.root / "sources").mkdir()
         (cls.root / "sources/0001.csv").write_bytes(src)
-        (cls.root / "request.json").write_text(json.dumps({"request_id":"synthetic-01","sources":[
+        (cls.root / "request.json").write_text(json.dumps({"schema_id":cls.schema["schema_id"],"schema_version":cls.schema["version"],
+            "request_id":"12345678-1234-4abc-8123-123456789abc","sources":[
             {"archive_path":"sources/0001.csv","bytes":len(src),"sha256":hashlib.sha256(src).hexdigest().upper()}
         ]}))
         w = Workbook()
         w.remove(w.active)
         for name, heads in cls.schema["sheets"].items():
             w.create_sheet(name).append(heads)
-        for key, value in (("schema_id",cls.schema["schema_id"]),("schema_version",cls.schema["version"]),("request_id","synthetic-01")):
+        for key, value in (("schema_id",cls.schema["schema_id"]),("schema_version",cls.schema["version"]),("request_id","12345678-1234-4abc-8123-123456789abc")):
             w["_MMF_SCHEMA"].append([key,value])
         w.save(cls.root / "LedgerTemplate_v1.xlsx")
         w.close()
 
     def setUp(self):
-        self.data = {"request_id":"synthetic-01","transactions":[dict(zip(self.schema["sheets"]["_MMF_TRANSACTIONS"],[
+        self.data = {"request_id":"12345678-1234-4abc-8123-123456789abc","transactions":[dict(zip(self.schema["sheets"]["_MMF_TRANSACTIONS"],[
             "t1","s1","Synthetic","MMF","GENERAL","2025-01-06","","BUY","USD","100","100","","0","0","sources/0001.csv","1","1",""
         ],strict=True))],"balances":[],"issues":[]}
 
@@ -256,6 +257,50 @@ class ExchangeContract(unittest.TestCase):
         second = self.add_balance_from_second_source()
         self.data["balances"].append(dict(second, source_file="sources/0001.csv", source_row="2"))
         self.reject("duplicate_balance_across_sources", "duplicate balance")
+
+    def edit_request(self, transform):
+        path = self.root / "request.json"
+        original = path.read_bytes()
+        self.addCleanup(path.write_bytes, original)
+        manifest = json.loads(original)
+        transform(manifest)
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    def test_wrong_manifest_schema_cannot_produce_format_pass(self):
+        self.edit_request(lambda manifest: manifest.update(schema_version="2.0"))
+        self.reject("wrong_manifest_schema", "request manifest does not match ledger format")
+
+    def test_non_guid_manifest_id_does_not_pass_even_if_extraction_matches(self):
+        self.edit_request(lambda manifest: manifest.update(request_id="synthetic-invalid-id"))
+        self.data["request_id"] = "synthetic-invalid-id"
+        template = self.root / "LedgerTemplate_v1.xlsx"
+        self.addCleanup(template.write_bytes, template.read_bytes())
+        book = load_workbook(template)
+        try:
+            book["_MMF_SCHEMA"]["B4"] = "synthetic-invalid-id"
+            book.save(template)
+        finally:
+            book.close()
+        self.reject("non_guid_manifest_id", "request manifest does not match ledger format")
+
+    def test_duplicate_manifest_entry_is_not_collapsed_to_one_source(self):
+        def duplicate(manifest):
+            manifest["sources"].append(dict(manifest["sources"][0]))
+        self.edit_request(duplicate)
+        self.reject("duplicate_manifest_source", "source manifest entry does not match ledger format")
+
+    def test_float_declared_source_size_does_not_count_as_csharp_integer(self):
+        self.edit_request(lambda manifest: manifest["sources"][0].update(
+            bytes=float(manifest["sources"][0]["bytes"])))
+        self.reject("float_manifest_bytes", "source manifest entry does not match ledger format")
+
+    def test_manifest_total_limit_checked_before_opening_any_source(self):
+        def oversized(manifest):
+            template = manifest["sources"][0]
+            manifest["sources"] = [dict(template, archive_path=f"sources/{i:04d}.csv",
+                                        bytes=100_000_000) for i in (1, 2, 3)]
+        self.edit_request(oversized)
+        self.reject("oversized_manifest_total", "source manifest exceeds total size limit")
 
     def test_explicit_issue_only_remains_format_only(self):
         self.data["transactions"] = []

@@ -6,9 +6,44 @@ from openpyxl import load_workbook
 
 ROOT=Path(__file__).resolve().parent
 SCHEMA=json.loads((ROOT/"LedgerSchema_v1.json").read_text(encoding="utf-8"))
-REQUEST=json.loads((ROOT/"request.json").read_text(encoding="utf-8"))
 SHEETS=SCHEMA["sheets"]
-SOURCES={x["archive_path"] for x in REQUEST["sources"]}
+REQUEST_ID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+SOURCE_NAME = re.compile(r"sources/[0-9]{4}\.(?:pdf|xlsx|xls|csv|png|jpg|jpeg)")
+SOURCE_DIGEST = re.compile(r"[0-9A-F]{64}")
+
+
+def load_request(path):
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    if (not isinstance(manifest, dict)
+            or manifest.get("schema_id") != SCHEMA["schema_id"]
+            or manifest.get("schema_version") != SCHEMA["version"]
+            or not isinstance(manifest.get("request_id"), str)
+            or not REQUEST_ID.fullmatch(manifest["request_id"])
+            or not isinstance(manifest.get("sources"), list)
+            or not 1 <= len(manifest["sources"]) <= 100):
+        raise ValueError("request manifest does not match ledger format")
+    paths = set()
+    total = 0
+    for source in manifest["sources"]:
+        if (not isinstance(source, dict)
+                or not isinstance(source.get("archive_path"), str)
+                or not SOURCE_NAME.fullmatch(source["archive_path"])
+                or source["archive_path"] in paths
+                or not isinstance(source.get("sha256"), str)
+                or not SOURCE_DIGEST.fullmatch(source["sha256"])
+                or type(source.get("bytes")) is not int
+                or not 1 <= source["bytes"] <= 100_000_000):
+            raise ValueError("source manifest entry does not match ledger format")
+        paths.add(source["archive_path"])
+        total += source["bytes"]
+        if total > 200_000_000:
+            raise ValueError("source manifest exceeds total size limit")
+    return manifest, paths
+
+
+REQUEST, SOURCES = load_request(ROOT / "request.json")
+
+
 def check_source(path, size, expected_digest):
     digest = hashlib.sha256()
     seen = 0
