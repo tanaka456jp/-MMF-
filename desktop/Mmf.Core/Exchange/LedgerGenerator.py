@@ -55,10 +55,12 @@ try:
     validate_template(w)
     for key,sheet in [("transactions","_MMF_TRANSACTIONS"),("balances","_MMF_BALANCES"),("issues","_MMF_ISSUES")]:
         ws=w[sheet]
-        for row in data[key]:
-            ws.append([row[h] for h in SCHEMA["sheets"][sheet]])
-            for cell in ws[ws.max_row]:
-                if cell.value is not None: cell.data_type="s"
+        # Empty template cells may be formatted. They are not delivered rows.
+        heads = SCHEMA["sheets"][sheet]
+        for row_index, row in enumerate(data[key], start=2):
+            for column, head in enumerate(heads, start=1):
+                cell = ws.cell(row=row_index, column=column, value=row[head])
+                cell.data_type = "s"
     # Validate the serialized candidate before creating the named delivery file.
     # The temporary file avoids retaining a large workbook as a second in-memory copy.
     with tempfile.TemporaryFile() as staged:

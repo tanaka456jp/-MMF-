@@ -66,6 +66,43 @@ class ExchangeContract(unittest.TestCase):
         self.assertIn("NOT_TAX_VERIFIED",verify.stdout)
 
 
+    def test_non_xml_literal_is_rejected_during_data_validation(self):
+        for c in ("\x00", "\x0b", "\ufffe", "\uffff"):
+            with self.subTest(character=repr(c)):
+                self.data["transactions"][0]["note"] = "synthetic" + c + "marker"
+                result, output = self.invoke("non_xml_literal")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("literal trimmed text required", result.stderr)
+                self.assertNotIn("synthetic", result.stderr)
+                self.assertFalse(output.exists())
+
+    def test_multiline_literal_and_internal_tab_roundtrip(self):
+        self.data["transactions"][0]["note"] = "synthetic\nline\tmarker"
+        result, output = self.invoke("allowed_xml_whitespace")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        workbook = load_workbook(output)
+        try:
+            self.assertEqual(workbook["_MMF_TRANSACTIONS"].cell(
+                                 2, self.schema["sheets"]["_MMF_TRANSACTIONS"].index("note") + 1
+                             ).value,
+                             self.data["transactions"][0]["note"])
+        finally:
+            workbook.close()
+
+    def test_format_only_template_row_is_not_used_as_append_cursor(self):
+        def style_late_row(workbook):
+            from openpyxl.styles import Font
+            workbook["_MMF_TRANSACTIONS"]["A25"].font = Font(bold=True)
+        self.change_template(style_late_row)
+        result, output = self.invoke("format_only_template_tail")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        workbook = load_workbook(output)
+        try:
+            self.assertEqual(workbook["_MMF_TRANSACTIONS"]["A2"].value, "t1")
+            self.assertIsNone(workbook["_MMF_TRANSACTIONS"]["A26"].value)
+        finally:
+            workbook.close()
+
     def change_template(self, change):
         template = self.root / "LedgerTemplate_v1.xlsx"
         self.addCleanup(template.write_bytes, template.read_bytes())

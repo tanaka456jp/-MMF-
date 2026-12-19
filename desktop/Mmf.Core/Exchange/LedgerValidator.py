@@ -109,8 +109,13 @@ def number(s, positive=False):
     n=Decimal(s)
     need(not positive or n>0,"nonpositive quantity/amount")
     return n
+NON_XML_LITERAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
+
+
 def valid_literal(value):
-    if not isinstance(value, str) or value != value.strip():
+    # Reject characters that cannot be written as literal XLSX XML text.
+    if (not isinstance(value, str) or value != value.strip()
+            or NON_XML_LITERAL.search(value)):
         return False
     # C# String.Length counts UTF-16 code units rather than Python code points.
     try:
