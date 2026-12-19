@@ -1,0 +1,87 @@
+"""Linux synthetic contract tests for the MMF exchange Python tools, not the C# application."""
+import copy
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from openpyxl import Workbook
+
+SOURCE = Path(__file__).resolve().parents[3] / "desktop/Mmf.Core/Exchange"
+TOOLS = ("LedgerGenerator.py", "LedgerValidator.py", "LedgerSchema_v1.json")
+
+class ExchangeContract(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
+        cls.root = Path(cls.tmp.name)
+        for name in TOOLS:
+            shutil.copyfile(SOURCE / name, cls.root / name)
+        cls.schema = json.loads((cls.root / TOOLS[2]).read_text())
+        src = b"synthetic-only\n"
+        (cls.root / "synthetic.csv").write_bytes(src)
+        (cls.root / "request.json").write_text(json.dumps({"request_id":"synthetic-01","sources":[
+            {"archive_path":"synthetic.csv","bytes":len(src),"sha256":hashlib.sha256(src).hexdigest().upper()}
+        ]}))
+        w = Workbook()
+        w.remove(w.active)
+        for name, heads in cls.schema["sheets"].items():
+            w.create_sheet(name).append(heads)
+        for key, value in (("schema_id",cls.schema["schema_id"]),("schema_version",cls.schema["version"]),("request_id","synthetic-01")):
+            w["_MMF_SCHEMA"].append([key,value])
+        w.save(cls.root / "LedgerTemplate_v1.xlsx")
+        w.close()
+
+    def setUp(self):
+        self.data = {"request_id":"synthetic-01","transactions":[dict(zip(self.schema["sheets"]["_MMF_TRANSACTIONS"],[
+            "t1","s1","Synthetic","MMF","GENERAL","2025-01-06","","BUY","USD","100","100","","0","0","synthetic.csv","1","1",""
+        ],strict=True))],"balances":[],"issues":[]}
+
+    def invoke(self, name):
+        p = self.root / (name + ".json")
+        output = self.root / (name + ".xlsx")
+        p.write_text(json.dumps(self.data))
+        res = subprocess.run([sys.executable,str(self.root / TOOLS[0]),str(p),str(output)],capture_output=True,text=True)
+        return res, output
+
+    def reject(self, name, message):
+        result, output = self.invoke(name)
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn(message,result.stderr)
+        self.assertFalse(output.exists())
+
+    def test_synthetic_format_roundtrip_is_not_tax_acceptance(self):
+        result, output = self.invoke("valid")
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertTrue(output.exists())
+        self.assertIn("NOT_TAX_VERIFIED",result.stdout)
+        verify = subprocess.run([sys.executable,str(self.root / TOOLS[1]),str(output)],capture_output=True,text=True)
+        self.assertEqual(verify.returncode,0,verify.stderr)
+        self.assertIn("NOT_TAX_VERIFIED",verify.stdout)
+
+    def test_request_id_mismatch(self):
+        self.data["request_id"] = "wrong"
+        self.reject("wrong_id","request id mismatch")
+
+    def test_duplicate_trade(self):
+        self.data["transactions"].append(copy.deepcopy(self.data["transactions"][0]))
+        self.reject("duplicate","duplicate trade id/source")
+
+    def test_incorrect_date_syntax(self):
+        self.data["transactions"][0]["trade_date"] = "2025/01/06"
+        self.reject("date","invalid ISO date")
+
+    def test_explicit_issue_only_remains_format_only(self):
+        self.data["transactions"] = []
+        self.data["issues"] = [{"source_file":"synthetic.csv","source_page":"1","source_row":"1","description":"review needed"}]
+        result, output = self.invoke("issue_only")
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertTrue(output.exists())
+        self.assertIn("NOT_TAX_VERIFIED",result.stdout)
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
