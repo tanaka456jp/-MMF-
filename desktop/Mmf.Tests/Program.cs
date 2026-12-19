@@ -1742,6 +1742,12 @@ var expectedPass=LocalAcceptance.CompareExpected(strictSnapshot,expectedStrict,t
 var japaneseAcceptance=AcceptancePresentation.Japanese(expectedPass);
 Check(japaneseAcceptance.Contains("合格　別資料の取得費・損益との一致")&&japaneseAcceptance.Contains("未実施・対象外　税務上の受入")&&!japaneseAcceptance.Contains("INDEPENDENT_VALUES_MATCH"),"acceptance presentation Japanese and incomplete tax status");
 Check(AcceptancePresentation.Japanese(new AcceptanceResult([new("PRIVATE-MARKER","PRIVATE-STATUS")])).Contains("要確認　未分類の検証項目")&&!AcceptancePresentation.Japanese(new AcceptanceResult([new("PRIVATE-MARKER","PRIVATE-STATUS")])).Contains("PRIVATE"),"acceptance presentation unknown labels never echoed");
+Check(AcceptancePresentation.Japanese(new AcceptanceResult([])).StartsWith("未実施："),"empty presentation cannot imply pass");
+Check(AcceptancePresentation.Japanese(new AcceptanceResult([new("TAX_ACCEPTANCE","NOT_RUN")])).StartsWith("未実施："),"all-not-run presentation cannot imply pass");
+var unknownPresentation=AcceptancePresentation.Japanese(new AcceptanceResult([new("PRIVATE-UNKNOWN-CHECK","PASS")]));
+Check(unknownPresentation.StartsWith("要確認：")&&unknownPresentation.Contains("要確認　未分類の検証項目")&&!unknownPresentation.Contains("PRIVATE"),"unknown passing check cannot appear verified or disclose inputs");
+var mixedPresentation=AcceptancePresentation.Japanese(new AcceptanceResult([new("IMPORT","PASS"),new("TAX_ACCEPTANCE","NOT_RUN"),new("PRINT_VISUAL","BLOCKED")]));
+Check(mixedPresentation.StartsWith("要確認：")&&mixedPresentation.Contains("合格 1件 ／ 要確認 1件 ／ 未実施・対象外 1件"),"human summary separates passed, held and untested results");
 Check(AcceptancePresentation.ParseExact(" +000152.000 ")==152m&&AcceptancePresentation.ParseExact("-.125")==-0.125m,"independent exact decimal accepts redundant zeroes");
 Reject(()=>AcceptancePresentation.ParseExact("0.12345678901234567890123456789"),"independent exact decimal rejects silent rounding");
 Reject(()=>AcceptancePresentation.ParseExact("1,000"),"independent exact decimal rejects grouped values");

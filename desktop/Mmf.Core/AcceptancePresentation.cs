@@ -31,15 +31,20 @@ public static class AcceptancePresentation
     };
     public static string Japanese(AcceptanceResult result)
     {
-        var blocked=result.Steps.Any(x=>x.Status=="BLOCKED"||x.Status is not ("PASS" or "NOT_RUN"));
-        var lines=new List<string>{blocked?"要確認：不合格または確認が必要な項目があります。":
-            "実施した検証項目に不合格はありません。未実施・対象外の項目は別途確認してください。",
+        var blocked=result.Steps.Any(x=>!Labels.ContainsKey(x.Check)||x.Status is not ("PASS" or "NOT_RUN"));
+        var passed=result.Steps.Count(x=>Labels.ContainsKey(x.Check)&&x.Status=="PASS");
+        var notRun=result.Steps.Count(x=>Labels.ContainsKey(x.Check)&&x.Status=="NOT_RUN");
+        var summary=blocked?"要確認：不合格または未分類の項目があります。":
+            passed==0?"未実施：合否を判定できる検証結果がありません。":
+            "実施した検証項目に不合格はありません。未実施・対象外の項目は別途確認してください。";
+        var lines=new List<string>{summary,$"合格 {passed}件 ／ 要確認 {result.Steps.Count-passed-notRun}件 ／ 未実施・対象外 {notRun}件",
             "※ 検証結果は正式申告の承認ではありません。",""};
         foreach(var step in result.Steps)
         {
             // Unknown strings must not be echoed into a diagnostic presentation.
             var label=Labels.GetValueOrDefault(step.Check,"未分類の検証項目");
-            var status=step.Status switch{"PASS"=>"合格","BLOCKED"=>"要確認","NOT_RUN"=>"未実施・対象外",_=>"要確認"};
+            var status=!Labels.ContainsKey(step.Check)?"要確認":step.Status switch
+                {"PASS"=>"合格","NOT_RUN"=>"未実施・対象外",_=>"要確認"};
             lines.Add(status+"　"+label);
         }
         return string.Join(Environment.NewLine,lines);
