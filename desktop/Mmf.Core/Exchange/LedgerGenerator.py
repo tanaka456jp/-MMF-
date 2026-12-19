@@ -1,4 +1,4 @@
-import json, sys
+import json, shutil, sys, tempfile
 from pathlib import Path
 from openpyxl import load_workbook
 from LedgerValidator import ROOT, SCHEMA, validate_data, read_workbook
@@ -7,12 +7,22 @@ validate_data(data)
 target=Path(sys.argv[2])
 if target.exists(): raise FileExistsError(target)
 w=load_workbook(ROOT/"LedgerTemplate_v1.xlsx")
-for key,sheet in [("transactions","_MMF_TRANSACTIONS"),("balances","_MMF_BALANCES"),("issues","_MMF_ISSUES")]:
-    ws=w[sheet]
-    for row in data[key]:
-        ws.append([row[h] for h in SCHEMA["sheets"][sheet]])
-        for cell in ws[ws.max_row]:
-            if cell.value is not None: cell.data_type="s"
-w.save(target)
-read_workbook(target)
+try:
+    for key,sheet in [("transactions","_MMF_TRANSACTIONS"),("balances","_MMF_BALANCES"),("issues","_MMF_ISSUES")]:
+        ws=w[sheet]
+        for row in data[key]:
+            ws.append([row[h] for h in SCHEMA["sheets"][sheet]])
+            for cell in ws[ws.max_row]:
+                if cell.value is not None: cell.data_type="s"
+    # Validate the serialized candidate before creating the named delivery file.
+    # The temporary file avoids retaining a large workbook as a second in-memory copy.
+    with tempfile.TemporaryFile() as staged:
+        w.save(staged)
+        staged.seek(0)
+        read_workbook(staged)
+        staged.seek(0)
+        with target.open("xb") as output:
+            shutil.copyfileobj(staged, output)
+finally:
+    w.close()
 print("FORMAT_PASS; NOT_TAX_VERIFIED")

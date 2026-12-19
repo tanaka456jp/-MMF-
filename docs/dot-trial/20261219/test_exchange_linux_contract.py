@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 SOURCE = Path(__file__).resolve().parents[3] / "desktop/Mmf.Core/Exchange"
 TOOLS = ("LedgerGenerator.py", "LedgerValidator.py", "LedgerSchema_v1.json")
@@ -62,6 +62,25 @@ class ExchangeContract(unittest.TestCase):
         verify = subprocess.run([sys.executable,str(self.root / TOOLS[1]),str(output)],capture_output=True,text=True)
         self.assertEqual(verify.returncode,0,verify.stderr)
         self.assertIn("NOT_TAX_VERIFIED",verify.stdout)
+
+    def test_invalid_template_does_not_leave_named_delivery(self):
+        template = self.root / "LedgerTemplate_v1.xlsx"
+        self.addCleanup(template.write_bytes, template.read_bytes())
+        workbook = load_workbook(template)
+        try:
+            workbook["_MMF_SCHEMA"]["B4"] = "unexpected-template-request"
+            workbook.save(template)
+        finally:
+            workbook.close()
+        self.reject("invalid_template","metadata mismatch")
+
+    def test_existing_delivery_is_never_overwritten(self):
+        output = self.root / "existing.xlsx"
+        existing = b"existing draft"
+        output.write_bytes(existing)
+        result, _ = self.invoke("existing")
+        self.assertNotEqual(result.returncode,0)
+        self.assertEqual(output.read_bytes(),existing)
 
     def test_request_id_mismatch(self):
         self.data["request_id"] = "wrong"
