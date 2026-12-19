@@ -66,6 +66,53 @@ class ExchangeContract(unittest.TestCase):
         self.assertIn("NOT_TAX_VERIFIED",verify.stdout)
 
 
+    def write_dimensionless_workbook(self, filename, *, add_column=False, trade_count=1):
+        path = self.root / filename
+        book = Workbook(write_only=True)
+        for sheet, heads in self.schema["sheets"].items():
+            ws = book.create_sheet(sheet)
+            ws.append(heads)
+            if sheet == "_MMF_SCHEMA":
+                for key, value in (("schema_id",self.schema["schema_id"]),
+                                   ("schema_version",self.schema["version"]),
+                                   ("request_id",self.data["request_id"])):
+                    ws.append([key,value])
+            if sheet == "_MMF_TRANSACTIONS":
+                for i in range(trade_count):
+                    trade = self.data["transactions"][0] | {"trade_id": "synthetic-" + str(i+1), "source_row": str(i+1)}
+                    ws.append([trade[head] for head in heads] + (["extra field"] if add_column else []))
+        book.save(path)
+        book.close()
+        return path
+
+    def test_dimensionless_stream_ledger_can_be_verified_without_imputing_data(self):
+        path = self.write_dimensionless_workbook("external_stream.xlsx")
+        stream = load_workbook(path,read_only=True)
+        try:
+            self.assertIsNone(stream["_MMF_TRANSACTIONS"].max_row)
+            self.assertIsNone(stream["_MMF_TRANSACTIONS"].max_column)
+        finally:
+            stream.close()
+        result = subprocess.run([sys.executable,str(self.root / TOOLS[1]),str(path)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn("transactions= 1",result.stdout)
+        self.assertIn("NOT_TAX_VERIFIED",result.stdout)
+
+    def test_dimensionless_stream_still_rejects_extra_fields(self):
+        path = self.write_dimensionless_workbook("external_stream_wide.xlsx",add_column=True)
+        result = subprocess.run([sys.executable,str(self.root / TOOLS[1]),str(path)],capture_output=True,text=True)
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn("rows outside ledger bounds _MMF_TRANSACTIONS",result.stderr)
+        self.assertNotIn("FORMAT_PASS",result.stdout)
+
+    def test_dimensionless_stream_honors_row_cap(self):
+        path = self.write_dimensionless_workbook("external_stream_bounded.xlsx",trade_count=4)
+        command = ("import sys; from pathlib import Path; import LedgerValidator as validator; "
+                   "validator.MAX_LEDGER_ROWS_WITH_HEADER=4; validator.read_workbook(Path(sys.argv[1]))")
+        result = subprocess.run([sys.executable,"-c",command,str(path)],cwd=self.root,capture_output=True,text=True)
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn("rows outside ledger bounds _MMF_TRANSACTIONS",result.stderr)
+
     def test_readback_retains_all_visible_rows_and_pads_optional_fields(self):
         trade = {**self.data["transactions"][0], "trade_id":"synthetic-second", "source_row":"2"}
         output = self.root / "ordinary_sparse_delivery.xlsx"

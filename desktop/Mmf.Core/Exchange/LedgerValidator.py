@@ -11,6 +11,7 @@ REQUEST_ID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 SOURCE_NAME = re.compile(r"sources/[0-9]{4}\.(?:pdf|xlsx|xls|csv|png|jpg|jpeg)")
 SOURCE_DIGEST = re.compile(r"[0-9A-F]{64}")
 MAX_REQUEST_MANIFEST_BYTES = 2_000_000
+MAX_LEDGER_ROWS_WITH_HEADER = 100001
 
 
 def _unique_request_fields(pairs):
@@ -189,12 +190,18 @@ def _literal_workbook_cell(cell):
 
 
 def _read_ledger_sheet(ws, sheet, heads):
-    declared_rows = ws.max_row
-    need(type(declared_rows) is int and 1 <= declared_rows <= 100001
-         and ws.max_column == len(heads), "invalid dimensions " + sheet)
-    # Sheet dimensions are a saved summary, not an end-of-data marker.
-    # Read the stream without those limits and reject any row outside the
-    # declared range or contract width instead of reporting a partial PASS.
+    declared_rows, declared_columns = ws.max_row, ws.max_column
+    if declared_rows is None and declared_columns is None:
+        # SpreadsheetML sheet dimensions are optional. Streaming writers
+        # may omit them. The required header and actual rows remain bounded.
+        max_rows = MAX_LEDGER_ROWS_WITH_HEADER
+        outside = "rows outside ledger bounds " + sheet
+    else:
+        need(type(declared_rows) is int and 1 <= declared_rows <= MAX_LEDGER_ROWS_WITH_HEADER
+             and declared_columns == len(heads), "invalid dimensions " + sheet)
+        max_rows = declared_rows
+        outside = "rows outside declared dimensions " + sheet
+    # A saved dimension never determines where parsing stops.
     ws.reset_dimensions()
     rows = ws.iter_rows()
     try:
@@ -203,8 +210,7 @@ def _read_ledger_sheet(ws, sheet, heads):
              and all(_literal_workbook_cell(c) for c in header), "header mismatch " + sheet)
         parsed = []
         for ordinal, cells in enumerate(rows, start=2):
-            need(ordinal <= declared_rows and len(cells) <= len(heads),
-                 "rows outside declared dimensions " + sheet)
+            need(ordinal <= max_rows and len(cells) <= len(heads), outside)
             need(all(_literal_workbook_cell(c) for c in cells), "literal text required")
             if any(c.value for c in cells):
                 values = [c.value or "" for c in cells]
