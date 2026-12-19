@@ -1,0 +1,33 @@
+{
+  "scheduled_for": "2026-12-19T16:09:27Z",
+  "actual_work_started_utc": "2026-12-19T16:09:22.973Z",
+  "prepublish_verified_through_utc": "2026-12-19T16:09:38.239Z",
+  "source_parent": "4968f0aa18e8ae1db4c56f64b6432335d7730a21",
+  "product_source": "a291a36a5bc6069f10be7ff21fde44d1ff0524c2",
+  "checker_source": "9e0c30a4e3569ab2a9c8aaf6916458d8fce871f7",
+  "outcome": "HOLD",
+  "completed_stages": 0,
+  "new_code_this_slot": false,
+  "linux_this_slot": "NOT_RUN",
+  "windows": "NOT_RUN",
+  "real_data": "NOT_READ",
+  "formal_review": "HOLD",
+  "old_evidence": {
+    "head": "80073e50a824b42fc3c0c836fd3191666bce3f4a",
+    "static_contract": {
+      "run": 50492303992,
+      "job": 155797372673,
+      "scope": "Headers and VBAUpdater mapping only"
+    },
+    "hosted_windows": {
+      "run": 50492300629,
+      "job": 155797362325,
+      "scope": "Prior checkout only; not isolated PC2 Excel, not this candidate"
+    }
+  },
+  "actions_dispatched": 0,
+  "work_codex_delegation_count": 0,
+  "shared_usage_attribution": "UNCONFIRMED",
+  "early_stop_reason": "No updated native eligibility or source conflict. Classified historical workflow output by job so the static signature is not reported as another Windows acceptance.",
+  "next": "Exact product/verification SHA and approved isolated Windows route are still required. No further duplicate regression."
+}
