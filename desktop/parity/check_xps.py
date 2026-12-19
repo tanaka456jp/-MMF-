@@ -37,6 +37,9 @@ EXPECTED = [
 NUMERIC_FIXTURE = re.compile(r"[0-9]+(?:\.[0-9]+)?\Z")
 LEFT_DECORATION = re.compile(r"(?:[-−△▲(]|[0-9][0-9.,]*[Ee][+−-]?)\Z")
 LEFT_EXPONENT = re.compile(r"[0-9][0-9.,]*[Ee]\Z")
+EXPONENT_MARKER = re.compile(r"[Ee][+−-]?\Z")
+PLAIN_MANTISSA = re.compile(r"[0-9]+(?:\.[0-9]+)?\Z")
+EXPONENT_DIGITS = re.compile(r"[0-9]+\Z")
 RIGHT_DECORATION = re.compile(r"(?:[-−)]|[Ee](?:[+−-]?[0-9]+)?)\Z")
 
 
@@ -52,15 +55,19 @@ def hold_ambiguous_numeric_runs(runs, tokens, page_number):
             left = nonempty[index - 1] if index else ""
             before_left = nonempty[index - 2] if index > 1 else ""
             right = nonempty[index + 1] if index + 1 < len(nonempty) else ""
+            after_right = nonempty[index + 2] if index + 2 < len(nonempty) else ""
             split_left = LEFT_DECORATION.fullmatch(left) or (
                 left == "+" and LEFT_EXPONENT.fullmatch(before_left)
+            ) or (EXPONENT_MARKER.fullmatch(left) and PLAIN_MANTISSA.fullmatch(before_left))
+            split_right = RIGHT_DECORATION.fullmatch(right) or (
+                EXPONENT_MARKER.fullmatch(right) and EXPONENT_DIGITS.fullmatch(after_right)
             )
             for amount in NUMBER.finditer(run):
                 if _decimal_token(amount) != expected:
                     continue
                 found = True
                 if not ((amount.start() == 0 and split_left) or
-                        (amount.end() == len(run) and RIGHT_DECORATION.fullmatch(right))):
+                        (amount.end() == len(run) and split_right)):
                     clear = True
         require(not found or clear,
                 f"Ambiguous split numeric decoration on page {page_number}; visual review required")

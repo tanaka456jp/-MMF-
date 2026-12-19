@@ -66,6 +66,7 @@ class XpsParityTests(unittest.TestCase):
             ("30,082", "E−1"), ("30,082", "-"),
             ("30,082", "－"), ("30,082", "-", "30,082"),
             ("1E", "+", "30,082"), ("30,082", "e", "−", "1"),
+            ("30,082", "E−", "1"), ("1", "E+", "30,082"),
         ):
             with self.subTest(fragments=fragments):
                 output = self.invoke(lambda i, ts: (*fragments,*ts[1:]) if i==6 else ts, False)
