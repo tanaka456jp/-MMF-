@@ -1,0 +1,43 @@
+{
+  "scheduled_for": "2026-12-19T14:39:27Z",
+  "started_utc": "2026-12-19T14:40:24.815Z",
+  "tested_at_utc": "2026-12-19T14:41:15.724Z",
+  "elapsed_seconds": 50.909,
+  "active_only": "NOT_MEASURED",
+  "base": "7fc369a617a19cd1117b047fd5b1a0c3fae60c75",
+  "production_source_candidate": "a291a36a5bc6069f10be7ff21fde44d1ff0524c2",
+  "changes": [
+    "desktop/parity/check_pdf.py",
+    "desktop/parity/test_check_pdf.py"
+  ],
+  "scope": "Synthetic PDF evidence checker only. Rendering late errors and storage errors cannot produce a pass message or overwrite existing evidence. Successful 6-page format requires all images to be prepared first. Rollback preserves any unrelated files; a target directory can remain after a late failure.",
+  "linux": {
+    "passed": 11,
+    "new": 3,
+    "log": [
+      "test_final_link_error_does_not_report_success (test_check_pdf.PdfParityTests.test_final_link_error_does_not_report_success) ... ok",
+      "test_final_render_failure_leaves_no_published_files_or_pass (test_check_pdf.PdfParityTests.test_final_render_failure_leaves_no_published_files_or_pass) ... ok",
+      "test_numeric_window_allows_grouping_or_zero_fraction (test_check_pdf.PdfParityTests.test_numeric_window_allows_grouping_or_zero_fraction) ... ok",
+      "test_numeric_window_rejects_partial_sign_and_decimal (test_check_pdf.PdfParityTests.test_numeric_window_rejects_partial_sign_and_decimal) ... ok",
+      "test_output_collision_does_not_replace_existing_evidence (test_check_pdf.PdfParityTests.test_output_collision_does_not_replace_existing_evidence) ... ok",
+      "test_real_pdf_with_six_synthetic_pages_passes (test_check_pdf.PdfParityTests.test_real_pdf_with_six_synthetic_pages_passes) ... ok",
+      "test_wrong_amount_on_last_page_leaves_no_partial_pass (test_check_pdf.PdfParityTests.test_wrong_amount_on_last_page_leaves_no_partial_pass) ... ok",
+      "test_good_package_reports_all_pages (test_check_xps.XpsParityTests.test_good_package_reports_all_pages) ... ok",
+      "test_partial_amount_cannot_report_pass (test_check_xps.XpsParityTests.test_partial_amount_cannot_report_pass) ... ok",
+      "test_separate_glyph_numbers_do_not_make_expected_amount (test_check_xps.XpsParityTests.test_separate_glyph_numbers_do_not_make_expected_amount) ... ok",
+      "test_signed_and_exponent_displays_never_match_a_positive_literal (test_check_xps.XpsParityTests.test_signed_and_exponent_displays_never_match_a_positive_literal) ... ok",
+      "",
+      "----------------------------------------------------------------------",
+      "Ran 11 tests in 0.312s",
+      "",
+      "OK"
+    ]
+  },
+  "windows": "NOT_RUN",
+  "tax": "NOT_VERIFIED",
+  "independent_review": "NOT_RUN",
+  "next": "Native layout, exact C#/Excel runtime and independent printed-content check are still HOLD. Existing Windows ticket pins the product candidate and is not an approval to run this modified checker. Must explicitly record the checker SHA if later approved.",
+  "new_actions": 0,
+  "work_codex": 0,
+  "shared_usage_attribution": "UNCONFIRMED"
+}

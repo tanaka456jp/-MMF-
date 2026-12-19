@@ -1,9 +1,11 @@
 """Synthetic PDF only. Does not call Excel, WPF, or any printer."""
 import io
+import os
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import pymupdf
 from check_pdf import EXPECTED, required_token_present, verify
@@ -48,6 +50,51 @@ class PdfParityTests(unittest.TestCase):
             with redirect_stdout(log), self.assertRaisesRegex(AssertionError, "page 6"):
                 verify(root/"in.pdf", root/"out")
             self.assertFalse((root/"out").exists())
+            self.assertNotIn("PASS", log.getvalue())
+
+    def test_final_render_failure_leaves_no_published_files_or_pass(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_pdf(root/"in.pdf", lambda _, tokens: tokens)
+            log = io.StringIO()
+            save = pymupdf.Pixmap.save
+            def fail_last(pixmap, path, *args, **kwargs):
+                if Path(path).name == "page-06.png":
+                    raise OSError("synthetic renderer write failure")
+                return save(pixmap, path, *args, **kwargs)
+            with patch.object(pymupdf.Pixmap, "save", fail_last), redirect_stdout(log):
+                with self.assertRaisesRegex(OSError, "synthetic renderer write failure"):
+                    verify(root/"in.pdf", root/"out")
+            self.assertFalse((root/"out").exists())
+            self.assertNotIn("PASS", log.getvalue())
+
+    def test_output_collision_does_not_replace_existing_evidence(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_pdf(root/"in.pdf", lambda _, tokens: tokens)
+            (root/"out").mkdir()
+            old = root/"out/page-01.png"
+            old.write_bytes(b"existing evidence")
+            log = io.StringIO()
+            with redirect_stdout(log), self.assertRaises(FileExistsError):
+                verify(root/"in.pdf", root/"out")
+            self.assertEqual(old.read_bytes(), b"existing evidence")
+            self.assertNotIn("PASS", log.getvalue())
+
+    def test_final_link_error_does_not_report_success(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_pdf(root/"in.pdf", lambda _, tokens: tokens)
+            log = io.StringIO()
+            link = os.link
+            def fail_last(src, target, *args, **kwargs):
+                if Path(target).name == "page-06.png":
+                    raise OSError("synthetic read-only evidence target")
+                return link(src, target, *args, **kwargs)
+            with patch("check_pdf.os.link", side_effect=fail_last), redirect_stdout(log):
+                with self.assertRaisesRegex(OSError, "synthetic read-only evidence target"):
+                    verify(root/"in.pdf", root/"out")
+            self.assertEqual(list((root/"out").iterdir()), [])
             self.assertNotIn("PASS", log.getvalue())
 
 

@@ -1,5 +1,7 @@
 """Verify synthetic Excel PDF, not a tax or visual-acceptance certification."""
 import pathlib
+import os
+from tempfile import TemporaryDirectory
 import sys
 import pymupdf
 from print_evidence_tokens import require, required_token_present
@@ -24,9 +26,35 @@ def verify(source, out):
             for token in tokens:
                 require(required_token_present(text, token),
                         f"Missing expected fixture token on page {i}: {token}")
-        out.mkdir(parents=True, exist_ok=False)
-        for i, page in enumerate(doc, 1):
-            page.get_pixmap(matrix=pymupdf.Matrix(1.5, 1.5), alpha=False).save(out / f"page-{i:02}.png")
+        if out.exists() or out.is_symlink():
+            raise FileExistsError("PDF evidence target already exists")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        # A late render failure must leave neither a partial evidence directory
+        # nor per-page PASS lines suggesting that a whole run succeeded.
+        with TemporaryDirectory(prefix=".mmf-pdf-renders-", dir=out.parent) as temp:
+            scratch = pathlib.Path(temp)
+            rendered = []
+            for i, page in enumerate(doc, 1):
+                v = scratch / f"page-{i:02}.png"
+                page.get_pixmap(matrix=pymupdf.Matrix(1.5, 1.5), alpha=False).save(v)
+                require(v.is_file() and v.stat().st_size > 0, f"Empty evidence render: {i}")
+                rendered.append(v)
+            out.mkdir(exist_ok=False)
+            published = []
+            try:
+                for source_render in rendered:
+                    target = out / source_render.name
+                    os.link(source_render, target)
+                    published.append((source_render, target))
+            except OSError:
+                for source_render, target in reversed(published):
+                    try:
+                        if os.path.samestat(source_render.stat(), target.lstat()):
+                            target.unlink()
+                    except FileNotFoundError:
+                        pass
+                raise
+        for i in range(1, len(EXPECTED) + 1):
             print(f"PDF_PAGE_{i}=PASS")
     print("MMF_EXCEL_PDF_STRUCTURE=PASS")
 
