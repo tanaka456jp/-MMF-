@@ -1,0 +1,36 @@
+{
+  "scheduled_for": "2026-12-19T12:39:27Z",
+  "actual_work_started_utc": "2026-12-19T12:39:51.894Z",
+  "prepublish_verified_through_utc": "2026-12-19T12:41:20.235Z",
+  "source_parent": "e7ded8933edba53a81e1139dcaea956c67ba0f2b",
+  "official_candidate": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8",
+  "outcome": "COMPLETED",
+  "completed_stages": 3,
+  "new_code_this_slot": true,
+  "stages": [
+    "Demonstrated two wrong synthetic XPS results that the prior verifier accepted: a tenfold amount and text from separate glyph runs treated as one number.",
+    "Shared exact token comparison between PDF and XPS without importing PyMuPDF from the XPS checker. No PASS markers until all six XPS pages are verified.",
+    "Linux seven regression tests passed; separately rechecked all six pages of the already-generated synthetic WPF artifact after matching GitHub's archive digest."
+  ],
+  "linux_regression_passed": 7,
+  "legacy_wpf_artifact": {
+    "run_id": 50262821016,
+    "artifact_id": 17211357670,
+    "head_sha": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8",
+    "github_archive_sha256": "9b715c7c00aa66516c5317258322eb1dca0a73c7c00ad5ed4f074cf36e6e2ce0",
+    "xps_sha256": "0cba377fc8b52e8031a6b7eae832e385ba86d6e73525fda805b577fb9a6334fe",
+    "pages_passed": 6,
+    "check_environment": "LINUX_READBACK_NOT_NEW_WINDOWS_RUN"
+  },
+  "existing_official_excel_run": 50262820941,
+  "existing_official_excel_status": "queued",
+  "windows": "NOT_RUN",
+  "csharp": "NOT_RUN",
+  "tax": "NOT_VERIFIED",
+  "product": "HOLD",
+  "actions_dispatched": 0,
+  "subagents_used": 0,
+  "work_codex_delegation_count": 0,
+  "shared_usage_attribution": "UNCONFIRMED",
+  "early_stop_reason": "Independent checker change and historical WPF output recheck completed; no current native rerun or real-workbook acceptance."
+}

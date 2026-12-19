@@ -1,4 +1,4 @@
-import json, sys, re, hashlib
+import argparse, json, re, hashlib
 from pathlib import Path
 from datetime import date
 from decimal import Decimal
@@ -6,13 +6,98 @@ from openpyxl import load_workbook
 
 ROOT=Path(__file__).resolve().parent
 SCHEMA=json.loads((ROOT/"LedgerSchema_v1.json").read_text(encoding="utf-8"))
-REQUEST=json.loads((ROOT/"request.json").read_text(encoding="utf-8"))
 SHEETS=SCHEMA["sheets"]
-SOURCES={x["archive_path"] for x in REQUEST["sources"]}
-for source in REQUEST["sources"]:
-    path=ROOT/source["archive_path"]
-    if path.stat().st_size!=source["bytes"] or hashlib.sha256(path.read_bytes()).hexdigest().upper()!=source["sha256"]:
+REQUEST_ID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+SOURCE_NAME = re.compile(r"sources/[0-9]{4}\.(?:pdf|xlsx|xls|csv|png|jpg|jpeg)")
+SOURCE_DIGEST = re.compile(r"[0-9A-F]{64}")
+MAX_REQUEST_MANIFEST_BYTES = 2_000_000
+
+
+def _unique_request_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate request manifest key")
+        result[key] = value
+    return result
+
+
+def _reject_request_constant(_):
+    raise ValueError("non-finite request manifest number")
+
+
+def load_request(path):
+    with path.open("rb") as stream:
+        raw = stream.read(MAX_REQUEST_MANIFEST_BYTES + 1)
+    if not 0 < len(raw) <= MAX_REQUEST_MANIFEST_BYTES:
+        raise ValueError("request manifest size invalid")
+    manifest = json.loads(raw.decode("utf-8"),
+                          object_pairs_hook=_unique_request_fields,
+                          parse_constant=_reject_request_constant)
+    if (not isinstance(manifest, dict)
+            or manifest.get("schema_id") != SCHEMA["schema_id"]
+            or manifest.get("schema_version") != SCHEMA["version"]
+            or not isinstance(manifest.get("request_id"), str)
+            or not REQUEST_ID.fullmatch(manifest["request_id"])
+            or not isinstance(manifest.get("sources"), list)
+            or not 1 <= len(manifest["sources"]) <= 100):
+        raise ValueError("request manifest does not match ledger format")
+    paths = set()
+    total = 0
+    for source in manifest["sources"]:
+        if (not isinstance(source, dict)
+                or not isinstance(source.get("archive_path"), str)
+                or not SOURCE_NAME.fullmatch(source["archive_path"])
+                or source["archive_path"] in paths
+                or not isinstance(source.get("sha256"), str)
+                or not SOURCE_DIGEST.fullmatch(source["sha256"])
+                or type(source.get("bytes")) is not int
+                or not 1 <= source["bytes"] <= 100_000_000):
+            raise ValueError("source manifest entry does not match ledger format")
+        paths.add(source["archive_path"])
+        total += source["bytes"]
+        if total > 200_000_000:
+            raise ValueError("source manifest exceeds total size limit")
+    return manifest, paths
+
+
+REQUEST, SOURCES = load_request(ROOT / "request.json")
+
+
+def check_source(path, size, expected_digest):
+    digest = hashlib.sha256()
+    seen = 0
+    with path.open("rb") as source_file:
+        for chunk in iter(lambda: source_file.read(1024 * 1024), b""):
+            seen += len(chunk)
+            if seen > size:
+                raise ValueError("source hash mismatch")
+            digest.update(chunk)
+    if seen != size or digest.hexdigest().upper() != expected_digest:
         raise ValueError("source hash mismatch")
+
+
+def check_source_inventory(root, expected):
+    """Check extracted request inventory by name, before opening any source."""
+    folder = root / "sources"
+    try:
+        if folder.is_symlink() or not folder.is_dir():
+            raise ValueError("source inventory does not match request manifest")
+        actual = set()
+        for item in folder.iterdir():
+            path = "sources/" + item.name
+            if path not in expected or item.is_symlink() or not item.is_file():
+                raise ValueError("source inventory does not match request manifest")
+            actual.add(path)
+    except OSError:
+        raise ValueError("source inventory unavailable") from None
+    if actual != expected:
+        raise ValueError("source inventory does not match request manifest")
+
+
+check_source_inventory(ROOT, SOURCES)
+for source in REQUEST["sources"]:
+    check_source(ROOT / source["archive_path"], source["bytes"], source["sha256"])
 def need(ok, message):
     if not ok: raise ValueError(message)
 def day(s):
@@ -24,19 +109,51 @@ def number(s, positive=False):
     n=Decimal(s)
     need(not positive or n>0,"nonpositive quantity/amount")
     return n
+NON_XML_LITERAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
+
+
+def valid_literal(value):
+    # Reject characters that cannot be written as literal XLSX XML text.
+    if (not isinstance(value, str) or value != value.strip()
+            or NON_XML_LITERAL.search(value)):
+        return False
+    # C# String.Length counts UTF-16 code units rather than Python code points.
+    try:
+        return len(value.encode("utf-16-le")) <= 8000
+    except UnicodeEncodeError:
+        return False
+
+
+def field_check(check, value, section, ordinal, field):
+    """Locate an invalid input without echoing the value or original location."""
+    try:
+        return check(value)
+    except ValueError as exc:
+        # check messages are fixed except date.fromisoformat's exception;
+        # never copy its text, which may contain the input.
+        label = "invalid ISO date" if check is day else "invalid decimal"
+        raise ValueError(f"{label}: {section}[{ordinal}].{field}") from None
+
+
 def validate_data(data):
+    need(isinstance(data, dict), "expected extracted JSON object")
     need(set(data)=={"request_id","transactions","balances","issues"},"unexpected data keys")
     need(data["request_id"]==REQUEST["request_id"],"request id mismatch")
     for key,sheet in [("transactions","_MMF_TRANSACTIONS"),("balances","_MMF_BALANCES"),("issues","_MMF_ISSUES")]:
         need(isinstance(data[key],list) and len(data[key])<=100000,"row limit")
-        for row in data[key]:
-            need(isinstance(row,dict) and set(row)==set(SHEETS[sheet]),"invalid row keys")
-            need(all(isinstance(v,str) and len(v)<=4000 and v==v.strip() for v in row.values()),"literal trimmed text required")
-            need(row["source_file"] in SOURCES and bool(row["source_page"]) and bool(row["source_row"]),"invalid source location")
+        for ordinal, row in enumerate(data[key], 1):
+            label = f"{key}[{ordinal}]"
+            need(isinstance(row,dict) and set(row)==set(SHEETS[sheet]),"invalid row keys: "+label)
+            for field in SHEETS[sheet]:
+                if not valid_literal(row[field]):
+                    raise ValueError("literal trimmed text required: "+label+"."+field)
+            for field in ("source_file", "source_page", "source_row"):
+                need(row[field] in SOURCES if field=="source_file" else bool(row[field]),
+                     "invalid source location: "+label+"."+field)
     covered={row["source_file"] for k in ("transactions","balances","issues") for row in data[k]}
     need(covered==SOURCES,"missing source coverage")
     ids=set(); locations=set(); securities={}; reverse={}
-    for t in data["transactions"]:
+    for ordinal, t in enumerate(data["transactions"], 1):
         tid=t["trade_id"]; loc=tuple(t[k] for k in ("source_file","source_page","source_row"))
         need(tid and tid not in ids and loc not in locations,"duplicate trade id/source")
         ids.add(tid); locations.add(loc)
@@ -46,31 +163,47 @@ def validate_data(data):
         need(reverse.setdefault(identity[:2],sid)==sid,"ambiguous security name/currency")
         for k in ("security_type","account_type","transaction_type"):
             need(t[k] in SCHEMA["enums"][k],"invalid "+k)
-        day(t["trade_date"])
-        if t["settlement_date"]: day(t["settlement_date"])
-        for k in ("quantity","foreign_amount","yen_amount","fee_foreign","fee_yen"): number(t[k])
+        field_check(day,t["trade_date"],"transactions",ordinal,"trade_date")
+        if t["settlement_date"]:
+            field_check(day,t["settlement_date"],"transactions",ordinal,"settlement_date")
+        for k in ("quantity","foreign_amount","yen_amount","fee_foreign","fee_yen"):
+            field_check(number,t[k],"transactions",ordinal,k)
     seen=set()
-    for b in data["balances"]:
+    for ordinal, b in enumerate(data["balances"], 1):
         need(b["security_id"] in securities,"unknown balance security")
-        day(b["as_of"]); need(b["account_type"] in SCHEMA["balance_account_type"],"invalid balance account")
+        field_check(day,b["as_of"],"balances",ordinal,"as_of")
+        need(b["account_type"] in SCHEMA["balance_account_type"],"invalid balance account")
         key=(b["security_id"],b["as_of"],b["account_type"])
         need(key not in seen,"duplicate balance"); seen.add(key)
-        for k in ("closing_quantity","prior_quantity","buy_quantity","sell_quantity"): number(b[k])
-    need(all(i["description"] for i in data["issues"]),"empty issue")
+        for k in ("closing_quantity","prior_quantity","buy_quantity","sell_quantity"):
+            field_check(number,b[k],"balances",ordinal,k)
+    for ordinal, issue in enumerate(data["issues"], 1):
+        need(bool(issue["description"]),f"empty issue: issues[{ordinal}].description")
     need(bool(data["transactions"] or data["issues"]),"empty delivery")
+def _literal_workbook_cell(cell):
+    # openpyxl represents Excel errors as Python strings too. The native
+    # reader admits text and genuinely empty cells, not the Excel error type.
+    if cell.value is None:
+        return cell.data_type in {"n", "s", "inlineStr"}
+    return cell.data_type in {"s", "inlineStr"} and isinstance(cell.value, str)
+
+
 def read_workbook(path):
     w=load_workbook(path,data_only=False,read_only=True)
     try:
-        need({s for s in w.sheetnames if s.startswith("_MMF_")}==set(SHEETS),"reserved sheet mismatch")
+        need({s for s in w.sheetnames if s.upper().startswith("_MMF_")}==set(SHEETS),"reserved sheet mismatch")
         data={}
         for sheet,heads in SHEETS.items():
             ws=w[sheet]
-            need(ws.max_row<=100001 and ws.max_column==len(heads),"invalid dimensions")
+            need(type(ws.max_row) is int and 1 <= ws.max_row <= 100001
+                 and ws.max_column == len(heads), "invalid dimensions " + sheet)
             rows=ws.iter_rows()
-            need([c.value for c in next(rows)]==heads,"header mismatch "+sheet)
+            header=next(rows, ())
+            need([c.value for c in header]==heads
+                 and all(_literal_workbook_cell(c) for c in header),"header mismatch "+sheet)
             parsed=[]
             for cells in rows:
-                need(all(c.data_type!="f" and (c.value is None or isinstance(c.value,str)) for c in cells),"literal text required")
+                need(all(_literal_workbook_cell(c) for c in cells),"literal text required")
                 vals=[c.value or "" for c in cells]
                 if any(vals): parsed.append(dict(zip(heads,vals)))
             data[sheet]=parsed
@@ -82,6 +215,52 @@ def read_workbook(path):
         validate_data(result)
         return result
     finally: w.close()
+def preview_shape_report(data):
+    """Describe field-level C# preview candidates, not reconciliation or tax acceptance."""
+    def positive(value):
+        return bool(value) and Decimal(value) > 0
+
+    def explicit_zero(value):
+        return bool(value) and Decimal(value) == 0
+
+    eligible = sum(
+        row["security_type"] == "MMF"
+        and row["currency"] in ("USD", "AUD")
+        and row["account_type"] in ("GENERAL", "SPECIFIC")
+        and row["transaction_type"] in ("BUY", "SELL", "REINVEST")
+        and positive(row["quantity"])
+        and positive(row["foreign_amount"])
+        and (not row["yen_amount"] or positive(row["yen_amount"]))
+        and explicit_zero(row["fee_foreign"])
+        and explicit_zero(row["fee_yen"])
+        for row in data["transactions"]
+    )
+    balances = sum(
+        row["account_type"] == "ALL"
+        and all(row[key] != "" for key in ("closing_quantity", "buy_quantity", "sell_quantity"))
+        for row in data["balances"]
+    )
+    return {
+        "format": "PASS",
+        "eligible_trade_rows": eligible,
+        "review_trade_rows": len(data["transactions"]) - eligible,
+        "candidate_balance_rows": balances,
+        "review_balance_rows": len(data["balances"]) - balances,
+        "explicit_issue_rows": len(data["issues"]),
+        "balance_reconciliation": "NOT_RUN",
+        "csharp": "NOT_RUN",
+        "tax": "NOT_VERIFIED",
+    }
+
+
 if __name__=="__main__":
-    result=read_workbook(sys.argv[1])
-    print("FORMAT_PASS; transactions=",len(result["transactions"]),"; unresolved=",len(result["issues"]),"; NOT_TAX_VERIFIED")
+    parser = argparse.ArgumentParser(description="Check literal ledger format without tax verification.")
+    parser.add_argument("delivery", type=Path)
+    parser.add_argument("--explain-preview", action="store_true",
+                        help="report field-level candidates without computing balances or tax")
+    args = parser.parse_args()
+    result = read_workbook(args.delivery)
+    if args.explain_preview:
+        print(json.dumps(preview_shape_report(result), sort_keys=True))
+    else:
+        print("FORMAT_PASS; transactions=",len(result["transactions"]),"; unresolved=",len(result["issues"]),"; NOT_TAX_VERIFIED")

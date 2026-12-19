@@ -1,0 +1,37 @@
+test_valid_stale_template_issue_is_not_published (__main__.ExchangeContract.test_valid_stale_template_issue_is_not_published) ... FAIL
+
+======================================================================
+FAIL: test_valid_stale_template_issue_is_not_published (__main__.ExchangeContract.test_valid_stale_template_issue_is_not_published)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "docs/dot-trial/20261219/test_exchange_linux_contract.py", line 93, in test_valid_stale_template_issue_is_not_published
+    self.reject("stale_template_issue", "serialized workbook differs from extracted data")
+  File "docs/dot-trial/20261219/test_exchange_linux_contract.py", line 54, in reject
+    self.assertNotEqual(result.returncode,0)
+AssertionError: 0 == 0
+
+----------------------------------------------------------------------
+Ran 1 test in 0.224s
+
+FAILED (failures=1)
+LINUX_TEST_START=2026-12-19T04:41:09.955191065Z
+
+test_duplicate_amount_rejected_before_delivery (__main__.ExchangeContract.test_duplicate_amount_rejected_before_delivery) ... ok
+test_duplicate_request_id_rejected_even_when_last_value_matches (__main__.ExchangeContract.test_duplicate_request_id_rejected_even_when_last_value_matches) ... ok
+test_duplicate_trade (__main__.ExchangeContract.test_duplicate_trade) ... ok
+test_existing_delivery_is_never_overwritten (__main__.ExchangeContract.test_existing_delivery_is_never_overwritten) ... ok
+test_explicit_issue_only_remains_format_only (__main__.ExchangeContract.test_explicit_issue_only_remains_format_only) ... ok
+test_formula_shaped_note_roundtrips_as_literal_text (__main__.ExchangeContract.test_formula_shaped_note_roundtrips_as_literal_text) ... ok
+test_incorrect_date_syntax (__main__.ExchangeContract.test_incorrect_date_syntax) ... ok
+test_invalid_template_does_not_leave_named_delivery (__main__.ExchangeContract.test_invalid_template_does_not_leave_named_delivery) ... ok
+test_missing_second_source_is_not_silently_omitted (__main__.ExchangeContract.test_missing_second_source_is_not_silently_omitted) ... ok
+test_request_id_mismatch (__main__.ExchangeContract.test_request_id_mismatch) ... ok
+test_second_source_can_be_explicitly_unresolved_without_assuming_amounts (__main__.ExchangeContract.test_second_source_can_be_explicitly_unresolved_without_assuming_amounts) ... ok
+test_synthetic_format_roundtrip_is_not_tax_acceptance (__main__.ExchangeContract.test_synthetic_format_roundtrip_is_not_tax_acceptance) ... ok
+test_valid_stale_template_issue_is_not_published (__main__.ExchangeContract.test_valid_stale_template_issue_is_not_published) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 2.847s
+
+OK
+LINUX_TEST_END=2026-12-19T04:41:13.040607687Z
