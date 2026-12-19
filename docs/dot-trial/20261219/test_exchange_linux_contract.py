@@ -66,6 +66,54 @@ class ExchangeContract(unittest.TestCase):
         self.assertIn("NOT_TAX_VERIFIED",verify.stdout)
 
 
+    def test_readback_retains_all_visible_rows_and_pads_optional_fields(self):
+        trade = {**self.data["transactions"][0], "trade_id":"synthetic-second", "source_row":"2"}
+        output = self.root / "ordinary_sparse_delivery.xlsx"
+        w = load_workbook(self.root / "LedgerTemplate_v1.xlsx")
+        ws = w["_MMF_TRANSACTIONS"]
+        heads = self.schema["sheets"]["_MMF_TRANSACTIONS"]
+        for row_index, values in ((4, self.data["transactions"][0]), (8, trade)):
+            for i, head in enumerate(heads, 1):
+                if values[head]:
+                    ws.cell(row_index, i, values[head])
+        w.save(output)
+        w.close()
+        verify = subprocess.run(
+            [sys.executable, str(self.root / TOOLS[1]), str(output), "--explain-preview"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(verify.returncode, 0, verify.stderr)
+        result = json.loads(verify.stdout)
+        self.assertEqual(result["eligible_trade_rows"], 2)
+        self.assertEqual(result["tax"], "NOT_VERIFIED")
+
+    def test_sheet_reader_requires_consistent_stream_dimensions(self):
+        # Use a mock reader interface, not a modified XLSX document.
+        probe = """
+from types import SimpleNamespace
+from LedgerValidator import _read_ledger_sheet
+from unittest.mock import Mock
+def cell(value):
+    return SimpleNamespace(value=value, data_type="s")
+header = [cell("field")]
+for label, records in (
+    ("row count", [header, [cell("first")], [cell("second")]]),
+    ("column count", [header, [cell("first"), cell("second")]]),
+):
+    sheet = Mock(max_row=2, max_column=1)
+    sheet.iter_rows.return_value = (row for row in records)
+    try:
+        _read_ledger_sheet(sheet, "_MMF_TEST", ["field"])
+    except ValueError as error:
+        assert str(error) == "rows outside declared dimensions _MMF_TEST", label
+    else:
+        raise AssertionError(label + " not rejected")
+    sheet.reset_dimensions.assert_called_once_with()
+"""
+        result = subprocess.run([sys.executable, "-c", probe], cwd=self.root,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_non_xml_literal_is_rejected_during_data_validation(self):
         for c in ("\x00", "\x0b", "\ufffe", "\uffff"):
             with self.subTest(character=repr(c)):

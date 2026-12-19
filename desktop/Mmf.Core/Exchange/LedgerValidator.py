@@ -188,25 +188,40 @@ def _literal_workbook_cell(cell):
     return cell.data_type in {"s", "inlineStr"} and isinstance(cell.value, str)
 
 
+def _read_ledger_sheet(ws, sheet, heads):
+    declared_rows = ws.max_row
+    need(type(declared_rows) is int and 1 <= declared_rows <= 100001
+         and ws.max_column == len(heads), "invalid dimensions " + sheet)
+    # Sheet dimensions are a saved summary, not an end-of-data marker.
+    # Read the stream without those limits and reject any row outside the
+    # declared range or contract width instead of reporting a partial PASS.
+    ws.reset_dimensions()
+    rows = ws.iter_rows()
+    try:
+        header = next(rows, ())
+        need([c.value for c in header] == heads
+             and all(_literal_workbook_cell(c) for c in header), "header mismatch " + sheet)
+        parsed = []
+        for ordinal, cells in enumerate(rows, start=2):
+            need(ordinal <= declared_rows and len(cells) <= len(heads),
+                 "rows outside declared dimensions " + sheet)
+            need(all(_literal_workbook_cell(c) for c in cells), "literal text required")
+            if any(c.value for c in cells):
+                values = [c.value or "" for c in cells]
+                values.extend([""] * (len(heads) - len(values)))
+                parsed.append(dict(zip(heads, values, strict=True)))
+        return parsed
+    finally:
+        rows.close()
+
+
 def read_workbook(path):
     w=load_workbook(path,data_only=False,read_only=True)
     try:
         need({s for s in w.sheetnames if s.upper().startswith("_MMF_")}==set(SHEETS),"reserved sheet mismatch")
         data={}
         for sheet,heads in SHEETS.items():
-            ws=w[sheet]
-            need(type(ws.max_row) is int and 1 <= ws.max_row <= 100001
-                 and ws.max_column == len(heads), "invalid dimensions " + sheet)
-            rows=ws.iter_rows()
-            header=next(rows, ())
-            need([c.value for c in header]==heads
-                 and all(_literal_workbook_cell(c) for c in header),"header mismatch "+sheet)
-            parsed=[]
-            for cells in rows:
-                need(all(_literal_workbook_cell(c) for c in cells),"literal text required")
-                vals=[c.value or "" for c in cells]
-                if any(vals): parsed.append(dict(zip(heads,vals)))
-            data[sheet]=parsed
+            data[sheet] = _read_ledger_sheet(w[sheet], sheet, heads)
         meta=data.pop("_MMF_SCHEMA")
         need(len(meta)==3 and len({r["key"] for r in meta})==3,"metadata mismatch")
         m={r["key"]:r["value"] for r in meta}
