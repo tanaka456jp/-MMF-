@@ -1,0 +1,82 @@
+{
+  "fixed_inputs": {
+    "ancestor": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8",
+    "official": "80073e50a824b42fc3c0c836fd3191666bce3f4a",
+    "dot": "44abc8cf89374aa003932fa4dc30ea88672783ff",
+    "main": "715435d13a22a0fb8dd4b8c2ab7e359e4a2b6697"
+  },
+  "branch": "dots/mmf-safe-integration-20261219",
+  "two_parent_merge": "c92baa7208428c8523616248d8422eeb0c62071c",
+  "tested_source_sha": "ad633df4f06767cb37d0d28e708d770158d96fab",
+  "source_tree_sha": "eac3b7699d50e0a5e5c7861ec7331bf04ef3a214",
+  "formal_product": "HOLD",
+  "tree_verification": {
+    "tracked_files": 200,
+    "official_unique_change_files": 1,
+    "dot_change_files": 45,
+    "unchanged_dot_files": 42,
+    "amended_paths": [
+      "desktop/parity/print_evidence_tokens.py",
+      "desktop/parity/test_check_xps.py",
+      "desktop/parity/test_check_pdf.py"
+    ],
+    "path_conflicts": 0,
+    "deleted_paths": 0,
+    "workflow_sha": "1a4a634f970856c2c812f72136f9a214b04775f6"
+  },
+  "results": {
+    "exchange_linux": 55,
+    "print_linux": 8,
+    "vba_static_linux": 331,
+    "total_local": 394,
+    "baseline_file_cases_not_run": 38,
+    "independent_final_synthetic_xps": 12,
+    "integrated_native_win": "NOT_RUN",
+    "integrated_csharp": "NOT_RUN",
+    "real_source": "NOT_RUN",
+    "tax": "HOLD",
+    "physical_print": "NOT_RUN"
+  },
+  "historical_archive_readback": [
+    {
+      "run_id": 50492300629,
+      "artifact_id": 17310904145,
+      "source_sha": "80073e50a824b42fc3c0c836fd3191666bce3f4a",
+      "archive_sha256": "a55877adb2672e4f8b797e6d10cf980032f408b534acfe784d5b8de776f59dc2",
+      "pages_passed": 6
+    },
+    {
+      "run_id": 50262820941,
+      "artifact_id": 17311502736,
+      "source_sha": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8",
+      "archive_sha256": "b2f9835e2abce5cb83237640ea2db27a558fcdcb1f26d740ecb8ef0c66f04e58",
+      "pages_passed": 6
+    }
+  ],
+  "independent": {
+    "agents": 3,
+    "review_areas": [
+      "calculation and tax-safety boundary",
+      "original retention and write/recovery integrity",
+      "usability and synthetic output proof"
+    ],
+    "requested_model": "gpt-6.2-astra",
+    "requested_reasoning_effort": "ultra",
+    "native_launch_and_results": "CONFIRMED",
+    "backend_effective_telemetry": "UNCONFIRMED",
+    "residual": [
+      "External XLSX used-range completeness; inherited from ancestor, requires all-row and C# comparison",
+      "Field/value placement, glyph splits, visual native output and hard copy not covered by structure verification"
+    ]
+  },
+  "usage": {
+    "observed_shared_windows_rounded_unchanged": true,
+    "per_task_attribution": "UNCONFIRMED",
+    "dot_balance": "UNAVAILABLE",
+    "external_work_codex_delegation": 0,
+    "added_paid_operations": 0
+  },
+  "no_actions_dispatched": 0,
+  "main_release_or_customer_data_changes": false,
+  "elapsed_seconds": 387
+}
