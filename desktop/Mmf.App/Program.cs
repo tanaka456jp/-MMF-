@@ -117,8 +117,13 @@ public sealed class MainWindow : Window
         HomeSection("3  補助機能","台帳がない場合はChatGPT依頼ZIPを作成。サンプル操作や実務資料のローカル検証も利用できます。");
         HomeSection("対応形式と注意","共通台帳規格1.0、旧MMF形式 .xlsx、全銘柄形式。参考計算・ローカル保存・A4帳票に対応。申告用の確定計算ではありません。");
         content.Content=homePanel;
-        Action("取引台帳を選ぶ",Choose,true); Action("ChatGPTで取引台帳を作成する",RequestPack); Action("サンプルで操作を試す",()=>{ demo=true; preview=new(Demo.Trades(),[]); ScopeStep(); });
-        Action("保存履歴を開く（通常・特殊）",SavedList);Action("特殊取引の年度引継ぎ",()=>SpecialAnnualScreen());Action("実務資料のローカル検証",AcceptanceScreen);Action("一般口座の取得単価一覧",()=>CustomerUnitsScreen());
+        Action("取引台帳を選ぶ",Choose,true);
+        Action("保存履歴を開く（通常・特殊）",SavedList);
+        Action("サンプルで操作を試す",()=>{ demo=true; preview=new(Demo.Trades(),[]); ScopeStep(); });
+        Action("一般口座の取得単価一覧",()=>CustomerUnitsScreen());
+        Action("特殊取引の年度引継ぎ",()=>SpecialAnnualScreen());
+        Action("ChatGPTで取引台帳を作成する",RequestPack);
+        Action("実務資料のローカル検証",AcceptanceScreen);
     }
 
 
@@ -2049,13 +2054,16 @@ public sealed class MainWindow : Window
             footerScroll.ScrollToTop();mainScroll.ScrollToTop();
         }
         CheckCompactLayout();
+        var homeLabels=actions.Children.OfType<Button>().Select(b=>b.Content.ToString()).ToArray();
+        if(!homeLabels.SequenceEqual(new[]{"取引台帳を選ぶ","保存履歴を開く（通常・特殊）","サンプルで操作を試す","一般口座の取得単価一覧","特殊取引の年度引継ぎ","ChatGPTで取引台帳を作成する","実務資料のローカル検証"}))
+            throw new InvalidOperationException("Home action order");
         void Click(int index=0)
         {
             ((Button)actions.Children[index]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             CheckCompactLayout();
         }
         if(step!=1) throw new InvalidOperationException();
-        Click(1); if(step!=1 || actions.Children.Count!=2) throw new InvalidOperationException();
+        Click(5); if(step!=1 || actions.Children.Count!=2) throw new InvalidOperationException();
         Click(1); if(step!=1) throw new InvalidOperationException();
         Click(2); if(step!=2) throw new InvalidOperationException();
         Click(); if(step!=3) throw new InvalidOperationException();
