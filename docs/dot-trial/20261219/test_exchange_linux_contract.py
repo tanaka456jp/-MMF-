@@ -65,6 +65,57 @@ class ExchangeContract(unittest.TestCase):
         self.assertEqual(verify.returncode,0,verify.stderr)
         self.assertIn("NOT_TAX_VERIFIED",verify.stdout)
 
+
+    def change_template(self, change):
+        template = self.root / "LedgerTemplate_v1.xlsx"
+        self.addCleanup(template.write_bytes, template.read_bytes())
+        with_template = load_workbook(template)
+        try:
+            change(with_template)
+            with_template.save(template)
+        finally:
+            with_template.close()
+
+    def test_missing_template_sheet_gets_explicit_diagnostic(self):
+        self.change_template(lambda w: w.remove(w["_MMF_BALANCES"]))
+        self.reject("template_missing_balance", "template: reserved sheet mismatch")
+
+    def test_swapped_template_columns_fail_before_serializing(self):
+        def swap(w):
+            ws = w["_MMF_TRANSACTIONS"]
+            ws["A1"], ws["B1"] = ws["B1"].value, ws["A1"].value
+        self.change_template(swap)
+        self.reject("template_swapped_columns", "template: header mismatch _MMF_TRANSACTIONS")
+
+    def test_prefilled_template_rejected_at_input_boundary(self):
+        def populate(w):
+            w["_MMF_TRANSACTIONS"]["A3"] = "stale fixture marker"
+        self.change_template(populate)
+        self.reject("template_prefilled_trade", "template: nonempty _MMF_TRANSACTIONS")
+
+    def test_ordinary_sheet_and_reserved_tabs_can_be_reordered(self):
+        def reorder(w):
+            ordinary = w.create_sheet("Review", 0)
+            ordinary["A1"] = "synthetic review only"
+            w.move_sheet("_MMF_ISSUES", -2)
+        self.change_template(reorder)
+        result, output = self.invoke("template_reordered")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        w = load_workbook(output, read_only=True)
+        try:
+            self.assertEqual(w.sheetnames[0], "Review")
+            self.assertEqual(w["Review"]["A1"].value, "synthetic review only")
+        finally:
+            w.close()
+
+    def test_generator_rejects_non_standard_json_before_shape_check(self):
+        raw = json.dumps(self.data).replace('"quantity": "100"', '"quantity": NaN')
+        self.assertNotEqual(raw, json.dumps(self.data))
+        result, output = self.invoke("extracted_nan", raw)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("invalid extracted JSON number", result.stderr)
+        self.assertFalse(output.exists())
+
     def test_invalid_template_does_not_leave_named_delivery(self):
         template = self.root / "LedgerTemplate_v1.xlsx"
         self.addCleanup(template.write_bytes, template.read_bytes())
@@ -91,7 +142,7 @@ class ExchangeContract(unittest.TestCase):
             workbook.save(template)
         finally:
             workbook.close()
-        self.reject("stale_template_issue", "serialized workbook differs from extracted data")
+        self.reject("stale_template_issue", "template: nonempty _MMF_ISSUES")
 
     def test_formula_shaped_note_roundtrips_as_literal_text(self):
         note = "=1+1"

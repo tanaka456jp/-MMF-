@@ -1,0 +1,30 @@
+{
+  "scheduled_for": "2026-12-19T07:09:27Z",
+  "actual_work_started_utc": "2026-12-19T07:10:57.493Z",
+  "prepublish_verified_through_utc": "2026-12-19T07:12:20.927Z",
+  "outcome": "COMPLETED",
+  "source_parent": "059bd9ef0c2b0182a6bfa8edc5cc8fc7595223fb",
+  "completed_stages": 3,
+  "stages": [
+    "Compared exact C# blank request template factory to Python generation and reproduced four missing early diagnostics",
+    "Added pre-append template shape/content checks and strict extracted JSON numeric parsing; kept staged delivery readback",
+    "Ran all Linux synthetic regressions, including valid tab reordering and ordinary review content, and delimited C# and official runner gates"
+  ],
+  "baseline_diagnostic_mismatches": 4,
+  "linux_regression_passed": 36,
+  "linux_suite_elapsed_seconds": 9.394,
+  "windows": "NOT_RUN",
+  "csharp": "NOT_RUN",
+  "tax": "NOT_VERIFIED",
+  "product": "HOLD",
+  "runner_authority": "NONE",
+  "actions_dispatched": 0,
+  "work_codex_delegation_count": 0,
+  "native_route_static_scope": {
+    "exact_candidate": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8",
+    "independent_branch_allowed": false
+  },
+  "elapsed_metric_note": "Wall-clock starts before read-only work and includes parallel checks for the scheduled summary; pure active time not measured.",
+  "early_stop_reason": "Template and JSON input checks and synthetic generation/readback are complete. Native route excludes this branch; no authorized actual originals or C# runtime in this slot.",
+  "next": "Check positive receipt shape for synthetic generated workbook against fixed official C# import contract; any native acceptance remains a separate gate."
+}
