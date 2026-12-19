@@ -9,10 +9,21 @@ SCHEMA=json.loads((ROOT/"LedgerSchema_v1.json").read_text(encoding="utf-8"))
 REQUEST=json.loads((ROOT/"request.json").read_text(encoding="utf-8"))
 SHEETS=SCHEMA["sheets"]
 SOURCES={x["archive_path"] for x in REQUEST["sources"]}
-for source in REQUEST["sources"]:
-    path=ROOT/source["archive_path"]
-    if path.stat().st_size!=source["bytes"] or hashlib.sha256(path.read_bytes()).hexdigest().upper()!=source["sha256"]:
+def check_source(path, size, expected_digest):
+    digest = hashlib.sha256()
+    seen = 0
+    with path.open("rb") as source_file:
+        for chunk in iter(lambda: source_file.read(1024 * 1024), b""):
+            seen += len(chunk)
+            if seen > size:
+                raise ValueError("source hash mismatch")
+            digest.update(chunk)
+    if seen != size or digest.hexdigest().upper() != expected_digest:
         raise ValueError("source hash mismatch")
+
+
+for source in REQUEST["sources"]:
+    check_source(ROOT / source["archive_path"], source["bytes"], source["sha256"])
 def need(ok, message):
     if not ok: raise ValueError(message)
 def day(s):
@@ -61,7 +72,7 @@ def validate_data(data):
 def read_workbook(path):
     w=load_workbook(path,data_only=False,read_only=True)
     try:
-        need({s for s in w.sheetnames if s.startswith("_MMF_")}==set(SHEETS),"reserved sheet mismatch")
+        need({s for s in w.sheetnames if s.upper().startswith("_MMF_")}==set(SHEETS),"reserved sheet mismatch")
         data={}
         for sheet,heads in SHEETS.items():
             ws=w[sheet]

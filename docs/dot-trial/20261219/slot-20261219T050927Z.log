@@ -1,0 +1,29 @@
+FAIL: test_mixed_case_reserved_sheet_is_rejected_before_delivery (__main__.ExchangeContract.test_mixed_case_reserved_sheet_is_rejected_before_delivery)
+AssertionError: 0 == 0
+START=2026-12-19T05:10:09.512962472Z
+
+END=2026-12-19T05:10:13.369597220Z
+test_balance_counts_as_second_source_without_adding_trade (__main__.ExchangeContract.test_balance_counts_as_second_source_without_adding_trade) ... ok
+test_duplicate_amount_rejected_before_delivery (__main__.ExchangeContract.test_duplicate_amount_rejected_before_delivery) ... ok
+test_duplicate_request_id_rejected_even_when_last_value_matches (__main__.ExchangeContract.test_duplicate_request_id_rejected_even_when_last_value_matches) ... ok
+test_duplicate_trade (__main__.ExchangeContract.test_duplicate_trade) ... ok
+test_existing_delivery_is_never_overwritten (__main__.ExchangeContract.test_existing_delivery_is_never_overwritten) ... ok
+test_explicit_issue_only_remains_format_only (__main__.ExchangeContract.test_explicit_issue_only_remains_format_only) ... ok
+test_formula_shaped_note_roundtrips_as_literal_text (__main__.ExchangeContract.test_formula_shaped_note_roundtrips_as_literal_text) ... ok
+test_incorrect_date_syntax (__main__.ExchangeContract.test_incorrect_date_syntax) ... ok
+test_invalid_template_does_not_leave_named_delivery (__main__.ExchangeContract.test_invalid_template_does_not_leave_named_delivery) ... ok
+test_missing_second_source_is_not_silently_omitted (__main__.ExchangeContract.test_missing_second_source_is_not_silently_omitted) ... ok
+test_mixed_case_reserved_sheet_is_rejected_before_delivery (__main__.ExchangeContract.test_mixed_case_reserved_sheet_is_rejected_before_delivery) ... ok
+test_ordinary_review_sheet_remains_allowed (__main__.ExchangeContract.test_ordinary_review_sheet_remains_allowed) ... ok
+test_request_id_mismatch (__main__.ExchangeContract.test_request_id_mismatch) ... ok
+test_same_balance_identity_is_rejected_across_sources (__main__.ExchangeContract.test_same_balance_identity_is_rejected_across_sources) ... ok
+test_second_source_can_be_explicitly_unresolved_without_assuming_amounts (__main__.ExchangeContract.test_second_source_can_be_explicitly_unresolved_without_assuming_amounts) ... ok
+test_source_digest_spans_chunks_and_catches_same_size_change (__main__.ExchangeContract.test_source_digest_spans_chunks_and_catches_same_size_change) ... ok
+test_source_size_from_manifest_is_still_checked (__main__.ExchangeContract.test_source_size_from_manifest_is_still_checked) ... ok
+test_synthetic_format_roundtrip_is_not_tax_acceptance (__main__.ExchangeContract.test_synthetic_format_roundtrip_is_not_tax_acceptance) ... ok
+test_valid_stale_template_issue_is_not_published (__main__.ExchangeContract.test_valid_stale_template_issue_is_not_published) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 3.680s
+
+OK

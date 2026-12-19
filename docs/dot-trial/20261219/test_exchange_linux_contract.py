@@ -185,6 +185,78 @@ class ExchangeContract(unittest.TestCase):
         self.assertIn("unresolved= 1", result.stdout)
         self.assertIn("NOT_TAX_VERIFIED", result.stdout)
 
+    def add_template_sheet(self, name):
+        template = self.root / "LedgerTemplate_v1.xlsx"
+        self.addCleanup(template.write_bytes, template.read_bytes())
+        book = load_workbook(template)
+        try:
+            book.create_sheet(name)["A1"] = "synthetic note"
+            book.save(template)
+        finally:
+            book.close()
+
+    def test_mixed_case_reserved_sheet_is_rejected_before_delivery(self):
+        self.add_template_sheet("_MmF_OTHER")
+        self.reject("mixed_reserved", "reserved sheet mismatch")
+
+    def test_ordinary_review_sheet_remains_allowed(self):
+        self.add_template_sheet("Notes")
+        result, output = self.invoke("notes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        book = load_workbook(output, read_only=True)
+        try:
+            self.assertEqual(book["Notes"]["A1"].value, "synthetic note")
+        finally:
+            book.close()
+
+    def set_synthetic_source(self, payload):
+        source = self.root / "sources/0001.csv"
+        manifest = self.root / "request.json"
+        for path in (source, manifest):
+            self.addCleanup(path.write_bytes, path.read_bytes())
+        source.write_bytes(payload)
+        data = json.loads(manifest.read_text())
+        data["sources"][0].update(bytes=len(payload), sha256=hashlib.sha256(payload).hexdigest().upper())
+        manifest.write_text(json.dumps(data))
+        return source
+
+    def test_source_digest_spans_chunks_and_catches_same_size_change(self):
+        payload = b"x" * (1024 * 1024 + 17)
+        source = self.set_synthetic_source(payload)
+        result, _ = self.invoke("chunks_valid")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        source.write_bytes(payload[:-1] + b"y")
+        self.reject("chunks_tampered", "source hash mismatch")
+
+    def test_source_size_from_manifest_is_still_checked(self):
+        source = self.set_synthetic_source(b"synthetic expected")
+        source.write_bytes(b"synthetic expected\n")
+        self.reject("chunks_size", "source hash mismatch")
+
+    def add_balance_from_second_source(self):
+        name = self.register_second_synthetic_source()
+        balance = dict(zip(self.schema["sheets"]["_MMF_BALANCES"], [
+            "s1", "2025-12-31", "ALL", "100", "0", "100", "0", name, "1", "1"
+        ], strict=True))
+        self.data["balances"].append(balance)
+        return balance
+
+    def test_balance_counts_as_second_source_without_adding_trade(self):
+        self.add_balance_from_second_source()
+        result, output = self.invoke("second_source_balance")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        book = load_workbook(output, read_only=True)
+        try:
+            self.assertEqual(book["_MMF_BALANCES"].max_row, 2)
+            self.assertEqual(book["_MMF_TRANSACTIONS"].max_row, 2)
+        finally:
+            book.close()
+
+    def test_same_balance_identity_is_rejected_across_sources(self):
+        second = self.add_balance_from_second_source()
+        self.data["balances"].append(dict(second, source_file="sources/0001.csv", source_row="2"))
+        self.reject("duplicate_balance_across_sources", "duplicate balance")
+
     def test_explicit_issue_only_remains_format_only(self):
         self.data["transactions"] = []
         self.data["issues"] = [{"source_file":"sources/0001.csv","source_page":"1","source_row":"1","description":"review needed"}]
