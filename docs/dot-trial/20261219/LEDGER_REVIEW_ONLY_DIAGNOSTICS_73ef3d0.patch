@@ -1,0 +1,397 @@
+diff --git a/desktop/Mmf.Core/Exchange/LedgerGenerationRules.md b/desktop/Mmf.Core/Exchange/LedgerGenerationRules.md
+index 1007d86..8ebfe43 100644
+--- a/desktop/Mmf.Core/Exchange/LedgerGenerationRules.md
++++ b/desktop/Mmf.Core/Exchange/LedgerGenerationRules.md
+@@ -7,3 +7,13 @@
+ 5. ZIPと同じフォルダで python LedgerGenerator.py extracted.json 納品台帳.xlsx を実行し、python LedgerValidator.py 納品台帳.xlsx を実行。検証エラーを解消し、未確認事項は _MMF_ISSUES に残す。形式合格は原本精度・計算可能性の保証ではない。
+ 6. 人間確認用シートは任意に追加可能。先頭が _MMF_ の4専用シートの列名・順・値・規格は変更しない。数式や外部参照を専用シートに入れない。原本との件数・金額・数量・残高の照合を行い、差異は明示する。
+ 7. 納品台帳.xlsx を添付して納品。件数、要確認事項、原本照合の結果を報告。検証未実行なら合格と称しない。
++
++独立試験枝での追加確認: `LedgerValidator.py 納品台帳.xlsx --explain-preview` は、形式検証に合格した場合だけ、C#側の項目条件を満たし得る行、要確認行、明示的な未確認事項の**件数のみ**を表示します。原本・銘柄・値は出力しません。残高照合・C#実行・税務判断は行いません。文字数上限はC#のUTF-16単位で4,000です。
++
++生成前に、当該依頼の未入力テンプレートであることを専用シートの集合・列順・依頼メタデータ・入力欄の空欄から確認します。既に値が入っている納品台帳をテンプレートとして再利用せず、依頼ZIPの元テンプレートから再開してください。確認用タブの追加やタブ順の変更は妨げません。生成後の再読込検証は別途維持します。
++
++納品の再読込では、専用シートの `#N/A` 等のExcelエラーセルを文字列として扱いません。同じ見た目でも普通の文字列として保存した注記は保持します。専用シートの列名が空の場合は、該当シート名を示して形式確認を停止します。
++
++解凍した `sources/` の内容も `request.json` と照合します。未登録の原本やサブフォルダーを混在させず、元の依頼ZIPを別の空フォルダーに解凍し直してください。依頼情報の上限は固定C#側と同じ2,000,000バイトです。形式一致は実原本の照合・税務計算の承認ではありません。
++
++形式エラーの `transactions[2].settlement_date` 等は、データ配列内の1始まりの行位置と規格上の項目名を指します（原本の行番号ではありません）。診断に入力値や原本の位置は出しません。生成前と再読込で同じ条件を使用します。
+diff --git a/desktop/Mmf.Core/Exchange/LedgerGenerator.py b/desktop/Mmf.Core/Exchange/LedgerGenerator.py
+index 8f32026..164746d 100644
+--- a/desktop/Mmf.Core/Exchange/LedgerGenerator.py
++++ b/desktop/Mmf.Core/Exchange/LedgerGenerator.py
+@@ -1,18 +1,78 @@
+-import json, sys
++import json, os, sys, tempfile
+ from pathlib import Path
+ from openpyxl import load_workbook
+-from LedgerValidator import ROOT, SCHEMA, validate_data, read_workbook
+-data=json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
++from LedgerValidator import ROOT, SCHEMA, REQUEST, SHEETS, need, validate_data, read_workbook
++def unique_object(pairs):
++    """Require each extracted JSON field to have exactly one value."""
++    result = {}
++    for key, value in pairs:
++        if key in result:
++            raise ValueError("duplicate extracted JSON key")
++        result[key] = value
++    return result
++
++def reject_constant(_):
++    raise ValueError("invalid extracted JSON number")
++
++
++def validate_template(workbook):
++    """Check the blank request workbook before appending extracted rows."""
++    reserved = {n for n in workbook.sheetnames if n.upper().startswith("_MMF_")}
++    need(reserved == set(SHEETS), "template: reserved sheet mismatch")
++    for name, heads in SHEETS.items():
++        sheet = workbook[name]
++        need(sheet.max_row <= 100001 and sheet.max_column == len(heads),
++             "template: invalid dimensions " + name)
++        rows = sheet.iter_rows()
++        header = next(rows)
++        need([cell.value for cell in header] == heads and
++             all(cell.data_type != "f" for cell in header),
++             "template: header mismatch " + name)
++        values = []
++        for row in rows:
++            if not any(cell.value is not None for cell in row):
++                continue
++            need(name == "_MMF_SCHEMA", "template: nonempty " + name)
++            need(all(cell.data_type != "f" and isinstance(cell.value, str)
++                     for cell in row), "template: metadata mismatch")
++            values.append(tuple(cell.value for cell in row))
++            need(len(values) <= 3, "template: metadata mismatch")
++        if name == "_MMF_SCHEMA":
++            required = {"schema_id": SCHEMA["schema_id"],
++                        "schema_version": SCHEMA["version"],
++                        "request_id": REQUEST["request_id"]}
++            need(len(values) == 3 and dict(values) == required,
++                 "template: metadata mismatch")
++
++
++data=json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"),
++                object_pairs_hook=unique_object, parse_constant=reject_constant)
+ validate_data(data)
+ target=Path(sys.argv[2])
+ if target.exists(): raise FileExistsError(target)
+ w=load_workbook(ROOT/"LedgerTemplate_v1.xlsx")
+-for key,sheet in [("transactions","_MMF_TRANSACTIONS"),("balances","_MMF_BALANCES"),("issues","_MMF_ISSUES")]:
+-    ws=w[sheet]
+-    for row in data[key]:
+-        ws.append([row[h] for h in SCHEMA["sheets"][sheet]])
+-        for cell in ws[ws.max_row]:
+-            if cell.value is not None: cell.data_type="s"
+-w.save(target)
+-read_workbook(target)
++try:
++    validate_template(w)
++    for key,sheet in [("transactions","_MMF_TRANSACTIONS"),("balances","_MMF_BALANCES"),("issues","_MMF_ISSUES")]:
++        ws=w[sheet]
++        # Empty template cells may be formatted. They are not delivered rows.
++        heads = SCHEMA["sheets"][sheet]
++        for row_index, row in enumerate(data[key], start=2):
++            for column, head in enumerate(heads, start=1):
++                cell = ws.cell(row=row_index, column=column, value=row[head])
++                cell.data_type = "s"
++    # Stage on the target volume. A validated workbook becomes visible in one
++    # no-overwrite operation, not as a partial copy under the delivery name.
++    with tempfile.TemporaryDirectory(prefix=".mmf-ledger-", dir=target.parent) as staging:
++        staged = Path(staging) / "ledger.xlsx"
++        with staged.open("xb") as output:
++            w.save(output)
++            output.flush()
++            os.fsync(output.fileno())
++        if read_workbook(staged) != data:
++            raise ValueError("serialized workbook differs from extracted data")
++        # If the filesystem does not support hard links, fail without publishing.
++        os.link(staged, target)
++finally:
++    w.close()
+ print("FORMAT_PASS; NOT_TAX_VERIFIED")
+diff --git a/desktop/Mmf.Core/Exchange/LedgerValidator.py b/desktop/Mmf.Core/Exchange/LedgerValidator.py
+index 500c3ba..9e1b426 100644
+--- a/desktop/Mmf.Core/Exchange/LedgerValidator.py
++++ b/desktop/Mmf.Core/Exchange/LedgerValidator.py
+@@ -1,4 +1,4 @@
+-import json, sys, re, hashlib
++import argparse, json, re, hashlib
+ from pathlib import Path
+ from datetime import date
+ from decimal import Decimal
+@@ -6,13 +6,98 @@ from openpyxl import load_workbook
+ 
+ ROOT=Path(__file__).resolve().parent
+ SCHEMA=json.loads((ROOT/"LedgerSchema_v1.json").read_text(encoding="utf-8"))
+-REQUEST=json.loads((ROOT/"request.json").read_text(encoding="utf-8"))
+ SHEETS=SCHEMA["sheets"]
+-SOURCES={x["archive_path"] for x in REQUEST["sources"]}
+-for source in REQUEST["sources"]:
+-    path=ROOT/source["archive_path"]
+-    if path.stat().st_size!=source["bytes"] or hashlib.sha256(path.read_bytes()).hexdigest().upper()!=source["sha256"]:
++REQUEST_ID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
++SOURCE_NAME = re.compile(r"sources/[0-9]{4}\.(?:pdf|xlsx|xls|csv|png|jpg|jpeg)")
++SOURCE_DIGEST = re.compile(r"[0-9A-F]{64}")
++MAX_REQUEST_MANIFEST_BYTES = 2_000_000
++
++
++def _unique_request_fields(pairs):
++    result = {}
++    for key, value in pairs:
++        if key in result:
++            raise ValueError("duplicate request manifest key")
++        result[key] = value
++    return result
++
++
++def _reject_request_constant(_):
++    raise ValueError("non-finite request manifest number")
++
++
++def load_request(path):
++    with path.open("rb") as stream:
++        raw = stream.read(MAX_REQUEST_MANIFEST_BYTES + 1)
++    if not 0 < len(raw) <= MAX_REQUEST_MANIFEST_BYTES:
++        raise ValueError("request manifest size invalid")
++    manifest = json.loads(raw.decode("utf-8"),
++                          object_pairs_hook=_unique_request_fields,
++                          parse_constant=_reject_request_constant)
++    if (not isinstance(manifest, dict)
++            or manifest.get("schema_id") != SCHEMA["schema_id"]
++            or manifest.get("schema_version") != SCHEMA["version"]
++            or not isinstance(manifest.get("request_id"), str)
++            or not REQUEST_ID.fullmatch(manifest["request_id"])
++            or not isinstance(manifest.get("sources"), list)
++            or not 1 <= len(manifest["sources"]) <= 100):
++        raise ValueError("request manifest does not match ledger format")
++    paths = set()
++    total = 0
++    for source in manifest["sources"]:
++        if (not isinstance(source, dict)
++                or not isinstance(source.get("archive_path"), str)
++                or not SOURCE_NAME.fullmatch(source["archive_path"])
++                or source["archive_path"] in paths
++                or not isinstance(source.get("sha256"), str)
++                or not SOURCE_DIGEST.fullmatch(source["sha256"])
++                or type(source.get("bytes")) is not int
++                or not 1 <= source["bytes"] <= 100_000_000):
++            raise ValueError("source manifest entry does not match ledger format")
++        paths.add(source["archive_path"])
++        total += source["bytes"]
++        if total > 200_000_000:
++            raise ValueError("source manifest exceeds total size limit")
++    return manifest, paths
++
++
++REQUEST, SOURCES = load_request(ROOT / "request.json")
++
++
++def check_source(path, size, expected_digest):
++    digest = hashlib.sha256()
++    seen = 0
++    with path.open("rb") as source_file:
++        for chunk in iter(lambda: source_file.read(1024 * 1024), b""):
++            seen += len(chunk)
++            if seen > size:
++                raise ValueError("source hash mismatch")
++            digest.update(chunk)
++    if seen != size or digest.hexdigest().upper() != expected_digest:
+         raise ValueError("source hash mismatch")
++
++
++def check_source_inventory(root, expected):
++    """Check extracted request inventory by name, before opening any source."""
++    folder = root / "sources"
++    try:
++        if folder.is_symlink() or not folder.is_dir():
++            raise ValueError("source inventory does not match request manifest")
++        actual = set()
++        for item in folder.iterdir():
++            path = "sources/" + item.name
++            if path not in expected or item.is_symlink() or not item.is_file():
++                raise ValueError("source inventory does not match request manifest")
++            actual.add(path)
++    except OSError:
++        raise ValueError("source inventory unavailable") from None
++    if actual != expected:
++        raise ValueError("source inventory does not match request manifest")
++
++
++check_source_inventory(ROOT, SOURCES)
++for source in REQUEST["sources"]:
++    check_source(ROOT / source["archive_path"], source["bytes"], source["sha256"])
+ def need(ok, message):
+     if not ok: raise ValueError(message)
+ def day(s):
+@@ -24,19 +109,51 @@ def number(s, positive=False):
+     n=Decimal(s)
+     need(not positive or n>0,"nonpositive quantity/amount")
+     return n
++NON_XML_LITERAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
++
++
++def valid_literal(value):
++    # Reject characters that cannot be written as literal XLSX XML text.
++    if (not isinstance(value, str) or value != value.strip()
++            or NON_XML_LITERAL.search(value)):
++        return False
++    # C# String.Length counts UTF-16 code units rather than Python code points.
++    try:
++        return len(value.encode("utf-16-le")) <= 8000
++    except UnicodeEncodeError:
++        return False
++
++
++def field_check(check, value, section, ordinal, field):
++    """Locate an invalid input without echoing the value or original location."""
++    try:
++        return check(value)
++    except ValueError as exc:
++        # check messages are fixed except date.fromisoformat's exception;
++        # never copy its text, which may contain the input.
++        label = "invalid ISO date" if check is day else "invalid decimal"
++        raise ValueError(f"{label}: {section}[{ordinal}].{field}") from None
++
++
+ def validate_data(data):
++    need(isinstance(data, dict), "expected extracted JSON object")
+     need(set(data)=={"request_id","transactions","balances","issues"},"unexpected data keys")
+     need(data["request_id"]==REQUEST["request_id"],"request id mismatch")
+     for key,sheet in [("transactions","_MMF_TRANSACTIONS"),("balances","_MMF_BALANCES"),("issues","_MMF_ISSUES")]:
+         need(isinstance(data[key],list) and len(data[key])<=100000,"row limit")
+-        for row in data[key]:
+-            need(isinstance(row,dict) and set(row)==set(SHEETS[sheet]),"invalid row keys")
+-            need(all(isinstance(v,str) and len(v)<=4000 and v==v.strip() for v in row.values()),"literal trimmed text required")
+-            need(row["source_file"] in SOURCES and bool(row["source_page"]) and bool(row["source_row"]),"invalid source location")
++        for ordinal, row in enumerate(data[key], 1):
++            label = f"{key}[{ordinal}]"
++            need(isinstance(row,dict) and set(row)==set(SHEETS[sheet]),"invalid row keys: "+label)
++            for field in SHEETS[sheet]:
++                if not valid_literal(row[field]):
++                    raise ValueError("literal trimmed text required: "+label+"."+field)
++            for field in ("source_file", "source_page", "source_row"):
++                need(row[field] in SOURCES if field=="source_file" else bool(row[field]),
++                     "invalid source location: "+label+"."+field)
+     covered={row["source_file"] for k in ("transactions","balances","issues") for row in data[k]}
+     need(covered==SOURCES,"missing source coverage")
+     ids=set(); locations=set(); securities={}; reverse={}
+-    for t in data["transactions"]:
++    for ordinal, t in enumerate(data["transactions"], 1):
+         tid=t["trade_id"]; loc=tuple(t[k] for k in ("source_file","source_page","source_row"))
+         need(tid and tid not in ids and loc not in locations,"duplicate trade id/source")
+         ids.add(tid); locations.add(loc)
+@@ -46,31 +163,47 @@ def validate_data(data):
+         need(reverse.setdefault(identity[:2],sid)==sid,"ambiguous security name/currency")
+         for k in ("security_type","account_type","transaction_type"):
+             need(t[k] in SCHEMA["enums"][k],"invalid "+k)
+-        day(t["trade_date"])
+-        if t["settlement_date"]: day(t["settlement_date"])
+-        for k in ("quantity","foreign_amount","yen_amount","fee_foreign","fee_yen"): number(t[k])
++        field_check(day,t["trade_date"],"transactions",ordinal,"trade_date")
++        if t["settlement_date"]:
++            field_check(day,t["settlement_date"],"transactions",ordinal,"settlement_date")
++        for k in ("quantity","foreign_amount","yen_amount","fee_foreign","fee_yen"):
++            field_check(number,t[k],"transactions",ordinal,k)
+     seen=set()
+-    for b in data["balances"]:
++    for ordinal, b in enumerate(data["balances"], 1):
+         need(b["security_id"] in securities,"unknown balance security")
+-        day(b["as_of"]); need(b["account_type"] in SCHEMA["balance_account_type"],"invalid balance account")
++        field_check(day,b["as_of"],"balances",ordinal,"as_of")
++        need(b["account_type"] in SCHEMA["balance_account_type"],"invalid balance account")
+         key=(b["security_id"],b["as_of"],b["account_type"])
+         need(key not in seen,"duplicate balance"); seen.add(key)
+-        for k in ("closing_quantity","prior_quantity","buy_quantity","sell_quantity"): number(b[k])
+-    need(all(i["description"] for i in data["issues"]),"empty issue")
++        for k in ("closing_quantity","prior_quantity","buy_quantity","sell_quantity"):
++            field_check(number,b[k],"balances",ordinal,k)
++    for ordinal, issue in enumerate(data["issues"], 1):
++        need(bool(issue["description"]),f"empty issue: issues[{ordinal}].description")
+     need(bool(data["transactions"] or data["issues"]),"empty delivery")
++def _literal_workbook_cell(cell):
++    # openpyxl represents Excel errors as Python strings too. The native
++    # reader admits text and genuinely empty cells, not the Excel error type.
++    if cell.value is None:
++        return cell.data_type in {"n", "s", "inlineStr"}
++    return cell.data_type in {"s", "inlineStr"} and isinstance(cell.value, str)
++
++
+ def read_workbook(path):
+     w=load_workbook(path,data_only=False,read_only=True)
+     try:
+-        need({s for s in w.sheetnames if s.startswith("_MMF_")}==set(SHEETS),"reserved sheet mismatch")
++        need({s for s in w.sheetnames if s.upper().startswith("_MMF_")}==set(SHEETS),"reserved sheet mismatch")
+         data={}
+         for sheet,heads in SHEETS.items():
+             ws=w[sheet]
+-            need(ws.max_row<=100001 and ws.max_column==len(heads),"invalid dimensions")
++            need(type(ws.max_row) is int and 1 <= ws.max_row <= 100001
++                 and ws.max_column == len(heads), "invalid dimensions " + sheet)
+             rows=ws.iter_rows()
+-            need([c.value for c in next(rows)]==heads,"header mismatch "+sheet)
++            header=next(rows, ())
++            need([c.value for c in header]==heads
++                 and all(_literal_workbook_cell(c) for c in header),"header mismatch "+sheet)
+             parsed=[]
+             for cells in rows:
+-                need(all(c.data_type!="f" and (c.value is None or isinstance(c.value,str)) for c in cells),"literal text required")
++                need(all(_literal_workbook_cell(c) for c in cells),"literal text required")
+                 vals=[c.value or "" for c in cells]
+                 if any(vals): parsed.append(dict(zip(heads,vals)))
+             data[sheet]=parsed
+@@ -82,6 +215,52 @@ def read_workbook(path):
+         validate_data(result)
+         return result
+     finally: w.close()
++def preview_shape_report(data):
++    """Describe field-level C# preview candidates, not reconciliation or tax acceptance."""
++    def positive(value):
++        return bool(value) and Decimal(value) > 0
++
++    def explicit_zero(value):
++        return bool(value) and Decimal(value) == 0
++
++    eligible = sum(
++        row["security_type"] == "MMF"
++        and row["currency"] in ("USD", "AUD")
++        and row["account_type"] in ("GENERAL", "SPECIFIC")
++        and row["transaction_type"] in ("BUY", "SELL", "REINVEST")
++        and positive(row["quantity"])
++        and positive(row["foreign_amount"])
++        and (not row["yen_amount"] or positive(row["yen_amount"]))
++        and explicit_zero(row["fee_foreign"])
++        and explicit_zero(row["fee_yen"])
++        for row in data["transactions"]
++    )
++    balances = sum(
++        row["account_type"] == "ALL"
++        and all(row[key] != "" for key in ("closing_quantity", "buy_quantity", "sell_quantity"))
++        for row in data["balances"]
++    )
++    return {
++        "format": "PASS",
++        "eligible_trade_rows": eligible,
++        "review_trade_rows": len(data["transactions"]) - eligible,
++        "candidate_balance_rows": balances,
++        "review_balance_rows": len(data["balances"]) - balances,
++        "explicit_issue_rows": len(data["issues"]),
++        "balance_reconciliation": "NOT_RUN",
++        "csharp": "NOT_RUN",
++        "tax": "NOT_VERIFIED",
++    }
++
++
+ if __name__=="__main__":
+-    result=read_workbook(sys.argv[1])
+-    print("FORMAT_PASS; transactions=",len(result["transactions"]),"; unresolved=",len(result["issues"]),"; NOT_TAX_VERIFIED")
++    parser = argparse.ArgumentParser(description="Check literal ledger format without tax verification.")
++    parser.add_argument("delivery", type=Path)
++    parser.add_argument("--explain-preview", action="store_true",
++                        help="report field-level candidates without computing balances or tax")
++    args = parser.parse_args()
++    result = read_workbook(args.delivery)
++    if args.explain_preview:
++        print(json.dumps(preview_shape_report(result), sort_keys=True))
++    else:
++        print("FORMAT_PASS; transactions=",len(result["transactions"]),"; unresolved=",len(result["issues"]),"; NOT_TAX_VERIFIED")

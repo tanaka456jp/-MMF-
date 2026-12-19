@@ -451,6 +451,71 @@ except OSError as error:
         self.data["transactions"].append(copy.deepcopy(self.data["transactions"][0]))
         self.reject("duplicate","duplicate trade id/source")
 
+    def test_second_trade_invalid_calendar_date_names_row_not_value(self):
+        invalid = dict(self.data["transactions"][0], trade_id="t2", source_row="2",
+                       settlement_date="2025-02-30")
+        self.data["transactions"].append(invalid)
+        result, output = self.invoke("second_trade_bad_calendar")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("invalid ISO date: transactions[2].settlement_date", result.stderr)
+        self.assertNotIn("2025-02-30", result.stderr)
+        self.assertFalse(output.exists())
+
+    def test_excel_readback_locates_invalid_date_without_printing_cell(self):
+        generated, output = self.invoke("readback_bad_date_fixture")
+        self.assertEqual(generated.returncode, 0, generated.stderr)
+        w = load_workbook(output)
+        try:
+            column = self.schema["sheets"]["_MMF_TRANSACTIONS"].index("trade_date") + 1
+            w["_MMF_TRANSACTIONS"].cell(2, column, value="2025-02-30")
+            w.save(output)
+        finally:
+            w.close()
+        result = subprocess.run([sys.executable, str(self.root / TOOLS[1]), str(output)],
+                                capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("invalid ISO date: transactions[1].trade_date", result.stderr)
+        self.assertNotIn("2025-02-30", result.stderr)
+        self.assertNotIn("PASS", result.stdout)
+
+    def test_invalid_balance_quantity_names_column_not_value(self):
+        balance = dict.fromkeys(self.schema["sheets"]["_MMF_BALANCES"], "")
+        balance.update(security_id="s1", as_of="2025-02-01", account_type="ALL",
+                       closing_quantity="PRIVATE-MARKER", source_file="sources/0001.csv",
+                       source_page="A", source_row="9")
+        self.data["balances"].append(balance)
+        result, output = self.invoke("balance_bad_decimal")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("invalid decimal: balances[1].closing_quantity", result.stderr)
+        self.assertNotIn("PRIVATE-MARKER", result.stderr)
+        self.assertFalse(output.exists())
+
+    def test_missing_issue_location_names_field_not_values(self):
+        issue = dict.fromkeys(self.schema["sheets"]["_MMF_ISSUES"], "")
+        issue.update(description="PRIVATE-MARKER", source_file="sources/0001.csv", source_page="A")
+        self.data["issues"].append(issue)
+        result, output = self.invoke("issue_bad_location")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("invalid source location: issues[1].source_row", result.stderr)
+        self.assertNotIn("PRIVATE-MARKER", result.stderr)
+        self.assertFalse(output.exists())
+
+    def test_wrong_row_shape_does_not_echo_extra_key(self):
+        self.data["transactions"][0]["PRIVATE-MARKER"] = "noise"
+        result, output = self.invoke("extra_untrusted_key")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("invalid row keys: transactions[1]", result.stderr)
+        self.assertNotIn("PRIVATE-MARKER", result.stderr)
+        self.assertFalse(output.exists())
+
+    def test_invalid_literal_names_schema_field_not_value(self):
+        self.data["transactions"][0]["note"] = "PRIVATE-MARKER "
+        result, output = self.invoke("bad_note_location")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("literal trimmed text required: transactions[1].note", result.stderr)
+        self.assertNotIn("PRIVATE-MARKER", result.stderr)
+        self.assertFalse(output.exists())
+
     def test_incorrect_date_syntax(self):
         self.data["transactions"][0]["trade_date"] = "2025/01/06"
         self.reject("date","invalid ISO date")

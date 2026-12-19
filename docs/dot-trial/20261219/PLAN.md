@@ -16,3 +16,6 @@ Draft PR #3 の同一HEADで確認可能なActionsは VBA静的契約成功の�
 - Draft PR #3 `73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8` の[既存Windows C#試験](https://github.com/tanaka456jp/-MMF-/actions/runs/50262821016/job/155025434219)ではコア・ビルド、合成依頼ZIP往復、WPFの起動と合成文書の出力確認が成功。独立枝の新しい証跡ではなく、実原本照合や採用判断の合格ではない。
 - 同じSHAの[別経路の実Excel比較](https://github.com/tanaka456jp/-MMF-/actions/runs/50262820941/job/155025966903)は合成fixture作成済み・Excelジョブは待機中。この独立枝からRunnerを起動・変更しない。C#実原本・税務・配布は保留。
 - 独立試験: 外部納品ブックの再読込でExcelエラー型を拒否し、同じ見た目の通常文字列は保持。固定C#コードの型条件を静的に比較したもので、新規C#実行はなし。
+
+## 納品入力の診断と次工程（12月19日20:39枠）
+不備のある配列行と規格項目を特定する診断を追加。入力値・原本の位置は出力しない。固定PR #3に対する[レビュー用差分](LEDGER_REVIEW_ONLY_DIAGNOSTICS_73ef3d0.patch)を再作成し、合成Linux回帰55件を完了。独立レビュー、同一候補のWindows/C#および実原本は未確認。既存Excelジョブの待機を別の試験で置き換えない。

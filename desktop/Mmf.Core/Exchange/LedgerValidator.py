@@ -124,20 +124,36 @@ def valid_literal(value):
         return False
 
 
+def field_check(check, value, section, ordinal, field):
+    """Locate an invalid input without echoing the value or original location."""
+    try:
+        return check(value)
+    except ValueError as exc:
+        # check messages are fixed except date.fromisoformat's exception;
+        # never copy its text, which may contain the input.
+        label = "invalid ISO date" if check is day else "invalid decimal"
+        raise ValueError(f"{label}: {section}[{ordinal}].{field}") from None
+
+
 def validate_data(data):
     need(isinstance(data, dict), "expected extracted JSON object")
     need(set(data)=={"request_id","transactions","balances","issues"},"unexpected data keys")
     need(data["request_id"]==REQUEST["request_id"],"request id mismatch")
     for key,sheet in [("transactions","_MMF_TRANSACTIONS"),("balances","_MMF_BALANCES"),("issues","_MMF_ISSUES")]:
         need(isinstance(data[key],list) and len(data[key])<=100000,"row limit")
-        for row in data[key]:
-            need(isinstance(row,dict) and set(row)==set(SHEETS[sheet]),"invalid row keys")
-            need(all(valid_literal(v) for v in row.values()),"literal trimmed text required")
-            need(row["source_file"] in SOURCES and bool(row["source_page"]) and bool(row["source_row"]),"invalid source location")
+        for ordinal, row in enumerate(data[key], 1):
+            label = f"{key}[{ordinal}]"
+            need(isinstance(row,dict) and set(row)==set(SHEETS[sheet]),"invalid row keys: "+label)
+            for field in SHEETS[sheet]:
+                if not valid_literal(row[field]):
+                    raise ValueError("literal trimmed text required: "+label+"."+field)
+            for field in ("source_file", "source_page", "source_row"):
+                need(row[field] in SOURCES if field=="source_file" else bool(row[field]),
+                     "invalid source location: "+label+"."+field)
     covered={row["source_file"] for k in ("transactions","balances","issues") for row in data[k]}
     need(covered==SOURCES,"missing source coverage")
     ids=set(); locations=set(); securities={}; reverse={}
-    for t in data["transactions"]:
+    for ordinal, t in enumerate(data["transactions"], 1):
         tid=t["trade_id"]; loc=tuple(t[k] for k in ("source_file","source_page","source_row"))
         need(tid and tid not in ids and loc not in locations,"duplicate trade id/source")
         ids.add(tid); locations.add(loc)
@@ -147,17 +163,22 @@ def validate_data(data):
         need(reverse.setdefault(identity[:2],sid)==sid,"ambiguous security name/currency")
         for k in ("security_type","account_type","transaction_type"):
             need(t[k] in SCHEMA["enums"][k],"invalid "+k)
-        day(t["trade_date"])
-        if t["settlement_date"]: day(t["settlement_date"])
-        for k in ("quantity","foreign_amount","yen_amount","fee_foreign","fee_yen"): number(t[k])
+        field_check(day,t["trade_date"],"transactions",ordinal,"trade_date")
+        if t["settlement_date"]:
+            field_check(day,t["settlement_date"],"transactions",ordinal,"settlement_date")
+        for k in ("quantity","foreign_amount","yen_amount","fee_foreign","fee_yen"):
+            field_check(number,t[k],"transactions",ordinal,k)
     seen=set()
-    for b in data["balances"]:
+    for ordinal, b in enumerate(data["balances"], 1):
         need(b["security_id"] in securities,"unknown balance security")
-        day(b["as_of"]); need(b["account_type"] in SCHEMA["balance_account_type"],"invalid balance account")
+        field_check(day,b["as_of"],"balances",ordinal,"as_of")
+        need(b["account_type"] in SCHEMA["balance_account_type"],"invalid balance account")
         key=(b["security_id"],b["as_of"],b["account_type"])
         need(key not in seen,"duplicate balance"); seen.add(key)
-        for k in ("closing_quantity","prior_quantity","buy_quantity","sell_quantity"): number(b[k])
-    need(all(i["description"] for i in data["issues"]),"empty issue")
+        for k in ("closing_quantity","prior_quantity","buy_quantity","sell_quantity"):
+            field_check(number,b[k],"balances",ordinal,k)
+    for ordinal, issue in enumerate(data["issues"], 1):
+        need(bool(issue["description"]),f"empty issue: issues[{ordinal}].description")
     need(bool(data["transactions"] or data["issues"]),"empty delivery")
 def _literal_workbook_cell(cell):
     # openpyxl represents Excel errors as Python strings too. The native
