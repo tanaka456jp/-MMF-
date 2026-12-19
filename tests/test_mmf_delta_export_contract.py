@@ -13,6 +13,34 @@ class DeltaExportContracts(unittest.TestCase):
         self.assertLess(T.index("Call MMF銘柄_差分複製出力"),T.index("trial.Delete"))
         self.assertIn("prepareBackup Or injectStage <> 0",T)
 
+    def test_shared_plan_and_isolated_in_book_rehearsal(self):
+        plan = S.split("Private Function MMF銘柄_差分反映計画(", 1)[1].split("End Function", 1)[0]
+        rehearsal = S.split("Private Sub MMF銘柄_正式反映計画試験(", 1)[1].split("End Sub", 1)[0]
+        self.assertIn("Set plan = MMF銘柄_差分反映計画(ix, review, ledgers, appendedLedgers)", E)
+        self.assertIn("Set plan = MMF銘柄_差分反映計画(ix, review, ledgers, appendedLedgers)", rehearsal)
+        self.assertIn('plan.Add original.Name', plan)
+        self.assertIn('plan.Add review.Name', plan)
+        self.assertIn('If exportCopy And mSmokeMode And ThisWorkbook.Name = "smoke.xlsm" Then', T)
+        self.assertIn('Not mSmokeMode Or ThisWorkbook.ReadOnly', rehearsal)
+        self.assertIn('Not fs.FileExists(backupPath)', rehearsal)
+        self.assertLess(rehearsal.index('saved.Add CStr(k)'), rehearsal.index('started = True'))
+        self.assertLess(rehearsal.index('started = True'), rehearsal.index('src.Range(addr).Copy Destination:=target.Range(addr)'))
+        self.assertIn('MMF銘柄_差分既存照合() <> expectedCount', rehearsal)
+        self.assertIn('Call MMF銘柄_差分まとめ行照合(gen, spec, summary)', rehearsal)
+        restore = S.split("Private Sub MMF銘柄_正式反映範囲復元(", 1)[1].split("End Sub", 1)[0]
+        self.assertIn('snap.Range(addr).Copy Destination:=target.Range(addr)', restore)
+        self.assertIn('Not mSmokeMode Or ThisWorkbook.Name <> "smoke.xlsm"', restore)
+        self.assertIn('MMF銘柄_差分既存照合() <> initialCount', rehearsal)
+        self.assertIn('If restoreError Then', rehearsal)
+        self.assertIn('mSmokeOriginalError = restoreCode', rehearsal)
+        rollback = rehearsal.split("Restore:", 1)[1]
+        self.assertLess(rollback.index('Call MMF銘柄_正式反映範囲復元'), rollback.index('Application.Calculate'))
+        self.assertLess(rollback.index('Application.Calculate'), rollback.index('Call MMF銘柄_差分保全配列(old(7)'))
+        self.assertIn('"inbook_restore_formula_" & CStr(rec(2))', rollback)
+        self.assertIn('"inbook_restore_value_" & CStr(rec(2))', rollback)
+        self.assertNotIn('On Error Resume Next', restore)
+        self.assertNotIn('ThisWorkbook.Save', rehearsal)
+
     def test_only_copy_can_be_written(self):
         self.assertIn("ThisWorkbook.SaveCopyAs partialPath",E)
         self.assertIn("If copyBook Is ThisWorkbook Then",E)

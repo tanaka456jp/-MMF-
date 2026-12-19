@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><AssemblyName>MmfDesktop</AssemblyName></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../Mmf.Core/Mmf.Core.csproj" /><Compile Include="../Mmf.Tests/PrintFixture.cs" Link="PrintFixture.cs" /></ItemGroup>
+</Project>

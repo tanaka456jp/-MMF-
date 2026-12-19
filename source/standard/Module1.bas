@@ -10,6 +10,7 @@ Function FX取得(日付 As Date, 為替タイプ As String, 通貨 As String) A
     Dim lastRow As Long, lastCol As Long
     Dim i As Long, colBase As Long, col As Long
     Dim sumVal As Double, cnt As Long
+    Dim selectedRow As Long, selectedDay As Date, candidateDay As Date
     
     Set ws = ThisWorkbook.Worksheets("為替データ")
     
@@ -40,14 +41,23 @@ Function FX取得(日付 As Date, 為替タイプ As String, 通貨 As String) A
     '========================
     If InStr(為替タイプ, "月") = 0 And InStr(為替タイプ, "年") = 0 Then
         
+        ' Missing earlier years can now be appended after later years.
+        ' Preserve the legacy nearest-prior-date rule, independent of row order.
         For i = lastRow To 4 Step -1
             If IsDate(ws.Cells(i, 1).Value) Then
-                If ws.Cells(i, 1).Value <= 日付 Then
-                    FX取得 = ws.Cells(i, col).Value
-                    Exit Function
+                candidateDay = CDate(ws.Cells(i, 1).Value)
+                If candidateDay <= 日付 Then
+                    If selectedRow = 0 Or candidateDay > selectedDay Then
+                        selectedRow = i
+                        selectedDay = candidateDay
+                    End If
                 End If
             End If
         Next i
+        If selectedRow > 0 Then
+            FX取得 = ws.Cells(selectedRow, col).Value
+            Exit Function
+        End If
         
     End If
     

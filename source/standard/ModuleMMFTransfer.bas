@@ -4438,6 +4438,8 @@ End Function
 ' Windows Excel から Application.Run で呼べる合成データ試験。実データ不要。
 Public Function MMF移管_時系列自己試験() As String
     Dim ev As New Collection, result As Collection, rec As Variant, s As Variant, g As Variant, summaryRow As Variant
+    Dim phase As String
+    phase = "arithmetic"
     On Error GoTo Unexpected
     ev.Add Array(45000#, 1#, "BUY", "特定口座", 100#, 100#, 10000#, "synthetic")
     ev.Add Array(45001#, 1#, "TRANSFER", "特定口座", 40#, 40#, 4000#, "synthetic")
@@ -4454,17 +4456,29 @@ Public Function MMF移管_時系列自己試験() As String
     If Abs(CDbl(g(2)) - 4800#) > 0.000001 Or Abs(CDbl(rec(8)) - 120#) > 0.000001 Then GoTo Failed
     summaryRow = MMF口座_移管残高行(CDbl(rec(0)), s, g)
     If summaryRow(4) <> 60# Or summaryRow(5) <> 40# Or summaryRow(6) <> 120# Or summaryRow(7) <> 100# Or summaryRow(8) <> 10800# Then GoTo Failed
+    phase = "summary"
     Call MMF移管_まとめ出力自己試験(result)
+    phase = "history"
     Call MMF移管_履歴連結自己試験(result)
+    phase = "append"
     Call MMF移管_追加自己試験
+    phase = "boundary"
     Call MMF移管_追加境界自己試験
+    phase = "save"
     Call MMF移管_統合保存自己試験
+    phase = "carry"
     Call MMF移管_繰越選択自己試験
+    phase = "projection"
     Call MMF移管_既存投影自己試験
+    phase = "chain"
     Call MMF移管_統合連続自己試験
+    phase = "integratedsummary"
     Call MMF移管_統合まとめ自己試験
+    phase = "readback"
     Call MMF移管_統合保存読込自己試験
+    phase = "copyroute"
     Call MMF移管_統合複製経路自己試験
+    phase = "liquidation"
     ' 全量移管・全量売却では両口座の残高ゼロ、一般単価は空欄。
     Set ev = New Collection
     ev.Add Array(45000#, 1#, "TRANSFER", "特定口座", 100#, 100#, 10000#, "synthetic")
@@ -4479,6 +4493,7 @@ Public Function MMF移管_時系列自己試験() As String
     summaryRow = MMF口座_移管残高行(CDbl(rec(0)), s, g)
     If summaryRow(6) <> "" Or summaryRow(7) <> 0# Or summaryRow(8) <> 0# Then GoTo Failed
 
+    phase = "accountseparation"
     ' 特定口座だけの売買では一般口座の単価を変えない。
     Set ev = New Collection
     ev.Add Array(45000#, 1#, "BUY", "特定口座", 100#, 100#, 10000#, "synthetic")
@@ -4486,6 +4501,7 @@ Public Function MMF移管_時系列自己試験() As String
     rec = result(1)
     If rec(8) <> 300# Then GoTo Failed
 
+    phase = "reject"
     ' 異常系は期待するエラー番号まで照合する。
     Set ev = New Collection
     ev.Add Array(45000#, 1#, "TRANSFER", "特定口座", 40#, 40#, 4000#, "synthetic")
@@ -4505,10 +4521,10 @@ Public Function MMF移管_時系列自己試験() As String
     MMF移管_時系列自己試験 = "PASS"
     Exit Function
 Failed:
-    MMF移管_時系列自己試験 = "FAIL"
+    MMF移管_時系列自己試験 = "FAIL|" & phase & "|0"
     Exit Function
 Unexpected:
-    MMF移管_時系列自己試験 = "FAIL|" & CStr(Err.Number) & "|" & Err.Description
+    MMF移管_時系列自己試験 = "FAIL|" & phase & "|" & CStr(Err.Number)
 End Function
 
 Private Function MMF移管_試験拒否(ByVal ev As Collection, ByVal currencyCode As String, ByVal expectedError As Long) As Boolean

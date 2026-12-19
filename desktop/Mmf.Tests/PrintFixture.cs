@@ -1,0 +1,29 @@
+using System.IO;
+using Mmf.Core;
+internal static class PrintFixture
+{
+    public static void Write(string path)=>ReferenceReports.SaveExcel(Build(),path);
+    public static ReportBook Build()
+    {
+        var key=new SecurityKey("Synthetic MMF","USD");
+        var d=new DateOnly(2025,1,6);
+        var trades=new Trade[]{
+            new(key.Name,key.Currency,Account.General,d,Kind.Buy,300,300,45123,null,"SYNBUY",12){Receipt=d.AddDays(2)},
+            new(key.Name,key.Currency,Account.Specific,d,Kind.Buy,50,50,7891,null,"SYNSPEC",13){Receipt=d.AddDays(2)},
+            new(key.Name,key.Currency,Account.General,d.AddDays(3),Kind.Sell,100,100,16789,null,"SYNSELL",14){Receipt=d.AddDays(5)}};
+        var preview=new Preview(trades,[]){References=[Scope.Reconcile(key,trades,[new(key,new(2025,12,31),250,0,350,100)])]};
+        var selection=Scope.Select(preview,d,d.AddDays(3),[key]);
+        var openings=Scope.Requirements(preview,selection).ToDictionary(x=>x.Key,_=>new Opening(0,0,0));
+        var snapshot=WorkSnapshot.Capture("SYNPRINT",preview,selection,openings,[],new Dictionary<(string,int),FxOverride>())
+            .WithBasis(new(key,Account.General),new BasisRule(BasisProfile.GeneralMmf,100,2){RequireVbaEvidence=true},true);
+        var result=snapshot.Replay();
+        var basis=snapshot.BasisComparisons.Single();
+        var account=result.Accounts.Single(a=>a.Key==basis.Key);
+        var normal=ReferenceReports.Build(snapshot.CustomerCode,snapshot.Start,snapshot.End,result);
+        var comparison=ReferenceReports.BuildComparison(snapshot.CustomerCode,snapshot.Start,snapshot.End,account,basis.Result());
+        var list=ReferenceReports.BuildGeneralUnits(snapshot);
+        var pages=normal.Pages.Concat(comparison.Pages).Concat(list.Pages).ToArray();
+        if(pages.Length!=6||account.YenCost!=30082||account.Gain!=1748||basis.ClosingUnit!=15041)throw new InvalidDataException("Print fixture expected values");
+        return new ReportBook(snapshot.CustomerCode,normal.Period,"SYNTHETIC PRINT",pages);
+    }
+}

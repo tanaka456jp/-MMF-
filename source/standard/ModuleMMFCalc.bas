@@ -308,6 +308,14 @@ Public Function MMF商品別取得費明細(ByVal history As Collection, ByVal o
         Case "投資信託・1万口"
             If account <> "一般口座" Then GoTo Invalid
             quoteQuantity = 10000: unitScale = 1
+        Case "外貨建MMF・一般口座"
+            If account <> "一般口座" Then GoTo Invalid
+            If receiptDates Is Nothing Then GoTo MissingReceipt
+            If fundQuote <> 1 And fundQuote <> 100 And fundQuote <> 10000 Then GoTo Invalid
+            If fundDecimals < 0 Or fundDecimals > 4 Then GoTo Invalid
+            quoteQuantity = fundQuote: unitScale = CLng(10 ^ fundDecimals)
+            costScale = CLng(Application.Max(costScale, quoteQuantity * unitScale))
+            ' General-account trial follows confirmed ledger order, not a broker-specific priority.
         Case "外貨建MMF・SBI特定口座"
             If account <> "特定口座" Then GoTo Invalid
             quoteQuantity = 1: unitScale = 10000
@@ -599,6 +607,25 @@ Public Function MMFFundTaxProfileSelfTest() As String
     Set detail = MMF商品別取得費明細(transfer, zero, "投資信託・1万口", "一般口座")
     rec = detail(1)
     If rec(7) <> 1# Or rec(8) <> 0.8 Or Not IsEmpty(rec(6)) Then Exit Function
+    Dim generalFund As New Collection, receipts As Object, rejected As Boolean
+    Set receipts = CreateObject("Scripting.Dictionary")
+    generalFund.Add Array(45000#, 0#, "期首残高（初回取引前）", "", zero, zero)
+    generalFund.Add Array(45000#, 12#, "既存買付", "一般口座", Empty, Empty, Empty, Empty, Empty, 300#, 3#, 400#, "synthetic", "")
+    generalFund.Add Array(45001#, 13#, "既存売付", "一般口座", Empty, Empty, Empty, Empty, Empty, 100#, 1#, 150#, "synthetic", "")
+    receipts.Add "12", 45001#: receipts.Add "13", 45002#
+    Set detail = MMF商品別取得費明細(generalFund, zero, "外貨建MMF・一般口座", "一般口座", receipts, 100, 2)
+    rec = detail(2)
+    If rec(4) <> 133.34 Or rec(5) <> 133.34 Or rec(6) <> 16.66 Or rec(7) <> 200# Or rec(8) <> 266.68 Then Exit Function
+    On Error Resume Next
+    Set detail = MMF商品別取得費明細(generalFund, zero, "外貨建MMF・一般口座", "一般口座", receipts, 0, 2)
+    rejected = (Err.Number <> 0): Err.Clear
+    On Error GoTo Failed
+    If Not rejected Then Exit Function
+    On Error Resume Next
+    Set detail = MMF商品別取得費明細(generalFund, zero, "外貨建MMF・一般口座", "一般口座", receipts, 100, -1)
+    rejected = (Err.Number <> 0): Err.Clear
+    On Error GoTo Failed
+    If Not rejected Then Exit Function
     MMFFundTaxProfileSelfTest = "PASS"
     Exit Function
 Failed:

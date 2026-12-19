@@ -22,9 +22,12 @@ class BulkReviewContracts(unittest.TestCase):
         self.assertIn("If cell.Locked Then GoTo SkipRow", MOD)
         self.assertIn("既に計算済みです。確認表からの一括変更はできません。", MOD)
 
-    def test_no_automatic_account_guess(self):
+    def test_manual_account_choice_and_confirmed_native_default(self):
         self.assertIn('If answer = vbYes Then chosen = "一般口座" Else chosen = "特定口座"', MOD)
-        self.assertIn("実際の口座を自動判定しません", MOD)
+        self.assertIn("原本取込時は特定記載で初期判定します", MOD)
+        native = MOD.split("Private Function MMF銘柄_原本口座候補(", 1)[1].split("End Function", 1)[0]
+        self.assertIn('ElseIf InStr(1, note, "特定", vbTextCompare) > 0', native)
+        self.assertIn('Else\n        MMF銘柄_原本口座候補 = "一般口座"', native)
 
     def test_rate_direction_and_precedence(self):
         self.assertIn('If UCase$(MMF銘柄_文字(ws.Cells(r, 3).Value2)) = "JPY" Then GoTo SkipRow', MOD)
