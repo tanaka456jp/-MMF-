@@ -10,6 +10,7 @@ SHEETS=SCHEMA["sheets"]
 REQUEST_ID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 SOURCE_NAME = re.compile(r"sources/[0-9]{4}\.(?:pdf|xlsx|xls|csv|png|jpg|jpeg)")
 SOURCE_DIGEST = re.compile(r"[0-9A-F]{64}")
+MAX_REQUEST_MANIFEST_BYTES = 2_000_000
 
 
 def _unique_request_fields(pairs):
@@ -26,7 +27,11 @@ def _reject_request_constant(_):
 
 
 def load_request(path):
-    manifest = json.loads(path.read_text(encoding="utf-8"),
+    with path.open("rb") as stream:
+        raw = stream.read(MAX_REQUEST_MANIFEST_BYTES + 1)
+    if not 0 < len(raw) <= MAX_REQUEST_MANIFEST_BYTES:
+        raise ValueError("request manifest size invalid")
+    manifest = json.loads(raw.decode("utf-8"),
                           object_pairs_hook=_unique_request_fields,
                           parse_constant=_reject_request_constant)
     if (not isinstance(manifest, dict)
@@ -72,6 +77,25 @@ def check_source(path, size, expected_digest):
         raise ValueError("source hash mismatch")
 
 
+def check_source_inventory(root, expected):
+    """Check extracted request inventory by name, before opening any source."""
+    folder = root / "sources"
+    try:
+        if folder.is_symlink() or not folder.is_dir():
+            raise ValueError("source inventory does not match request manifest")
+        actual = set()
+        for item in folder.iterdir():
+            path = "sources/" + item.name
+            if path not in expected or item.is_symlink() or not item.is_file():
+                raise ValueError("source inventory does not match request manifest")
+            actual.add(path)
+    except OSError:
+        raise ValueError("source inventory unavailable") from None
+    if actual != expected:
+        raise ValueError("source inventory does not match request manifest")
+
+
+check_source_inventory(ROOT, SOURCES)
 for source in REQUEST["sources"]:
     check_source(ROOT / source["archive_path"], source["bytes"], source["sha256"])
 def need(ok, message):

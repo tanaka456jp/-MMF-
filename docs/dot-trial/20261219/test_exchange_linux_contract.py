@@ -326,6 +326,25 @@ class ExchangeContract(unittest.TestCase):
         source.write_bytes(payload[:-1] + b"y")
         self.reject("chunks_tampered", "source hash mismatch")
 
+    def test_unlisted_source_blocks_delivery_even_when_listed_source_is_correct(self):
+        extra = self.root / "sources/0999.csv"
+        extra.write_bytes(b"unlisted synthetic source")
+        self.addCleanup(extra.unlink)
+        self.reject("unlisted_source", "source inventory does not match request manifest")
+
+    def test_unlisted_nested_source_directory_blocks_delivery(self):
+        extra = self.root / "sources/external-review"
+        extra.mkdir()
+        self.addCleanup(extra.rmdir)
+        self.reject("unexpected_source_folder", "source inventory does not match request manifest")
+
+    def test_oversized_request_manifest_is_not_loaded(self):
+        manifest = self.root / "request.json"
+        original = manifest.read_bytes()
+        self.addCleanup(manifest.write_bytes, original)
+        manifest.write_bytes(original + b" " * (2_000_001 - len(original)))
+        self.reject("oversized_manifest", "request manifest size invalid")
+
     def test_source_size_from_manifest_is_still_checked(self):
         source = self.set_synthetic_source(b"synthetic expected")
         source.write_bytes(b"synthetic expected\n")
