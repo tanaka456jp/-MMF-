@@ -1,0 +1,29 @@
+{
+  "scheduled_for": "2026-12-19T20:39:27Z",
+  "started_utc": "2026-12-19T20:39:38.645Z",
+  "prepublish_verified_through_utc": "2026-12-19T20:40:52.143Z",
+  "prepublish_elapsed_seconds": 73.498,
+  "base": "e89101060bf80f9129ed4da388e60b50f97ce5d6",
+  "product_candidate": "18f8acabb3bace13da824adf948b49e67178fad6",
+  "scope": "XPS synthetic print evidence checker only; no product or PDF logic",
+  "tests": {
+    "methods": 7,
+    "new_split_negative_subcases": 11,
+    "new_positive_controls": 2,
+    "old_false_pass_reproduced": true,
+    "no_partial_pass": true
+  },
+  "windows": "NOT_RUN",
+  "actual_wpf_print": "NOT_RUN",
+  "actual_excel_pdf": "NOT_RUN",
+  "tax_and_formal_release": "HOLD",
+  "independent_design": {
+    "requested_model": "GPT-6.2 Astra",
+    "requested_reasoning": "Ultra",
+    "agent_count": 1,
+    "actual_backend": "UNCONFIRMED"
+  },
+  "work_codex_delegation": 0,
+  "actions_started": 0,
+  "shared_usage": "UNCONFIRMED"
+}

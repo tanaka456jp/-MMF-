@@ -59,6 +59,30 @@ class XpsParityTests(unittest.TestCase):
         actual = self.invoke(lambda i, ts: (("300", "82", *ts[1:]) if i==6 else ts), False)
         self.assertEqual(actual, "")
 
+    def test_split_numeric_decorations_hold_without_emitting_partial_pass(self):
+        for fragments in (
+            ("-", "30,082"), ("−", "30,082"), ("△", "30,082"),
+            ("(", "  ", "30,082", ")"), ("1E+", "30,082"),
+            ("30,082", "E−1"), ("30,082", "-"),
+            ("30,082", "－"), ("30,082", "-", "30,082"),
+            ("1E", "+", "30,082"), ("30,082", "e", "−", "1"),
+        ):
+            with self.subTest(fragments=fragments):
+                output = self.invoke(lambda i, ts: (*fragments,*ts[1:]) if i==6 else ts, False)
+                self.assertEqual(output, "")
+
+    def test_separate_cells_and_standalone_positive_runs_still_pass(self):
+        def alter(i, tokens):
+            return ("-", "合計 30,082", "(", "次の欄", *tokens[1:]) if i == 6 else tokens
+        output = self.invoke(alter, True)
+        self.assertIn("MMF_WPF_XPS_STRUCTURE=PASS", output)
+
+    def test_another_clear_occurrence_can_support_structure_not_row_binding(self):
+        def alter(i, tokens):
+            return ("-", "30,082", "合計 30,082", *tokens[1:]) if i == 6 else tokens
+        output = self.invoke(alter, True)
+        self.assertIn("MMF_WPF_XPS_STRUCTURE=PASS", output)
+
 
 if __name__ == "__main__":
     unittest.main()

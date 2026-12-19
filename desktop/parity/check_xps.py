@@ -1,10 +1,13 @@
 """Inspect a synthetic WPF XPS package independently, without installing a printer."""
 import pathlib
 import posixpath
+import re
 import sys
+import unicodedata
 import zipfile
 import xml.etree.ElementTree as ET
-from print_evidence_tokens import require, required_token_present
+from decimal import Decimal
+from print_evidence_tokens import NUMBER, _decimal_token, require, required_token_present
 
 def local(tag):
     return tag.rsplit("}", 1)[-1]
@@ -27,6 +30,42 @@ EXPECTED = [
     ("SYNBUY", "SYNSELL", "45123", "16789", "15041"),
     ("30082", "15041", "一般口座"),
 ]
+
+# A standalone sign/accounting marker or exponent fragment beside a positive
+# fixture amount can change its meaning. Document order does not prove these
+# runs share a cell. Hold this evidence instead of merging or guessing.
+NUMERIC_FIXTURE = re.compile(r"[0-9]+(?:\.[0-9]+)?\Z")
+LEFT_DECORATION = re.compile(r"(?:[-−△▲(]|[0-9][0-9.,]*[Ee][+−-]?)\Z")
+LEFT_EXPONENT = re.compile(r"[0-9][0-9.,]*[Ee]\Z")
+RIGHT_DECORATION = re.compile(r"(?:[-−)]|[Ee](?:[+−-]?[0-9]+)?)\Z")
+
+
+def hold_ambiguous_numeric_runs(runs, tokens, page_number):
+    normalized = [unicodedata.normalize("NFKC", run).strip() for run in runs]
+    nonempty = [run for run in normalized if run]
+    for token in tokens:
+        if not NUMERIC_FIXTURE.fullmatch(token):
+            continue
+        expected = Decimal(token)
+        found = clear = False
+        for index, run in enumerate(nonempty):
+            left = nonempty[index - 1] if index else ""
+            before_left = nonempty[index - 2] if index > 1 else ""
+            right = nonempty[index + 1] if index + 1 < len(nonempty) else ""
+            split_left = LEFT_DECORATION.fullmatch(left) or (
+                left == "+" and LEFT_EXPONENT.fullmatch(before_left)
+            )
+            for amount in NUMBER.finditer(run):
+                if _decimal_token(amount) != expected:
+                    continue
+                found = True
+                if not ((amount.start() == 0 and split_left) or
+                        (amount.end() == len(run) and RIGHT_DECORATION.fullmatch(right))):
+                    clear = True
+        require(not found or clear,
+                f"Ambiguous split numeric decoration on page {page_number}; visual review required")
+
+
 def verify(source):
     with zipfile.ZipFile(source) as z:
         names = z.namelist()
@@ -54,8 +93,9 @@ def verify(source):
                     and abs(float(page.attrib["Height"]) - 1122.5197) < 1,
                     f"Wrong page size on page {i}")
             # Adjacent runs may be from different cells; never merge their digits.
-            text = "\n".join(el.attrib.get("UnicodeString", "") for el in page.iter()
-                             if local(el.tag) == "Glyphs")
+            runs = [el.attrib.get("UnicodeString", "") for el in page.iter() if local(el.tag) == "Glyphs"]
+            hold_ambiguous_numeric_runs(runs, tokens, i)
+            text = "\n".join(runs)
             require(all(required_token_present(text, marker) for marker in
                         ("SYNPRINT", "検証用・申告不可")), f"Marker missing on page {i}")
             for token in tokens:
