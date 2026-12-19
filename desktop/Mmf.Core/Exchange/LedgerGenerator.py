@@ -2,7 +2,16 @@ import json, shutil, sys, tempfile
 from pathlib import Path
 from openpyxl import load_workbook
 from LedgerValidator import ROOT, SCHEMA, validate_data, read_workbook
-data=json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+def unique_object(pairs):
+    """Require each extracted JSON field to have exactly one value."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate extracted JSON key")
+        result[key] = value
+    return result
+
+data=json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"), object_pairs_hook=unique_object)
 validate_data(data)
 target=Path(sys.argv[2])
 if target.exists(): raise FileExistsError(target)

@@ -41,10 +41,10 @@ class ExchangeContract(unittest.TestCase):
             "t1","s1","Synthetic","MMF","GENERAL","2025-01-06","","BUY","USD","100","100","","0","0","synthetic.csv","1","1",""
         ],strict=True))],"balances":[],"issues":[]}
 
-    def invoke(self, name):
+    def invoke(self, name, raw=None):
         p = self.root / (name + ".json")
         output = self.root / (name + ".xlsx")
-        p.write_text(json.dumps(self.data))
+        p.write_text(json.dumps(self.data) if raw is None else raw, encoding="utf-8")
         res = subprocess.run([sys.executable,str(self.root / TOOLS[0]),str(p),str(output)],capture_output=True,text=True)
         return res, output
 
@@ -85,6 +85,21 @@ class ExchangeContract(unittest.TestCase):
     def test_request_id_mismatch(self):
         self.data["request_id"] = "wrong"
         self.reject("wrong_id","request id mismatch")
+
+    def test_duplicate_request_id_rejected_even_when_last_value_matches(self):
+        raw = json.dumps(self.data).replace("{", '{"request_id":"different-id",', 1)
+        result, output = self.invoke("duplicate_root", raw)
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn("duplicate extracted JSON key",result.stderr)
+        self.assertFalse(output.exists())
+
+    def test_duplicate_amount_rejected_before_delivery(self):
+        raw = json.dumps(self.data).replace('"yen_amount": ""', '"yen_amount": "999", "yen_amount": ""', 1)
+        self.assertNotEqual(raw,json.dumps(self.data))
+        result, output = self.invoke("duplicate_amount", raw)
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn("duplicate extracted JSON key",result.stderr)
+        self.assertFalse(output.exists())
 
     def test_duplicate_trade(self):
         self.data["transactions"].append(copy.deepcopy(self.data["transactions"][0]))
