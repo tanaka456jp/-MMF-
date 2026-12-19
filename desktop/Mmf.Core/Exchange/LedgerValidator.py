@@ -12,8 +12,23 @@ SOURCE_NAME = re.compile(r"sources/[0-9]{4}\.(?:pdf|xlsx|xls|csv|png|jpg|jpeg)")
 SOURCE_DIGEST = re.compile(r"[0-9A-F]{64}")
 
 
+def _unique_request_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate request manifest key")
+        result[key] = value
+    return result
+
+
+def _reject_request_constant(_):
+    raise ValueError("non-finite request manifest number")
+
+
 def load_request(path):
-    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest = json.loads(path.read_text(encoding="utf-8"),
+                          object_pairs_hook=_unique_request_fields,
+                          parse_constant=_reject_request_constant)
     if (not isinstance(manifest, dict)
             or manifest.get("schema_id") != SCHEMA["schema_id"]
             or manifest.get("schema_version") != SCHEMA["version"]

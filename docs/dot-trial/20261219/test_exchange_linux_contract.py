@@ -302,6 +302,31 @@ class ExchangeContract(unittest.TestCase):
         self.edit_request(oversized)
         self.reject("oversized_manifest_total", "source manifest exceeds total size limit")
 
+    def test_manifest_duplicate_provenance_cannot_create_a_delivery(self):
+        manifest = self.root / "request.json"
+        original = manifest.read_bytes()
+        self.addCleanup(manifest.write_bytes, original)
+        text = original.decode("utf-8")
+        for index, raw in enumerate((
+            '{"request_id":"ffffffff-ffff-4fff-8fff-ffffffffffff",' + text[1:],
+            text.replace('"archive_path":', '"archive_path":"sources/0002.csv","archive_path":', 1),
+            text.replace('"sha256":', '"sha256":"unknown","sha256":', 1),
+        )):
+            with self.subTest(index=index):
+                manifest.write_text(raw, encoding="utf-8")
+                self.reject(f"ambiguous_manifest_{index}", "duplicate request manifest key")
+                self.assertEqual(manifest.read_text(encoding="utf-8"), raw)
+
+    def test_manifest_non_standard_json_numbers_are_not_accepted(self):
+        manifest = self.root / "request.json"
+        original = manifest.read_bytes()
+        self.addCleanup(manifest.write_bytes, original)
+        for index, constant in enumerate(("NaN", "Infinity", "-Infinity")):
+            with self.subTest(constant=constant):
+                raw = '{"future_field":' + constant + ',' + original.decode("utf-8")[1:]
+                manifest.write_text(raw, encoding="utf-8")
+                self.reject(f"non_finite_manifest_{index}", "non-finite request manifest number")
+
     def test_explicit_issue_only_remains_format_only(self):
         self.data["transactions"] = []
         self.data["issues"] = [{"source_file":"sources/0001.csv","source_page":"1","source_row":"1","description":"review needed"}]
