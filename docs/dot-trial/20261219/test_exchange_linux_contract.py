@@ -23,9 +23,10 @@ class ExchangeContract(unittest.TestCase):
             shutil.copyfile(SOURCE / name, cls.root / name)
         cls.schema = json.loads((cls.root / TOOLS[2]).read_text())
         src = b"synthetic-only\n"
-        (cls.root / "synthetic.csv").write_bytes(src)
+        (cls.root / "sources").mkdir()
+        (cls.root / "sources/0001.csv").write_bytes(src)
         (cls.root / "request.json").write_text(json.dumps({"request_id":"synthetic-01","sources":[
-            {"archive_path":"synthetic.csv","bytes":len(src),"sha256":hashlib.sha256(src).hexdigest().upper()}
+            {"archive_path":"sources/0001.csv","bytes":len(src),"sha256":hashlib.sha256(src).hexdigest().upper()}
         ]}))
         w = Workbook()
         w.remove(w.active)
@@ -38,7 +39,7 @@ class ExchangeContract(unittest.TestCase):
 
     def setUp(self):
         self.data = {"request_id":"synthetic-01","transactions":[dict(zip(self.schema["sheets"]["_MMF_TRANSACTIONS"],[
-            "t1","s1","Synthetic","MMF","GENERAL","2025-01-06","","BUY","USD","100","100","","0","0","synthetic.csv","1","1",""
+            "t1","s1","Synthetic","MMF","GENERAL","2025-01-06","","BUY","USD","100","100","","0","0","sources/0001.csv","1","1",""
         ],strict=True))],"balances":[],"issues":[]}
 
     def invoke(self, name, raw=None):
@@ -109,9 +110,54 @@ class ExchangeContract(unittest.TestCase):
         self.data["transactions"][0]["trade_date"] = "2025/01/06"
         self.reject("date","invalid ISO date")
 
+    def register_second_synthetic_source(self):
+        request_path = self.root / "request.json"
+        original = request_path.read_bytes()
+        self.addCleanup(request_path.write_bytes, original)
+        request = json.loads(original)
+        payload = b"second-standalone-synthetic-source\n"
+        archive_path = "sources/0002.csv"
+        source_path = self.root / archive_path
+        self.addCleanup(source_path.unlink, missing_ok=True)
+        source_path.write_bytes(payload)
+        request["sources"].append({
+            "archive_path": archive_path,
+            "bytes": len(payload),
+            "sha256": hashlib.sha256(payload).hexdigest().upper(),
+        })
+        request_path.write_text(json.dumps(request), encoding="utf-8")
+        return archive_path
+
+    def test_missing_second_source_is_not_silently_omitted(self):
+        self.register_second_synthetic_source()
+        self.reject("missing_second_source", "missing source coverage")
+
+    def test_second_source_can_be_explicitly_unresolved_without_assuming_amounts(self):
+        second = self.register_second_synthetic_source()
+        self.data["issues"].append({
+            "source_file": second, "source_page": "sheet1",
+            "source_row": "3", "description": "synthetic source needs review",
+        })
+        result, output = self.invoke("unresolved_second_source")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        w = load_workbook(output, read_only=True)
+        try:
+            self.assertEqual(w["_MMF_ISSUES"].max_row, 2)
+            self.assertEqual(w["_MMF_TRANSACTIONS"].max_row, 2)
+            self.assertIn(second, next(w["_MMF_ISSUES"].iter_rows(min_row=2, values_only=True)))
+        finally:
+            w.close()
+        result = subprocess.run(
+            [sys.executable, str(self.root / TOOLS[1]), str(output)],
+            capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("unresolved= 1", result.stdout)
+        self.assertIn("NOT_TAX_VERIFIED", result.stdout)
+
     def test_explicit_issue_only_remains_format_only(self):
         self.data["transactions"] = []
-        self.data["issues"] = [{"source_file":"synthetic.csv","source_page":"1","source_row":"1","description":"review needed"}]
+        self.data["issues"] = [{"source_file":"sources/0001.csv","source_page":"1","source_row":"1","description":"review needed"}]
         result, output = self.invoke("issue_only")
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertTrue(output.exists())
