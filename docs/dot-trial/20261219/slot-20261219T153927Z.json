@@ -1,0 +1,21 @@
+{
+  "scheduled_for": "2026-12-19T15:39:27Z",
+  "actual_work_started_utc": "2026-12-19T15:39:22.993Z",
+  "prepublish_verified_through_utc": "2026-12-19T15:39:33.194Z",
+  "source_parent": "7ec7ceb3e4d77d9418f2569da37eec95cd6f445c",
+  "official": "80073e50a824b42fc3c0c836fd3191666bce3f4a",
+  "product_source": "a291a36a5bc6069f10be7ff21fde44d1ff0524c2",
+  "checker_source": "9e0c30a4e3569ab2a9c8aaf6916458d8fce871f7",
+  "outcome": "HOLD",
+  "completed_stages": 0,
+  "new_code_this_slot": false,
+  "linux_this_slot": "NOT_RUN",
+  "windows": "NOT_RUN",
+  "real_data": "NOT_READ",
+  "independent_review": "NOT_RUN",
+  "actions_dispatched": 0,
+  "work_codex_delegation_count": 0,
+  "shared_usage_attribution": "UNCONFIRMED",
+  "early_stop_reason": "Original refs and isolated native eligibility are unchanged. No new native evidence or separate scope requiring a code change. Do not repeat Linux evidence to reach a time target.",
+  "next": "Await a verified exact-candidate C#/ClosedXML/Excel route. If unmodified, leave Windows and formal acceptance pending and report only verified prior results."
+}
