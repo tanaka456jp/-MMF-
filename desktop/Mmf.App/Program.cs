@@ -78,6 +78,9 @@ public sealed class MainWindow : Window
         var dock=new DockPanel(); var header=new Border { Background=new SolidColorBrush(Color.FromRgb(23,45,71)), Child=progress };
         DockPanel.SetDock(header,Dock.Top); dock.Children.Add(header);
         var scroll=new ScrollViewer { VerticalScrollBarVisibility=ScrollBarVisibility.Auto, HorizontalScrollBarVisibility=ScrollBarVisibility.Auto, Content=body };
+        // Constrain the home instructions to the visible width while retaining wide-table scrolling elsewhere.
+        body.SizeChanged+=(_,_)=>{ if(content.Content is StackPanel panel && panel.Tag is string tag && tag=="home-guide") panel.MaxWidth=Math.Max(1,scroll.ViewportWidth-40); };
+        scroll.ScrollChanged+=(_,_)=>{ if(content.Content is StackPanel panel && panel.Tag is string tag && tag=="home-guide" && scroll.ViewportWidth>40) panel.MaxWidth=scroll.ViewportWidth-40; };
         var footerScroll=new ScrollViewer{Content=actions,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,MaxHeight=Math.Min(180,size.Height*0.36)};
         var footer=new Border{Child=footerScroll,Background=Brushes.White,Padding=new Thickness(12,4,12,4),BorderBrush=Brushes.LightGray,BorderThickness=new Thickness(0,1,0,0)};
         DockPanel.SetDock(footer,Dock.Bottom);dock.Children.Add(footer);dock.Children.Add(scroll); Content=dock;
@@ -88,6 +91,8 @@ public sealed class MainWindow : Window
     {
         step=stage; progress.Text="検証専用・申告不可    |    1 取込  →  2 対象選択  →  3 明細確認  →  4 期首確認  →  5 計算結果     / 現在 "+stage;
         title.Text=heading; guide.Text=help; actions.Children.Clear(); content.Content=null;
+        if(Content is DockPanel root && root.Children.Count==3 && root.Children[2] is ScrollViewer mainScroll && root.Children[1] is Border footer && footer.Child is ScrollViewer footerScroll)
+        { mainScroll.ScrollToTop();mainScroll.ScrollToLeftEnd();footerScroll.ScrollToTop(); }
     }
     Button Action(string label, Action run, bool primary=false)
     {
@@ -98,8 +103,20 @@ public sealed class MainWindow : Window
     void Home()
     {
         preview=null; demo=false; selection=null; openings.Clear();openingEvidence=[]; requestZip=null; loadedLedgerPath=null; loadedLedgerZip=null; fxOverrides.Clear(); currentFx=null; fxNotice=""; customerCode=""; savedQuotes=[]; savedWorkId=null; continuationParent=null;basisCarry=[]; savedWork=null;
-        Frame(1,"何から始めますか？","新規計算は取引台帳を選び、継続作業は保存履歴を開きます。台帳がない場合はChatGPT依頼ZIPを作成できます。");
-        content.Content=new TextBlock { Text="対応：共通台帳規格1.0、旧MMF形式 .xlsx、全銘柄形式（通常取引の参考計算候補）\n通常売買・確認済み円建て外部入出庫・外国債券の参考計算、ローカル保存、A4帳票に対応。申告用の確定計算ではありません。", TextWrapping=TextWrapping.Wrap, FontSize=16 };
+        Frame(1,"有価証券の取得費を計算する","新規計算は青い「取引台帳を選ぶ」から開始してください。保存済みの計算は「保存履歴を開く」、申告準備の一覧は「一般口座の取得単価一覧」へ進みます。");
+        var homePanel=new StackPanel{Tag="home-guide",MaxWidth=Math.Max(1,Width-80)};
+        void HomeSection(string heading,string description)
+        {
+            var section=new StackPanel{Margin=new Thickness(0,0,0,12)};
+            section.Children.Add(new TextBlock{Text=heading,FontSize=18,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap});
+            section.Children.Add(new TextBlock{Text=description,FontSize=14,TextWrapping=TextWrapping.Wrap});
+            homePanel.Children.Add(section);
+        }
+        HomeSection("1  新規計算","取引台帳を選ぶ → 対象銘柄・期間を選ぶ → 期首確認 → 計算結果");
+        HomeSection("2  継続・確認","保存履歴、特殊取引の年度引継ぎ、一般口座の取得単価一覧");
+        HomeSection("3  補助機能","台帳がない場合はChatGPT依頼ZIPを作成。サンプル操作や実務資料のローカル検証も利用できます。");
+        HomeSection("対応形式と注意","共通台帳規格1.0、旧MMF形式 .xlsx、全銘柄形式。参考計算・ローカル保存・A4帳票に対応。申告用の確定計算ではありません。");
+        content.Content=homePanel;
         Action("取引台帳を選ぶ",Choose,true); Action("ChatGPTで取引台帳を作成する",RequestPack); Action("サンプルで操作を試す",()=>{ demo=true; preview=new(Demo.Trades(),[]); ScopeStep(); });
         Action("保存履歴を開く（通常・特殊）",SavedList);Action("特殊取引の年度引継ぎ",()=>SpecialAnnualScreen());Action("実務資料のローカル検証",AcceptanceScreen);Action("一般口座の取得単価一覧",()=>CustomerUnitsScreen());
     }
