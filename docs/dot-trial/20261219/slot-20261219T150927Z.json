@@ -1,0 +1,24 @@
+{
+  "scheduled_for": "2026-12-19T15:09:27Z",
+  "actual_work_started_utc": "2026-12-19T15:10:52.682Z",
+  "prepublish_verified_through_utc": "2026-12-19T15:11:03.363Z",
+  "elapsed_prepublication_seconds": 10.072,
+  "source_parent": "9e0c30a4e3569ab2a9c8aaf6916458d8fce871f7",
+  "official": "80073e50a824b42fc3c0c836fd3191666bce3f4a",
+  "product_source": "a291a36a5bc6069f10be7ff21fde44d1ff0524c2",
+  "checker_source": "9e0c30a4e3569ab2a9c8aaf6916458d8fce871f7",
+  "only_non_documentation_changes_since_product_source": [
+    "desktop/parity/check_pdf.py",
+    "desktop/parity/test_check_pdf.py"
+  ],
+  "windows": "NOT_RUN",
+  "linux_this_slot": "NOT_RUN",
+  "independent_review": "NOT_RUN",
+  "release": "HOLD",
+  "outcome": "HOLD",
+  "completion": "Read-only SHA comparison separated product and diagnostic checker. New native evidence or scope not available; no repeated test or settings change.",
+  "runner": "Existing exact candidate not admitted by current workflow; do not start by reusing historical refs.",
+  "actions_dispatched": 0,
+  "work_codex_delegation_count": 0,
+  "shared_usage_attribution": "UNCONFIRMED"
+}
