@@ -130,6 +130,14 @@ def validate_data(data):
         for k in ("closing_quantity","prior_quantity","buy_quantity","sell_quantity"): number(b[k])
     need(all(i["description"] for i in data["issues"]),"empty issue")
     need(bool(data["transactions"] or data["issues"]),"empty delivery")
+def _literal_workbook_cell(cell):
+    # openpyxl represents Excel errors as Python strings too. The native
+    # reader admits text and genuinely empty cells, not the Excel error type.
+    if cell.value is None:
+        return cell.data_type in {"n", "s", "inlineStr"}
+    return cell.data_type in {"s", "inlineStr"} and isinstance(cell.value, str)
+
+
 def read_workbook(path):
     w=load_workbook(path,data_only=False,read_only=True)
     try:
@@ -137,12 +145,15 @@ def read_workbook(path):
         data={}
         for sheet,heads in SHEETS.items():
             ws=w[sheet]
-            need(ws.max_row<=100001 and ws.max_column==len(heads),"invalid dimensions")
+            need(type(ws.max_row) is int and 1 <= ws.max_row <= 100001
+                 and ws.max_column == len(heads), "invalid dimensions " + sheet)
             rows=ws.iter_rows()
-            need([c.value for c in next(rows)]==heads,"header mismatch "+sheet)
+            header=next(rows, ())
+            need([c.value for c in header]==heads
+                 and all(_literal_workbook_cell(c) for c in header),"header mismatch "+sheet)
             parsed=[]
             for cells in rows:
-                need(all(c.data_type!="f" and (c.value is None or isinstance(c.value,str)) for c in cells),"literal text required")
+                need(all(_literal_workbook_cell(c) for c in cells),"literal text required")
                 vals=[c.value or "" for c in cells]
                 if any(vals): parsed.append(dict(zip(heads,vals)))
             data[sheet]=parsed

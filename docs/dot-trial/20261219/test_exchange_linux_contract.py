@@ -157,6 +157,52 @@ class ExchangeContract(unittest.TestCase):
         finally:
             workbook.close()
 
+
+    def check_external_delivery(self, name, edit):
+        result, output = self.invoke(name)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        book = load_workbook(output)
+        try:
+            edit(book)
+            book.save(output)
+        finally:
+            book.close()
+        return subprocess.run([sys.executable, str(self.root / TOOLS[1]), str(output)],
+                              capture_output=True, text=True)
+
+    def test_external_excel_error_not_accepted_as_literal_text(self):
+        def change(book):
+            sheet = book["_MMF_TRANSACTIONS"]
+            col = self.schema["sheets"]["_MMF_TRANSACTIONS"].index("note") + 1
+            cell = sheet.cell(2, col)
+            cell.value = "#N/A"
+            self.assertEqual(cell.data_type, "e")
+        result = self.check_external_delivery("excel_error_cell", change)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("literal text required", result.stderr)
+        self.assertNotIn("FORMAT_PASS", result.stdout)
+
+    def test_error_looking_string_is_not_an_excel_error(self):
+        self.data["transactions"][0]["note"] = "#N/A"
+        result, output = self.invoke("excel_error_text")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        book = load_workbook(output, read_only=True)
+        try:
+            col = self.schema["sheets"]["_MMF_TRANSACTIONS"].index("note") + 1
+            cell = book["_MMF_TRANSACTIONS"].cell(2, col)
+            self.assertEqual((cell.value, cell.data_type), ("#N/A", "s"))
+        finally:
+            book.close()
+
+    def test_empty_reserved_sheet_gets_explicit_dimension_diagnostic(self):
+        def change(book):
+            sheet = book["_MMF_BALANCES"]
+            sheet.delete_rows(1)
+        result = self.check_external_delivery("empty_reserved_delivery", change)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("invalid dimensions _MMF_BALANCES", result.stderr)
+        self.assertNotIn("FORMAT_PASS", result.stdout)
+
     def test_existing_delivery_is_never_overwritten(self):
         output = self.root / "existing.xlsx"
         existing = b"existing draft"
