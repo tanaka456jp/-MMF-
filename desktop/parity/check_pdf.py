@@ -1,10 +1,8 @@
 """Verify synthetic Excel PDF, not a tax or visual-acceptance certification."""
-from decimal import Decimal
 import pathlib
-import re
 import sys
-import unicodedata
 import pymupdf
+from print_evidence_tokens import require, required_token_present
 
 EXPECTED = [
     ("30082", "7891", "150.41"),
@@ -14,25 +12,6 @@ EXPECTED = [
     ("SYNBUY", "SYNSELL", "45123", "16789", "15041"),
     ("30082", "15041"),
 ]
-# Keep line boundaries: amounts split across unrelated cells are not a token.
-# Thousands separators are accepted only in correctly grouped numbers.
-NUMBER = re.compile(r"(?<![\d.,])[-+−]?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?(?!\d|[.,]\d|[eE][+-]?\d)")
-
-
-def required_token_present(text, token):
-    normalized = unicodedata.normalize("NFKC", text)
-    if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", token):
-        expected = Decimal(token)
-        return any(Decimal(m[0].replace(",", "").replace("−", "-")) == expected
-                   for m in NUMBER.finditer(normalized))
-    return token in re.sub(r"\s+", "", normalized)
-
-
-def require(condition, detail):
-    if not condition:
-        raise AssertionError(detail)
-
-
 def verify(source, out):
     with pymupdf.open(source) as doc:
         require(len(doc) == len(EXPECTED), "Unexpected PDF page count")
