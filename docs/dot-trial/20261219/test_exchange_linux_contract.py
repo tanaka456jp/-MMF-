@@ -323,6 +323,75 @@ except FileExistsError:
         self.assertEqual(output.read_bytes(), b"synthetic competing result")
         self.assertFalse(list(self.root.glob(".mmf-ledger-*")))
 
+    def test_two_processes_reach_publication_and_only_one_can_create_delivery(self):
+        output = self.root / "competing_final.xlsx"
+        script = """
+from pathlib import Path
+from unittest.mock import patch
+import os
+import runpy
+import sys
+orig = os.link
+generator, payload, target = sys.argv[1:]
+sys.argv = [generator, payload, target]
+def at_publication(src, dst):
+    print("LINK_READY", flush=True)
+    if input() != "continue":
+        raise RuntimeError("test controller did not authorize the two synthetic writes")
+    return orig(src, dst)
+try:
+    with patch.object(os, "link", at_publication):
+        runpy.run_path(generator, run_name="__main__")
+except FileExistsError:
+    print("COLLISION_HELD")
+"""
+        control = """
+import subprocess
+import sys
+_, script, root, generator, target, input1, input2 = sys.argv
+jobs=[subprocess.Popen([sys.executable,"-c",script,generator,p,target],
+         cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+         text=True) for p in (input1, input2)]
+try:
+    for j in jobs:
+        assert j.stdout.readline().strip() == "LINK_READY"
+    for j in jobs:
+        j.stdin.write("continue\\n")
+        j.stdin.flush()
+    observed=[]
+    for j in jobs:
+        out, err=j.communicate(timeout=5)
+        assert j.returncode == 0, err
+        observed.append(out.strip())
+    assert sorted(observed) == ["COLLISION_HELD", "FORMAT_PASS; NOT_TAX_VERIFIED"], observed
+finally:
+    for j in jobs:
+        if j.poll() is None:
+            j.kill()
+        j.communicate()
+"""
+        paths = []
+        for index in range(2):
+            data = copy.deepcopy(self.data)
+            data["transactions"][0]["note"] = f"writer-{index}"
+            path = self.root / f"writer-{index}.json"
+            path.write_text(json.dumps(data))
+            paths.append(path)
+        run = subprocess.run([sys.executable, "-c", control, script, str(self.root),
+                              str(self.root / TOOLS[0]), str(output), *map(str, paths)],
+                             capture_output=True, text=True, timeout=12)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        checked = subprocess.run([sys.executable, str(self.root / TOOLS[1]), str(output)],
+                                 capture_output=True, text=True)
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        workbook = load_workbook(output)
+        try:
+            index = self.schema["sheets"]["_MMF_TRANSACTIONS"].index("note") + 1
+            self.assertIn(workbook["_MMF_TRANSACTIONS"].cell(2, index).value, ("writer-0", "writer-1"))
+        finally:
+            workbook.close()
+        self.assertFalse(list(self.root.glob(".mmf-ledger-*")))
+
     def test_unsupported_atomic_publication_does_not_copy_partial_output(self):
         path = self.root / "no_links_input.json"
         output = self.root / "no_links_final.xlsx"

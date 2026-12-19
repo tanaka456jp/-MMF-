@@ -1,0 +1,18 @@
+{
+  "kind": "USER_REQUESTED_MANUAL",
+  "request_received_utc": "2026-12-19T10:16:38.727234Z",
+  "source_parent": "2e899d217b1c2e0879fac583fa6ea3124e7d8d56",
+  "automatic_slot": false,
+  "individual_elapsed": "NOT_MEASURED_MULTIPLE_PROJECTS",
+  "prepublish_verified_at_utc": "2026-12-19T10:18:26.434Z",
+  "outcome": "VERIFICATION_ONLY",
+  "linux_regression_passed": 49,
+  "change": "Actual pair of Linux processes stage valid synthetic delivery and reach the publication barrier; exactly one succeeds, one holds, output is valid and temporary paths are cleaned.",
+  "existing_official_windows_job": "QUEUED",
+  "windows": "NOT_RUN",
+  "product": "HOLD",
+  "actions_dispatched": 0,
+  "subagents_used": 0,
+  "work_codex_delegation_count": 0,
+  "shared_usage_attribution": "UNCONFIRMED"
+}
