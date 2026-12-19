@@ -1,4 +1,4 @@
-import json, shutil, sys, tempfile
+import json, os, sys, tempfile
 from pathlib import Path
 from openpyxl import load_workbook
 from LedgerValidator import ROOT, SCHEMA, REQUEST, SHEETS, need, validate_data, read_workbook
@@ -61,16 +61,18 @@ try:
             for column, head in enumerate(heads, start=1):
                 cell = ws.cell(row=row_index, column=column, value=row[head])
                 cell.data_type = "s"
-    # Validate the serialized candidate before creating the named delivery file.
-    # The temporary file avoids retaining a large workbook as a second in-memory copy.
-    with tempfile.TemporaryFile() as staged:
-        w.save(staged)
-        staged.seek(0)
+    # Stage on the target volume. A validated workbook becomes visible in one
+    # no-overwrite operation, not as a partial copy under the delivery name.
+    with tempfile.TemporaryDirectory(prefix=".mmf-ledger-", dir=target.parent) as staging:
+        staged = Path(staging) / "ledger.xlsx"
+        with staged.open("xb") as output:
+            w.save(output)
+            output.flush()
+            os.fsync(output.fileno())
         if read_workbook(staged) != data:
             raise ValueError("serialized workbook differs from extracted data")
-        staged.seek(0)
-        with target.open("xb") as output:
-            shutil.copyfileobj(staged, output)
+        # If the filesystem does not support hard links, fail without publishing.
+        os.link(staged, target)
 finally:
     w.close()
 print("FORMAT_PASS; NOT_TAX_VERIFIED")

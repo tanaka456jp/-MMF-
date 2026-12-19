@@ -240,6 +240,117 @@ class ExchangeContract(unittest.TestCase):
         self.assertIn("invalid dimensions _MMF_BALANCES", result.stderr)
         self.assertNotIn("FORMAT_PASS", result.stdout)
 
+    def test_failed_write_does_not_leave_partial_named_delivery(self):
+        path = self.root / "write_fault_input.json"
+        output = self.root / "write_fault_final.xlsx"
+        path.write_text(json.dumps(self.data))
+        script = """
+from pathlib import Path
+from unittest.mock import patch
+import runpy
+import sys
+
+generator, payload, target = sys.argv[1:]
+sys.argv = [generator, payload, target]
+original = Path.open
+
+class BrokenOutput:
+    def __init__(self, file):
+        self.file = file
+    def __enter__(self):
+        self.file.__enter__()
+        return self
+    def __exit__(self, *args):
+        return self.file.__exit__(*args)
+    def __getattr__(self, name):
+        return getattr(self.file, name)
+    def write(self, data):
+        self.file.write(data[:8])
+        raise OSError("synthetic output write fault")
+
+def fault(path, *args, **kwargs):
+    result = original(path, *args, **kwargs)
+    if args and args[0] == "xb" and path.suffix == ".xlsx":
+        return BrokenOutput(result)
+    return result
+
+try:
+    with patch.object(Path, "open", fault):
+        runpy.run_path(generator, run_name="__main__")
+except OSError as error:
+    if "synthetic output write fault" not in str(error):
+        raise
+    print("WRITE_FAULT")
+"""
+        run = subprocess.run([sys.executable, "-c", script, str(self.root / TOOLS[0]),
+                              str(path), str(output)], cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("WRITE_FAULT", run.stdout)
+        self.assertNotIn("FORMAT_PASS", run.stdout)
+        self.assertFalse(output.exists())
+        self.assertFalse(list(self.root.glob(".mmf-ledger-*")))
+
+    def test_destination_created_during_validation_is_preserved(self):
+        path = self.root / "publish_race_input.json"
+        output = self.root / "publish_race_final.xlsx"
+        path.write_text(json.dumps(self.data))
+        script = """
+from pathlib import Path
+from unittest.mock import patch
+import runpy
+import sys
+import LedgerValidator
+
+generator, payload, target = sys.argv[1:]
+sys.argv = [generator, payload, target]
+original = LedgerValidator.read_workbook
+def race(path):
+    valid = original(path)
+    Path(target).write_bytes(b"synthetic competing result")
+    return valid
+
+try:
+    with patch.object(LedgerValidator, "read_workbook", race):
+        runpy.run_path(generator, run_name="__main__")
+except FileExistsError:
+    print("COLLISION_HELD")
+"""
+        run = subprocess.run([sys.executable, "-c", script, str(self.root / TOOLS[0]),
+                              str(path), str(output)], cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("COLLISION_HELD", run.stdout)
+        self.assertNotIn("FORMAT_PASS", run.stdout)
+        self.assertEqual(output.read_bytes(), b"synthetic competing result")
+        self.assertFalse(list(self.root.glob(".mmf-ledger-*")))
+
+    def test_unsupported_atomic_publication_does_not_copy_partial_output(self):
+        path = self.root / "no_links_input.json"
+        output = self.root / "no_links_final.xlsx"
+        path.write_text(json.dumps(self.data))
+        script = """
+import errno
+import runpy
+import sys
+from unittest.mock import patch
+
+generator, payload, target = sys.argv[1:]
+sys.argv = [generator, payload, target]
+try:
+    with patch("os.link", side_effect=OSError(errno.ENOTSUP, "synthetic unsupported link")):
+        runpy.run_path(generator, run_name="__main__")
+except OSError as error:
+    if error.errno != errno.ENOTSUP:
+        raise
+    print("PUBLICATION_HELD")
+"""
+        run = subprocess.run([sys.executable, "-c", script, str(self.root / TOOLS[0]),
+                              str(path), str(output)], cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("PUBLICATION_HELD", run.stdout)
+        self.assertNotIn("FORMAT_PASS", run.stdout)
+        self.assertFalse(output.exists())
+        self.assertFalse(list(self.root.glob(".mmf-ledger-*")))
+
     def test_existing_delivery_is_never_overwritten(self):
         output = self.root / "existing.xlsx"
         existing = b"existing draft"
