@@ -75,6 +75,36 @@ class ExchangeContract(unittest.TestCase):
             workbook.close()
         self.reject("invalid_template","metadata mismatch")
 
+    def test_valid_stale_template_issue_is_not_published(self):
+        template = self.root / "LedgerTemplate_v1.xlsx"
+        self.addCleanup(template.write_bytes, template.read_bytes())
+        workbook = load_workbook(template)
+        try:
+            issue = {
+                "source_file": "sources/0001.csv", "source_page": "1",
+                "source_row": "2", "description": "issue from an earlier draft",
+            }
+            workbook["_MMF_ISSUES"].append([
+                issue[key] for key in self.schema["sheets"]["_MMF_ISSUES"]
+            ])
+            workbook.save(template)
+        finally:
+            workbook.close()
+        self.reject("stale_template_issue", "serialized workbook differs from extracted data")
+
+    def test_formula_shaped_note_roundtrips_as_literal_text(self):
+        note = "=1+1"
+        self.data["transactions"][0]["note"] = note
+        result, output = self.invoke("literal_note")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        workbook = load_workbook(output, read_only=True, data_only=False)
+        try:
+            ws = workbook["_MMF_TRANSACTIONS"]
+            cell = ws.cell(2, self.schema["sheets"]["_MMF_TRANSACTIONS"].index("note") + 1)
+            self.assertEqual((cell.value, cell.data_type), (note, "s"))
+        finally:
+            workbook.close()
+
     def test_existing_delivery_is_never_overwritten(self):
         output = self.root / "existing.xlsx"
         existing = b"existing draft"

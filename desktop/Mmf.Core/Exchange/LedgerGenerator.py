@@ -28,7 +28,8 @@ try:
     with tempfile.TemporaryFile() as staged:
         w.save(staged)
         staged.seek(0)
-        read_workbook(staged)
+        if read_workbook(staged) != data:
+            raise ValueError("serialized workbook differs from extracted data")
         staged.seek(0)
         with target.open("xb") as output:
             shutil.copyfileobj(staged, output)
