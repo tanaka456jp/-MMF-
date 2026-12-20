@@ -1449,11 +1449,22 @@ try
     Check(fxAuditGood.Steps.Any(s=>s.Check=="FX_SQLITE_MEMORY_ROUND_TRIP"&&s.Status=="PASS"),"offline FX actual SQLite in memory");
     Check(fxAuditGood.Steps.Any(s=>s.Check=="FX_REAL_VALUE_EXCEL_MEMORY"&&s.Status=="PASS"),"offline FX actual value Excel replay");
     Check(fxAuditGood.Steps.Any(s=>s.Check=="FX_REAL_SQLITE_SAVE"&&s.Status=="NOT_RUN"),"offline FX disk audit opt-in only");
+    var fxAuditPresentation=AcceptancePresentation.Japanese(fxAuditGood);
+    Check(fxAuditPresentation.Contains("合格　外貨・実額Excel帳票のメモリ内検証")
+          &&fxAuditPresentation.Contains("未実施・対象外　外貨・実ディスクへの顧客DB保存")
+          &&!fxAuditPresentation.Contains("未分類の検証項目"),"offline FX report preserves actual pass and disk not-run");
     var diskAuditDir=Path.Combine(e2eDir,"fx-disk-audit");
     Directory.CreateDirectory(diskAuditDir);
     var diskAudit=OfflineFxAudit.Run(e2ePath,e2eDir,diskDirectory:diskAuditDir);
     Check(diskAudit.Steps.Any(s=>s.Check=="FX_REAL_SQLITE_SAVE"&&s.Status=="PASS")&&!Directory.EnumerateFileSystemEntries(diskAuditDir).Any(),"offline FX disk round trip and cleanup");
-    Check(OfflineFxAudit.Run(e2ePath,e2eDir,diskDirectory:Path.Combine(diskAuditDir,"absent")).Steps.Any(s=>s.Check=="FX_REAL_SQLITE_SAVE"&&s.Status=="BLOCKED"),"offline FX disk unavailable blocked");
+    Check(AcceptancePresentation.Japanese(diskAudit).Contains("合格　外貨・実ディスクへの顧客DB保存"),
+          "offline FX disk pass is labeled separately");
+    var fxAuditDiskBlocked=OfflineFxAudit.Run(e2ePath,e2eDir,diskDirectory:Path.Combine(diskAuditDir,"absent"));
+    Check(fxAuditDiskBlocked.Steps.Any(s=>s.Check=="FX_REAL_SQLITE_SAVE"&&s.Status=="BLOCKED"),"offline FX disk unavailable blocked");
+    var fxAuditBlockedPresentation=AcceptancePresentation.Japanese(fxAuditDiskBlocked);
+    Check(fxAuditBlockedPresentation.StartsWith("要確認：")
+          &&fxAuditBlockedPresentation.Contains("要確認　外貨・実ディスクへの顧客DB保存"),
+          "offline FX unavailable disk remains blocked in Japanese report");
     var fxCatalogPath=Path.Combine(e2eDir,"fx-catalog-zero.xlsx");
     using(var wb=new XLWorkbook(e2ePath))
     {

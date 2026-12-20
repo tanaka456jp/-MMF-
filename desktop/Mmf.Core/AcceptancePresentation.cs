@@ -20,6 +20,8 @@ public static class AcceptancePresentation
         ["FX_EXACT_DAY_DIRECTION_AMOUNT"]="日付・為替区分・円換算額照合",
         ["FX_EXPLICIT_ZERO_OPENING_DRY_RUN"]="外貨・明示期首ゼロの仮計算",["FX_CATALOG_ZERO_DRY_RUN"]="外貨・銘柄一覧期首ゼロの限定仮計算",["FX_INDEPENDENT_AVERAGE_ROWS"]="外貨・別計算式による明細検算",
         ["FX_SQLITE_MEMORY_ROUND_TRIP"]="外貨・SQLiteメモリ内保存復元",
+        ["FX_REAL_VALUE_EXCEL_MEMORY"]="外貨・実額Excel帳票のメモリ内検証",
+        ["FX_REAL_SQLITE_SAVE"]="外貨・実ディスクへの顧客DB保存",
         ["ORIGINAL_IMPORT"]="原本の再取込",["SAVED_REPLAY"]="保存計算の復元・再計算",
         ["SOURCE_FACTS_MATCH"]="保存時と現在の原本内容一致",["REFERENCE_CALCULATION"]="参考取得費計算",
         ["PRODUCT_BASIS_REPLAY"]="商品別取得費規則の再計算",["REPORT_MODEL"]="帳票構造",
