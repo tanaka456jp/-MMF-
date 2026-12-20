@@ -30,6 +30,11 @@ def required_token_present(text, token):
     if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", token):
         expected = Decimal(token)
         return any(_decimal_token(m) == expected for m in NUMBER.finditer(normalized))
+    if re.fullmatch(r"SYN[A-Z0-9]+", token):
+        # Marker IDs must be complete in the extracted text. Substrings or
+        # fragments spanning cells/glyph runs are not evidence of placement.
+        return re.search(r"(?<![A-Za-z0-9_-])" + re.escape(token)
+                         + r"(?![A-Za-z0-9_-])", normalized) is not None
     return token in re.sub(r"\s+", "", normalized)
 
 

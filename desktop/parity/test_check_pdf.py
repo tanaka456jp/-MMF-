@@ -32,6 +32,23 @@ class PdfParityTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertTrue(required_token_present(text, "30082"))
 
+    def test_fixture_identifier_requires_complete_separate_token(self):
+        for text in ("NOTSYNPRINT", "SYNPRINT_OLD", "OLD-SYNPRINT", "SYN PRINT", "SYN\nPRINT"):
+            with self.subTest(text=text):
+                self.assertFalse(required_token_present(text, "SYNPRINT"))
+        self.assertTrue(required_token_present("Customer: (SYNPRINT)", "SYNPRINT"))
+        self.assertTrue(required_token_present("照合先：ＳＹＮＰＲＩＮＴ", "SYNPRINT"))
+
+    def test_wrong_fixture_id_in_pdf_does_not_publish_rendered_evidence(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_pdf(root/"in.pdf", lambda i, ts: ("SYNBUYER", *ts[1:]) if i == 2 else ts)
+            log = io.StringIO()
+            with redirect_stdout(log), self.assertRaises(AssertionError):
+                verify(root/"in.pdf", root/"out")
+            self.assertFalse((root/"out").exists())
+            self.assertNotIn("PASS", log.getvalue())
+
     def test_real_pdf_with_six_synthetic_pages_passes(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)

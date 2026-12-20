@@ -78,6 +78,16 @@ class XpsParityTests(unittest.TestCase):
         output = self.invoke(alter, True)
         self.assertIn("MMF_WPF_XPS_STRUCTURE=PASS", output)
 
+    def test_fixture_identifier_requires_complete_separate_token(self):
+        for wrong in (("SYNBUYER",), ("OLD-SYNBUY",), ("SYN", "BUY"), ("SYNBUY_OLD",)):
+            with self.subTest(wrong=wrong), TemporaryDirectory() as temp:
+                package = Path(temp)/"synthetic.xps"
+                fixture(package, lambda i, ts: (*wrong, *ts[1:]) if i == 2 else ts)
+                out = io.StringIO()
+                with redirect_stdout(out), self.assertRaisesRegex(AssertionError, "page 2: SYNBUY"):
+                    verify(package)
+                self.assertEqual(out.getvalue(), "")
+
     def test_another_clear_occurrence_can_support_structure_not_row_binding(self):
         def alter(i, tokens):
             return ("-", "30,082", "合計 30,082", *tokens[1:]) if i == 6 else tokens
