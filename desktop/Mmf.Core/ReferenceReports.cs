@@ -9,7 +9,7 @@ public record ReportBook(string Customer,string Period,string Mode,IReadOnlyList
 }
 public static class ReferenceReports
 {
-    public static string N(decimal? x)=>x?.ToString("0.############################",CultureInfo.InvariantCulture)??"—";
+    public static string N(decimal? x)=>x?.ToString("#,##0.############################",CultureInfo.InvariantCulture)??"—";
     static string Day(DateOnly? d)=>d?.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)??"—";
     public static string ProfileLabel(BasisProfile p)=>p switch {
         BasisProfile.GeneralShares=>"株式・一般",
