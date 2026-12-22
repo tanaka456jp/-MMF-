@@ -50,6 +50,7 @@ public sealed class MainWindow : Window
     readonly TextBlock guide = new() { FontSize=15, TextWrapping=TextWrapping.Wrap, Margin=new Thickness(0,0,0,20) };
     readonly WrapPanel actions = new() { Orientation=Orientation.Horizontal, Margin=new Thickness(0) };
     readonly ContentControl content = new();
+    readonly ScrollViewer pageScroll;
     Preview? preview; bool demo;
     Selection? selection;
     Dictionary<AccountKey,Opening> openings=new();
@@ -77,7 +78,7 @@ public sealed class MainWindow : Window
         FontFamily=new FontFamily("Yu Gothic UI"); FontSize=14; Background=new SolidColorBrush(Color.FromRgb(246,248,251));
         var dock=new DockPanel(); var header=new Border { Background=new SolidColorBrush(Color.FromRgb(23,45,71)), Child=progress };
         DockPanel.SetDock(header,Dock.Top); dock.Children.Add(header);
-        var scroll=new ScrollViewer { VerticalScrollBarVisibility=ScrollBarVisibility.Auto, HorizontalScrollBarVisibility=ScrollBarVisibility.Auto, Content=body };
+        var scroll=pageScroll=new ScrollViewer { VerticalScrollBarVisibility=ScrollBarVisibility.Auto, HorizontalScrollBarVisibility=ScrollBarVisibility.Auto, Content=body };
         // Constrain the home instructions to the visible width while retaining wide-table scrolling elsewhere.
         body.SizeChanged+=(_,_)=>{ if(content.Content is StackPanel panel && panel.Tag is string tag && tag=="home-guide") panel.MaxWidth=Math.Max(1,scroll.ViewportWidth-40); };
         scroll.ScrollChanged+=(_,_)=>{ if(content.Content is StackPanel panel && panel.Tag is string tag && tag=="home-guide" && scroll.ViewportWidth>40) panel.MaxWidth=scroll.ViewportWidth-40; };
@@ -722,11 +723,8 @@ public sealed class MainWindow : Window
             transferPanel.Children.Add(new TextBlock{Text="複数明細の数量一致候補（未確定・計算対象外）"+(transferReview.GroupSearchLimited?" / 探索上限到達：全候補を網羅していません。":""),TextWrapping=TextWrapping.Wrap,FontWeight=FontWeights.Bold,Margin=new Thickness(0,8,0,4)});
             transferPanel.Children.Add(grouped);
         }
-        var tabs=new TabControl{Margin=new Thickness(0,12,0,0)};
-        tabs.Items.Add(new TabItem{Header="統合取引明細",Content=tx});
-        tabs.Items.Add(new TabItem{Header="原本残高",Content=balances});
-        tabs.Items.Add(new TabItem{Header="独立数量照合",Content=checks});
-        tabs.Items.Add(new TabItem{Header="入出庫・移管確認",Content=transferPanel});
+        var tabs=DetailGridLayout.Tabs(pageScroll,body.Margin,("統合取引明細",tx),("原本残高",balances),
+            ("独立数量照合",checks),("入出庫・移管確認",transferPanel));
         panel.Children.Add(tabs);
         list.SelectionChanged+=(_,_)=>{
             var selected=list.SelectedItem as NativeSecurity;
@@ -741,6 +739,7 @@ public sealed class MainWindow : Window
         reset.Click+=(_,_)=>list.SelectedItem=null;panel.Children.Add(reset);
         content.Content=panel;
         Action("参考計算できる銘柄を選ぶ",()=>NativeCandidates(p),true);
+        Action("口座別残高から移管候補期間を照合する",()=>{if(list.SelectedItem is NativeSecurity selected)TransferBalanceDialog.Show(this,p,selected);else MessageBox.Show(this,"照合する銘柄を選択してください。");});
         if(p.CheckComplete&&p.CheckIssues.Count==0)AddReadinessAction(()=>NativeStep(p));
         var internalMove=Action("選択銘柄の内部移管を確認する",()=>{if(list.SelectedItem is NativeSecurity s)InternalInput(p,s.Code);});internalMove.IsEnabled=false;
         list.SelectionChanged+=(_,_)=>internalMove.IsEnabled=list.SelectedItem is NativeSecurity s&&p.CheckComplete&&
@@ -1417,7 +1416,7 @@ public sealed class MainWindow : Window
     {
         var grid=new DataGrid { AutoGenerateColumns=false, IsReadOnly=true, CanUserAddRows=false, ItemsSource=(System.Collections.IEnumerable)items,
             MaxHeight=360, MinHeight=110, AlternatingRowBackground=Brushes.AliceBlue, HeadersVisibility=DataGridHeadersVisibility.Column };
-        foreach(var c in columns) grid.Columns.Add(new DataGridTextColumn { Header=c.Header, Binding=new Binding(c.Property), Width=new DataGridLength(1,DataGridLengthUnitType.Star) });
+        DetailGridLayout.Configure(grid,pageScroll,body.Margin,FontFamily,FontSize,columns);
         return grid;
     }
     void ScopeStep()
@@ -2054,6 +2053,8 @@ public sealed class MainWindow : Window
             footerScroll.ScrollToTop();mainScroll.ScrollToTop();
         }
         CheckCompactLayout();
+        DetailGridSmoke.Check(content,pageScroll,body.Margin,(DockPanel)Content,compact,Grid,false);
+        DetailGridSmoke.Check(content,pageScroll,body.Margin,(DockPanel)Content,compact,Grid,true);
         var homeLabels=actions.Children.OfType<Button>().Select(b=>b.Content.ToString()).ToArray();
         if(!homeLabels.SequenceEqual(new[]{"取引台帳を選ぶ","保存履歴を開く（通常・特殊）","サンプルで操作を試す","一般口座の取得単価一覧","特殊取引の年度引継ぎ","ChatGPTで取引台帳を作成する","実務資料のローカル検証"}))
             throw new InvalidOperationException("Home action order");

@@ -509,6 +509,175 @@ var confirmedResult=SpecialCalculation.Run(eventKey,g0,s0,[confirmedTransfer]);
 Check(confirmedResult.General==new Opening(60,6800,6800) && confirmedResult.Specific==new Opening(60,7200,7200) &&
     confirmedResult.Details[0].Gain==null,"transfer confirmed candidate connects to special calculation");
 
+
+// Account snapshot deltas never become confirmed transfers or tax basis.
+var bal0=new DateOnly(2025,1,31);var bal1=new DateOnly(2025,2,28);
+NativeTrade BalanceBuy(decimal units)=>new("SYN","Synthetic fund","特定口座","JPY",bal0.AddDays(4),bal0.AddDays(6),"買付",
+    units,null,null,null,500m,"","","synthetic-trades","1",9);
+NativePreview BalanceFixture(decimal opening,decimal closing,params NativeTrade[] tx)=>
+    new([new("SYN","Synthetic fund","SYN",tx.Length,opening,closing)],tx,
+        [new(bal0,"SYN","Synthetic fund",opening,"","","","synthetic-holdings","1"),
+         new(bal1,"SYN","Synthetic fund",closing,"","","","synthetic-holdings","2")])
+    {CheckComplete=true,Checks=[new(bal1,"SYN",opening,closing-opening,closing,opening,closing-opening,closing)]};
+var bStart=new AccountCut(bal0,0m,100m,"synthetic A: general+specific");
+var bEnd=new AccountCut(bal1,100m,50m,"synthetic B: general+specific");
+var bPreview=BalanceFixture(100,150,BalanceBuy(50));
+var movement=TransferBalanceEvidence.Assess(bPreview,"SYN",bStart,bEnd,true);
+Check(movement.From==Account.Specific&&movement.To==Account.General&&movement.NetQuantity==100m&&
+    movement.After==bal0&&movement.Through==bal1&&movement.Summary.Contains("未確定"),"candidate window nets post-return specific repurchase without guessing a transfer day or basis");
+var neutral=TransferBalanceEvidence.Assess(bPreview,"SYN",bStart,bEnd with {General=0m,Specific=150m},true);
+Check(neutral.From==null&&neutral.To==null&&neutral.NetQuantity==0m&&neutral.Summary.Contains("判断できません"),"zero net residual cannot rule out offsetting moves");
+var reverse=TransferBalanceEvidence.Assess(BalanceFixture(100,100),"SYN",bStart with {General=75,Specific=25},bEnd with {General=60,Specific=40},true);
+Check(reverse.From==Account.General&&reverse.To==Account.Specific&&reverse.NetQuantity==15m,"reverse balances show a review-only net residual");
+var fraction=TransferBalanceEvidence.Assess(BalanceFixture(100,100),"SYN",bStart,bEnd with {General=0.000000000001m,Specific=99.999999999999m},true);
+Check(fraction.NetQuantity==0.000000000001m,"preserve fractional residual");
+Reject(()=>TransferBalanceEvidence.Assess(bPreview,"SYN",bStart,bEnd,false),"snapshot verification required");
+Reject(()=>TransferBalanceEvidence.Assess(bPreview,"SYN",bStart,bEnd with {Evidence=""},true),"snapshot source required");
+Reject(()=>TransferBalanceEvidence.Assess(bPreview,"SYN",bStart,bEnd with {Evidence=bStart.Evidence},true),"separate dated source locators required");
+Reject(()=>TransferBalanceEvidence.Assess(bPreview,"SYN",bStart,bEnd with {General=99m},true),"account-specific sum differs from statement");
+Reject(()=>TransferBalanceEvidence.Assess(bPreview,"SYN",bStart,bEnd with {General=-1m,Specific=151m},true),"negative account quantity blocked");
+Reject(()=>TransferBalanceEvidence.Assess(bPreview,"SYN",bStart,bEnd with {Date=bal0},true),"single date does not establish a window");
+Reject(()=>TransferBalanceEvidence.Assess(bPreview with {Checks=[]},"SYN",bStart,bEnd,true),"missing native check cannot establish a window");
+Reject(()=>TransferBalanceEvidence.Assess(bPreview with {Holdings=[bPreview.Holdings[1]]},"SYN",bStart,bEnd,true),"absent opening holding is not assumed zero");
+Reject(()=>TransferBalanceEvidence.Assess(bPreview with {Checks=[new(bal1,"SYN",100m,50m,150m,100m,49m,150m)]},"SYN",bStart,bEnd,true),"failed reconciliation blocks candidate");
+Reject(()=>TransferBalanceEvidence.Assess(bPreview with {Holdings=[..bPreview.Holdings,bPreview.Holdings[0] with {Date=bal0.AddDays(1)}]},"SYN",bStart,bEnd,true),"intervening cutoff cannot be silently skipped");
+Reject(()=>TransferBalanceEvidence.Assess(bPreview with {Rows=[bPreview.Rows[0] with {TradeDate=bal0}]},"SYN",bStart,bEnd,true),"trade date on prior cutoff but later settlement blocks candidate");
+foreach(var kind in new[]{"お預り","お引出し","株式分割","株式併合","未確認"})
+    Reject(()=>TransferBalanceEvidence.Assess(bPreview with {Rows=[bPreview.Rows[0] with {Kind=kind}]},"SYN",bStart,bEnd,true),"nonordinary event not netted: "+kind);
+foreach(var note in new[]{"株式分割","株式併合","外部移管","振替","交換","資本払戻","元本払戻","お預り","お引出し"})
+    Reject(()=>TransferBalanceEvidence.Assess(bPreview with {Rows=[bPreview.Rows[0] with {OriginalAmount=note}]},"SYN",bStart,bEnd,true),"special source marker not netted: "+note);
+Reject(()=>TransferBalanceEvidence.Assess(bPreview with {Holdings=[bPreview.Holdings[0],bPreview.Holdings[1] with {OriginalQuantity="50 株式分割後"}]},"SYN",bStart,bEnd,true),"quantity field of statement marks corporate action");
+Reject(()=>TransferBalanceEvidence.Assess(bPreview with {Holdings=[bPreview.Holdings[0] with {Note="現物入庫"},bPreview.Holdings[1]]},"SYN",bStart,bEnd,true),"statement note marks external movement");
+var reinvested=bPreview with {Rows=[bPreview.Rows[0] with {Kind="再投資",OriginalAmount="利金・分配金等からの振替"}]};
+Check(TransferBalanceEvidence.Assess(reinvested,"SYN",bStart,bEnd,true).NetQuantity==100m,"ordinary source-linked reinvestment remains a purchase");
+Reject(()=>TransferBalanceEvidence.Assess(bPreview with {Rows=[bPreview.Rows[0] with {Kind="再投資",OriginalAmount="利金・分配金等からの振替・資本払戻"}]},"SYN",bStart,bEnd,true),"reinvestment exception cannot mask a second special marker");
+Reject(()=>TransferBalanceEvidence.Assess(bPreview with {Rows=[bPreview.Rows[0] with {YenAmount=null}]},"SYN",bStart,bEnd,true),"unproven repurchase not netted");
+Reject(()=>TransferBalanceEvidence.Assess(bPreview with {Rows=[bPreview.Rows[0] with {Row=0}]},"SYN",bStart,bEnd,true),"unlinked repurchase not netted");
+Reject(()=>TransferReviewService.Confirm(transferFixture with {Rows=[outLeg with {TradeDate=transferDate.AddDays(-1)},inLeg]},100,101,transferDate,1,4800,4800,"basis dated",true),"single-pair import rejects conflicting debit effective date");
+Reject(()=>TransferReviewService.Confirm(transferFixture with {Rows=[outLeg,inLeg with {TradeDate=transferDate.AddDays(1)}]},100,101,transferDate,1,4800,4800,"basis dated",true),"single-pair import rejects conflicting credit effective date");
+
+
+{
+// Missing-ledger-leg draft: never synthesize Original row IDs or enter the calculation/filing pipeline.
+var unrecordedLegDate=bal0.AddDays(2);
+var unrecordedLegEvidence=new ManualTransferEvidence(bStart,bEnd,
+    new("synthetic:out p1","owner-S","SYN","JPY",Account.Specific,unrecordedLegDate,100,0,12000,0),
+    new("synthetic:in p2","owner-S","SYN","JPY",Account.General,unrecordedLegDate,0,100,0,12000),
+    new("synthetic:basis p3","owner-S","SYN","JPY",Account.Specific,Account.General,unrecordedLegDate,100,12000));
+var unrecordedLegDraftBook=new ManualTransferDraftBook(bPreview,"SYN");
+Check(unrecordedLegDraftBook.Register(unrecordedLegEvidence,true,true)==ManualDraftResult.RegisteredForReviewOnly&&unrecordedLegDraftBook.Count==1,
+    "document-backed manual draft separated from same-account repurchase; no native leg generated");
+Check(unrecordedLegDraftBook.Register(unrecordedLegEvidence,true,true)==ManualDraftResult.AlreadyRecordedForReviewOnly&&unrecordedLegDraftBook.Count==1,
+    "replay of identical draft is idempotent in one dialog");
+Reject(()=>unrecordedLegDraftBook.Register(unrecordedLegEvidence with {Basis=unrecordedLegEvidence.Basis with {Source="synthetic alternative"}},true,true),"same period conflicting draft not overwritten");
+Check(unrecordedLegDraftBook.Count==1,"conflicting registration leaves draft count unchanged");
+var draftUiNeutral=unrecordedLegDraftBook.InspectEntry(bStart,bEnd with {General=0m,Specific=150m},true);
+Check(draftUiNeutral.Review.NetQuantity==0&&draftUiNeutral.HoldReason!=null,"no-positive residual must not open the long manual input form");
+var draftUiValid=unrecordedLegDraftBook.InspectEntry(bStart,bEnd,true);
+Check(draftUiValid.HoldReason==null&&draftUiValid.Review==movement&&unrecordedLegDraftBook.Count==1,"valid review preview neither inserts nor removes");
+foreach(var draftUiInvalidChar in new[]{(char)0xD800,(char)0xDC00})
+{
+    var draftUiBadCut=bEnd with {Evidence="synthetic page "+draftUiInvalidChar};
+    Check(unrecordedLegDraftBook.InspectEntry(bStart,draftUiBadCut,true).HoldReason!=null&&unrecordedLegDraftBook.Count==1,
+        "unpaired UTF-16 source locator must HOLD before opening the manual form and leave the book unchanged");
+}
+Check(unrecordedLegDraftBook.InspectEntry(bStart,bEnd with {Evidence="synthetic page "+char.ConvertFromUtf32(0x20BB7)},true).HoldReason==null,
+    "a valid supplementary character in a distinct source locator is not rejected");
+Check(unrecordedLegDraftBook.InspectEntry(bStart with {Evidence="ＳＹＮ"},bEnd with {Evidence="syn"},true).HoldReason!=null,
+    "case and compatibility-equivalent source locators stay HOLD");
+var draftUiFxLedger=bPreview with {Rows=[bPreview.Rows[0] with {Currency="USD",ForeignAmount=500m}]};
+var draftUiFxBook=new ManualTransferDraftBook(draftUiFxLedger,"SYN");
+Check(draftUiFxBook.CurrencyEntryHoldReason?.Contains("JPY")==true&&draftUiFxBook.Count==0,
+    "known non-JPY security blocked before collecting any fields or opening form");
+Check(new ManualTransferDraftBook(bPreview with {Rows=[..bPreview.Rows,bPreview.Rows[0] with {Code="OTHER",Currency="USD"}]},"SYN").CurrencyEntryHoldReason==null,
+    "foreign currency for another security must not block this JPY security");
+var draftUiRows=unrecordedLegDraftBook.ReviewRows();
+Check(draftUiRows is [{Start:var draftUiStart,End:var draftUiEnd,Date:var draftUiDay,From:"特定口座",To:"一般口座",Quantity:100m,Yen:12000m}]&&
+    draftUiStart==bal0&&draftUiEnd==bal1&&draftUiDay==unrecordedLegDate,"registered review row preserves interval, actual day, direction and exact observed values");
+draftUiRows[0]=draftUiRows[0] with {Yen=1m};Check(unrecordedLegDraftBook.ReviewRows()[0].Yen==12000m,"display snapshot changes do not mutate the draft");
+Reject(()=>unrecordedLegDraftBook.InspectEntry(bStart,bEnd,false),"UI preview cannot bypass original confirmation");
+var unrecordedLegSummaries=unrecordedLegDraftBook.ReviewSummaries();
+Check(unrecordedLegSummaries.Length==1&&unrecordedLegSummaries[0].Contains("12,000")&&unrecordedLegSummaries[0].Contains("参照専用・申告未採用")&&!unrecordedLegSummaries[0].Contains("owner-S"),"local draft review shows observed values but no owner/evidence locator");
+unrecordedLegSummaries[0]="changed copy";Check(unrecordedLegDraftBook.ReviewSummaries()[0]!="changed copy","external edits to display do not alter recorded draft");
+void UnrecordedLegHeld(ManualTransferEvidence unrecordedLegInput,string unrecordedLegReason,NativePreview? unrecordedLegTestLedger=null)
+{
+    var unrecordedLegLocalBook=new ManualTransferDraftBook(unrecordedLegTestLedger??bPreview,"SYN");Reject(()=>unrecordedLegLocalBook.Register(unrecordedLegInput,true,true),unrecordedLegReason);
+    Check(unrecordedLegLocalBook.Count==0,unrecordedLegReason+" leaves no draft");
+}
+UnrecordedLegHeld(unrecordedLegEvidence with {Debit=unrecordedLegEvidence.Debit with {OwnerKey="another"}},"distinct owner");
+UnrecordedLegHeld(unrecordedLegEvidence with {Credit=unrecordedLegEvidence.Credit with {Code="other"}},"different instrument");
+UnrecordedLegHeld(unrecordedLegEvidence with {Basis=unrecordedLegEvidence.Basis with {From=Account.General}},"independent transfer direction disagreement");
+UnrecordedLegHeld(unrecordedLegEvidence with {Basis=unrecordedLegEvidence.Basis with {Date=unrecordedLegDate.AddDays(1)}},"independent exact dates differ");
+UnrecordedLegHeld(unrecordedLegEvidence with {Basis=unrecordedLegEvidence.Basis with {Units=99}},"independent quantity disagreement");
+UnrecordedLegHeld(unrecordedLegEvidence with {Basis=unrecordedLegEvidence.Basis with {Yen=11000}},"no basis estimated from balances");
+UnrecordedLegHeld(unrecordedLegEvidence with {Credit=unrecordedLegEvidence.Credit with {AfterYen=11999}},"basis not conserved at destination");
+UnrecordedLegHeld(unrecordedLegEvidence with {Debit=unrecordedLegEvidence.Debit with {BeforeUnits=105,AfterUnits=5}},"source before quantity not consistent with prior statement and ledger");
+UnrecordedLegHeld(unrecordedLegEvidence with {Credit=unrecordedLegEvidence.Credit with {BeforeUnits=10,AfterUnits=110}},"destination quantities not linked to statement");
+UnrecordedLegHeld(unrecordedLegEvidence with {Debit=unrecordedLegEvidence.Debit with {BeforeYen=12001,AfterYen=1}},"zero remaining units cannot retain carry basis");
+UnrecordedLegHeld(unrecordedLegEvidence with {Basis=unrecordedLegEvidence.Basis with {Source="SYNTHETIC:OUT P1"}},"case variant of cited debit cannot be separate price evidence");
+UnrecordedLegHeld(unrecordedLegEvidence with {Basis=unrecordedLegEvidence.Basis with {Source=""}},"missing basis reference");
+UnrecordedLegHeld(unrecordedLegEvidence with {Credit=unrecordedLegEvidence.Credit with {Currency="USD"}},"cross currency not supported");
+UnrecordedLegHeld(unrecordedLegEvidence with {Debit=unrecordedLegEvidence.Debit with {Date=bal0},Credit=unrecordedLegEvidence.Credit with {Date=bal0},Basis=unrecordedLegEvidence.Basis with {Date=bal0}},"start date is exclusive");
+foreach(var unrecordedLegRange in new[]{(unrecordedLegDate,unrecordedLegDate),(unrecordedLegDate.AddDays(-1),unrecordedLegDate),(unrecordedLegDate,unrecordedLegDate.AddDays(1)),(unrecordedLegDate.AddDays(-1),unrecordedLegDate.AddDays(1))})
+    UnrecordedLegHeld(unrecordedLegEvidence,"ordinary fill unsettled or coincides with actual transfer",
+        bPreview with {Rows=[bPreview.Rows[0] with {TradeDate=unrecordedLegRange.Item1,SettlementDate=unrecordedLegRange.Item2}]});
+UnrecordedLegHeld(unrecordedLegEvidence,"unresolved custody leg not treated as missing-leg manual unrecordedLegInput",
+    bPreview with {Rows=[bPreview.Rows[0] with {Kind="お預り"}]});
+UnrecordedLegHeld(unrecordedLegEvidence,"unknown cash amount for later repurchase blocks registration",
+    bPreview with {Rows=[bPreview.Rows[0] with {YenAmount=null}]});
+Reject(()=>new ManualTransferDraftBook(bPreview,"SYN").Register(unrecordedLegEvidence,false,true),"manual original attestation required");
+Reject(()=>new ManualTransferDraftBook(bPreview,"SYN").Register(unrecordedLegEvidence,true,false),"unknown offsetting changes require hold");
+// Two neighboring cuts must agree independently of registration order and cannot change owner scope.
+var undatedCuts=new[]{bal0,bal0.AddDays(20),bal0.AddDays(40),bal0.AddDays(60),bal0.AddDays(80)};
+var undatedLedger=new NativePreview([new("SYN","Synthetic fund","SYN",0,100m,100m)],[],
+    undatedCuts.Select((d,k)=>new NativeHolding(d,"SYN","Synthetic fund",100m,"","","","synthetic-cuts",(k+1).ToString())).ToArray())
+    {CheckComplete=true,Checks=undatedCuts.Skip(1).Select(d=>new NativeCheck(d,"SYN",100m,0m,100m,100m,0m,100m)).ToArray()};
+ManualTransferEvidence UndatedExample(int undatedCutIndex,int undatedStartGeneral,int undatedEndGeneral,string undatedOwner="synthetic-undatedOwner")
+{
+    var undatedStartCut=new AccountCut(undatedCuts[undatedCutIndex],undatedStartGeneral,100-undatedStartGeneral,"cuts: "+undatedCutIndex);
+    var undatedEndCut=new AccountCut(undatedCuts[undatedCutIndex+1],undatedEndGeneral,100-undatedEndGeneral,"cuts: "+(undatedCutIndex+1));
+    var undatedDocDate=undatedStartCut.Date.AddDays(5);decimal undatedQuantity=undatedEndGeneral-undatedStartGeneral;var undatedSourceTag="period "+undatedCutIndex;
+    return new(undatedStartCut,undatedEndCut,new(undatedSourceTag+" debit",undatedOwner,"SYN","JPY",Account.Specific,undatedDocDate,undatedStartCut.Specific,undatedEndCut.Specific,undatedStartCut.Specific*100m,undatedEndCut.Specific*100m),
+        new(undatedSourceTag+" credit",undatedOwner,"SYN","JPY",Account.General,undatedDocDate,undatedStartCut.General,undatedEndCut.General,undatedStartCut.General*100m,undatedEndCut.General*100m),
+        new(undatedSourceTag+" basis",undatedOwner,"SYN","JPY",Account.Specific,Account.General,undatedDocDate,undatedQuantity,undatedQuantity*100m));
+}
+var undatedFirst=UndatedExample(0,0,80);var undatedGood=UndatedExample(1,80,90);
+foreach(var undatedReverse in new[]{false,true})
+{
+    var undatedOk=new ManualTransferDraftBook(undatedLedger,"SYN");
+    var undatedGoodPair=undatedReverse?new[]{undatedGood,undatedFirst}:new[]{undatedFirst,undatedGood};
+    foreach(var undatedItem in undatedGoodPair)Check(undatedOk.Register(undatedItem,true,true)==ManualDraftResult.RegisteredForReviewOnly,"adjacent exact shared cut accepted");
+    Check(undatedOk.Count==2,"consistent pair of adjacent originals retained");
+    var draftUiSorted=undatedOk.ReviewRows();
+    Check(draftUiSorted.Length==2&&draftUiSorted[0].Start==undatedCuts[0]&&draftUiSorted[0].End==undatedCuts[1]&&
+        draftUiSorted[1].Start==undatedCuts[1]&&draftUiSorted[1].End==undatedCuts[2],
+        "all periods shown independently, ordered by actual interval, not selected period or insertion order");
+    foreach(var undatedBad in new[]{UndatedExample(1,20,60),undatedGood with {Begin=undatedGood.Begin with {Evidence="different page/column"}},
+        undatedGood with {Debit=undatedGood.Debit with {BeforeYen=2010m,AfterYen=1010m}},
+        undatedGood with {Credit=undatedGood.Credit with {BeforeYen=8010m,AfterYen=9010m}},
+        UndatedExample(1,80,90,"another-owner"),UndatedExample(3,10,25,"another-owner"),
+        undatedGood with {Basis=undatedGood.Basis with {Source=undatedFirst.Begin.Evidence}}})
+    {
+        var undatedRejectBook=new ManualTransferDraftBook(undatedLedger,"SYN");
+        var undatedBadPair=undatedReverse?new[]{undatedBad,undatedFirst}:new[]{undatedFirst,undatedBad};
+        _=undatedRejectBook.Register(undatedBadPair[0],true,true);
+        var undatedBefore=undatedRejectBook.ReviewSummaries();
+        Reject(()=>undatedRejectBook.Register(undatedBadPair[1],true,true),"contradictory neighboring cut, owner, or reused evidence rejected");
+        Check(undatedRejectBook.Count==1&&undatedBefore.SequenceEqual(undatedRejectBook.ReviewSummaries()),"rejection leaves local book unchanged");
+    }
+}
+var undatedWithTrade=undatedLedger with {
+    Securities=[undatedLedger.Securities[0] with {TradeCount=2}],
+    Rows=[BalanceBuy(10) with {TradeDate=bal0.AddDays(8),SettlementDate=bal0.AddDays(9),Row=10},
+        BalanceBuy(10) with {Kind="売",Buy=null,Sell=10,TradeDate=bal0.AddDays(10),SettlementDate=bal0.AddDays(11),Row=11}]};
+var undatedTradeBook=new ManualTransferDraftBook(undatedWithTrade,"SYN");
+_=undatedTradeBook.Register(undatedFirst,true,true);
+Reject(()=>undatedTradeBook.Register(undatedGood,true,true),"intervening ordinary trades require a separate basis bridge; net zero units are insufficient");
+Check(undatedTradeBook.Count==1,"unreconciled interim cost basis does not update book");
+var undatedDisjoint=new ManualTransferDraftBook(undatedLedger,"SYN");
+_=undatedDisjoint.Register(undatedFirst,true,true);_=undatedDisjoint.Register(UndatedExample(3,10,25),true,true);
+Check(undatedDisjoint.Count==2,"disjoint valid intervals for the same owner admitted separately without inferring the gap");
+}
 var delayedOpposite=transferFixture with {Rows=[outLeg,inLeg with {SettlementDate=transferDate.AddDays(1)}]};
 Check(TransferReviewService.Assess(delayedOpposite).Legs.All(x=>!TransferReviewService.ExternalEligible(x)),"unresolved cross-date opposite legs block external assumption");
 Reject(()=>TransferReviewService.ConfirmExternal(delayedOpposite,100,transferDate,100,4800,4800,"basis","counterparty",true),"cross-date external bypass rejected");
