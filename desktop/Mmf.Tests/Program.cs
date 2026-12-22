@@ -18,6 +18,10 @@ if(args.Length==3 && args[0]=="--verify-exchange-fixture")
     return;
 }
 
+Check(ReferenceReports.N(1234567.123456789m)=="1,234,567.123456789","report grouping retains decimal precision");
+Check(ReferenceReports.N(-12345.67m)=="-12,345.67","report grouping retains negative sign");
+Check(ReferenceReports.N(0m)=="0"&&ReferenceReports.N(null)=="—"&&ReferenceReports.N(0.0000000000000000000000000001m)=="0.0000000000000000000000000001","report grouping retains zero null and tiny values");
+Check(ReferenceReports.N(decimal.MaxValue)=="79,228,162,514,264,337,593,543,950,335","report grouping retains full decimal range");
 var trades=Demo.Trades();
 var general=Calculator.Calculate(new(0,0,0),trades.Take(3));
 Check(general[0].YenCost==15000 && general[1].YenCost==16510,"buy reinvest");
@@ -755,7 +759,7 @@ try
     var thirdLoaded=annualStore.LoadSpecialAnnual(thirdAnnual.Id,"synthetic-mixed");
     Check(thirdLoaded.Plan.GeneralComparisonOpeningYen==9100&&thirdLoaded.Plan.Comparison.Quantity==85&&thirdLoaded.Plan.Comparison.YenCost==9700&&thirdLoaded.Plan.Comparison.ClosingUnit==115&&annualStore.ListSpecialAnnual().Count==2,"special annual three years exact carried comparison");
     var annualBook=annualStore.BuildSpecialAnnualReport(thirdAnnual.Id,"synthetic-mixed");
-    Check(annualBook.Pages[0].Rows.Single(x=>x[0]=="期首商品別円貨簿価")[1]=="9100"&&annualBook.Pages.All(x=>x.Scope.StartsWith("一般口座のみ")),"special annual carry report basis");
+    Check(annualBook.Pages[0].Rows.Single(x=>x[0]=="期首商品別円貨簿価")[1]=="9,100"&&annualBook.Pages.All(x=>x.Scope.StartsWith("一般口座のみ")),"special annual carry report basis");
     using(var annualStream=new MemoryStream()){ReferenceReports.WriteExcel(annualBook,annualStream);Check(annualStream.Length>0,"special annual A4 Excel");}
     var thirdReference=new SpecialHistoryRef(thirdAnnual.Id,SpecialHistoryKind.Annual);
     var expectedThird=new ExpectedSpecialGeneral(new(2026,12,31),new(2027,12,31),new(2027,12,31),1,0,85,9700,115,0,0);
@@ -792,7 +796,7 @@ try
     var ordinaryAnnual=annualStore.SaveSpecialAnnual("synthetic-mixed",priorRef,ordinaryRef);
     var crossAnnual=annualStore.SaveSpecialAnnual("synthetic-mixed",new(ordinaryAnnual.Id,SpecialHistoryKind.Annual),new(thirdSaved.Id,SpecialHistoryKind.External));
     Check(annualStore.LoadSpecialAnnual(crossAnnual.Id,"synthetic-mixed").Plan.Comparison.YenCost==9700,"special ordinary special linked SQLite replay");
-    Check(annualStore.BuildSpecialAnnualReport(ordinaryAnnual.Id,"synthetic-mixed").Pages[0].Rows.Single(x=>x[0]=="期首商品別円貨簿価")[1]=="7900","ordinary annual report carry");
+    Check(annualStore.BuildSpecialAnnualReport(ordinaryAnnual.Id,"synthetic-mixed").Pages[0].Rows.Single(x=>x[0]=="期首商品別円貨簿価")[1]=="7,900","ordinary annual report carry");
     Reject(()=>bridgeWork.WithBasis(new(bridgeKey,Account.General),mixedRule,true),"ordinary independent shares basis rejects fractional opening yen");
     // An independently confirmed integer opening is a separate scenario, not
     // an implicit rounding of the existing reference carry.
@@ -939,9 +943,9 @@ try
     var moveLoaded=extReopen.LoadInternal(moveSaved.Id,"customer-A");
     Check(moveLoaded.Bases.SequenceEqual(moveSnapshot.Bases)&&moveLoaded.Rates.SequenceEqual(moveSnapshot.Rates)&&moveLoaded.Details.SequenceEqual(moveSnapshot.Details)&&moveLoaded.Replay().History.Result.Specific==new Opening(60,60,7200),"internal exact persisted FX and transfer replay");
     var moveBook=ReferenceReports.BuildInternal(moveLoaded);
-    Check(moveBook.Pages.Count==2&&moveBook.Pages[1].Rows.Length==2&&moveBook.Pages[0].Rows.Single(x=>x[0]=="期末円貨取得費")[2]=="7200"&&moveBook.Pages[0].Headers.SequenceEqual(new[]{"項目","一般口座","特定口座"}),"internal report account separated summary");
+    Check(moveBook.Pages.Count==2&&moveBook.Pages[1].Rows.Length==2&&moveBook.Pages[0].Rows.Single(x=>x[0]=="期末円貨取得費")[2]=="7,200"&&moveBook.Pages[0].Headers.SequenceEqual(new[]{"項目","一般口座","特定口座"}),"internal report account separated summary");
     Check(moveBook.Pages[1].Rows[0][1].Contains("為替再換算なし")&&moveBook.Pages[1].Rows[0][2].Contains("損益 —")&&moveBook.Pages[1].Rows[0][3].Contains("confirmed internal basis"),"internal report transfer provenance no realized gain");
-    Check(moveBook.Pages[1].Rows[1][1].Contains("TTB 149")&&moveBook.Pages[1].Rows[1][1].Contains("円貨 1490")&&moveBook.Pages[1].Rows[1][1].Contains("MURC年次公表値"),"internal report exact public FX evidence");
+    Check(moveBook.Pages[1].Rows[1][1].Contains("TTB 149")&&moveBook.Pages[1].Rows[1][1].Contains("円貨 1,490")&&moveBook.Pages[1].Rows[1][1].Contains("MURC年次公表値"),"internal report exact public FX evidence");
     using(var stream=new MemoryStream())
     {
         ReferenceReports.WriteExcel(moveBook,stream);stream.Position=0;
@@ -1088,7 +1092,7 @@ try
     Check(history.Count==2&&history.Single(x=>x.Id==normal.Id).Special==false&&history.Single(x=>x.Id==externalSaved.Id).Special,"unified history typed identity");
     Check(history.Single(x=>x.Special).CustomerCode=="customer-B"&&history.Single(x=>!x.Special).CustomerCode=="customer-A","unified customer isolation");
     var externalBook=ReferenceReports.BuildExternal(externalSnapshot);
-    Check(externalBook.Pages.Count==2&&externalBook.Pages[0].Rows.Single(x=>x[0]=="期末円貨取得費")[1]=="5000","external report balances");
+    Check(externalBook.Pages.Count==2&&externalBook.Pages[0].Rows.Single(x=>x[0]=="期末円貨取得費")[1]=="5,000","external report balances");
     Check(externalBook.Pages[1].Rows[0][3].Contains("confirmed external record")&&externalBook.Pages[1].Rows[0][2].Contains("損益 —"),"external report evidence and no transfer gain");
     var externalFile=Path.Combine(unifiedDir,"external.xlsx");ReferenceReports.SaveExcel(externalBook,externalFile);
     using var externalWb=new XLWorkbook(externalFile);
