@@ -1117,10 +1117,10 @@ public sealed class MainWindow : Window
         var result=calculation.History;
         Frame(5,corporate?.Count>0?"株式分割・併合を含む参考計算結果":external?.Count>0?"内部・外部移管を含む参考計算結果":"内部移管を含む参考計算結果","申告不可 / "+result.Key.Name+" / "+result.Start+" ～ "+result.End+"。原本数量照合済み。顧客別保存・A4参考帳票に対応します。");
         var panel=new StackPanel();content.Content=panel;
-        panel.Children.Add(Grid(new[]{new {Account="一般口座",result.Result.General.Quantity,result.Result.General.ForeignCost,result.Result.General.YenCost},new {Account="特定口座",result.Result.Specific.Quantity,result.Result.Specific.ForeignCost,result.Result.Specific.YenCost}},
-            ("口座","Account"),("期末数量","Quantity"),("外貨取得費","ForeignCost"),("円貨取得費","YenCost")));
-        panel.Children.Add(Grid(result.Result.Details.Select(x=>new {x.Event.Date,x.Event.Sequence,Kind=x.Event is TransferEvent t?(t.From==Account.General?"一般 → 特定":"特定 → 一般"):x.Event is ExternalTransferEvent et?(et.Incoming?"外部入庫":"外部出庫"):x.Event is SplitEvent split?(split.Numerator>split.Denominator?"株式分割":"株式併合"):((OrdinaryEvent)x.Event).Trade.KindName,General=x.General.Quantity,GeneralCost=x.General.YenCost,Specific=x.Specific.Quantity,SpecificCost=x.Specific.YenCost,x.SaleCost,x.Gain,x.Event.Evidence}).ToArray(),
-            ("日付","Date"),("原本行","Sequence"),("区分","Kind"),("一般数量","General"),("一般簿価","GeneralCost"),("特定数量","Specific"),("特定簿価","SpecificCost"),("売却取得費","SaleCost"),("参考損益","Gain"),("根拠","Evidence")));
+        panel.Children.Add(Grid(new[]{new {Account="一般口座",result.Key.Currency,result.Result.General.Quantity,result.Result.General.ForeignCost,result.Result.General.YenCost},new {Account="特定口座",result.Key.Currency,result.Result.Specific.Quantity,result.Result.Specific.ForeignCost,result.Result.Specific.YenCost}},
+            ("口座","Account"),("通貨","Currency"),("期末数量","Quantity"),("外貨取得費","ForeignCost"),("円貨取得費","YenCost")));
+        panel.Children.Add(Grid(result.Result.Details.Select(x=>new {x.Event.Date,x.Event.Sequence,result.Key.Currency,Kind=x.Event is TransferEvent t?(t.From==Account.General?"一般 → 特定":"特定 → 一般"):x.Event is ExternalTransferEvent et?(et.Incoming?"外部入庫":"外部出庫"):x.Event is SplitEvent split?(split.Numerator>split.Denominator?"株式分割":"株式併合"):((OrdinaryEvent)x.Event).Trade.KindName,General=x.General.Quantity,GeneralCost=x.General.YenCost,Specific=x.Specific.Quantity,SpecificCost=x.Specific.YenCost,x.SaleCost,x.Gain,x.Event.Evidence}).ToArray(),
+            ("日付","Date"),("原本行","Sequence"),("区分","Kind"),("通貨","Currency"),("一般数量","General"),("一般簿価（円）","GeneralCost"),("特定数量","Specific"),("特定簿価（円）","SpecificCost"),("売却取得費","SaleCost"),("参考損益","Gain"),("根拠","Evidence")));
         if(calculation.Rates.Count>0)
         {
             panel.Children.Add(new TextBlock{Text="適用為替・円貨額の根拠（参考計算）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,12,0,0)});
@@ -1366,10 +1366,10 @@ public sealed class MainWindow : Window
         var result=snapshot.Replay();
         Frame(5,"外部入出庫を含む参考計算結果","申告不可 / 顧客："+snapshot.CustomerCode+" / "+result.Key.Name+" / "+result.Start+" ～ "+result.End+"。原本期末数量照合済み。税務上の取得費引継ぎは利用者確認に基づきます。");
         var panel=new StackPanel();content.Content=panel;
-        panel.Children.Add(Grid(new[]{new {Account="一般口座",result.Result.General.Quantity,result.Result.General.ForeignCost,result.Result.General.YenCost},new {Account="特定口座",result.Result.Specific.Quantity,result.Result.Specific.ForeignCost,result.Result.Specific.YenCost}},
-            ("口座","Account"),("期末数量","Quantity"),("外貨取得費","ForeignCost"),("円貨取得費","YenCost")));
-        panel.Children.Add(Grid(result.Result.Details.Select(x=>new {x.Event.Date,x.Event.Sequence,Kind=x.Event is ExternalTransferEvent e?(e.Incoming?"外部入庫":"外部出庫"):((OrdinaryEvent)x.Event).Trade.KindName,General=x.General.Quantity,GeneralCost=x.General.YenCost,Specific=x.Specific.Quantity,SpecificCost=x.Specific.YenCost,x.SaleCost,x.Gain,x.Event.Evidence}).ToArray(),
-            ("日付","Date"),("原本行","Sequence"),("区分","Kind"),("一般数量","General"),("一般簿価","GeneralCost"),("特定数量","Specific"),("特定簿価","SpecificCost"),("売却取得費","SaleCost"),("参考損益","Gain"),("根拠","Evidence")));
+        panel.Children.Add(Grid(new[]{new {Account="一般口座",result.Key.Currency,result.Result.General.Quantity,result.Result.General.ForeignCost,result.Result.General.YenCost},new {Account="特定口座",result.Key.Currency,result.Result.Specific.Quantity,result.Result.Specific.ForeignCost,result.Result.Specific.YenCost}},
+            ("口座","Account"),("通貨","Currency"),("期末数量","Quantity"),("外貨取得費","ForeignCost"),("円貨取得費","YenCost")));
+        panel.Children.Add(Grid(result.Result.Details.Select(x=>new {x.Event.Date,x.Event.Sequence,result.Key.Currency,Kind=x.Event is ExternalTransferEvent e?(e.Incoming?"外部入庫":"外部出庫"):((OrdinaryEvent)x.Event).Trade.KindName,General=x.General.Quantity,GeneralCost=x.General.YenCost,Specific=x.Specific.Quantity,SpecificCost=x.Specific.YenCost,x.SaleCost,x.Gain,x.Event.Evidence}).ToArray(),
+            ("日付","Date"),("原本行","Sequence"),("区分","Kind"),("通貨","Currency"),("一般数量","General"),("一般簿価（円）","GeneralCost"),("特定数量","Specific"),("特定簿価（円）","SpecificCost"),("売却取得費","SaleCost"),("参考損益","Gain"),("根拠","Evidence")));
         if(snapshot.Rates.Length>0)
             panel.Children.Add(Grid(snapshot.Rates,("原本行","Trade.Row"),("約定日","Trade.Date"),("通貨","Trade.Currency"),("区分","Type"),("レート","Rate"),("円貨額","Yen"),("出典","Source")));
         var status=new TextBlock{Text="ローカル保存（暗号化なし）。新しい履歴として保存します。",TextWrapping=TextWrapping.Wrap};panel.Children.Add(status);
@@ -1961,7 +1961,7 @@ public sealed class MainWindow : Window
         if(savedWork?.BasisComparisons.Length>0)panel.Children.Add(new TextBlock{Text="商品別丸め比較の保存済み口座："+savedWork.BasisComparisons.Length+" 件。口座を選択して商品別比較を開くと、保存結果を確認できます。翌年は商品別簿価と丸め前簿価を別々に引き継ぎます。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,6)});
         var holdingOnly=preview?.NativeEvidence is {StandaloneNoTrade:true};
         panel.Children.Add(new TextBlock{Text=holdingOnly?"原本全期間に取引なし。取得費は確認した期首取得費を引き継いでいます。":"取引別明細（銘柄・口座を選択すると絞り込み）",Margin=new Thickness(0,12,0,6),TextWrapping=TextWrapping.Wrap});
-        var detail=Grid(result.Details,("日付","Date"),("取引","KindName"),("銘柄","Security"),("口座","AccountName"),("為替","Rate"),("換算額","Yen"),("残高数量","Quantity"),("円貨簿価","YenCost"),("参考単価","UnitCost"),("売却取得費","SaleCost"),("参考損益","Gain"),("為替出典","FxSource"));
+        var detail=Grid(result.Details,("日付","Date"),("取引","KindName"),("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("為替","Rate"),("換算額","Yen"),("残高数量","Quantity"),("円貨簿価","YenCost"),("参考単価","UnitCost"),("売却取得費","SaleCost"),("参考損益","Gain"),("為替出典","FxSource"));
         if(!holdingOnly)panel.Children.Add(detail);
         accounts.SelectionChanged+=(_,_)=>{
             var account=accounts.SelectedItem as AccountSummary;
@@ -2094,6 +2094,7 @@ public sealed class MainWindow : Window
         ReferenceResults(fixtureResult);
         var resultsPanel=(StackPanel)content.Content;
         var accountGrid=resultsPanel.Children.OfType<DataGrid>().First();
+        CurrencyDetailSmoke.Ordinary(resultsPanel,fixtureResult.Details[0]);
         accountGrid.SelectedItem=fixtureResult.Accounts[0];
         resultsPanel.Children.OfType<TextBox>().Single().Text="synthetic-ui";
         void ClickLabel(string label)
@@ -2202,6 +2203,7 @@ public sealed class MainWindow : Window
         rateInputs[1].Text="synthetic TTM evidence";fxConfirm.IsChecked=true;
         ClickLabel("確認済み内部移管を参考計算する");
         if(step!=5)throw new InvalidOperationException("internal TTM navigation");
+        CurrencyDetailSmoke.Transfer((StackPanel)content.Content,"USD");
         var fxResult=((StackPanel)content.Content).Children.OfType<DataGrid>().Last().ItemsSource.Cast<FxResolution>().Single();
         if(fxResult.Type!=FxType.TTM||fxResult.Rate!=150||fxResult.Yen!=1500||!fxResult.Source.Contains("synthetic TTM evidence"))
             throw new InvalidOperationException("internal TTM displayed calculation");
@@ -2396,6 +2398,7 @@ public sealed class MainWindow : Window
         extFields[9].Text=extValues[9];extConfirm.IsChecked=true;
         ClickLabel("確認済みデータで参考計算する");
         if(step!=5||title.Text!="外部入出庫を含む参考計算結果")throw new InvalidOperationException("external FX result navigation");
+        CurrencyDetailSmoke.Transfer((StackPanel)content.Content,"USD");
         var extRate=((StackPanel)content.Content).Children.OfType<DataGrid>().Last().ItemsSource.Cast<FxResolution>().Single();
         if(extRate.Rate!=149||extRate.Yen!=1490)throw new InvalidOperationException("external FX displayed result");
         ClickLabel("A4まとめ表・明細／Excel");

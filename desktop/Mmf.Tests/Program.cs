@@ -510,6 +510,9 @@ Check(confirmedResult.General==new Opening(60,6800,6800) && confirmedResult.Spec
     confirmedResult.Details[0].Gain==null,"transfer confirmed candidate connects to special calculation");
 
 
+ManualForeignProofTests.Run(Check,Reject);
+ManualFxReferenceReplayTests.Run(Check,Reject);
+
 // Account snapshot deltas never become confirmed transfers or tax basis.
 var bal0=new DateOnly(2025,1,31);var bal1=new DateOnly(2025,2,28);
 NativeTrade BalanceBuy(decimal units)=>new("SYN","Synthetic fund","特定口座","JPY",bal0.AddDays(4),bal0.AddDays(6),"買付",

@@ -1,0 +1,85 @@
+using Microsoft.Data.Sqlite;
+using Mmf.Core;
+
+// Dedicated synthetic database only. No default work DB, user originals or
+// workflows are touched. Fixture derives from the already-validated FX documents.
+internal static class ManualFxReviewStoreFixture
+{
+    public static void Run(NativePreview original,ManualTransferEvidence valid,Action<bool,string> check,Action<Action,string> reject)
+    {
+        var directory=Directory.CreateTempSubdirectory("mmf-synthetic-fx-");
+        var path=Path.Combine(directory.FullName,"fixture.sqlite");
+        try{
+            var store=new WorkStore(path);_=store.List(); // initialize only this synthetic v1 file
+            var owner=valid.Basis.OwnerKey;var code=valid.Basis.Code;
+            var id=Guid.NewGuid();var op=Guid.NewGuid();
+            var create=new FxReviewRequest(op,id,FxReviewCursor.Empty,FxReviewChange.Register,valid,"synthetic checked originals");
+            FxReviewReceipt Append(FxReviewRequest r)=>store.AppendFxReview(owner,code,original,r,true,true);
+            FxReviewState Read(FxReviewCursor? h=null)=>new WorkStore(path).RestoreFxReview(owner,code,original,true,h);
+            reject(()=>Read(),"FX store absent is not confirmed empty history");
+            reject(()=>store.AppendFxReview(owner,code,original,create,false,true),"FX store unconfirmed originals not persisted");
+            reject(()=>store.AppendFxReview(owner,code,original,create,true,false),"FX store unexplained movement not persisted");
+            reject(()=>store.AppendFxReview("another owner",code,original,create,true,true),"FX store customer scope mismatch rejected");
+            var first=Append(create);
+            check(!first.AlreadyRecorded&&first.Current.Revision==1&&first.Current.Digest.Length==64&&first.Operation==first.Current,
+                "FX store initial receipt pins revision one");
+            var restored=Read(first.Current);
+            check(restored.Active.Count==1&&restored.Active[id]==valid&&restored.Head==first.Current,
+                "FX store reopened all local source and decimal fields exactly; no filing value");
+            var again=Append(create);
+            check(again.AlreadyRecorded&&again.Operation==first.Operation&&again.Current==first.Current,"FX store exact request replay no duplicate");
+            reject(()=>Append(create with {Reason="different operation"}),"FX store changed idempotent request refused");
+            reject(()=>Append(create with {OperationId=Guid.NewGuid(),TransferId=Guid.NewGuid()}),"FX store stale parent refused");
+            reject(()=>Append(create with {OperationId=Guid.NewGuid(),TransferId=Guid.NewGuid(),Previous=first.Current}),"FX store double entry under a second identity refused");
+            reject(()=>new WorkStore(path).RestoreFxReview(owner,code,original,false),"FX store restore requires local source review");
+            reject(()=>new WorkStore(path).RestoreFxReview("another owner",code,original,true),"FX store foreign owner refused");
+            var altered=original with {Holdings=original.Holdings.Select((x,i)=>i==0?x with {Page=x.Page+" revised"}:x).ToArray()};
+            reject(()=>new WorkStore(path).RestoreFxReview(owner,code,altered,true),"FX store changed source refused even if quantity still agrees");
+            var corrected=valid with {Basis=valid.Basis with {Source=valid.Basis.Source+" corrected locator"}};
+            var edit=new FxReviewRequest(Guid.NewGuid(),id,first.Current,FxReviewChange.Correct,corrected,"synthetic source correction");
+            var otherBroker=valid with {
+                Debit=valid.Debit with {ForeignProof=valid.Debit.ForeignProof! with {CustodianKey="SYN-OTHER"}},
+                Credit=valid.Credit with {ForeignProof=valid.Credit.ForeignProof! with {CustodianKey="SYN-OTHER"}},
+                Basis=valid.Basis with {ForeignProof=valid.Basis.ForeignProof! with {CustodianKey="SYN-OTHER"}}};
+            var otherUnit=valid with {
+                Debit=valid.Debit with {ForeignProof=valid.Debit.ForeignProof! with {Unit=ManualForeignQuantityUnit.EquityShares}},
+                Credit=valid.Credit with {ForeignProof=valid.Credit.ForeignProof! with {Unit=ManualForeignQuantityUnit.EquityShares}},
+                Basis=valid.Basis with {ForeignProof=valid.Basis.ForeignProof! with {Unit=ManualForeignQuantityUnit.EquityShares}}};
+            reject(()=>Append(edit with {Evidence=otherBroker}),"FX store correction cannot replace sole active custodian");
+            reject(()=>Append(edit with {Evidence=otherUnit}),"FX store correction cannot replace sole active unit");
+            reject(()=>Append(edit with {Evidence=corrected with {Basis=corrected.Basis with {Yen=corrected.Basis.Yen+1}}}),"FX store failed correction is atomic");
+            check(Read(first.Current).Active[id]==valid,"FX store failed revisions preserve prior source");
+            reject(()=>Append(edit with {Reason="\u200B"}),"FX correction invisible-only reason rejected");
+            var second=Append(edit);
+            check(Read(second.Current).Active[id]==corrected&&second.Current.Revision==2,"FX store correction appends a revision and replaces only active projection");
+            var late=Append(create);check(late.AlreadyRecorded&&late.Operation==first.Current&&late.Current==second.Current,
+                "FX store replay of pre-correction command returns prior receipt without restoring stale state");
+            reject(()=>Read(first.Current),"FX store stale review head is not latest");
+            var cancel=new FxReviewRequest(Guid.NewGuid(),id,second.Current,FxReviewChange.Cancel,null,"synthetic cancellation");
+            reject(()=>Append(cancel with {Reason="document\u202E reason"}),"FX cancellation directional-format reason rejected");
+            var third=Append(cancel);
+            check(third.Current.Revision==3&&Read(third.Current).Active.Count==0,"FX store cancellation removes active evidence, preserves receipt");
+            check(Append(cancel).AlreadyRecorded,"FX store identical cancellation idempotent");
+            reject(()=>Append(create with {OperationId=Guid.NewGuid(),Previous=third.Current}),"FX store cannot resurrect retired identity");
+            reject(()=>Append(create with {OperationId=Guid.NewGuid(),TransferId=Guid.NewGuid(),Previous=third.Current}),
+                "FX store cannot resurrect same cancelled source period under another identity");
+            reject(()=>Append(create with {OperationId=Guid.NewGuid(),TransferId=Guid.NewGuid(),Previous=third.Current,Evidence=otherUnit}),
+                "FX store cannot rebind archived scope to new unit");
+            reject(()=>Append(create with {OperationId=Guid.NewGuid(),TransferId=Guid.NewGuid(),Previous=third.Current,Evidence=otherBroker}),
+                "FX store cannot rebind archived scope to new custodian");
+            using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=path,Mode=SqliteOpenMode.ReadWrite,Pooling=false}.ToString());
+            db.Open();using var cmd=db.CreateCommand();
+            long Query(string sql){cmd.CommandText=sql;return Convert.ToInt64(cmd.ExecuteScalar());}
+            void Execute(string sql){cmd.CommandText=sql;cmd.ExecuteNonQuery();}
+            check(Query("PRAGMA user_version")==1&&Query("SELECT count(*) FROM fx_review_log_v1")==3&&
+                Query("SELECT count(*) FROM work")+Query("SELECT count(*) FROM internal_work")+Query("SELECT count(*) FROM external_work")+Query("SELECT count(*) FROM special_annual")==0,
+                "FX store no changes to legacy saved work/calculation results");
+            Execute("CREATE TRIGGER fx_fixture_trigger BEFORE INSERT ON fx_review_log_v1 BEGIN SELECT 1; END;");
+            reject(()=>Read(third.Current),"FX store unknown schema extension refused");
+            Execute("DROP TRIGGER fx_fixture_trigger; UPDATE fx_review_log_v1 SET digest='wrong' WHERE revision=1;");
+            reject(()=>Read(third.Current),"FX store superseded historical corruption refuses restore");
+            Execute("DELETE FROM fx_review_log_v1 WHERE revision=1;");
+            reject(()=>Read(third.Current),"FX store noncontiguous chain refuses restore");
+        }finally{directory.Delete(recursive:true);}
+    }
+}
