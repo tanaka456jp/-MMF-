@@ -148,5 +148,6 @@ internal static class ManualForeignProofTests
         }
         Held(withBuy,"explicit custody movement is not a missing-row transfer",native with {Rows=[native.Rows[0] with {Kind="お預り"}]});
         ManualFxReviewStoreFixture.Run(p,e,check,reject);
+        ManualFxProbeFixture.Run(p,e,check);
     }
 }

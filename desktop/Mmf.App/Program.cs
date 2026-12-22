@@ -739,7 +739,7 @@ public sealed class MainWindow : Window
         reset.Click+=(_,_)=>list.SelectedItem=null;panel.Children.Add(reset);
         content.Content=panel;
         Action("参考計算できる銘柄を選ぶ",()=>NativeCandidates(p),true);
-        Action("口座別残高から移管候補期間を照合する",()=>{if(list.SelectedItem is NativeSecurity selected)TransferBalanceDialog.Show(this,p,selected);else MessageBox.Show(this,"照合する銘柄を選択してください。");});
+        Action("口座別残高から移管候補期間を照合する",()=>{if(list.SelectedItem is NativeSecurity selected)TransferBalanceDialog.Show(this,p,selected,ManualFxReviewPersistenceDialog.Show,ManualFxReviewPersistenceDialog.ShowExisting);else MessageBox.Show(this,"照合する銘柄を選択してください。");});
         if(p.CheckComplete&&p.CheckIssues.Count==0)AddReadinessAction(()=>NativeStep(p));
         var internalMove=Action("選択銘柄の内部移管を確認する",()=>{if(list.SelectedItem is NativeSecurity s)InternalInput(p,s.Code);});internalMove.IsEnabled=false;
         list.SelectionChanged+=(_,_)=>internalMove.IsEnabled=list.SelectedItem is NativeSecurity s&&p.CheckComplete&&
@@ -2053,6 +2053,7 @@ public sealed class MainWindow : Window
             footerScroll.ScrollToTop();mainScroll.ScrollToTop();
         }
         CheckCompactLayout();
+        ManualForeignTransferSmoke.Check(compact);
         DetailGridSmoke.Check(content,pageScroll,body.Margin,(DockPanel)Content,compact,Grid,false);
         DetailGridSmoke.Check(content,pageScroll,body.Margin,(DockPanel)Content,compact,Grid,true);
         var homeLabels=actions.Children.OfType<Button>().Select(b=>b.Content.ToString()).ToArray();

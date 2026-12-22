@@ -19,6 +19,24 @@ public sealed record FxReviewRequest(Guid OperationId,Guid TransferId,FxReviewCu
 public sealed record FxReviewState(FxReviewCursor Head,IReadOnlyDictionary<Guid,ManualTransferEvidence> Active);
 public sealed record FxReviewReceipt(FxReviewCursor Operation,FxReviewCursor Current,bool AlreadyRecorded);
 
+// Discovery results carry no certificate of authority and no ownership/evidence values.
+public enum FxReviewProbeStatus { Invalid=0, Uninitialized, MissingScope, ValidActive, ValidEmpty }
+public sealed record FxReviewProbeResult(FxReviewProbeStatus Status,FxReviewCursor? Head=null,int? ActiveCount=null);
+
+// While an explicitly opened Windows edit session is live, pin this actual local
+// file against replacement. Read/write sharing still allows normal DB writers.
+public sealed class FxReviewEditLease:IDisposable
+{
+    internal readonly WorkStore Store;
+    internal readonly string Owner,Code,Source;
+    internal readonly FxReviewCursor Previous;
+    FileStream? handle;
+    internal FxReviewEditLease(WorkStore store,string owner,string code,string source,FxReviewCursor previous,FileStream file)
+    {Store=store;Owner=owner;Code=code;Source=source;Previous=previous;handle=file;}
+    internal bool Open=>handle!=null;
+    public void Dispose(){handle?.Dispose();handle=null;}
+}
+public sealed record FxReviewWriteResult(bool RejectedBeforeCommit,FxReviewReceipt? Receipt);
 public sealed partial class WorkStore
 {
     const string FxHead="fx_review_head_v1", FxLog="fx_review_log_v1";
@@ -69,7 +87,7 @@ public sealed partial class WorkStore
         var c=db.CreateCommand();c.Transaction=tx;c.CommandText=sql;
         foreach(var (k,v) in args)c.Parameters.AddWithValue(k,v);return c;
     }
-    static void FxSchema(SqliteConnection db,SqliteTransaction tx,bool mayInitialize)
+    static bool FxSchema(SqliteConnection db,SqliteTransaction tx,bool mayInitialize,bool allowNoJournal=false)
     {
         using var ver=FxCmd(db,tx,"PRAGMA user_version");
         FxNeed(Convert.ToInt32(ver.ExecuteScalar())==1,"既存作業DBの規格が一致しません。");
@@ -90,9 +108,10 @@ public sealed partial class WorkStore
                 r.GetString(2)==(n==FxHead?FxHeadSql:FxLogSql)&&seen.Add(n),"未対応の移管履歴スキーマです。既存のDBは変更しません。");
         }
         if(seen.Count==0&&mayInitialize){
-            using var create=FxCmd(db,tx,FxHeadSql+";"+FxLogSql);create.ExecuteNonQuery();return;
+            using var create=FxCmd(db,tx,FxHeadSql+";"+FxLogSql);create.ExecuteNonQuery();return true;
         }
-        FxNeed(seen.Count==2,"移管根拠履歴は存在しないか不完全です。");
+        if(allowNoJournal&&seen.Count==0)return false;
+        FxNeed(seen.Count==2,"移管根拠履歴は存在しないか不完全です。");return true;
     }
     static string FxLedger(string owner,string code,NativePreview original,bool reviewed,out NativePreview copy)
     {
@@ -132,6 +151,13 @@ public sealed partial class WorkStore
     static (List<FxStored> Rows,Dictionary<Guid,ManualTransferEvidence> Live,HashSet<Guid> Used,Dictionary<(DateOnly,DateOnly),Guid> Windows,FxReviewCursor Head)
     FxScan(SqliteConnection db,SqliteTransaction tx,string owner,string code,string ledger,NativePreview original)
     {
+        // SQLite's non-STRICT v1 tables can contain REAL 2.1 in an INTEGER column.
+        // Read the DB storage classes before any GetInt32/provider conversion. Include
+        // BLOB aliases of the exact caller keys, without listing other owners or codes.
+        const string scope="customer IN ($u,CAST($u AS BLOB)) AND code IN ($c,CAST($c AS BLOB))";
+        const string common="typeof(customer)<>'text' OR typeof(code)<>'text' OR typeof(revision)<>'integer' OR revision NOT BETWEEN 1 AND 128 OR typeof(digest)<>'text'";
+        using var types=FxCmd(db,tx,"SELECT EXISTS(SELECT 1 FROM fx_review_head_v1 WHERE "+scope+" AND ("+common+" OR typeof(ledger)<>'text')) OR EXISTS(SELECT 1 FROM fx_review_log_v1 WHERE "+scope+" AND ("+common+" OR typeof(operation)<>'text' OR typeof(body)<>'blob'))",("$u",owner),("$c",code));
+        FxNeed(Convert.ToInt32(types.ExecuteScalar())==0,"移管履歴の保存型または連番が不正です。");
         var head=FxReviewCursor.Empty;bool hasHead=false;
         using(var c=FxCmd(db,tx,"SELECT ledger,revision,digest FROM fx_review_head_v1 WHERE customer=$u AND code=$c",("$u",owner),("$c",code)))
         using(var r=c.ExecuteReader())if(r.Read()){
@@ -157,6 +183,95 @@ public sealed partial class WorkStore
         FxValidateActive(live,original,code);
         return(list,live,used,windows,cursor);
     }
+    // Unlike File.Exists, permission or sharing failures must never mean "safe to create".
+    static bool FxTryAttributes(string file,out FileAttributes attributes)
+    {
+        try{attributes=File.GetAttributes(file);return true;}
+        catch(FileNotFoundException){attributes=default;return false;}
+        catch(DirectoryNotFoundException){attributes=default;return false;}
+    }
+    // No implicit WorkStore.List/Open, schema creation, global customer list,
+    // WAL recovery, read of another customer's journal, or grant to edit.
+    public FxReviewProbeResult ProbeFxReview(string owner,string code,NativePreview original,bool sourceRechecked,FxReviewCursor? knownHead=null)=>
+        FxProbe(owner,code,original,sourceRechecked,knownHead,false,out _,out _);
+    public FxReviewProbeResult InspectFxReviewForEdit(string owner,string code,NativePreview original,bool sourceRechecked,FxReviewCursor? knownHead,
+        out FxReviewState? state,out FxReviewEditLease? lease)=>
+        FxProbe(owner,code,original,sourceRechecked,knownHead,true,out state,out lease);
+    FxReviewProbeResult FxProbe(string owner,string code,NativePreview original,bool sourceRechecked,FxReviewCursor? knownHead,bool forEdit,
+        out FxReviewState? state,out FxReviewEditLease? lease)
+    {
+        state=null;lease=null;FileStream? retained=null;
+        static FxReviewProbeResult Invalid()=>new(FxReviewProbeStatus.Invalid);
+        FxReviewProbeResult Missing(FxReviewProbeStatus status)=>knownHead==null?new(status):Invalid();
+        try
+        {
+            if(forEdit&&!OperatingSystem.IsWindows()||memoryConnectionString!=null||!sourceRechecked||!FxText(owner,80)||!FxText(code,80)||
+                !ManualTransferDraftBook.VisibleForeignId(owner)||!ManualTransferDraftBook.VisibleForeignId(code)||original==null||
+                knownHead!=null&&(knownHead.Revision is <1 or >FxLimit||knownHead.Digest?.Length!=64||
+                !knownHead.Digest.All(ch=>ch is >= '0' and <= '9' or >= 'A' and <= 'F')))return Invalid();
+            // NativePreview does not prove the customer's identity. The caller must
+            // verify the local original's owner; when a journal exists its stored
+            // first/revision frames independently bind owner+code+ledger fingerprint.
+            var fingerprint=FxLedger(owner,code,original,true,out var copy);
+            var sec=copy.Securities.Where(s=>s.Code==code).Take(2).ToArray();
+            if(!copy.CheckComplete||copy.CheckIssues.Count!=0||sec.Length!=1||!copy.Checks.Any(s=>s.Code==code)||
+                copy.Checks.Any(x=>!x.Matches)||copy.Rows.Count(r=>r.Code==code)!=sec[0].TradeCount||
+                copy.Holdings.Where(h=>h.Code==code).Select(h=>h.Date).Distinct().Take(2).Count()!=2)return Invalid();
+            // No network/reparse destinations. A file lock, an unreadable item or a
+            // potential journal is an indeterminate state, never a new empty store.
+            if(OperatingSystem.IsWindows()&&(path.StartsWith(@"\\",StringComparison.Ordinal)||
+                new DriveInfo(Path.GetPathRoot(path)!).DriveType!=DriveType.Fixed))return Invalid();
+            var parents=new Stack<DirectoryInfo>();
+            for(var d=new FileInfo(path).Directory;d!=null;d=d.Parent)parents.Push(d);
+            foreach(var d in parents)
+            {
+                if(!FxTryAttributes(d.FullName,out var at))return d.Parent==null?Invalid():Missing(FxReviewProbeStatus.Uninitialized);
+                if((at&FileAttributes.ReparsePoint)!=0||(at&FileAttributes.Directory)==0)return Invalid();
+            }
+            foreach(var tail in new[]{"-wal","-shm","-journal"})
+                if(FxTryAttributes(path+tail,out _))return Invalid();
+            if(!FxTryAttributes(path,out var attr))return Missing(FxReviewProbeStatus.Uninitialized);
+            if((attr&(FileAttributes.Directory|FileAttributes.ReparsePoint))!=0)return Invalid();
+            // Refuse WAL and hot rollback journals rather than opening or recovering
+            // them. On Windows this file handle denies concurrent write/delete handles.
+            using var guard=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,128);
+            Span<byte> header=stackalloc byte[100];guard.ReadExactly(header);
+            if(!header[..16].SequenceEqual("SQLite format 3\0"u8)||header[18]!=1||header[19]!=1)return Invalid();
+            foreach(var tail in new[]{"-wal","-shm","-journal"})if(FxTryAttributes(path+tail,out _))return Invalid();
+            if(forEdit)retained=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite,128);
+            using var db=FxOpen(false);using var tx=db.BeginTransaction(deferred:true);
+            bool schema=FxSchema(db,tx,false,allowNoJournal:true);
+            var s=schema?FxScan(db,tx,owner,code,fingerprint,copy):default;
+            if(!schema||s.Head==FxReviewCursor.Empty)
+            {
+                if(knownHead!=null)return Invalid();
+                tx.Commit();
+                if(forEdit){lease=new(this,owner,code,fingerprint,FxReviewCursor.Empty,retained!);retained=null;}
+                return new(FxReviewProbeStatus.MissingScope);
+            }
+            if(knownHead!=null&&s.Head!=knownHead)return Invalid();
+            tx.Commit();
+            var status=s.Live.Count==0?FxReviewProbeStatus.ValidEmpty:FxReviewProbeStatus.ValidActive;
+            if(knownHead==null)return new(status); // a discovered DB cannot supply its own approval pin
+            if(forEdit)
+            {
+                state=new(s.Head,new System.Collections.ObjectModel.ReadOnlyDictionary<Guid,ManualTransferEvidence>(s.Live));
+                lease=new(this,owner,code,fingerprint,s.Head,retained!);retained=null;
+            }
+            return new(status,s.Head,s.Live.Count);
+        }
+        // An unrecognized/malformed or locked store is never presented as missing.
+        // Do not put file names, material, amounts, source IDs or provider messages in UI/logs.
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or
+            InvalidDataException or SqliteException or JsonException or ArgumentException or InvalidOperationException or
+            FormatException or InvalidCastException or OverflowException or NotSupportedException or NullReferenceException)
+        {
+            // No authority/data may escape even if transaction/connection disposal
+            // faults after assigning the provisional out values.
+            lease?.Dispose();lease=null;state=null;return Invalid();
+        }
+        finally{retained?.Dispose();}
+    }
     public FxReviewState RestoreFxReview(string owner,string code,NativePreview original,bool sourceRechecked,FxReviewCursor? knownHead=null)
     {
         var hash=FxLedger(owner,code,original,sourceRechecked,out var copy);
@@ -165,18 +280,53 @@ public sealed partial class WorkStore
         FxNeed(s.Head!=FxReviewCursor.Empty&&(knownHead==null||s.Head==knownHead),"対象の移管履歴が見つからないか、指定した固定履歴と異なります。");
         tx.Commit();return new(s.Head,new System.Collections.ObjectModel.ReadOnlyDictionary<Guid,ManualTransferEvidence>(s.Live));
     }
-    public FxReviewReceipt AppendFxReview(string owner,string code,NativePreview original,FxReviewRequest request,bool originalChecked,bool noOtherUnexplainedMovement)
+    // Produces an *expected*, uncommitted recovery cursor for an explicit user
+    // operation. It never reads/writes the DB and cannot say the request was accepted.
+    public static FxReviewCursor PreviewFxReviewCursor(string owner,string code,NativePreview original,FxReviewRequest request,bool sourceRechecked)
+    {
+        var ledger=FxLedger(owner,code,original,sourceRechecked,out _);
+        FxNeed(request!=null&&request.OperationId!=Guid.Empty&&request.TransferId!=Guid.Empty&&
+            request.Previous!=null&&request.Previous.Revision is >=0 and <FxLimit&&FxReason(request.Reason),"照合可能な操作情報が必要です。");
+        var body=FxEncode(new FxFrame(1,owner,code,ledger,request!));
+        FxNeed(body.Length<=FxMaxBody,"移管の根拠情報が上限を超えています。");
+        return new(request!.Previous.Revision+1,FxHash(body));
+    }
+    public FxReviewReceipt AppendFxReview(string owner,string code,NativePreview original,FxReviewRequest request,bool originalChecked,bool noOtherUnexplainedMovement)=>
+        AppendFxReview(owner,code,original,request,originalChecked,noOtherUnexplainedMovement,null);
+    public FxReviewReceipt AppendFxReview(string owner,string code,NativePreview original,FxReviewRequest request,bool originalChecked,bool noOtherUnexplainedMovement,FxReviewCursor? expectedOperation)
+    {
+        bool commitEntered=false;
+        return AppendFxCore(owner,code,original,request,originalChecked,noOtherUnexplainedMovement,expectedOperation,ref commitEntered);
+    }
+    // Only product validation failures known to precede COMMIT are classified
+    // as definite rejection. Provider/IO/commit/reopen ambiguity propagates.
+    public FxReviewWriteResult AppendPinnedFxReview(FxReviewEditLease? lease,string owner,string code,NativePreview original,
+        FxReviewRequest request,FxReviewCursor expectedOperation,bool sourceChecked,bool noOtherMovement)
+    {
+        bool entered=false;
+        try{
+            var fingerprint=FxLedger(owner,code,original,sourceChecked&&noOtherMovement,out _);
+            FxNeed(lease!=null&&lease.Open&&ReferenceEquals(lease.Store,this)&&lease.Owner==owner&&lease.Code==code&&
+                lease.Source==fingerprint&&lease.Previous==request.Previous&&expectedOperation!=null,"固定した操作対象と一致しません。");
+            return new(false,AppendFxCore(owner,code,original,request,sourceChecked,noOtherMovement,expectedOperation,ref entered));
+        }
+        catch(InvalidDataException) when(!entered){return new(true,null);}
+    }
+    FxReviewReceipt AppendFxCore(string owner,string code,NativePreview original,FxReviewRequest request,
+        bool originalChecked,bool noOtherUnexplainedMovement,FxReviewCursor? expectedOperation,ref bool commitEntered)
     {
         var hash=FxLedger(owner,code,original,originalChecked&&noOtherUnexplainedMovement,out var copy);
         FxNeed(request!=null&&request.Previous!=null,"操作内容と既知の末尾履歴が必要です。");
         var bytes=FxEncode(new FxFrame(1,owner,code,hash,request!));FxNeed(bytes.Length<=FxMaxBody,"移管の根拠情報が上限を超えています。");
         var digest=FxHash(bytes);var op=request!.OperationId.ToString("D");
+        FxNeed(expectedOperation==null||expectedOperation.Digest==digest&&expectedOperation.Revision==request.Previous.Revision+1,
+            "確認時と原本・内容・予定固定版が異なります。書込みを開始しません。");
         using var db=FxOpen(true);using var tx=db.BeginTransaction(deferred:false);FxSchema(db,tx,request.Previous==FxReviewCursor.Empty);
         var s=FxScan(db,tx,owner,code,hash,copy);
         var prior=s.Rows.FirstOrDefault(x=>x.Request.OperationId==request.OperationId);
         if(prior!=null){
             FxNeed(prior.Cursor.Digest==digest,"同じ操作IDで別内容を上書きできません。");
-            tx.Commit();return new(prior.Cursor,s.Head,true);
+            commitEntered=true;tx.Commit();return new(prior.Cursor,s.Head,true);
         }
         using var duplicate=FxCmd(db,tx,"SELECT count(*) FROM fx_review_log_v1 WHERE operation=$o",("$o",op));
         FxNeed(Convert.ToInt32(duplicate.ExecuteScalar())==0,"同じ操作IDが別の台帳ですでに使用されています。");
@@ -189,6 +339,6 @@ public sealed partial class WorkStore
             "INSERT INTO fx_review_head_v1(customer,code,ledger,revision,digest) VALUES($u,$c,$l,$r,$d) ON CONFLICT(customer,code) DO UPDATE SET revision=excluded.revision,digest=excluded.digest WHERE fx_review_head_v1.ledger=$l AND fx_review_head_v1.revision=$pr AND fx_review_head_v1.digest=$pd",
             ("$u",owner),("$c",code),("$l",hash),("$r",next.Revision),("$d",digest),("$pr",s.Head.Revision),("$pd",s.Head.Digest));
         FxNeed(head.ExecuteNonQuery()==1,"他の操作が先に保存されました。");
-        tx.Commit();return new(next,next,false);
+        commitEntered=true;tx.Commit();return new(next,next,false);
     }
 }
