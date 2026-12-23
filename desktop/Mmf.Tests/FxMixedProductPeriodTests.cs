@@ -127,6 +127,50 @@ internal static class FxMixedProductPeriodTests
                 reject(()=>Go(p:native with {Rows=[Buy() with {SettlementDate=c.Cut.Date},Sell()]},
                     ff:[fill[0] with {SettlementDate=c.Cut.Date},fill[1]]),"unsettled ordinary trade touches a transfer window");
                 reject(()=>Go(close:end with {General=O(3,39,421),Specific=O(9,135,1499)}),"offsetting cost cross-account drift");
+                // One independent source window with a post-return specific-account purchase.
+                // Uses one existing journal, not a copy/split of the mixed original.
+                var oneEnd=C(7,b.General,O(12,180,2000));var single=Ledger(start,oneEnd,[Buy()],"mixed one-transfer original");
+                var onlyTerms=terms with {OrdinaryHeader=H(single,"one-period header"),TransferHeader=left.Header};
+                string pin=left.PinnedHead.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture)+":"+left.PinnedHead.Digest;
+                var original=new FxSingleTransferOriginal(ls,left.Header,a,b,pin,left.ActiveId.ToString("D"));
+                var intake=new FxSinglePeriodInputs(scope,name,start.Cut.Date,oneEnd.Cut.Date,single,onlyTerms,start,oneEnd,
+                    original,[fill[0]],[m1],true,true,true);
+                bool Block(FxSinglePeriodInputs x,string part)=>FxSingleTransferIntake.MissingOrConflictingInputs(x).Any(v=>v.Contains(part,StringComparison.Ordinal));
+                check(FxSingleTransferIntake.MissingOrConflictingInputs(intake).Count==0,"single-transfer prepared for verification, not yet reviewed");
+                check(Block(intake with {Transfer=null},"別保管")&&Block(intake with {Transfer=original with {Original=single}},"別の"),"no source slicing or missing external receipt");
+                check(Block(intake with {Settlements=[]},"90")&&Block(intake with {Settlements=[fill[1]]},"92"),"identify missing and extra original settlement rows");
+                check(Block(intake with {Settlements=[fill[0],fill[0]]},"重複")&&Block(intake with {Settlements=[fill[0] with {YenTotal=1201}]},"90"),"duplicate or incorrect independent fill");
+                foreach(var malformed in new[]{Buy() with {Buy=0m,Sell=4*k},Buy() with {Buy=2*k,Sell=2*k},
+                    Buy() with {Buy=decimal.MaxValue,Sell=decimal.MaxValue}})
+                    check(Block(intake with {Mixed=single with {Rows=[malformed]}},"90"),"reversed, split or huge source quantity cannot pass the checklist");
+                check(Block(intake with {Mixed=single with {Rows=[Buy() with {Kind="配当"}]},
+                    Settlements=[fill[0] with {NativeKind="配当"}]},"90"),"matching unsupported kind is not an actual supported purchase");
+                check(Block(intake with {Settlements=[fill[0] with {Price=26}]},"90"),"incorrect per-quote-unit independent price");
+                var sellClose=C(7,b.General,O(4,40,400));var sellWithoutPrice=Buy() with {Kind="売",Buy=null,Sell=4*k,UnitPrice=null};
+                var sellInput=intake with {Mixed=Ledger(start,sellClose,[sellWithoutPrice],"mixed one-transfer original"),
+                    Closing=sellClose,Settlements=[fill[0] with {NativeKind="売"}]};
+                check(FxSingleTransferIntake.MissingOrConflictingInputs(sellInput).Count==0&&
+                    Block(sellInput with {Settlements=[fill[0] with {NativeKind="売",Price=26}]},"90"),
+                    "missing printed sale price needs independent exact share/face quote equation, not guessing");
+                foreach(var badBalance in new[]{new Opening(decimal.MaxValue,1m,1m),new Opening(-1m,1m,1m),new Opening(2*k,0m,200m)})
+                    check(Block(intake with {Closing=oneEnd with {General=badBalance}},"両端"),"malformed cutoff amounts are actionable before local DB or decimal addition");
+                check(Block(intake with {FullInventory=[m1,m2]},"1件")&&Block(intake with {FullInventory=[m2]},"移管ID"),"multiple moves and mismatched active ID cannot use this narrow input");
+                check(Block(intake with {BothOriginalOwnersAndCustodiansChecked=false},"所有者")&&
+                    Block(intake with {AllIndependentSettlementsChecked=false},"通常売買")&&
+                    Block(intake with {CompleteIndependentMoveInventoryChecked=false},"全件表"),"three separate confirmations required");
+                check(Block(intake with {Transfer=original with {ExternalPin="01:"+left.PinnedHead.Digest}},"固定版")&&
+                    Block(intake with {Transfer=original with {ExternalTransferId=Guid.Empty.ToString("D")}},"有効移管ID"),"strict out-of-band receipt");
+                check(Block(intake with {Mixed=single with {Holdings=[single.Holdings[0],single.Holdings[1] with {OriginalQuantity="裸の数値"}]}},"額面"),
+                    "bad raw quantity label fails before opening a DB");
+                if(OperatingSystem.IsWindows())
+                {
+                    var oneView=FxSingleTransferIntake.ReadVerified(left.Store,intake);
+                    check(oneView.General.ForeignBasis=="20 USD"&&oneView.General.YenBasis=="200 円"&&
+                        oneView.Specific.ForeignBasis=="180 USD"&&oneView.Specific.YenBasis=="2,000 円","one verified transfer plus ordinary buy by the other account");
+                    reject(()=>FxSingleTransferIntake.ReadVerified(right.Store,intake),"other journal cannot supply the same head");
+                    var altered=original with {ExternalPin="1:"+new string('0',64)};
+                    reject(()=>FxSingleTransferIntake.ReadVerified(left.Store,intake with {Transfer=altered}),"syntactically valid unverified pin never becomes current head");
+                }
                 var receipt=right.Store.AppendFxReview(owner,code,rs,new(Guid.NewGuid(),right.ActiveId,right.PinnedHead,FxReviewChange.Cancel,null,"synthetic cancel"),true,true);
                 reject(()=>Go(),"old head rejected after cancel");
                 reject(()=>View(),"read-only presentation must re-read and refuse a cancelled receipt");
