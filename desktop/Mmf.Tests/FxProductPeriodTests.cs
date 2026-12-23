@@ -5,6 +5,7 @@ internal static class FxProductPeriodTests
 {
     public static void Run(Action<bool,string> check,Action<Action,string> reject)
     {
+        FxMixedProductPeriodTests.Run(check,reject);
         foreach(bool bond in new[]{false,true})
         {
             var unit=bond?ManualForeignQuantityUnit.BondFaceCurrencyUnits:ManualForeignQuantityUnit.EquityShares;

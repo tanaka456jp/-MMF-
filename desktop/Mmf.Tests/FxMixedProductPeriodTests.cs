@@ -1,0 +1,103 @@
+using Mmf.Core;
+
+// Entirely fictional native previews, independent cutoffs, receipts and distinct original work journals.
+internal static class FxMixedProductPeriodTests
+{
+    public static void Run(Action<bool,string> check,Action<Action,string> reject)
+    {
+        foreach(var bond in new[]{false,true})
+        {
+            const string owner="SYNOWNER",bank="SYNBANK",code="SYNX",book="SYN original transactions";var name=bond?"SYN Test Bond":"SYN Test Shares";
+            var unit=bond?ManualForeignQuantityUnit.BondFaceCurrencyUnits:ManualForeignQuantityUnit.EquityShares;decimal k=bond?100m:1m;
+            var scope=new ManualFxReferenceScope(owner,code,"USD",bank,unit);
+            DateOnly Day(int n)=>new DateOnly(2023,12,20).AddDays(n);
+            Opening O(int q,int f,int y)=>new(q*k,f,y);
+            ManualFxReferenceCut C(int t,Opening g,Opening s)=>new(scope,new(Day(t),g.Quantity,s.Quantity,"count at "+t),g,s,"G basis at "+t,"S basis at "+t);
+            var start=C(0,O(0,0,0),O(10,100,1000));var a=C(1,start.General,start.Specific);var b=C(3,O(2,20,200),O(8,80,800));
+            var c=C(8,b.General,O(12,180,2000));var d=C(10,O(5,65,700),O(9,135,1500));var end=C(16,O(3,39,420),d.Specific);
+            NativePreview Ledger(ManualFxReferenceCut l,ManualFxReferenceCut r,NativeTrade[] rows,string document)
+            {
+                var q=l.General.Quantity+l.Specific.Quantity;var z=r.General.Quantity+r.Specific.Quantity;
+                NativeHolding Holding(ManualFxReferenceCut x,decimal n,string pg)=>new(x.Cut.Date,code,name,n,
+                    bond?FormattableString.Invariant($"額面 USD {n}"):FormattableString.Invariant($"{n} 株"),name,"",document,pg);
+                return new([new(code,name,"fixture",rows.Length,q,z)],rows,[Holding(l,q,"1"),Holding(r,z,"2")])
+                    {CheckComplete=true,Checks=[new(r.Cut.Date,code,q,z-q,z,q,z-q,z)]};
+            }
+            DocumentedFxLedgerHeader H(NativePreview p,string label)=>new(scope,name,p.Holdings[0].Date,p.Holdings[1].Date,
+                p.Holdings[0].Source,p.Holdings[0].Page,p.Holdings[1].Source,p.Holdings[1].Page,label,true);
+            var ls=Ledger(a,b,[],"first transfer records");var rs=Ledger(c,d,[],"second transfer records");
+            NativeTrade Buy()=>new(code,name,"特定口座","USD",Day(5),Day(6),"買付",4*k,25,null,100,1200,"","","Trades","10",90);
+            NativeTrade Sell()=>new(code,name,"一般口座","USD",Day(12),Day(13),"売",null,null,2*k,36,432,"","","Trades","11",92);
+            var native=Ledger(start,end,[Buy(),Sell()],book);var terms=new DocumentedFxProduct(scope,name,"printed quote unit",k,true,H(ls,"first header"),H(native,"mixed header"));
+            DocumentedFxFill[] fill=[new(90,"Trades","10",Day(5),Day(6),"特定口座","買付",4*k,25,100,1200,"buy settlement",true,true,scope,name),
+                new(92,"Trades","11",Day(12),Day(13),"一般口座","売",2*k,18,36,432,"sell settlement",true,true,scope,name)];
+            ManualTransferEvidence Move(ManualFxReferenceCut l,ManualFxReferenceCut r,int dt,string id)
+            {
+                var origin=ManualForeignCostOrigin.DirectDocumentedAcquisitionCost;
+                ManualForeignSideProof Side(decimal x,decimal y)=>new(x,y,origin,unit){CustodianKey=bank};
+                return new(l.Cut,r.Cut,new("debit "+id,owner,code,"USD",Account.Specific,Day(dt),l.Specific.Quantity,r.Specific.Quantity,l.Specific.YenCost,r.Specific.YenCost)
+                    {ForeignProof=Side(l.Specific.ForeignCost,r.Specific.ForeignCost)},new("credit "+id,owner,code,"USD",Account.General,Day(dt),l.General.Quantity,r.General.Quantity,l.General.YenCost,r.General.YenCost)
+                    {ForeignProof=Side(l.General.ForeignCost,r.General.ForeignCost)},new("carry "+id,owner,code,"USD",Account.Specific,Account.General,Day(dt),
+                    r.General.Quantity-l.General.Quantity,r.General.YenCost-l.General.YenCost)
+                    {ForeignProof=new(r.General.ForeignCost-l.General.ForeignCost,origin,unit){CustodianKey=bank,ContinuitySource="historical origin "+id,
+                    NoFeesOrAdjustments=true,TaxableInternalTransfer=true,HistoricalCarryConfirmed=true}});
+            }
+            var dir=Directory.CreateTempSubdirectory("MMF-mixed-reference-");
+            try
+            {
+                FxRegisteredSlice Add(string file,NativePreview l,ManualTransferEvidence e,ManualFxReferenceCut x,ManualFxReferenceCut y,string hdr)
+                {
+                    var store=new WorkStore(Path.Combine(dir.FullName,file));_=store.List();var id=Guid.NewGuid();
+                    var head=store.AppendFxReview(owner,code,l,new(Guid.NewGuid(),id,FxReviewCursor.Empty,FxReviewChange.Register,e,"synthetic custody original"),true,true).Current;
+                    return new(store,l,H(l,hdr),x,y,head,id);
+                }
+                var left=Add("first.db",ls,Move(a,b,2,"alpha"),a,b,"first header");
+                var right=Add("second.db",rs,Move(c,d,9,"beta"),c,d,"second header");
+                var m1=new FxObservedMove(left.ActiveId,Day(2),2*k,20,200,"independent inventory A",scope,name);
+                var m2=new FxObservedMove(right.ActiveId,Day(9),3*k,45,500,"independent inventory B",scope,name);
+                FxMixedReference Go(NativePreview? p=null,DocumentedFxProduct? ct=null,FxRegisteredSlice[]? zs=null,FxObservedMove[]? ms=null,
+                    DocumentedFxFill[]? ff=null,ManualFxReferenceCut? close=null,bool all=true)=>FxProductPeriodReplay.CrossCheckRegisteredSlices(
+                    p??native,ct??terms,scope,start,close??end,ff??fill,zs??[right,left],ms??[m1,m2],all);
+                var ok=Go();check(ok.General==end.General&&ok.Specific==end.Specific&&ok.TransferCount==2&&ok.OrdinaryCount==2&&
+                    ok.ReferenceYenPerSingleQuantity==140m/k&&ok.SecurityCode==code&&ok.SecurityName==name&&ok.Currency==scope.Currency&&ok.QuantityUnit==unit&&ok.QuantityPerQuote==k,"two transfers bracketing specific-account buy, partial general sale, both currency axes: "+name);
+                reject(()=>Go(all:false),"unverified independent originals");
+                reject(()=>Go(ct:terms with {QuantityPerQuote=bond?1:100}),"quote-unit mismatch");
+                reject(()=>Go(ms:[m1,m2 with {YenCarry=499}]),"transfer market value or wrong historical carry");
+                reject(()=>Go(ms:[m1,m1]),"duplicate transfer inventory");
+                reject(()=>Go(zs:[left,right with {ActiveId=left.ActiveId}]),"duplicated registration");
+                reject(()=>Go(zs:[left,right with {PinnedHead=left.PinnedHead}]),"wrong external pinned revision");
+                reject(()=>Go(zs:[left,right with {TransferOriginal=ls}]),"substituted native source does not bind to journal");
+                foreach(string ambiguous in new[]{"p.1","01","１","第1頁","one"})
+                {
+                    var duplicate=native with {Holdings=[native.Holdings[0],native.Holdings[1] with {Page=ambiguous}]};
+                    reject(()=>Go(p:duplicate,ct:terms with {OrdinaryHeader=H(duplicate,"mixed header")}),"ambiguous raw holding page must not become another source");
+                }
+                reject(()=>Go(ms:[m1,m2 with {Scope=scope with {CustodianKey="elsewhere"}}]),"wrong custody identity");
+                reject(()=>Go(ff:[fill[0] with {ConfirmationSource="ｃｒｅｄｉｔ－ＡＬＰＨＡ"},fill[1]]),"punctuation/width alias with a transfer proof");
+                reject(()=>Go(ms:[m1,m2 with {InventorySource="Trades.10.row90"}]),"abbreviated source reference alias");
+                foreach(string alias in new[]{"first transfer records","1","first transfer records / 1",
+                    "first transfer records / p.1","残高明細 / first transfer records / 1","first transfer records / 1 / row 8",
+                    "first transfer records / 1 / 8","first transfer records / p.01","first transfer records / p.1 / arbitrary field"})
+                {
+                    reject(()=>Go(ff:[fill[0] with {ConfirmationSource=alias},fill[1]]),"holding page cannot prove a settlement");
+                    reject(()=>Go(ms:[m1,m2 with {InventorySource=alias}]),"holding page cannot prove the transfer register");
+                }
+                check(Go(ff:[fill[0] with {ConfirmationSource="first transfer records / p.18"},fill[1]]).General==end.General,"other independent page of the same source retained");
+                foreach(string alias in new[]{"Trades / p.010 / 90","Trades / 10 / 90","Trades / p.10 / arbitrary field",
+                    "first transfer records / p.1A","Trades / p.010","Trades / p.X"})
+                    reject(()=>Go(ms:[m1,m2 with {InventorySource=alias}]),"ambiguous or known ordinary/holding page cannot stand as independent proof");
+                check(Go(ff:[fill[0] with {ConfirmationSource="Trades / p.18"},fill[1]]).General==end.General,"distinct documented page in ordinary source");
+                reject(()=>Go(ff:[fill[0],fill[1] with {PrincipalOnlyAndZeroFeesTaxesInterest=false}]),"undocumented fees or accrued interest");
+                reject(()=>Go(ff:[fill[0],fill[1] with {ConfirmationScope=scope with {Code="other"}}]),"wrong issue");
+                reject(()=>Go(ff:[fill[0]]),"one source row omitted");
+                reject(()=>Go(p:native with {Rows=[Buy() with {SettlementDate=c.Cut.Date},Sell()]},
+                    ff:[fill[0] with {SettlementDate=c.Cut.Date},fill[1]]),"unsettled ordinary trade touches a transfer window");
+                reject(()=>Go(close:end with {General=O(3,39,421),Specific=O(9,135,1499)}),"offsetting cost cross-account drift");
+                var receipt=right.Store.AppendFxReview(owner,code,rs,new(Guid.NewGuid(),right.ActiveId,right.PinnedHead,FxReviewChange.Cancel,null,"synthetic cancel"),true,true);
+                reject(()=>Go(),"old head rejected after cancel");
+                reject(()=>Go(zs:[left,right with {PinnedHead=receipt.Current}]),"cancelled transfer not counted against new head");
+            }
+            finally{Directory.Delete(dir.FullName,true);}
+        }
+    }
+}

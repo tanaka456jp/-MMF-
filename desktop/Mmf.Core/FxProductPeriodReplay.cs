@@ -17,7 +17,7 @@ public sealed record FxProductPeriodReference(FxReviewCursor Head,DateOnly Throu
 {
     public decimal? GeneralYenPerQuantity=>General.Quantity==0?null:General.YenCost/General.Quantity;
 }
-public static class FxProductPeriodReplay
+public static partial class FxProductPeriodReplay
 {
     static void Need(bool ok,string why){if(!ok)throw new InvalidDataException(why);}
     static string Id(string value)
@@ -81,6 +81,39 @@ public static class FxProductPeriodReplay
         (o.Quantity==0?o.ForeignCost==0&&o.YenCost==0:o.ForeignCost>0&&o.YenCost>0);
     static NativePreview Freeze(NativePreview p)=>p with {Securities=p.Securities.ToArray(),Rows=p.Rows.ToArray(),
         Holdings=p.Holdings.ToArray(),Checks=p.Checks.ToArray(),CheckIssues=p.CheckIssues.ToArray()};
+    // One source-bound ordinary fill; shared by sequential-period and mixed-period reference paths.
+    static Trade ReadFill(NativeTrade r,DocumentedFxFill f,ManualFxReferenceScope scope,DocumentedFxProduct product,
+        SecurityKey key,DateOnly settled,DateOnly through,HashSet<string> protectedSources)
+    {
+        void Add(string x)=>Need(protectedSources.Add(Id(x)),"異なる役割の証跡に同じ原本箇所は使えません。");
+        var loc=NativeLedger.Integrated+" / "+r.Source+" / p."+r.Page;
+            Need(r.Row>0&&Id(r.Source).Length>0&&Id(r.Page).Length>0&&
+                !new[]{r.Source,r.Page,r.Source+" / p."+r.Page,loc}.Any(v=>protectedSources.Contains(Id(v))),"通常取引資料と別の証跡の使い回しがあります。");
+            Add(FormattableString.Invariant($"{loc} / row {r.Row}"));
+            Add(FormattableString.Invariant($"{r.Source} / p.{r.Page} / row {r.Row}"));
+            Add(FormattableString.Invariant($"{r.Source} / {r.Page} / {r.Row}"));
+            Need(f.ConfirmationScope==scope&&f.ConfirmationSecurityName==product.SecurityName&&
+                r.Name==product.SecurityName&&r.Currency==scope.Currency&&r.TradeDate==f.TradeDate&&r.SettlementDate==f.SettlementDate&&
+                f.TradeDate>settled&&f.SettlementDate>=f.TradeDate&&f.SettlementDate<=through&&
+                r.Source==f.LedgerSource&&r.Page==f.Page&&r.Account==f.AccountName&&r.Kind==f.NativeKind&&
+                f.PrincipalOnlyAndZeroFeesTaxesInterest&&f.IsActualSecurityPurchaseOrSale,"根拠・決済日・口座・費用内訳が未確定です。");
+            var account=r.Account switch {"一般口座"=>Account.General,"特定口座"=>Account.Specific,_=>throw new InvalidDataException("対象外口座。")};
+            var kind=r.Kind switch {"買" or "買付" or "定期買付"=>Kind.Buy,"売" or "売付" or "売却"=>Kind.Sell,
+                "再投資" or "累投" when scope.Unit==ManualForeignQuantityUnit.EquityShares=>Kind.Reinvest,
+                _=>throw new InvalidDataException("利払、配当、償還、特殊取引は自動で売買にしません。")};
+            Need(string.IsNullOrWhiteSpace(r.Note)||kind==Kind.Reinvest&&r.Note=="利金・分配金等からの振替","原本備考を個別確認してください。");
+            Need(string.IsNullOrEmpty(r.OriginalAmount)||(r.OriginalAmount.Length<=26&&
+                System.Text.RegularExpressions.Regex.IsMatch(r.OriginalAmount,@"\A(?:0|[1-9][0-9]{0,12})(?:\.[0-9]{1,12})?\z")&&decimal.TryParse(r.OriginalAmount,
+                System.Globalization.NumberStyles.AllowDecimalPoint,System.Globalization.CultureInfo.InvariantCulture,out var recorded)&&
+                recorded==f.ForeignTotal),"原本金額欄に未分類の記載があります。");
+            var qty=kind==Kind.Sell?r.Sell:r.Buy;var other=kind==Kind.Sell?r.Buy:r.Sell;
+            Need(qty==f.Quantity&&(other??0m)==0m&&Small(f.Quantity)&&Small(f.Price)&&
+                decimal.Round(f.Price,4)==f.Price&&r.UnitPrice is not <0&&(!r.UnitPrice.HasValue||r.UnitPrice==f.Price)&&
+                f.ForeignTotal>0&&Amount(f.ForeignTotal)&&f.YenTotal>0&&Amount(f.YenTotal)&&
+                r.ForeignAmount==f.ForeignTotal&&r.YenAmount==f.YenTotal&&
+                f.Quantity*f.Price==f.ForeignTotal*product.QuantityPerQuote,"額面／株数・実際の両通貨額・単価表示が一致しません。");
+            return new Trade(key.Name,key.Currency,account,f.TradeDate,kind,f.Quantity,f.ForeignTotal,f.YenTotal,null,loc,r.Row){Receipt=f.SettlementDate};
+    }
     // Prior period: confirmed transfer(s) only. Following period: ordinary trades only, two adjacent
     // independently observed cutoffs. Interleaving a transfer and a trade in one period is NOT supported.
     public static FxProductPeriodReference Replay(WorkStore store,NativePreview transferPeriod,ManualFxReferenceScope scope,
@@ -133,33 +166,7 @@ public static class FxProductPeriodReplay
         Opening general=opening.General,specific=opening.Specific;DateOnly settled=opening.Cut.Date;
         foreach(var r in rows)
         {
-            var f=byId[r.Row];var loc=NativeLedger.Integrated+" / "+r.Source+" / p."+r.Page;
-            Need(r.Row>0&&Id(r.Source).Length>0&&Id(r.Page).Length>0&&
-                !new[]{r.Source,r.Page,r.Source+" / p."+r.Page,loc}.Any(v=>protectedSources.Contains(Id(v))),"通常取引資料と別の証跡の使い回しがあります。");
-            Add(FormattableString.Invariant($"{loc} / row {r.Row}"));
-            Add(FormattableString.Invariant($"{r.Source} / p.{r.Page} / row {r.Row}"));
-            Add(FormattableString.Invariant($"{r.Source} / {r.Page} / {r.Row}"));
-            Need(f.ConfirmationScope==scope&&f.ConfirmationSecurityName==product.SecurityName&&
-                r.Name==product.SecurityName&&r.Currency==scope.Currency&&r.TradeDate==f.TradeDate&&r.SettlementDate==f.SettlementDate&&
-                f.TradeDate>settled&&f.SettlementDate>=f.TradeDate&&f.SettlementDate<=closing.Cut.Date&&
-                r.Source==f.LedgerSource&&r.Page==f.Page&&r.Account==f.AccountName&&r.Kind==f.NativeKind&&
-                f.PrincipalOnlyAndZeroFeesTaxesInterest&&f.IsActualSecurityPurchaseOrSale,"根拠・決済日・口座・費用内訳が未確定です。");
-            var account=r.Account switch {"一般口座"=>Account.General,"特定口座"=>Account.Specific,_=>throw new InvalidDataException("対象外口座。")};
-            var kind=r.Kind switch {"買" or "買付" or "定期買付"=>Kind.Buy,"売" or "売付" or "売却"=>Kind.Sell,
-                "再投資" or "累投" when scope.Unit==ManualForeignQuantityUnit.EquityShares=>Kind.Reinvest,
-                _=>throw new InvalidDataException("利払、配当、償還、特殊取引は自動で売買にしません。")};
-            Need(string.IsNullOrWhiteSpace(r.Note)||kind==Kind.Reinvest&&r.Note=="利金・分配金等からの振替","原本備考を個別確認してください。");
-            Need(string.IsNullOrEmpty(r.OriginalAmount)||(r.OriginalAmount.Length<=26&&
-                System.Text.RegularExpressions.Regex.IsMatch(r.OriginalAmount,@"\A(?:0|[1-9][0-9]{0,12})(?:\.[0-9]{1,12})?\z")&&decimal.TryParse(r.OriginalAmount,
-                System.Globalization.NumberStyles.AllowDecimalPoint,System.Globalization.CultureInfo.InvariantCulture,out var recorded)&&
-                recorded==f.ForeignTotal),"原本金額欄に未分類の記載があります。");
-            var qty=kind==Kind.Sell?r.Sell:r.Buy;var other=kind==Kind.Sell?r.Buy:r.Sell;
-            Need(qty==f.Quantity&&(other??0m)==0m&&Small(f.Quantity)&&Small(f.Price)&&
-                decimal.Round(f.Price,4)==f.Price&&r.UnitPrice is not <0&&(!r.UnitPrice.HasValue||r.UnitPrice==f.Price)&&
-                f.ForeignTotal>0&&Amount(f.ForeignTotal)&&f.YenTotal>0&&Amount(f.YenTotal)&&
-                r.ForeignAmount==f.ForeignTotal&&r.YenAmount==f.YenTotal&&
-                f.Quantity*f.Price==f.ForeignTotal*product.QuantityPerQuote,"額面／株数・実際の両通貨額・単価表示が一致しません。");
-            var t=new Trade(key.Name,key.Currency,account,f.TradeDate,kind,f.Quantity,f.ForeignTotal,f.YenTotal,null,loc,r.Row){Receipt=f.SettlementDate};
+            var f=byId[r.Row];var t=ReadFill(r,f,scope,product,key,settled,closing.Cut.Date,protectedSources);var loc=t.Source;
             var r2=SpecialCalculation.Run(key,general,specific,[new OrdinaryEvent(t.Date,t.Row,FormattableString.Invariant($"{loc} / row {r.Row}"),t)]);
             general=r2.General;specific=r2.Specific;settled=f.SettlementDate;
         }
