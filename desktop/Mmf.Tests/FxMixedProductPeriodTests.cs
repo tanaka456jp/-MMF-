@@ -60,6 +60,40 @@ internal static class FxMixedProductPeriodTests
                     p??native,ct??terms,scope,start,close??end,ff??fill,zs??[right,left],ms??[m1,m2],all);
                 var ok=Go();check(ok.General==end.General&&ok.Specific==end.Specific&&ok.TransferCount==2&&ok.OrdinaryCount==2&&
                     ok.ReferenceYenPerSingleQuantity==140m/k&&ok.SecurityCode==code&&ok.SecurityName==name&&ok.Currency==scope.Currency&&ok.QuantityUnit==unit&&ok.QuantityPerQuote==k,"two transfers bracketing specific-account buy, partial general sale, both currency axes: "+name);
+                // Exercise the display entry with original ledgers, independent confirmations,
+                // pinned journals and matching current selection, never with a cached result.
+                FxMixedPeriodPreview View(ManualFxReferenceScope? sel=null,string? label=null,DateOnly? from=null,
+                    DateOnly? thru=null,NativePreview? input=null,ManualFxReferenceCut? close=null,
+                    DocumentedFxFill[]? ff=null,FxObservedMove[]? moves=null,bool complete=true)=>
+                    FxMixedPeriodPreview.FromOriginals(sel??scope,label??name,from??start.Cut.Date,thru??end.Cut.Date,
+                        input??native,terms,start,close??end,ff??fill,[right,left],moves??[m1,m2],complete);
+                var view=View();var quantityUnit=bond?"額面USD":"株";var per=bond?"額面1 USD":"1株";
+                check(view.Status.Contains("参考照合のみ・申告未採用")&&view.General.AccountLabel=="一般口座（参考・申告未採用）"&&
+                    view.Specific.AccountLabel=="特定口座（参考・申告未採用）"&&view.Currency=="USD"&&view.OwnerKey==owner&&
+                    view.CustodianKey==bank&&view.SecurityCode==code&&view.SecurityName==name&&view.Period=="2023-12-20 ～ 2024-01-05",
+                    "read-only presentation keeps account, scope, currency and cross-year boundaries: "+name);
+                check(view.General.Quantity==(bond?"300":"3")+" "+quantityUnit&&view.Specific.Quantity==(bond?"900":"9")+" "+quantityUnit&&
+                    view.General.ForeignBasis=="39 USD"&&view.General.YenBasis=="420 円"&&view.Specific.ForeignBasis=="135 USD"&&
+                    view.Specific.YenBasis=="1,500 円"&&view.General.YenPerSingleUnit==(bond?"1.4":"140")+" 円／"+per&&
+                    view.QuoteConvention.Contains(bond?"額面100 USD":"1株当たり"),"book cost, face units versus quoted 100, no pooling");
+                check(view.Specific.YenPerSingleUnit==(bond?"1.66666666…":"166.66666666…")+" 円／"+per+
+                    "（正確な比：1,500 円 ÷ "+(bond?"900":"9")+" "+quantityUnit+"）","recurring unit quotient keeps original ratio");
+                reject(()=>View(sel:scope with {OwnerKey="other"}),"display selection: owner");
+                reject(()=>View(sel:scope with {CustodianKey="other"}),"display selection: institution");
+                reject(()=>View(sel:scope with {Code="other"}),"display selection: security");
+                reject(()=>View(label:"alias"),"display selection: name");
+                reject(()=>View(sel:scope with {Currency="EUR"}),"display selection: currency");
+                reject(()=>View(sel:scope with {Unit=ManualForeignQuantityUnit.FundUnits}),"display selection: quantity unit");
+                reject(()=>View(from:Day(1)),"display selection: start");reject(()=>View(thru:Day(15)),"display selection: end");
+                reject(()=>View(complete:false),"display cannot promote unchecked originals");
+                reject(()=>View(ff:[fill[0]]),"display cannot hide missing settlement");
+                reject(()=>View(moves:[m1,m2 with {ForeignCarry=46}]),"display cannot hide a changed foreign carry");
+                var zero=C(16,O(0,0,0),end.Specific);
+                var flat=Ledger(start,zero,[Buy(),Sell() with {Sell=5*k,ForeignAmount=90,YenAmount=1080}],book);
+                var cleared=View(input:flat,close:zero,ff:[fill[0],fill[1] with {Quantity=5*k,ForeignTotal=90,YenTotal=1080}]);
+                check(cleared.General.Quantity=="0 "+quantityUnit&&cleared.General.YenBasis=="0 円"&&
+                    cleared.General.YenPerSingleUnit=="算出なし（残高ゼロ）"&&cleared.Specific.YenPerSingleUnit==view.Specific.YenPerSingleUnit,
+                    "zero general balance has no unit price and cannot erase specific account");
                 reject(()=>Go(all:false),"unverified independent originals");
                 reject(()=>Go(ct:terms with {QuantityPerQuote=bond?1:100}),"quote-unit mismatch");
                 reject(()=>Go(ms:[m1,m2 with {YenCarry=499}]),"transfer market value or wrong historical carry");
@@ -95,6 +129,7 @@ internal static class FxMixedProductPeriodTests
                 reject(()=>Go(close:end with {General=O(3,39,421),Specific=O(9,135,1499)}),"offsetting cost cross-account drift");
                 var receipt=right.Store.AppendFxReview(owner,code,rs,new(Guid.NewGuid(),right.ActiveId,right.PinnedHead,FxReviewChange.Cancel,null,"synthetic cancel"),true,true);
                 reject(()=>Go(),"old head rejected after cancel");
+                reject(()=>View(),"read-only presentation must re-read and refuse a cancelled receipt");
                 reject(()=>Go(zs:[left,right with {PinnedHead=receipt.Current}]),"cancelled transfer not counted against new head");
             }
             finally{Directory.Delete(dir.FullName,true);}
