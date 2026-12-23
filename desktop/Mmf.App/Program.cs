@@ -787,6 +787,16 @@ public sealed class MainWindow : Window
             transferReview.Legs.Any(x=>x.Code==s.Code&&x.Status=="分割・併合の数量異動・移管対象外")&&
             transferReview.Legs.Where(x=>x.Code==s.Code).All(x=>x.Status=="分割・併合の数量異動・移管対象外"&&x.Settlement.HasValue)&&p.Rows.Where(x=>x.Code==s.Code).All(x=>x.Currency=="JPY");
         Action("別の台帳を選ぶ",Choose);Action("最初に戻る",Home);
+        // Only the currently loaded real local native ledger can open this separate, read-only path.
+        var capturedPath=loadedLedgerPath;
+        var guided=Action("外株・外債の1件移管を別原本と照合（参考のみ）",()=>{
+            if(!demo&&p.CheckComplete&&p.CheckIssues.Count==0&&capturedPath!=null&&loadedLedgerPath==capturedPath&&ReferenceEquals(preview?.Native,p)&&
+                preview!.Issues.Count==0&&(preview.RequestId==null||preview.RequestVerified)&&list.SelectedItem is NativeSecurity s)
+                GuidedFxSingleDialog.Show(this,p,s,capturedPath);
+        });
+        guided.IsEnabled=false;
+        list.SelectionChanged+=(_,_)=>guided.IsEnabled=!demo&&capturedPath!=null&&loadedLedgerPath==capturedPath&&ReferenceEquals(preview?.Native,p)&&
+            preview!.Issues.Count==0&&(preview.RequestId==null||preview.RequestVerified)&&p.CheckComplete&&p.CheckIssues.Count==0&&list.SelectedItem is NativeSecurity;
     }
 
 
@@ -2054,6 +2064,7 @@ public sealed class MainWindow : Window
         }
         CheckCompactLayout();
         ManualForeignTransferSmoke.Check(compact);
+        GuidedFxSingleSmoke.Check(compact);
         DetailGridSmoke.Check(content,pageScroll,body.Margin,(DockPanel)Content,compact,Grid,false);
         DetailGridSmoke.Check(content,pageScroll,body.Margin,(DockPanel)Content,compact,Grid,true);
         var homeLabels=actions.Children.OfType<Button>().Select(b=>b.Content.ToString()).ToArray();
