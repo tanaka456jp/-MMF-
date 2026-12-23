@@ -1117,6 +1117,14 @@ try
     var moveBook=ReferenceReports.BuildInternal(moveLoaded);
     Check(moveBook.Pages.Count==2&&moveBook.Pages[1].Rows.Length==2&&moveBook.Pages[0].Rows.Single(x=>x[0]=="期末円貨取得費")[2]=="7,200"&&moveBook.Pages[0].Headers.SequenceEqual(new[]{"項目","一般口座","特定口座"}),"internal report account separated summary");
     Check(moveBook.Pages[1].Rows[0][1].Contains("為替再換算なし")&&moveBook.Pages[1].Rows[0][2].Contains("損益 —")&&moveBook.Pages[1].Rows[0][3].Contains("confirmed internal basis"),"internal report transfer provenance no realized gain");
+    Check(moveBook.Pages[1].Rows[0][0].Split('\n').Length==3&&moveBook.Pages[1].Rows[0][1].Split('\n').Last()=="為替再換算なし"&&
+        moveBook.Pages[1].Rows[0][2].Split('\n').Length==8&&moveBook.Pages[1].Rows[0][3].Split('\n').Last()=="取得費：confirmed internal basis"&&
+        moveBook.Pages[1].Rows[1][1].Split('\n').Contains("TTB 149"),"internal report field separators are actual newlines before pagination");
+    var preservedPath=@"SYN\notes";
+    var escapedProof=InternalSnapshot.Capture("synthetic-literal",missingInternalYen,"X",new(20,20,2000),new(100,100,12000),
+        [internalInputs[0] with {ForeignCost=40,BasisEvidence=preservedPath}],[new(internalFxDay,"USD",151,149,150)],true);
+    var escapedCell=ReferenceReports.BuildInternal(escapedProof).Pages.Skip(1).SelectMany(p=>p.Rows).First()[3];
+    Check(escapedCell.Split('\n').Last()=="取得費："+preservedPath,"internal report keeps original backslash-n in evidence data");
     Check(moveBook.Pages[1].Rows[1][1].Contains("TTB 149")&&moveBook.Pages[1].Rows[1][1].Contains("円貨 1,490")&&moveBook.Pages[1].Rows[1][1].Contains("MURC年次公表値"),"internal report exact public FX evidence");
     using(var stream=new MemoryStream())
     {
@@ -1237,9 +1245,37 @@ try
     Check(reportBook.Pages.Count==2 && reportBook.Pages[0].Headers.SequenceEqual(new[]{"項目","一般口座","特定口座"}),"report summary separates general and specific");
     Check(reportBook.Pages[0].Rows.Single(x=>x[0]=="1数量単位あたり参考単価（円）").SequenceEqual(new[]{"1数量単位あたり参考単価（円）","150","140"}),"report separate unit costs");
     Check(reportBook.Pages[1].Rows.Length==2 && reportBook.Pages[1].Rows[0][3].Contains("原本行 1"),"report trade source preserved");
+    Check(reportBook.Pages[1].Scope.Contains("一般口座")&&reportBook.Pages[1].Scope.Contains("1数量単位")&&reportBook.Pages[1].Rows.All(r=>r[2].Split('\n').Contains("参考単価 150")),"report uses post-trade general yen unit not sale proceeds or specific basis");
+    var mixedDisplay=PrintFixture.Build().Pages.Where(p=>p.Heading=="取引明細").ToArray();
+    Check(mixedDisplay.Length==2&&mixedDisplay.Single(p=>p.Scope.StartsWith("一般口座")).Rows.All(r=>r[2].Split('\n').Contains("参考単価 150.41"))&&
+        mixedDisplay.Single(p=>p.Scope.StartsWith("特定口座")).Rows.Single()[2].Split('\n').Contains("参考単価 157.82"),"ordinary unit stays account-specific through partial sale");
+    var closeTrades=new[]{refTrades[0],refTrades[1] with {Quantity=100,ForeignAmount=100}};
+    var closePreview=new Preview(closeTrades,[]){References=[Scope.Reconcile(refKey,closeTrades,[new(refKey,new(2025,1,31),20,20,100,100)])]};
+    var closeSelection=Scope.Select(closePreview,refSelection.Start,refSelection.End,[refKey]);
+    var closeResult=ReferenceCalculation.Run(closePreview,closeSelection,refOpen,refFx,new Dictionary<(string,int),FxOverride>());
+    var displayOnly=ReferenceReports.Build("synthetic-display",refSelection.Start,refSelection.End,closeResult);
+    Check(displayOnly.Pages[1].Rows.Last()[2].Split('\n').Contains("参考単価 —"),"zero holding detail does not show a zero or a prior unit");
+    ReportBook OrdinaryLongUnitRows(string source)
+    {
+        var baseDay=new DateOnly(2025,2,1);
+        var ts=Enumerable.Range(1,6).Select(i=>new Trade(refKey.Name,refKey.Currency,Account.General,baseDay.AddDays(i),Kind.Buy,1,1,
+            1.2345678901234567890123456789m,null,source,i){Receipt=baseDay.AddDays(i)}).ToArray();
+        var pp=new Preview(ts,[]){References=[Scope.Reconcile(refKey,ts,[new(refKey,baseDay.AddDays(6),6,0,6,0)])]};
+        var sel=Scope.Select(pp,baseDay.AddDays(1),baseDay.AddDays(6),[refKey]);
+        var reportOpenings=Scope.Requirements(pp,sel).ToDictionary(x=>x.Key,_=>new Opening(0,0,0));
+        var rr=ReferenceCalculation.Run(pp,sel,reportOpenings,new FxTable([]),new Dictionary<(string,int),FxOverride>());
+        return ReferenceReports.Build("synthetic-layout",sel.Start,sel.End,rr);
+    }
+    var longSource=new string('根',100);
+    var pagedDetails=OrdinaryLongUnitRows(longSource).Pages.Skip(1).ToArray();
+    var outputRows=pagedDetails.SelectMany(p=>p.Rows).ToArray();
+    Check(pagedDetails.Length>1&&outputRows.Length==6&&outputRows.Select(r=>r[3]).SequenceEqual(Enumerable.Range(1,6).Select(i=>longSource+"\n原本行 "+i))&&
+        outputRows.All(r=>r[2].Split('\n').Contains("参考単価 1.2345678901234567890123456789")),"long source and decimal preserved once on ordinary detail pages");
+    Reject(()=>OrdinaryLongUnitRows(new string('根',1000)),"oversized source held instead of shortening original evidence");
     var reportFile=Path.Combine(reportDir,"report.xlsx");ReferenceReports.SaveExcel(reportBook,reportFile);
     using(var wb=new XLWorkbook(reportFile))
     {
+        Check(wb.Worksheet("P002").Cell("C7").GetString().Split('\n').Contains("参考単価 150")&&!wb.Worksheet("P002").Cell("C7").HasFormula&&wb.Worksheet("P002").Cell("D7").GetString().Contains("原本行 2"),"ordinary Excel unit and source preserved on same detail row");
         Check(wb.Worksheets.Count==2 && wb.Worksheet("P001").Cell("A1").GetString().Contains("申告不可"),"report workbook warning every page");
         Check(wb.Worksheet("P001").PageSetup.PaperSize==XLPaperSize.A4Paper && wb.Worksheet("P001").PageSetup.PageOrientation==XLPageOrientation.Portrait,"report workbook A4 portrait");
         Check(wb.Worksheet("P001").Cell("B12").GetString()=="150" && !wb.Worksheet("P001").Cell("B12").HasFormula,"report literal exact decimal");

@@ -27,12 +27,21 @@ public static class ManualFxReferenceReplay
     // No caller-supplied active event list, FX lookup, journal mutation, or authority to post to filing.
     public static ManualFxReferenceResult ReplayCurrent(WorkStore store,NativePreview original,ManualFxReferenceScope scope,
         FxReviewCursor expectedHead,IReadOnlyList<ManualFxReferenceCut> sourceCuts,bool allOriginalsAndCoverageChecked)
+        =>ReplayCore(store,original,scope,expectedHead,sourceCuts,allOriginalsAndCoverageChecked,null);
+
+    // Explicit opt-in: only complete rowless transfer periods, never the ordinary MMF preparation.
+    internal static ManualFxReferenceResult ReplayProductTransfers(WorkStore store,NativePreview original,ManualFxReferenceScope scope,
+        FxReviewCursor expectedHead,IReadOnlyList<ManualFxReferenceCut> sourceCuts,DocumentedFxProduct product,bool allOriginalsAndCoverageChecked)
+        =>ReplayCore(store,original,scope,expectedHead,sourceCuts,allOriginalsAndCoverageChecked,product??throw new InvalidDataException("商品根拠が必要です。"));
+
+    static ManualFxReferenceResult ReplayCore(WorkStore store,NativePreview original,ManualFxReferenceScope scope,
+        FxReviewCursor expectedHead,IReadOnlyList<ManualFxReferenceCut> sourceCuts,bool allOriginalsAndCoverageChecked,DocumentedFxProduct? product)
     {
         ArgumentNullException.ThrowIfNull(store);ArgumentNullException.ThrowIfNull(original);
         ArgumentNullException.ThrowIfNull(scope);ArgumentNullException.ThrowIfNull(sourceCuts);
         Need(allOriginalsAndCoverageChecked&&expectedHead!=null&&expectedHead.Revision>0,"確認済み版と全期間・全口座の原本確認が必要です。");
         _=Key(scope.OwnerKey);_=Key(scope.Code);_=Key(scope.CustodianKey);
-        Need(scope.Unit==ManualForeignQuantityUnit.FundUnits&&scope.Currency!="JPY"&&MurcAnnual.SupportedCurrencies.Contains(scope.Currency),
+        Need((product!=null||scope.Unit==ManualForeignQuantityUnit.FundUnits)&&scope.Currency!="JPY"&&MurcAnnual.SupportedCurrencies.Contains(scope.Currency),
             "この参考再計算は確認済みの外貨MMF口数に限ります。外国株式や債券の単位を推定しません。");
         // Freeze the supplied preview collections once for all reads, including both journal-head checks.
         var p=original with {Securities=original.Securities.ToArray(),Rows=original.Rows.ToArray(),
@@ -44,13 +53,24 @@ public static class ManualFxReferenceReplay
         var securities=p.Securities.Where(s=>s.Code==scope.Code).ToArray();
         Need(securities.Length==1&&p.CheckComplete&&p.CheckIssues.Count==0&&p.Checks.All(c=>c.Matches),"銘柄・原本残高照合が未完了です。");
         var security=securities[0];var rows=p.Rows.Where(r=>r.Code==scope.Code).ToArray();
-        Need(!string.IsNullOrEmpty(security.Name)&&security.Name.Contains("MMF",StringComparison.OrdinalIgnoreCase)&&
+        if(product!=null)
+        {
+            FxProductPeriodReplay.CheckTerms(product,scope,security.Name);
+            Need(rows.Length==0,"株・債券の移管基準期間に通常取引が混在しています。");
+        }
+        Need(!string.IsNullOrEmpty(security.Name)&&(product!=null||security.Name.Contains("MMF",StringComparison.OrdinalIgnoreCase))&&
             rows.Length==security.TradeCount&&rows.Length<=4096&&rows.All(r=>r.Name==security.Name&&r.Currency==scope.Currency),
             "原本銘柄・通貨・取引件数が一致する外貨MMFだけを参考再計算できます。");
         var dates=p.Holdings.Select(h=>h.Date).Distinct().Order().ToArray();
         Need(cuts.Length is >=2 and <=65&&cuts.All(c=>c!=null&&c.Scope==scope&&c.Cut!=null&&Valid(c.General)&&Valid(c.Specific))&&
             cuts.Select(c=>c.Cut.Date).SequenceEqual(dates),"全基準日の同一所有者・機関・通貨・単位の両口座資料を日順で指定してください。");
+        if(product!=null)
+        {
+            FxProductPeriodReplay.CheckOriginalCutoffs(p,product,scope,cuts);
+            FxProductPeriodReplay.CheckHeader(p,scope,security.Name,product.TransferHeader);
+        }
         var proof=new HashSet<string>(StringComparer.Ordinal);
+        if(product!=null)Need(proof.Add(Key(product.TermsSource))&&proof.Add(Key(product.TransferHeader.IdentitySource)),"商品条件の資料が必要です。");
         foreach(var cut in cuts)
         {
             Need(proof.Add(Key(cut.Cut.Evidence))&&proof.Add(Key(cut.GeneralCostSource))&&proof.Add(Key(cut.SpecificCostSource))&&

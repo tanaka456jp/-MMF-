@@ -230,7 +230,7 @@ public sealed class MainWindow : Window
     }
     void CustomerUnitsScreen(string initialCustomer="",DateOnly? initialDate=null,CustomerUnitChoice[]? initialChoices=null)
     {
-        Frame(2,"一般口座の取得単価一覧","顧客と原本基準日を指定し、銘柄ごとに採用する保存履歴を選択します。商品別比較未保存・期間不一致の履歴は出力できません。全保有銘柄の網羅性は別途確認してください。");
+        Frame(2,"一般口座の取得単価一覧","顧客と原本基準日を指定し、銘柄ごとに一般口座の保存履歴を選択します。単価は基準数量あたりの商品別参考値で、申告用ではありません。商品別比較未保存・期間不一致の履歴は出力できません。全保有銘柄の網羅性は別途確認してください。");
         var panel=new StackPanel();content.Content=panel;
         var customer=new TextBox{Text=initialCustomer,MaxLength=80};
         panel.Children.Add(new TextBlock{Text="顧客識別コード"});panel.Children.Add(customer);
@@ -265,7 +265,7 @@ public sealed class MainWindow : Window
                 var checkedRows=await Task.Run(()=>workStore.PrepareCustomerGeneralUnits(code,day,chosen));
                 var inventoryRows=await Task.Run(()=>workStore.CustomerGeneralUnitInventory(code,day,checkedRows));
                 verified=checkedRows;ShowInventory(inventoryRows);
-                output.Children.Add(Grid(verified,("銘柄","Security"),("通貨","Currency"),("数量","Quantity"),("取得費（円）","YenCost"),("基準数量","Quote"),("小数桁","Decimals"),("取得単価（円）","Unit")));
+                output.Children.Add(Grid(verified,("銘柄","Security"),("通貨","Currency"),("数量","Quantity"),("取得費（円）","YenCost"),("基準数量","Quote"),("小数桁","Decimals"),("参考単価（円／基準数量）","Unit"),("商品別規則","Status"),("保存履歴","Choice.Label")));
                 var pending=inventoryRows.Count(x=>x.Status!="選択済・全口座数量範囲内"&&x.Status!="一般口座数量ゼロ・選択済");
                 status.Text=verified.Length+"銘柄の取得単価照合が完了しました。"+(inventoryRows.Length==0?"原本残高なし。別途確認してください。":pending>0?"原本照合の要確認 "+pending+"件。別途確認してください。":"全口座数量の範囲確認済み。口座別残高は別途確認してください。")+" 確認後にA4帳票・Excelを出力できます。";
             }
@@ -1956,12 +1956,12 @@ public sealed class MainWindow : Window
         Frame(5,"参考取得費の計算結果","申告不可：移動平均法の丸め前参考値です。一般・特定を別表示します。税務丸め・特殊取引は限定対応です。参考計算結果の保存・A4帳票出力ができます。銘柄を選ぶとその銘柄のみ出力します。");
         var panel=new StackPanel();
         panel.Children.Add(new TextBlock{Text="口座別の期末取得費・単価（円）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,0,0,6)});
-        var accounts=Grid(result.Accounts,("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("残高数量","Quantity"),("外貨簿価","ForeignCost"),("円貨簿価","YenCost"),("参考単価 円","UnitCost"),("売却取得費","SaleCost"),("参考損益","Gain"));
+        var accounts=Grid(result.Accounts,("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("残高数量","Quantity"),("外貨簿価","ForeignCost"),("円貨簿価","YenCost"),("参考単価（円／1数量）","UnitCost"),("売却取得費","SaleCost"),("参考損益","Gain"));
         accounts.SelectionMode=DataGridSelectionMode.Single;panel.Children.Add(accounts);
         if(savedWork?.BasisComparisons.Length>0)panel.Children.Add(new TextBlock{Text="商品別丸め比較の保存済み口座："+savedWork.BasisComparisons.Length+" 件。口座を選択して商品別比較を開くと、保存結果を確認できます。翌年は商品別簿価と丸め前簿価を別々に引き継ぎます。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,6)});
         var holdingOnly=preview?.NativeEvidence is {StandaloneNoTrade:true};
         panel.Children.Add(new TextBlock{Text=holdingOnly?"原本全期間に取引なし。取得費は確認した期首取得費を引き継いでいます。":"取引別明細（銘柄・口座を選択すると絞り込み）",Margin=new Thickness(0,12,0,6),TextWrapping=TextWrapping.Wrap});
-        var detail=Grid(result.Details,("日付","Date"),("取引","KindName"),("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("為替","Rate"),("換算額","Yen"),("残高数量","Quantity"),("円貨簿価","YenCost"),("参考単価","UnitCost"),("売却取得費","SaleCost"),("参考損益","Gain"),("為替出典","FxSource"));
+        var detail=Grid(result.Details,("日付","Date"),("取引","KindName"),("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("為替","Rate"),("換算額","Yen"),("残高数量","Quantity"),("円貨簿価","YenCost"),("参考単価（円／1数量）","UnitCost"),("売却取得費","SaleCost"),("参考損益","Gain"),("為替出典","FxSource"),("原本出典","Fx.Trade.Source"),("原本行","Fx.Trade.Row"));
         if(!holdingOnly)panel.Children.Add(detail);
         accounts.SelectionChanged+=(_,_)=>{
             var account=accounts.SelectedItem as AccountSummary;

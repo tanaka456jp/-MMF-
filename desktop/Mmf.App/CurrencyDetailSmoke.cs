@@ -28,6 +28,10 @@ internal static class CurrencyDetailSmoke
     {
         var detail=page.Children.OfType<DataGrid>().Single(g=>g.Columns.Any(c=>Equals(c.Header,"為替出典")));
         var currency=Column(detail,"通貨","Currency");
+        _=Column(detail,"参考単価（円／1数量）","UnitCost");
+        var source=Column(detail,"原本出典","Fx.Trade.Source");var sourceRow=Column(detail,"原本行","Fx.Trade.Row");
+        var origin=row with {Fx=row.Fx with {Trade=row.Fx.Trade with {Source="SYN-ORIGINAL",Row=71}}};
+        if(Shown(source,origin)!="SYN-ORIGINAL"||Shown(sourceRow,origin)!="71")throw new InvalidOperationException("Ordinary source locator not shown");
         var security=Column(detail,"銘柄","Security");
         foreach(var code in new[]{"USD","AUD"})
         {
