@@ -297,6 +297,7 @@ try
 {
     var quotes=new FxQuote[]{new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)};
     var snapshot=WorkSnapshot.Capture("customer-A",refPreview,refSelection,refOpen,quotes,refOverrides);
+    WorkStoreCaptureFixture.Ordinary(snapshot);
     var store=new WorkStore(storePath);
     var first=store.Save(snapshot);
     var second=store.Save(snapshot with {CustomerCode="customer-B"});
@@ -343,9 +344,11 @@ try
     var altered=plan.Openings.ToDictionary(x=>x.Key,x=>x.Value);
     altered[new(refKey,Account.General)]=new(60,60,9100);
     var changed=WorkSnapshot.Capture("customer-A",nextPreview,plan.Selection,altered,[],new Dictionary<(string,int),FxOverride>()) with {PreviousWorkId=parent.Id};
+    WorkStoreCaptureFixture.Parent(oldSnapshot,child,changed);
     Reject(()=>carryStore.Save(changed),"carry opening cost alteration rejected");
     Check(carryStore.List().Count==2,"carry failed save leaves history unchanged");
 }finally{if(Directory.Exists(carryDir))Directory.Delete(carryDir,true);}
+WorkStoreAnnualBoundTests.Run(Check);
 
 var nativeStart=new DateOnly(2025,1,1);var nativeEnd=new DateOnly(2025,12,31);
 var candidateSecurities=new NativeSecurity[]{new("X","Synthetic fund","X",2,0,6),new("Y","Synthetic transfer","Y",1,0,1)};
@@ -1113,6 +1116,7 @@ try
     var extStore=new WorkStore(Path.Combine(externalStoreDir,"fixture.sqlite"));
     var normalSaved=extStore.Save(WorkSnapshot.Capture("customer-A",refPreview,refSelection,refOpen,[new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)],refOverrides));
     var extSnapshot=ExternalSnapshot.Capture("customer-A",externalPreview,"X",g0,new(0,0,0),externalInputs,true);
+    WorkStoreCaptureFixture.External(extSnapshot);
     var extSaved=extStore.SaveExternal(extSnapshot);
     var extReopen=new WorkStore(Path.Combine(externalStoreDir,"fixture.sqlite"));
     Check(extReopen.ListExternal().Count==1 && extReopen.List().Count==1,"external and normal histories separated");
@@ -1127,6 +1131,7 @@ try
     var moveSnapshot=InternalSnapshot.Capture("customer-A",missingInternalYen,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],
         [new(internalFxDay,"USD",151,149,150),new(internalFxDay.AddDays(5),"USD",160,158,159)],true);
     Check(moveSnapshot.Quotes.Length==1&&moveSnapshot.Rates.Single().Yen==1490,"internal snapshot only applied date quotes");
+    WorkStoreCaptureFixture.Internal(moveSnapshot);
     var moveSaved=extStore.SaveInternal(moveSnapshot);
     var moveLoaded=extReopen.LoadInternal(moveSaved.Id,"customer-A");
     Check(moveLoaded.Bases.SequenceEqual(moveSnapshot.Bases)&&moveLoaded.Rates.SequenceEqual(moveSnapshot.Rates)&&moveLoaded.Details.SequenceEqual(moveSnapshot.Details)&&moveLoaded.Replay().History.Result.Specific==new Opening(60,60,7200),"internal exact persisted FX and transfer replay");

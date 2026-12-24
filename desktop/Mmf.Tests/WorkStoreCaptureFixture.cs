@@ -1,0 +1,167 @@
+using Mmf.Core;
+using Microsoft.Data.Sqlite;
+using System.Collections;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using System.Text.Json;
+
+// Adversarial synthetic IReadOnlyList: an input owner may supply a different
+// enumeration to Replay and to JSON. The mechanism is deterministic fault
+// injection (not a race or claim about application ownership/concurrency).
+static class WorkStoreCaptureFixture
+{
+    sealed class SplitView<T>(IReadOnlyList<T> replay,IReadOnlyList<T> capture,Action? captureAction=null):IReadOnlyList<T>
+    {
+        public int LiveReads {get; private set;}
+        public int CaptureReads {get; private set;}
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        IReadOnlyList<T> View()
+        {
+            if(new StackTrace().GetFrames().Any(f=>f.GetMethod()?.DeclaringType?.Assembly==typeof(JsonSerializer).Assembly))
+            {CaptureReads++;captureAction?.Invoke();return capture;}
+            LiveReads++;return replay;
+        }
+        public int Count=>View().Count;
+        public T this[int i]=>View()[i];
+        public IEnumerator<T> GetEnumerator()=>View().GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator()=>GetEnumerator();
+        public void Reset()=> (LiveReads,CaptureReads)=(0,0);
+    }
+    static void Check(bool value,string name)
+    {if(!value)throw new Exception(name);Console.WriteLine("PASS "+name);}
+    static void Reject(Action save,string path,string kind)
+    {
+        try{save();throw new Exception(kind+": unexpectedly accepted a corrupt captured payload");}
+        catch(InvalidDataException){}
+        Check(!File.Exists(path),kind+" rejects captured mismatch before creating SQLite");
+    }
+    static void VerifyBytes(string path,string table,Guid id,byte[] expected,string name)
+    {
+        // Only constants supplied by these synthetic fixtures select the table.
+        using var db=new SqliteConnection(new SqliteConnectionStringBuilder
+            {DataSource=path,Mode=SqliteOpenMode.ReadOnly,Pooling=false}.ToString());
+        db.Open();using var cmd=db.CreateCommand();
+        cmd.CommandText=$"SELECT payload,digest FROM {table} WHERE id=$id";
+        cmd.Parameters.AddWithValue("$id",id.ToString("D"));
+        using var read=cmd.ExecuteReader();
+        Check(read.Read()&&((byte[])read.GetValue(0)).SequenceEqual(expected)&&
+            read.GetString(1)==Convert.ToHexString(SHA256.HashData(expected)),name+" persisted exact captured bytes and digest");
+    }
+    static void WithStore(Action<string> exercise)
+    {
+        var dir=Path.Combine(Path.GetTempPath(),"mmf-capture-"+Guid.NewGuid());
+        try{exercise(Path.Combine(dir,"fixture.sqlite"));}
+        finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
+    }
+    public static void Ordinary(WorkSnapshot original)
+    {
+        // Old Replay validates the live rows, then captures an empty ledger;
+        // its INSERT produces a digest-good record that Load cannot replay.
+        var valid=original.Preview.Trades.ToArray();
+        var split=new SplitView<Trade>(valid,[]);
+        var draft=original with {Preview=original.Preview with {Trades=split}};
+        var probe=JsonSerializer.Deserialize<WorkSnapshot>(JsonSerializer.SerializeToUtf8Bytes(draft))!;
+        Check(probe.Preview.Trades.Count==0&&split.CaptureReads>0,"ordinary capture mismatch injection reached JSON");
+        _=draft.Replay();Check(split.LiveReads>0,"ordinary live Replay sees validated rows");split.Reset();
+        WithStore(path=>Reject(()=>new WorkStore(path).Save(draft),path,"ordinary Save"));
+        Check(split.CaptureReads>0&&split.LiveReads==0,"ordinary Save never re-reads caller after capture");
+
+        // Inverse split: the captured state is valid even though the live view
+        // is no longer usable. The API must persist the validated capture only.
+        var reverse=new SplitView<Trade>([],valid);
+        var capturedDraft=original with {Preview=original.Preview with {Trades=reverse}};
+        var bytes=JsonSerializer.SerializeToUtf8Bytes(original);
+        reverse.Reset();
+        WithStore(path=>
+        {
+            var store=new WorkStore(path);
+            var item=store.Save(capturedDraft);
+            Check(reverse.CaptureReads>0&&reverse.LiveReads==0,"ordinary valid capture uses no live reads");
+            Check(store.List().Single()==item&&store.Load(item.Id,original.CustomerCode).Result.Details.SequenceEqual(original.Result.Details),"ordinary captured metadata and replay");
+            VerifyBytes(path,"work",item.Id,bytes,"ordinary Save");
+        });
+    }
+    public static void Parent(WorkSnapshot prior,WorkSnapshot valid,WorkSnapshot altered)
+    {
+        WithStore(path=>
+        {
+            var store=new WorkStore(path);
+            var parent=store.Save(prior);
+            // Valid live child; serialization captures an individually replayable
+            // child with changed opening basis and matching recomputed results.
+            // The parent-boundary check, not Replay alone, must catch this.
+            WorkSnapshot Draft()
+            {
+                var openings=valid.Openings.ToArray();
+                var trades=new SplitView<Trade>(valid.Preview.Trades,valid.Preview.Trades,
+                    ()=>Array.Copy(altered.Openings,openings,openings.Length));
+                return valid with {PreviousWorkId=parent.Id,Openings=openings,
+                    Preview=valid.Preview with {Trades=trades},
+                    Result=new ReferenceResult(
+                        new SplitView<AccountSummary>(valid.Result.Accounts,altered.Result.Accounts),
+                        new SplitView<CalculatedTrade>(valid.Result.Details,altered.Result.Details))};
+            }
+            var probe=Draft();
+            _=probe.Replay();AnnualContinuation.Verify(prior,probe);
+            var captured=JsonSerializer.Deserialize<WorkSnapshot>(JsonSerializer.SerializeToUtf8Bytes(probe))!;
+            _=captured.Replay();
+            Check(captured.Openings.SequenceEqual(altered.Openings),"annual capture is independently replayable with altered opening basis");
+            try{AnnualContinuation.Verify(prior,captured);throw new Exception("annual altered capture passed parent verification");}
+            catch(InvalidDataException){}
+            try{_=store.Save(Draft());throw new Exception("annual Save accepted captured opening basis inconsistent with parent");}
+            catch(InvalidDataException){}
+            Check(store.List().Single()==parent&&store.Load(parent.Id,prior.CustomerCode).Result.Details.SequenceEqual(prior.Result.Details),"annual captured parent mismatch does not change existing history");
+            var saved=store.Save(valid with {PreviousWorkId=parent.Id});
+            Check(store.Load(saved.Id,prior.CustomerCode).PreviousWorkId==parent.Id&&store.List().Count==2,"annual valid parent and child still roundtrip");
+        });
+    }
+    public static void External(ExternalSnapshot original)
+    {
+        var valid=original.Preview.Rows.ToArray();
+        var split=new SplitView<NativeTrade>(valid,[]);
+        var draft=original with {Preview=original.Preview with {Rows=split}};
+        var probe=JsonSerializer.Deserialize<ExternalSnapshot>(JsonSerializer.SerializeToUtf8Bytes(draft))!;
+        Check(probe.Preview.Rows.Count==0&&split.CaptureReads>0,"external capture mismatch injection reached JSON");
+        _=draft.Replay();Check(split.LiveReads>0,"external live Replay sees validated rows");split.Reset();
+        WithStore(path=>Reject(()=>new WorkStore(path).SaveExternal(draft),path,"external Save"));
+        Check(split.CaptureReads>0&&split.LiveReads==0,"external Save never re-reads caller after capture");
+
+        var reverse=new SplitView<NativeTrade>([],valid);
+        var capturedDraft=original with {Preview=original.Preview with {Rows=reverse}};
+        var bytes=JsonSerializer.SerializeToUtf8Bytes(original);
+        reverse.Reset();
+        WithStore(path=>
+        {
+            var store=new WorkStore(path);
+            var item=store.SaveExternal(capturedDraft);
+            Check(reverse.CaptureReads>0&&reverse.LiveReads==0,"external valid capture uses no live reads");
+            Check(store.ListExternal().Single()==item&&store.LoadExternal(item.Id,original.CustomerCode).Audit.SequenceEqual(original.Audit),"external captured metadata and replay");
+            VerifyBytes(path,"external_work",item.Id,bytes,"external Save");
+        });
+    }
+    public static void Internal(InternalSnapshot original)
+    {
+        var valid=original.Preview.Rows.ToArray();
+        var split=new SplitView<NativeTrade>(valid,[]);
+        var draft=original with {Preview=original.Preview with {Rows=split}};
+        var probe=JsonSerializer.Deserialize<InternalSnapshot>(JsonSerializer.SerializeToUtf8Bytes(draft))!;
+        Check(probe.Preview.Rows.Count==0&&split.CaptureReads>0,"internal capture mismatch injection reached JSON");
+        _=draft.Replay();Check(split.LiveReads>0,"internal live Replay sees validated rows");split.Reset();
+        WithStore(path=>Reject(()=>new WorkStore(path).SaveInternal(draft),path,"internal Save"));
+        Check(split.CaptureReads>0&&split.LiveReads==0,"internal Save never re-reads caller after capture");
+
+        var reverse=new SplitView<NativeTrade>([],valid);
+        var capturedDraft=original with {Preview=original.Preview with {Rows=reverse}};
+        var bytes=JsonSerializer.SerializeToUtf8Bytes(original);
+        reverse.Reset();
+        WithStore(path=>
+        {
+            var store=new WorkStore(path);
+            var item=store.SaveInternal(capturedDraft);
+            Check(reverse.CaptureReads>0&&reverse.LiveReads==0,"internal valid capture uses no live reads");
+            Check(store.ListInternal().Single()==item&&store.LoadInternal(item.Id,original.CustomerCode).Details.SequenceEqual(original.Details),"internal captured metadata and replay");
+            VerifyBytes(path,"internal_work",item.Id,bytes,"internal Save");
+        });
+    }
+}

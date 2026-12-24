@@ -46,9 +46,9 @@ public sealed partial class WorkStore
 {
     public SavedWork SaveInternal(InternalSnapshot snapshot)
     {
+        var (payload,captured)=CapturePayload(snapshot,"保存データが容量上限を超えています。");
+        snapshot=captured;
         var result=snapshot.Replay().History;
-        var payload=JsonSerializer.SerializeToUtf8Bytes(snapshot);
-        if(payload.Length>MaxPayload)throw new InvalidDataException("保存データが容量上限を超えています。");
         var item=new SavedWork(Guid.NewGuid(),snapshot.CustomerCode,DateTimeOffset.UtcNow.ToString("O",CultureInfo.InvariantCulture),result.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),result.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),snapshot.Details.Length);
         using var db=Open();using var tx=db.BeginTransaction();using var cmd=db.CreateCommand();cmd.Transaction=tx;
         cmd.CommandText="INSERT INTO internal_work(id,customer,saved_at,start_day,end_day,trade_count,payload,digest) VALUES($id,$customer,$saved,$start,$end,$count,$data,$digest)";

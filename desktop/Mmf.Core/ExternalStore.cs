@@ -56,9 +56,9 @@ public sealed partial class WorkStore
 {
     public SavedExternal SaveExternal(ExternalSnapshot snapshot)
     {
+        var (payload,captured)=CapturePayload(snapshot,"保存容量上限を超えています。");
+        snapshot=captured;
         var result=snapshot.Replay();
-        var payload=JsonSerializer.SerializeToUtf8Bytes(snapshot);
-        if(payload.Length>MaxPayload)throw new InvalidDataException("保存容量上限を超えています。");
         var item=new SavedExternal(Guid.NewGuid(),snapshot.CustomerCode,result.Key.Name,DateTimeOffset.UtcNow.ToString("O",CultureInfo.InvariantCulture),
             result.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),result.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),result.Result.Details.Count);
         using var db=Open();using var tx=db.BeginTransaction();using var cmd=db.CreateCommand();cmd.Transaction=tx;
