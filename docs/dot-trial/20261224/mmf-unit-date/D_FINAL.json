@@ -1,0 +1,27 @@
+{
+  "review": "REVIEWED_LIMITED_GENERAL_UNIT_DISPLAY_DATE",
+  "fixed_parent": "56d757a24990432c2ba70f1e7c65dcdca28d859c",
+  "patch_sha256": "490bb7aadd1053b50d783460fa9d75a46e635bbe817a75d0eb57dac96c0d19ee",
+  "pins": {
+    "Mmf.Core/StoredBasis.cs": "53092df002fb1b974075498de7a7b2194ff94da7",
+    "Mmf.Tests/GeneralUnitDateFixture.cs": "d3f8c5687f6fff31762ad38e657d34cc067ffef1",
+    "Mmf.Tests/ManualFxReferenceReplayTests.cs": "379990e55a629e93914fc5f9282f5e9d5d991bc3"
+  },
+  "stats": {
+    "total": 22137,
+    "empty": 3,
+    "missing": 2562,
+    "inconsistent": 12645,
+    "old_false_receipt_label": 12645,
+    "receipt": 1467,
+    "both": 5460,
+    "reversal_with_missing": 2700,
+    "extreme_date_cases": 27
+  },
+  "scope": "Domestic ordinary saved reference comparisons; settled date label requires all receipts known, no pre-trade receipt or decreasing known receipt in calculation order. Missing/inconsistent fallback makes contract-date reference explicit. Replay, existing monetary amounts, quote, decimals, unit, account gate, no rows and missing basis unchanged. Report forwards exact date and warning.",
+  "limitations": [
+    "Python source contract model only, no CLR",
+    "Fixture source reviewed, not compiled",
+    "Windows, C#, actual spreadsheet/print, tax determination NOT_RUN"
+  ]
+}

@@ -3,6 +3,7 @@ internal static class ManualFxReferenceReplayTests
 {
     public static void Run(Action<bool,string> check,Action<Action,string> reject)
     {
+        GeneralUnitDateFixture.Run(check,reject);
         FxProductPeriodTests.Run(check,reject);
         // Hand-specified independent endpoint observations. No investor data or unapproved market requests.
         const string owner="SYN-OWNER",code="FX-M",name="Synthetic USD MMF",custodian="SYN-CUST";
