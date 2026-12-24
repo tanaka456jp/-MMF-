@@ -731,6 +731,13 @@ Check(fxExternalOriginal.Rates.Single().Rate==null&&fxExternalOriginal.Rates.Sin
 Reject(()=>ExternalHistory.RunWithFx(fxExternalPreview,"X",fxExternalOpening,new(0,0,0),externalInputs,true,new FxTable(fxExternalQuotes)),"external FX missing foreign basis rejected");
 Reject(()=>ExternalHistory.RunWithFx(fxExternalPreview,"X",fxExternalOpening,new(0,0,0),[fxExternalBasis with {CounterpartyEvidence=""}],true,new FxTable(fxExternalQuotes)),"external FX requires counterparty evidence");
 Reject(()=>ExternalHistory.RunWithFx(fxExternalPreview,"X",fxExternalOpening,new(0,0,0),[fxExternalBasis],true,new FxTable([])),"external FX missing rate rejected");
+foreach(var changed in new NativePreview[]{
+    fxExternalPreview with {Holdings=[fxExternalPreview.Holdings[0] with {Quantity=21},fxExternalPreview.Holdings[1]]},
+    fxExternalPreview with {Holdings=[fxExternalPreview.Holdings[0],fxExternalPreview.Holdings[1] with {Quantity=51}]},
+    fxExternalPreview with {Holdings=[..fxExternalPreview.Holdings,fxExternalPreview.Holdings[1]]},
+    fxExternalPreview with {Holdings=[fxExternalPreview.Holdings[0],fxExternalPreview.Holdings[1] with {Code="OTHER"}]},
+    fxExternalPreview with {Holdings=[fxExternalPreview.Holdings[0],fxExternalPreview.Holdings[1] with {Quantity=-1}]}})
+    Reject(()=>ExternalHistory.RunWithFx(changed,"X",fxExternalOpening,new(0,0,0),[fxExternalBasis],true,new FxTable(fxExternalQuotes)),"external FX raw selected holdings must agree with independent quantity chain");
 Reject(()=>ExternalHistory.RunWithFx(fxExternalPreview with {Checks=[]},"X",fxExternalOpening,new(0,0,0),[fxExternalBasis],true,new FxTable(fxExternalQuotes)),"external FX independent checkpoint required");
 Reject(()=>ExternalHistory.RunWithFx(fxExternalPreview with {Rows=[fxExternalPreview.Rows[0],fxExternalPreview.Rows[1] with {TradeDate=transferDate}]},"X",fxExternalOpening,new(0,0,0),[fxExternalBasis],true,new FxTable(fxExternalQuotes)),"external FX overlapping trade blocked");
 var fxExternalSnapshot=ExternalSnapshot.CaptureWithFx("synthetic-FX",fxExternalPreview,"X",fxExternalOpening,new(0,0,0),[fxExternalBasis],fxExternalQuotes,true);
@@ -774,6 +781,13 @@ Reject(()=>InternalHistory.Run(internalPreview,"X",g0,s0,[],true),"internal miss
 Reject(()=>InternalHistory.Run(internalPreview,"X",g0,s0,[internalInputs[0],internalInputs[0]],true),"internal duplicate pair rejected");
 Reject(()=>InternalHistory.Run(internalPreview,"X",g0,s0,internalInputs,false),"internal confirmation required");
 Reject(()=>InternalHistory.Run(internalPreview,"X",g0,s0,[internalInputs[0] with {YenCost=0}],true),"internal missing basis rejected");
+foreach(var changed in new NativePreview[]{
+    internalPreview with {Holdings=[internalPreview.Holdings[0] with {Quantity=121},internalPreview.Holdings[1]]},
+    internalPreview with {Holdings=[internalPreview.Holdings[0],internalPreview.Holdings[1] with {Quantity=111}]},
+    internalPreview with {Holdings=[..internalPreview.Holdings,internalPreview.Holdings[0]]},
+    internalPreview with {Holdings=[internalPreview.Holdings[0] with {Code="OTHER"},internalPreview.Holdings[1]]},
+    internalPreview with {Holdings=[internalPreview.Holdings[0],internalPreview.Holdings[1] with {Quantity=-1}]}})
+    Reject(()=>InternalHistory.Run(changed,"X",g0,s0,internalInputs,true),"internal transfer raw selected holdings must agree with independent quantity chain");
 Reject(()=>InternalHistory.Run(internalPreview with {Checks=[new(new(2025,12,31),"X",120,-9,111,120,-9,111)]},"X",g0,s0,internalInputs,true),"internal independent checkpoint mismatch rejected");
 Reject(()=>InternalHistory.Run(internalPreview with {Rows=[outLeg,inLeg,internalRows[2] with {TradeDate=transferDate}]},"X",g0,s0,internalInputs,true),"internal unsettled overlapping trade rejected");
 var groupedNative=internalPreview with {
@@ -870,7 +884,7 @@ Check(publicInternal.History.Result.Details[0].Gain==null&&publicInternal.Histor
 var explicitInternal=InternalHistory.RunWithFx(internalForeign,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],true,publicInternalQuotes);
 Check(explicitInternal.Rates.Single().Yen==1500&&explicitInternal.Rates.Single().Rate==null&&explicitInternal.Rates.Single().Source=="原本円貨額","internal original yen overrides public FX");
 Reject(()=>InternalHistory.RunWithFx(missingInternalYen,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],true,new FxTable([new(internalFxDay.AddDays(-1),"USD",151,149,150)])),"internal FX no previous day substitute");
-var internalBuy=missingInternalYen with {Securities=[missingInternalYen.Securities[0] with {Closing=130}],Rows=missingInternalYen.Rows.Select(t=>t.Kind=="売"?t with {Kind="買",Buy=10,Sell=null}:t).ToArray(),Checks=[new(new(2025,12,31),"X",120,10,130,120,10,130)]};
+var internalBuy=missingInternalYen with {Securities=[missingInternalYen.Securities[0] with {Closing=130}],Holdings=[missingInternalYen.Holdings[0],missingInternalYen.Holdings[1] with {Quantity=130}],Rows=missingInternalYen.Rows.Select(t=>t.Kind=="売"?t with {Kind="買",Buy=10,Sell=null}:t).ToArray(),Checks=[new(new(2025,12,31),"X",120,10,130,120,10,130)]};
 var boughtInternal=InternalHistory.RunWithFx(internalBuy,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],true,publicInternalQuotes);
 Check(boughtInternal.Rates.Single().Type==FxType.TTS&&boughtInternal.Rates.Single().Yen==1510&&boughtInternal.History.Result.General.YenCost==8310,"internal public buy exact TTS");
 var ttmChoice=new InternalRateOverride(102,FxType.TTM,null,"synthetic TTM confirmation");

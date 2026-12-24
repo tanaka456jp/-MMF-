@@ -25,7 +25,7 @@ public sealed partial class WorkStore
     // Independently bind a displayed all-account quantity to the actual
     // per-code source holdings, trades and reconciliation rows. CheckComplete
     // is a reported source flag, not a substitute for the quantity chain.
-    static bool InventoryChain(NativeSecurity[] securities,NativeTrade[] trades,NativeHolding[] holdings,NativeCheck[] checks,DateOnly[] dates)
+    internal static bool InventoryChain(NativeSecurity[] securities,NativeTrade[] trades,NativeHolding[] holdings,NativeCheck[] checks,DateOnly[] dates)
     {
         try
         {

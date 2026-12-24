@@ -32,6 +32,10 @@ public static class InternalHistory
         IEnumerable<InternalBasis> confirmedPairs,bool confirmed,FxTable table,IEnumerable<InternalRateOverride>? overrides=null,IEnumerable<InternalGroupBasis>? confirmedGroups=null,IEnumerable<ExternalBasis>? confirmedExternal=null,IEnumerable<CorporateActionBasis>? confirmedCorporateActions=null)
     {
         void Need(bool ok,string message){if(!ok)throw new InvalidDataException(message);}
+        // A reported reconciliation row is not proof of the selected code's
+        // independently observed quantities. Retain the same captured input for replay.
+        p=p with {Securities=p.Securities.ToArray(),Rows=p.Rows.ToArray(),Holdings=p.Holdings.ToArray(),
+            Checks=p.Checks.ToArray(),CheckIssues=p.CheckIssues.ToArray()};
         Need(confirmed&&p.CheckComplete&&p.CheckIssues.Count==0&&p.Checks.All(x=>x.Matches),
             "同一所有者・取得費引継ぎの適否・原本金額・日付・順序を確認してください。");
         var securities=p.Securities.Where(x=>x.Code==code).ToArray();
@@ -47,6 +51,9 @@ public static class InternalHistory
         var currency=currencies.Single();
         Need(currency=="JPY"||MurcAnnual.SupportedCurrencies.Contains(currency),"未対応通貨です。");
         Need(s.Opening.HasValue&&s.Closing.HasValue&&general.Quantity+specific.Quantity==s.Opening,"原本期首数量が一致しません。");
+        Need(WorkStore.InventoryChain(securities,rows,p.Holdings.Where(h=>h.Code==code).ToArray(),
+            p.Checks.Where(c=>c.Code==code).ToArray(),dates),
+            "原本基準日ごとの残高明細と取引・照合結果が一致しません。");
         var legs=rows.Where(x=>x.Kind is "お預り" or "お引出し").Select(x=>x.Row).ToHashSet();
         var candidates=TransferReviewService.Assess(p).Pairs.Where(x=>x.Code==code).ToArray();
         var input=confirmedPairs.ToArray();
