@@ -171,7 +171,10 @@ internal static class FxMixedProductPeriodTests
                     var altered=original with {ExternalPin="1:"+new string('0',64)};
                     reject(()=>FxSingleTransferIntake.ReadVerified(left.Store,intake with {Transfer=altered}),"syntactically valid unverified pin never becomes current head");
                 }
+                var checkCancelled=FxMultipleTransferIntakeTests.Run(check,reject,dir.FullName,left,right,m1,m2,
+                    new(scope,name,start.Cut.Date,end.Cut.Date,native,terms,start,end,fill,[],[],true,true,true),view);
                 var receipt=right.Store.AppendFxReview(owner,code,rs,new(Guid.NewGuid(),right.ActiveId,right.PinnedHead,FxReviewChange.Cancel,null,"synthetic cancel"),true,true);
+                checkCancelled(receipt.Current);
                 reject(()=>Go(),"old head rejected after cancel");
                 reject(()=>View(),"read-only presentation must re-read and refuse a cancelled receipt");
                 reject(()=>Go(zs:[left,right with {PinnedHead=receipt.Current}]),"cancelled transfer not counted against new head");

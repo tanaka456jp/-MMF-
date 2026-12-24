@@ -1,0 +1,9 @@
+{
+  "cancelled_receipt_after_release": 1,
+  "drain_and_primary_failure_model_cases": 552,
+  "limited_source_contract_checks": 20,
+  "rejected_receipt_or_window_variants": 648,
+  "sqlite_read_transaction_blocked_writer": 2,
+  "successful_receipt_orders": 72,
+  "two_account_ratio_and_three_axis_cases": 512
+}

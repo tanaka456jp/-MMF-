@@ -1,0 +1,25 @@
+{
+  "snapshot": {
+    "FxMultipleTransferIntake.cs": "026908dd6ca3b20c25c3354f487a3d4385c11b8c",
+    "FxSingleTransferIntake.cs": "eb3e256a160558bc8d925066b21a4009f458d73a",
+    "FxMixedProductPeriod.cs": "6a76ab32e0a10e6966051ed305060a8036b22eea",
+    "ManualFxReviewStore.cs": "93d66b22dd7fcc6d0f289b471c38a5367cd4fb4c",
+    "FxProductPeriodReplay.cs": "731bdf3004f7abc6c6976b04ca03cdeefc571846",
+    "FxMixedPeriodPreview.cs": "405218670d59827c2104d3528ca511853a9bd361"
+  },
+  "test_pins": {
+    "FxMixedProductPeriodTests.cs": "53cc8f0d1a00068c8aafad14e5c1b84a8a33dd6a",
+    "FxMultipleTransferIntakeTests.cs": "fd3e2fcc7b646352e2fae3532874bc288da52082"
+  },
+  "time_intervals": [
+    31,
+    410
+  ],
+  "receipt_combinations": [
+    40,
+    3896
+  ],
+  "quantity_foreign_yen_scenarios": 256,
+  "independent_final_mutations": 1536,
+  "limits": "source + independent Python only; no C#/Windows/SQLite/GUI/customer data"
+}

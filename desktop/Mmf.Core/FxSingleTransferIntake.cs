@@ -36,7 +36,7 @@ public static partial class FxProductPeriodReplay
 }
 public static class FxSingleTransferIntake
 {
-    static bool Receipt(FxSingleTransferOriginal? transfer,out FxReviewCursor? head,out Guid id)
+    internal static bool Receipt(FxSingleTransferOriginal? transfer,out FxReviewCursor? head,out Guid id)
     {
         head=null;id=Guid.Empty;
         if(transfer?.ExternalPin==null||transfer.ExternalTransferId==null)return false;
