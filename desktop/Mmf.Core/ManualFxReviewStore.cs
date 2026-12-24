@@ -31,10 +31,20 @@ public sealed class FxReviewEditLease:IDisposable
     internal readonly string Owner,Code,Source;
     internal readonly FxReviewCursor Previous;
     FileStream? handle;
+    internal readonly object SyncRoot=new();
     internal FxReviewEditLease(WorkStore store,string owner,string code,string source,FxReviewCursor previous,FileStream file)
     {Store=store;Owner=owner;Code=code;Source=source;Previous=previous;handle=file;}
+    // The caller holds SyncRoot from the open check through AppendFxCore.
+    // Dispose cannot release the file-share protection during that interval.
     internal bool Open=>handle!=null;
-    public void Dispose(){handle?.Dispose();handle=null;}
+    public void Dispose()
+    {
+        lock(SyncRoot)
+        {
+            var held=handle;handle=null;
+            held?.Dispose();
+        }
+    }
 }
 public sealed record FxReviewWriteResult(bool RejectedBeforeCommit,FxReviewReceipt? Receipt);
 public sealed partial class WorkStore
@@ -305,10 +315,14 @@ public sealed partial class WorkStore
     {
         bool entered=false;
         try{
-            var fingerprint=FxLedger(owner,code,original,sourceChecked&&noOtherMovement,out _);
-            FxNeed(lease!=null&&lease.Open&&ReferenceEquals(lease.Store,this)&&lease.Owner==owner&&lease.Code==code&&
-                lease.Source==fingerprint&&lease.Previous==request.Previous&&expectedOperation!=null,"固定した操作対象と一致しません。");
-            return new(false,AppendFxCore(owner,code,original,request,sourceChecked,noOtherMovement,expectedOperation,ref entered));
+            FxNeed(lease!=null&&request!=null,"固定した操作対象と一致しません。");
+            lock(lease!.SyncRoot)
+            {
+                var fingerprint=FxLedger(owner,code,original,sourceChecked&&noOtherMovement,out _);
+                FxNeed(lease.Open&&ReferenceEquals(lease.Store,this)&&lease.Owner==owner&&lease.Code==code&&
+                    lease.Source==fingerprint&&lease.Previous==request!.Previous&&expectedOperation!=null,"固定した操作対象と一致しません。");
+                return new(false,AppendFxCore(owner,code,original,request!,sourceChecked,noOtherMovement,expectedOperation,ref entered));
+            }
         }
         catch(InvalidDataException) when(!entered){return new(true,null);}
     }

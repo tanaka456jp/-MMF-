@@ -1,0 +1,19 @@
+{
+  "scope": "read-only source diff plus Python competing-thread schedule model; fixture NOT_RUN",
+  "candidate_git_blob": {
+    "ManualFxProbeFixture.cs": "93f6342c04e4bd2af4350416ec527f93544f211d",
+    "ManualFxReviewStore.cs": "c0afdafd810d995d0654f547399615e0dfd0bbc4"
+  },
+  "valid_completed_schedules_pre": {
+    "rejected": 21,
+    "stale_commit": 84,
+    "valid_commit": 21
+  },
+  "valid_completed_schedules_post": {
+    "rejected": 1,
+    "valid_commit": 1
+  },
+  "native_CSharp_SQLite_Windows": "NOT_RUN",
+  "sequential_fixture_detects_original_race": false,
+  "same_thread_reentrancy_tested": false
+}

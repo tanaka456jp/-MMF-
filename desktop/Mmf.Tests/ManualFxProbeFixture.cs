@@ -63,6 +63,14 @@ internal static class ManualFxProbeFixture
                     check(store.AppendPinnedFxReview(held,owner,code,original,dup,beforeHead,true,true).RejectedBeforeCommit&&P(added.Current).Head==added.Current,
                         "FX definite semantic rejection not misreported as uncertain commit");
                 }
+                // A valid but no-longer-pinned request must reject before COMMIT,
+                // including a repeat disposal after the dialog has closed.
+                var closeRequest=new FxReviewRequest(Guid.NewGuid(),id,added.Current,FxReviewChange.Cancel,null,"synthetic disposed edit lease");
+                var closeHead=WorkStore.PreviewFxReviewCursor(owner,code,original,closeRequest,true);
+                held!.Dispose();
+                var closed=store.AppendPinnedFxReview(held,owner,code,original,closeRequest,closeHead,true,true);
+                check(closed.RejectedBeforeCommit&&closed.Receipt==null&&P(added.Current).Head==added.Current,
+                    "FX disposed edit lease cannot commit or change pinned history");
                 var noPin=store.InspectFxReviewForEdit(owner,code,original,true,null,out var noData,out var noLease);
                 check(noPin.Status==FxReviewProbeStatus.ValidActive&&noData==null&&noLease==null,"FX discovery alone cannot retrieve rows or an edit lease");
             }
