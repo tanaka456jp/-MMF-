@@ -1,0 +1,12 @@
+{
+  "product_logic_identical_after_layout": true,
+  "product_input_guards_identical": true,
+  "preserved_test_lines": 8,
+  "existing_scope_only": true,
+  "files": {
+    "GuidedFxSingleDialog.cs": "bd0894eb33fa93e673626fc7f3663a1ed4986a68",
+    "GuidedFxSingleSmoke.cs": "4af8e73eeaf82cfe9a0fec495dc65e2563f75a39"
+  },
+  "actual_WPF": "NOT_RUN",
+  "scope": "source-bound static checks; Windows 150% not verified"
+}

@@ -17,8 +17,10 @@ internal static class GuidedFxSingleSmoke
         var form=GuidedFxSingleDialog.Build(null,mixed,security,"C:\\fiction\\mixed.xlsx");
         try{
             var dock=(DockPanel)form.Content;var tabs=dock.Children.OfType<TabControl>().Single();
-            var foot=dock.Children.OfType<StackPanel>().Single();var status=foot.Children.OfType<TextBlock>().Single();
-            var answer=foot.Children.OfType<TextBox>().Single();var verify=foot.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().First();
+            var foot=dock.Children.OfType<StackPanel>().Single();var statusView=foot.Children.OfType<ScrollViewer>().Single();
+            var status=(TextBlock)statusView.Content;var answer=foot.Children.OfType<TextBox>().Single();
+            var actions=foot.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().ToArray();
+            var verify=actions[0];var close=actions[1];
             StackPanel Page(int i)=>(StackPanel)((ScrollViewer)((TabItem)tabs.Items[i]).Content).Content;
             var flags=Page(4).Children.OfType<CheckBox>().ToArray();
             var grids=Enumerable.Range(0,4).SelectMany(i=>Page(i).Children.OfType<DataGrid>()).ToArray();
@@ -36,8 +38,81 @@ internal static class GuidedFxSingleSmoke
             foreach(var f in flags)f.IsChecked=true;
             verify.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Test(status.Text.StartsWith("保留",StringComparison.Ordinal)&&answer.Text=="","no transfer original, no result");
-            form.Measure(compact);form.Arrange(new Rect(new Point(0,0),compact));form.UpdateLayout();
-            Test(verify.ActualHeight>0&&tabs.ActualHeight>0&&verify.IsEnabled,"compact navigation");
+            // An unshown Window has no presentation source. Its standalone Measure/Arrange
+            // is not a layout of the product dialog. Show only this synthetic instance, off
+            // screen without activation, then let WPF load its real controls and templates.
+            var expectedChecks=flags.Select(f=>f.IsChecked).ToArray();
+            form.WindowStartupLocation=WindowStartupLocation.Manual;form.ShowActivated=false;form.ShowInTaskbar=false;
+            form.Left=SystemParameters.VirtualScreenLeft-compact.Width-64;form.Top=SystemParameters.VirtualScreenTop;
+            form.Width=compact.Width;form.Height=compact.Height;form.Show();
+            void Layout()
+            {
+                form.Dispatcher.Invoke(new Action(()=>{}),System.Windows.Threading.DispatcherPriority.Background,
+                    System.Threading.CancellationToken.None,TimeSpan.FromSeconds(5));
+                form.UpdateLayout();
+            }
+            Layout();
+            string Geometry()=>$"tab={tabs.SelectedIndex} window={form.ActualWidth:F1}x{form.ActualHeight:F1} "+
+                $"root={dock.ActualWidth:F1}x{dock.ActualHeight:F1} tabs={tabs.ActualWidth:F1}x{tabs.ActualHeight:F1} "+
+                $"verify={verify.ActualWidth:F1}x{verify.ActualHeight:F1} enabled={verify.IsEnabled} "+
+                $"close={close.ActualWidth:F1}x{close.ActualHeight:F1} loaded={form.IsLoaded}";
+            void Require(bool ok,string condition){if(!ok)throw new InvalidOperationException("Guided FX intake: "+condition+"; "+Geometry());}
+            Require(form.IsLoaded&&PresentationSource.FromVisual(dock)!=null,"compact loaded dialog");
+            // DPI rounding can affect an edge by one device-independent pixel.
+            const double tol=1;
+            Require(dock.ActualWidth>0&&dock.ActualHeight>0&&form.ActualWidth<=compact.Width+tol&&form.ActualHeight<=compact.Height+tol,"compact viewport");
+            Rect Bounds(FrameworkElement control,string label)
+            {
+                Require(control.IsLoaded&&control.IsVisible&&control.IsEnabled&&control.IsDescendantOf(dock),label+" active");
+                var box=control.TransformToAncestor(dock).TransformBounds(new Rect(control.RenderSize));
+                Require(box.Width>0&&box.Height>0&&box.Left>=-tol&&box.Top>=-tol&&
+                    box.Right<=dock.ActualWidth+tol&&box.Bottom<=dock.ActualHeight+tol,label+" visible bounds "+box);
+                return box;
+            }
+            void CheckHit(FrameworkElement control,Rect box,string label)
+            {
+                // A positive/clipped rectangle or an inert/covered control is not an actionable target.
+                Require(control.IsHitTestVisible&&box.Width>=20&&box.Height>=16,label+" target size/hit testing");
+                DependencyObject? hit=dock.InputHitTest(new Point(box.X+box.Width/2,box.Y+box.Height/2)) as DependencyObject;
+                while(hit!=null)
+                {
+                    if(ReferenceEquals(hit,control))return;
+                    hit=hit switch {
+                        System.Windows.Media.Visual visual=>System.Windows.Media.VisualTreeHelper.GetParent(visual),
+                        ContentElement content=>ContentOperations.GetParent(content)??(content as FrameworkContentElement)?.Parent,
+                        _=>LogicalTreeHelper.GetParent(hit)};
+                }
+                Require(false,label+" center is obscured");
+            }
+            void CheckPage(int i)
+            {
+                tabs.SelectedIndex=i;Layout();
+                var tab=(TabItem)tabs.Items[i];var view=(ScrollViewer)tab.Content;
+                Require(tabs.SelectedItem==tab&&tabs.SelectedContent==view,"selected page");
+                var area=Bounds(tabs,"tabs");CheckHit(tab,Bounds(tab,"selected header"),"selected header");
+                var viewport=Bounds(view,"selected page");
+                Require(viewport.Width>=120&&viewport.Height>=48,"usable selected page viewport");
+                var submitBox=Bounds(verify,"verify");var closeBox=Bounds(close,"close");
+                CheckHit(verify,submitBox,"verify");CheckHit(close,closeBox,"close");
+                Require(tabs.ActualHeight>0&&verify.ActualHeight>0&&verify.IsEnabled&&area.Bottom<=Math.Min(submitBox.Top,closeBox.Top)+tol,
+                    "compact navigation");
+            }
+            for(int i=0;i<tabs.Items.Count;i++)CheckPage(i);
+            string held=status.Text;
+            status.Text=string.Join(Environment.NewLine,Enumerable.Repeat("保留：資料箇所と両口座の残高を再確認してください。",48));
+            CheckPage(0);Bounds(statusView,"scrollable status");
+            Require(statusView.ScrollableHeight>0,"long HOLD reasons remain scrollable");
+            statusView.ScrollToEnd();Layout();Require(statusView.VerticalOffset>0&&statusView.VerticalOffset+tol>=statusView.ScrollableHeight,"long HOLD reasons reachable");
+            // Keep the extent long across the next dispatcher turn. A long-to-short
+            // transition alone would auto-clamp offset to zero, even if SetStatus forgot
+            // to reset it. Drive the actual fail-closed action; do not scroll to top in the test.
+            string longReason=status.Text;
+            verify.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(status.Text==held&&answer.Text=="","missing original still returns original HOLD without a result");
+            status.Text=longReason;Layout();
+            Require(statusView.ScrollableHeight>0&&statusView.VerticalOffset==0,"new reason resets scroll position");
+            verify.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Layout();
+            Require(status.Text==held&&answer.Text==""&&flags.Select(f=>f.IsChecked).SequenceEqual(expectedChecks),"layout did not change held evidence");
         }finally{form.Close();}
     }
 }

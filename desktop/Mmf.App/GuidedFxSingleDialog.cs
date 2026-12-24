@@ -80,7 +80,11 @@ internal static class GuidedFxSingleDialog
         TextBlock Text(string s)=>new(){Text=s,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(2,3,2,3)};
         var status=Text("未照合。原本・確認表を開いていても、ボタンを押すまでは作業DBを読みません。");
         var outcome=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MaxHeight=125,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-        var buttons=new WrapPanel();var lower=new StackPanel();lower.Children.Add(buttons);lower.Children.Add(status);lower.Children.Add(outcome);
+        // Keep reason text available in full without letting a multi-line HOLD consume the tab viewport.
+        var statusView=new ScrollViewer{Content=status,MaxHeight=84,Focusable=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+        void SetStatus(string reason){status.Text=reason;statusView.ScrollToTop();}
+        var buttons=new WrapPanel();var lower=new StackPanel();lower.Children.Add(buttons);lower.Children.Add(statusView);lower.Children.Add(outcome);
         DockPanel.SetDock(lower,Dock.Bottom);outer.Children.Add(lower);var tabs=new TabControl();outer.Children.Add(tabs);
         StackPanel Page(string title)
         {var p=new StackPanel{Margin=new Thickness(7)};tabs.Items.Add(new TabItem{Header=title,Content=new ScrollViewer{Content=p,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled}});return p;}
@@ -88,7 +92,7 @@ internal static class GuidedFxSingleDialog
         var verify=Button(buttons,"原本と既存履歴を読み取り照合");var close=Button(buttons,"閉じる");close.Click+=(_,_)=>w.Close();
         bool busy=false,closed=false;long version=0;NativePreview? transfer=null;
         var flags=new List<CheckBox>();var grids=new List<DataGrid>();
-        void Forget(){version++;outcome.Clear();status.Text="未照合。変更後の入力と根拠を確認してください。";}
+        void Forget(){version++;outcome.Clear();SetStatus("未照合。変更後の入力と根拠を確認してください。");}
         void Changed(){Forget();foreach(var flag in flags)flag.IsChecked=false;}
         TextBox Box(StackPanel p,string label,int max)
         {p.Children.Add(Text(label));var b=new TextBox{MaxLength=max,Margin=new Thickness(2)};b.TextChanged+=(_,_)=>Changed();p.Children.Add(b);return b;}
@@ -149,16 +153,16 @@ internal static class GuidedFxSingleDialog
                 if(doc.Issues.Count!=0||(doc.RequestId!=null&&!doc.RequestVerified)||doc.Native is not NativePreview n||!n.CheckComplete||
                     n.CheckIssues.Count!=0||n.Securities.Count(v=>v.Code==selected.Code&&v.Name==selected.Name)!=1||
                     n.Rows.Any(v=>v.Code==selected.Code))throw new InvalidDataException();
-                transfer=n;Changed();original.Text="移管専用原本："+Path.GetFileName(path);status.Text="移管専用原本を読みました。移管や取得費はまだ照合していません。";
+                transfer=n;Changed();original.Text="移管専用原本："+Path.GetFileName(path);SetStatus("移管専用原本を読みました。移管や取得費はまだ照合していません。");
             }catch(Exception err) when(err is not OutOfMemoryException and not AccessViolationException)
-            {transfer=null;if(!closed)status.Text="保留：対応する独立した移管専用原本・数量照合・依頼ZIPを確認してください。";}
+            {transfer=null;if(!closed)SetStatus("保留：対応する独立した移管専用原本・数量照合・依頼ZIPを確認してください。");}
             finally{if(!closed)Busy(false);}
         };
         verify.Click+=async(_,_)=>{
             if(busy)return;Forget();
             if(grids.Any(g=>!g.CommitEdit(DataGridEditingUnit.Cell,true)||!g.CommitEdit(DataGridEditingUnit.Row,true)))
-            {status.Text="保留：編集中の値を確定してから再度確認してください。";return;}
-            if(transfer==null||flags.Any(x=>x.IsChecked!=true)){status.Text="保留：別原本を選択し、⑤の確認事項をすべて照合してください。";return;}
+            {SetStatus("保留：編集中の値を確定してから再度確認してください。");return;}
+            if(transfer==null||flags.Any(x=>x.IsChecked!=true)){SetStatus("保留：別原本を選択し、⑤の確認事項をすべて照合してください。");return;}
             Busy(true);
             try{
                 var s=key.Scope(0);string name=key.T(3);
@@ -179,16 +183,16 @@ internal static class GuidedFxSingleDialog
                     [new(Id(inv.T(6)),inv.D(7),inv.N(8),inv.N(9),inv.N(10),inv.T(11),inv.Scope(0),inv.T(3))],
                     flags[0].IsChecked==true,checkedFills,flags[2].IsChecked==true);
                 var missing=FxSingleTransferIntake.MissingOrConflictingInputs(input);
-                if(missing.Count!=0){status.Text="保留："+string.Join(" ／ ",missing);return;}
+                if(missing.Count!=0){SetStatus("保留："+string.Join(" ／ ",missing));return;}
                 var tick=version;var captured=transfer;
                 var result=await Task.Run(()=>FxSingleTransferIntake.ReadVerified(new WorkStore(WorkStore.DefaultPath),input));
                 if(closed||version!=tick||!ReferenceEquals(captured,transfer)||flags.Any(f=>f.IsChecked!=true))return;
                 static string Line(FxMixedPeriodPreview.AccountLine l)=>l.AccountLabel+" ｜ 数量 "+l.Quantity+" ｜ 外貨取得費 "+l.ForeignBasis+" ｜ 円貨取得費 "+l.YenBasis+" ｜ 円貨単価 "+l.YenPerSingleUnit;
                 outcome.Text=result.SecurityCode+" "+result.SecurityName+" ／ "+result.Period+Environment.NewLine+result.QuoteConvention+Environment.NewLine+Line(result.General)+Environment.NewLine+Line(result.Specific);
-                status.Text=result.Status;
-            }catch(InputFault err){if(!closed)status.Text="保留："+err.Message;}
+                SetStatus(result.Status);
+            }catch(InputFault err){if(!closed)SetStatus("保留："+err.Message);}
             catch(Exception err) when(err is not OutOfMemoryException and not AccessViolationException)
-            {if(!closed)status.Text="保留：資料・入力値・既存の保存履歴を読み取り照合できません。取得費は確定していません。";}
+            {if(!closed)SetStatus("保留：資料・入力値・既存の保存履歴を読み取り照合できません。取得費は確定していません。");}
             finally{if(!closed)Busy(false);}
         };
         return w;

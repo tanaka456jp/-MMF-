@@ -1,0 +1,18 @@
+{
+  "parent": "ce84ec036194814123b34ef914a097f8569857a2",
+  "files": [
+    {
+      "path": "desktop/Mmf.App/GuidedFxSingleDialog.cs",
+      "old": "277a26a98bba065bf1599ae61f72cdbc4e9bbddb",
+      "new": "bd0894eb33fa93e673626fc7f3663a1ed4986a68",
+      "bytes": 18760
+    },
+    {
+      "path": "desktop/Mmf.App/GuidedFxSingleSmoke.cs",
+      "old": "709a4b7bb936093842d8e21bdde0ba8e45b3a580",
+      "new": "4af8e73eeaf82cfe9a0fec495dc65e2563f75a39",
+      "bytes": 8915
+    }
+  ],
+  "patch_sha256": "81f6eaa206718db67178cbdfbb0be41b4ec2335dd52e5f701e4baacfed94c4b8"
+}
