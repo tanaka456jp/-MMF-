@@ -1,0 +1,60 @@
+using ClosedXML.Excel;
+using Mmf.Core;
+using System.Security.Cryptography;
+
+internal static class FxWorkbookByteBindingFixture
+{
+    sealed record DerivedHolding(NativeHolding Other):NativeHolding(Other.Date,Other.Code,Other.Name,Other.Quantity,Other.OriginalQuantity,Other.OriginalName,Other.Note,Other.Source,Other.Page);
+    static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+    static void Reject(Action action,string message)
+    {
+        try{action();}catch(InvalidDataException){return;}
+        throw new Exception("Expected HOLD: "+message);
+    }
+    static (byte[] Bytes,NativePreview Projection) Synthetic(int second)
+    {
+        using var book=new XLWorkbook();
+        void Row(IXLWorksheet sheet,int row,params string[] cells)
+        {for(int i=0;i<cells.Length;i++)sheet.Cell(row,i+1).Value=cells[i];}
+        var index=book.AddWorksheet(NativeLedger.Index);
+        Row(index,3,"銘柄コード","銘柄名（最終確認名）","台帳シート名","取引件数","期首数量（2025/1/1）","期末数量（2025/12/31）");
+        Row(index,4,"A","Synthetic A","A","1","10","12");
+        Row(index,5,"B","Synthetic B","B","0",second.ToString(),second.ToString());
+        var tx=book.AddWorksheet(NativeLedger.Integrated);
+        Row(tx,4,"通貨","銘柄コード","銘柄名","口座区分","約定日","取引区分","買付数量","買付単価","売付数量","外貨約定額","円貨約定額","受渡日","原本の金額欄","備考","出典PDF","PDF頁");
+        Row(tx,5,"USD","A","Synthetic A","一般口座","2025-01-06","買","2","100","","200","30000","2025-01-08","","","synthetic.pdf","1");
+        var b=book.AddWorksheet(NativeLedger.Holdings);
+        Row(b,5,"基準日","銘柄コード","銘柄名","保有数量","原本数量","原本銘柄名","原本記載（参考）","出典PDF","PDF頁");
+        Row(b,6,"2025-01-01","A","Synthetic A","10","10株","Synthetic A","","synthetic.pdf","1");
+        Row(b,7,"2025-12-31","A","Synthetic A","12","12株","Synthetic A","","synthetic.pdf","2");
+        Row(b,8,"2025-01-01","B","Synthetic B",second.ToString(),second+"株","Synthetic B","","synthetic.pdf","1");
+        Row(b,9,"2025-12-31","B","Synthetic B",second.ToString(),second+"株","Synthetic B","","synthetic.pdf","2");
+        var c=book.AddWorksheet(NativeLedger.CheckSheet);
+        Row(c,5,"基準日","銘柄コード","前期残高","増減数量","原本期末残高");
+        Row(c,6,"2025-12-31","A","10","2","12");
+        Row(c,7,"2025-12-31","B",second.ToString(),"0",second.ToString());
+        var p=NativeLedger.Read(book);
+        Check(p.Issues.Count==0&&p.Native is {CheckComplete:true},"normal independently reconciled native fixture");
+        using var stream=new MemoryStream();book.SaveAs(stream);
+        return (stream.ToArray(),p.Native!);
+    }
+    static FxWorkbookByteDeclaration Pin(byte[] b,Guid doc,Guid receipt)=>
+        new(doc,receipt,Convert.ToHexString(SHA256.HashData(b)),b.Length,4,2,true);
+    internal static void Run()
+    {
+        var a=Synthetic(20);var b=Synthetic(21);
+        var doc=Guid.NewGuid();var receipt=Guid.NewGuid();
+        var pin=Pin(a.Bytes,doc,receipt);
+        var result=FxWorkbookByteBinding.Check(a.Bytes,pin,a.Projection);
+        Check(result.Disposition=="HOLD_EXTERNAL_AUTHENTICITY"&&result.ExecutionAuthority=="NONE"&&result.Securities==2,"same bytes, structural observation only");
+        Reject(()=>FxWorkbookByteBinding.Check(a.Bytes,pin,b.Projection),"swapped whole projection different unrelated code");
+        Reject(()=>FxWorkbookByteBinding.Check(b.Bytes,pin,a.Projection),"different workbook with old byte pin");
+        Reject(()=>FxWorkbookByteBinding.Check(b.Bytes,Pin(b.Bytes,doc,receipt),a.Projection),"self-repinned raw bytes with retained projected evidence");
+        Reject(()=>FxWorkbookByteBinding.Check(a.Bytes,pin with {SheetCount=5},a.Projection),"incorrect actual sheet count");
+        Reject(()=>FxWorkbookByteBinding.Check(a.Bytes,pin with {IntegratedSheetOrdinal=1},a.Projection),"incorrect worksheet order");
+        Reject(()=>FxWorkbookByteBinding.Check(a.Bytes,pin,a.Projection with {Holdings=a.Projection.Holdings.Reverse().ToArray()}),"exact original ordering");
+        Reject(()=>FxWorkbookByteBinding.Check(a.Bytes,pin,a.Projection with {Holdings=[new DerivedHolding(a.Projection.Holdings[0]),..a.Projection.Holdings.Skip(1)]}),"derived record cannot assert exact native equality");
+        var tampered=a.Bytes.ToArray();tampered[^1]^=1;
+        Reject(()=>FxWorkbookByteBinding.Check(tampered,pin,a.Projection),"different raw bytes");
+    }
+}

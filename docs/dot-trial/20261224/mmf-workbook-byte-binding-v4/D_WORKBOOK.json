@@ -1,0 +1,310 @@
+{
+  "groups": {
+    "actual_xlsx_parse_and_pin_matrix": {
+      "cases": 2500,
+      "matches": 2500,
+      "allow": 11
+    },
+    "detached_mutation": {
+      "cases": 25,
+      "matches": 25,
+      "allow": 25
+    },
+    "nonselected_code_change": {
+      "cases": 1,
+      "matches": 1,
+      "allow": 0
+    },
+    "ordered_rows": {
+      "cases": 1,
+      "matches": 1,
+      "allow": 0
+    },
+    "sheet_order_projection_unchanged": {
+      "cases": 1,
+      "matches": 1,
+      "allow": 1
+    },
+    "sheet_order_ordinal_different": {
+      "cases": 1,
+      "matches": 1,
+      "allow": 0
+    },
+    "sheet_count_metadata_changed": {
+      "cases": 1,
+      "matches": 1,
+      "allow": 0
+    },
+    "formula_required_cell": {
+      "cases": 1,
+      "matches": 1,
+      "allow": 1
+    },
+    "independent_archive_policy": {
+      "cases": 38,
+      "matches": 38,
+      "allow": 3
+    }
+  },
+  "real_xlsx_parser": "openpyxl, synthetic only; ClosedXML/C# NOT_RUN",
+  "archive": "independent Python policy model, not product implementation",
+  "tests": [
+    {
+      "case": "normal",
+      "expected": true,
+      "actual_model": true,
+      "length": 7547
+    },
+    {
+      "case": "other-code-normal",
+      "expected": true,
+      "actual_model": true,
+      "length": 7552
+    },
+    {
+      "case": "sheet-normal",
+      "expected": true,
+      "actual_model": true,
+      "length": 7547
+    },
+    {
+      "case": "bad-path-0-../escape.xml",
+      "expected": false,
+      "actual_model": false,
+      "length": 7658
+    },
+    {
+      "case": "bad-path-1-xl/../escape.xml",
+      "expected": false,
+      "actual_model": false,
+      "length": 7664
+    },
+    {
+      "case": "bad-path-2-/escape.xml",
+      "expected": false,
+      "actual_model": false,
+      "length": 7654
+    },
+    {
+      "case": "bad-path-3-xl\\escape.xml",
+      "expected": false,
+      "actual_model": false,
+      "length": 7658
+    },
+    {
+      "case": "bad-path-4-xl//escape.xml",
+      "expected": false,
+      "actual_model": false,
+      "length": 7660
+    },
+    {
+      "case": "bad-path-5-xl/./escape.xml",
+      "expected": false,
+      "actual_model": false,
+      "length": 7662
+    },
+    {
+      "case": "bad-path-6-xl/%2e%2e/evil.xml",
+      "expected": false,
+      "actual_model": false,
+      "length": 7668
+    },
+    {
+      "case": "bad-path-7-xl/A%2fb.xml",
+      "expected": false,
+      "actual_model": false,
+      "length": 7656
+    },
+    {
+      "case": "bad-path-8-xl/workbook.xml",
+      "expected": false,
+      "actual_model": false,
+      "length": 7662
+    },
+    {
+      "case": "bad-path-9-XL/WORKBOOK.XML",
+      "expected": false,
+      "actual_model": false,
+      "length": 7662
+    },
+    {
+      "case": "bad-path-10-xl/vbaProject.bin",
+      "expected": false,
+      "actual_model": false,
+      "length": 7666
+    },
+    {
+      "case": "bad-path-11-xl/macro.xml",
+      "expected": false,
+      "actual_model": false,
+      "length": 7656
+    },
+    {
+      "case": "bad-path-12-xl/activeX/a.xml",
+      "expected": false,
+      "actual_model": false,
+      "length": 7664
+    },
+    {
+      "case": "bad-path-13-xl/embeddings/object.xml",
+      "expected": false,
+      "actual_model": false,
+      "length": 7680
+    },
+    {
+      "case": "bad-path-14-xl/externalLinks/link.xml",
+      "expected": false,
+      "actual_model": false,
+      "length": 7682
+    },
+    {
+      "case": "bad-path-15-customUI/customUI.xml",
+      "expected": false,
+      "actual_model": false,
+      "length": 7674
+    },
+    {
+      "case": "bad-path-16-xl/part.xml?x=1",
+      "expected": false,
+      "actual_model": false,
+      "length": 7662
+    },
+    {
+      "case": "bad-path-17-xl/part.xml#x",
+      "expected": false,
+      "actual_model": false,
+      "length": 7658
+    },
+    {
+      "case": "bad-path-18-xl/new:part.xml",
+      "expected": false,
+      "actual_model": false,
+      "length": 7662
+    },
+    {
+      "case": "bad-relation-0",
+      "expected": false,
+      "actual_model": false,
+      "length": 7871
+    },
+    {
+      "case": "bad-relation-1",
+      "expected": false,
+      "actual_model": false,
+      "length": 7862
+    },
+    {
+      "case": "bad-relation-2",
+      "expected": false,
+      "actual_model": false,
+      "length": 7855
+    },
+    {
+      "case": "bad-relation-3",
+      "expected": false,
+      "actual_model": false,
+      "length": 7849
+    },
+    {
+      "case": "bad-relation-4",
+      "expected": false,
+      "actual_model": false,
+      "length": 7858
+    },
+    {
+      "case": "bad-relation-5",
+      "expected": false,
+      "actual_model": false,
+      "length": 7863
+    },
+    {
+      "case": "bad-relation-6",
+      "expected": false,
+      "actual_model": false,
+      "length": 7859
+    },
+    {
+      "case": "bad-relation-7",
+      "expected": false,
+      "actual_model": false,
+      "length": 7847
+    },
+    {
+      "case": "bad-relation-8",
+      "expected": false,
+      "actual_model": false,
+      "length": 7850
+    },
+    {
+      "case": "bad-relation-9",
+      "expected": false,
+      "actual_model": false,
+      "length": 7849
+    },
+    {
+      "case": "bad-relation-10",
+      "expected": false,
+      "actual_model": false,
+      "length": 7850
+    },
+    {
+      "case": "bad-macro-ctype",
+      "expected": false,
+      "actual_model": false,
+      "length": 7560
+    },
+    {
+      "case": "bad-dtd-utf8",
+      "expected": false,
+      "actual_model": false,
+      "length": 7686
+    },
+    {
+      "case": "bad-dtd-utf16",
+      "expected": false,
+      "actual_model": false,
+      "length": 7711
+    },
+    {
+      "case": "bad-defective-xml",
+      "expected": false,
+      "actual_model": false,
+      "length": 7649
+    },
+    {
+      "case": "bad-truncated-zip",
+      "expected": false,
+      "actual_model": false,
+      "length": 7517
+    }
+  ],
+  "fixture_observations": {
+    "normal": [
+      "D4057706A1E6DC5D919A0DF8B7F5F9FC83C93020D12C201C5962599B1919CD23",
+      4,
+      2
+    ],
+    "other-code": [
+      "4D43C09EE22F254F6B945EA657874E52A6CA4F54C0D17C0FEF68C5795BF76AAC",
+      4,
+      2
+    ],
+    "row-order": [
+      "1DBC6005F8EABA9D5928F4A362973EEE333B1AB4B5DDC752EE63CBDA0CA28127",
+      4,
+      2
+    ],
+    "sheet-order": [
+      "D4057706A1E6DC5D919A0DF8B7F5F9FC83C93020D12C201C5962599B1919CD23",
+      4,
+      3
+    ],
+    "sheet-count": [
+      "D4057706A1E6DC5D919A0DF8B7F5F9FC83C93020D12C201C5962599B1919CD23",
+      5,
+      2
+    ]
+  },
+  "authority": "NONE",
+  "external_authenticity": "HOLD"
+}
