@@ -164,6 +164,7 @@ try
     }
     var requestReference= RequestReference.Read(packPath);
     Check(requestReference.SourcePaths.SetEquals(["sources/0001.xlsx"]),"local request source verified");
+    RequestReferenceChecks.Run(Check);
     Check(LedgerReader.Read(exchangePath,requestReference).Issues.Count>0,"wrong request id rejected");
     using(var book=LedgerExchange.Template(requestReference.Id))
     {
