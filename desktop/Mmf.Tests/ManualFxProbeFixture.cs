@@ -4,6 +4,17 @@ using Mmf.Core;
 
 internal static class ManualFxProbeFixture
 {
+    // Deterministic synthetic caller list: a second serialization sees B.
+    // No real original/document or concurrent workstation mutation is used.
+    sealed class RecaptureList<T>(IReadOnlyList<T> first,IReadOnlyList<T> second):IReadOnlyList<T>
+    {
+        int enumerations;
+        public int Count=>first.Count;
+        public int Enumerations=>enumerations;
+        public T this[int index]=> (enumerations>1?second:first)[index];
+        public IEnumerator<T> GetEnumerator()=> (++enumerations==1?first:second).GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()=>GetEnumerator();
+    }
     // Use only generated, disposable files and the established synthetic USD/MMF proof fixture.
     public static void Run(NativePreview original,ManualTransferEvidence evidence,Action<bool,string> check)
     {
@@ -73,6 +84,36 @@ internal static class ManualFxProbeFixture
                     "FX disposed edit lease cannot commit or change pinned history");
                 var noPin=store.InspectFxReviewForEdit(owner,code,original,true,null,out var noData,out var noLease);
                 check(noPin.Status==FxReviewProbeStatus.ValidActive&&noData==null&&noLease==null,"FX discovery alone cannot retrieve rows or an edit lease");
+                // An empty scoped DB has no prior ledger hash to catch a
+                // second capture. An expected receipt for B must never be
+                // accepted by a lease pinned to A.
+                var captureDir=Directory.CreateDirectory(Path.Combine(tmp.FullName,"capture"));
+                var capturePath=Path.Combine(captureDir.FullName,"fixture.sqlite");
+                var captureStore=new WorkStore(capturePath);_=captureStore.List();
+                var altered=original with {Securities=original.Securities.Select((security,i)=>
+                    i==0?security with {Sheet=security.Sheet+"-synthetic-B"}:security).ToArray()};
+                var create=new FxReviewRequest(Guid.NewGuid(),Guid.NewGuid(),FxReviewCursor.Empty,FxReviewChange.Register,evidence,"synthetic single capture");
+                var expectedA=WorkStore.PreviewFxReviewCursor(owner,code,original,create,true);
+                var expectedB=WorkStore.PreviewFxReviewCursor(owner,code,altered,create,true);
+                var verifyList=new RecaptureList<NativeSecurity>(original.Securities,altered.Securities);
+                var verifyOriginal=original with {Securities=verifyList};
+                check(expectedA!=expectedB&&WorkStore.PreviewFxReviewCursor(owner,code,verifyOriginal,create,true)==expectedA&&
+                    WorkStore.PreviewFxReviewCursor(owner,code,verifyOriginal,create,true)==expectedB,
+                    "FX synthetic list yields A then B on two real serializer calls");
+                var captureProbe=captureStore.InspectFxReviewForEdit(owner,code,original,true,null,out _,out var capture);
+                using(capture){
+                    check(captureProbe.Status==FxReviewProbeStatus.MissingScope&&capture!=null,"FX empty scope pinned to A");
+                    var changing=new RecaptureList<NativeSecurity>(original.Securities,altered.Securities);
+                    string unchanged=D(capturePath);
+                    var result=captureStore.AppendPinnedFxReview(capture,owner,code,original with {Securities=changing},create,expectedB,true,true);
+                    check(result.RejectedBeforeCommit&&result.Receipt==null&&changing.Enumerations==1&&D(capturePath)==unchanged,
+                        "FX pinned append captures once and rejects B receipt before DB mutation");
+                    check(captureStore.ProbeFxReview(owner,code,original,true).Status==FxReviewProbeStatus.MissingScope,
+                        "FX mismatched recapture left no scoped review journal");
+                    var correct=captureStore.AppendPinnedFxReview(capture,owner,code,original,create,expectedA,true,true);
+                    check(!correct.RejectedBeforeCommit&&correct.Receipt?.Operation==expectedA,"FX matching capture/receipt still commits");
+                }
+                captureDir.Delete(recursive:true);
             }
             check(Blank(store.ProbeFxReview("wrong owner",code,original,true,added.Current),FxReviewProbeStatus.Invalid),
                 "FX probe known receipt for another owner discloses no count/head");

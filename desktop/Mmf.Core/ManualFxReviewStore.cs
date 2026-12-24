@@ -306,7 +306,8 @@ public sealed partial class WorkStore
     public FxReviewReceipt AppendFxReview(string owner,string code,NativePreview original,FxReviewRequest request,bool originalChecked,bool noOtherUnexplainedMovement,FxReviewCursor? expectedOperation)
     {
         bool commitEntered=false;
-        return AppendFxCore(owner,code,original,request,originalChecked,noOtherUnexplainedMovement,expectedOperation,ref commitEntered);
+        var hash=FxLedger(owner,code,original,originalChecked&&noOtherUnexplainedMovement,out var copy);
+        return AppendFxCore(owner,code,hash,copy,request,expectedOperation,ref commitEntered);
     }
     // Only product validation failures known to precede COMMIT are classified
     // as definite rejection. Provider/IO/commit/reopen ambiguity propagates.
@@ -318,18 +319,22 @@ public sealed partial class WorkStore
             FxNeed(lease!=null&&request!=null,"固定した操作対象と一致しません。");
             lock(lease!.SyncRoot)
             {
-                var fingerprint=FxLedger(owner,code,original,sourceChecked&&noOtherMovement,out _);
+                // Pin the same immutable capture used for both verification
+                // and replay. The caller's IReadOnlyList backing storage may
+                // change between serializations even within the lease monitor.
+                var fingerprint=FxLedger(owner,code,original,sourceChecked&&noOtherMovement,out var copy);
                 FxNeed(lease.Open&&ReferenceEquals(lease.Store,this)&&lease.Owner==owner&&lease.Code==code&&
                     lease.Source==fingerprint&&lease.Previous==request!.Previous&&expectedOperation!=null,"固定した操作対象と一致しません。");
-                return new(false,AppendFxCore(owner,code,original,request!,sourceChecked,noOtherMovement,expectedOperation,ref entered));
+                return new(false,AppendFxCore(owner,code,fingerprint,copy,request!,expectedOperation,ref entered));
             }
         }
         catch(InvalidDataException) when(!entered){return new(true,null);}
     }
-    FxReviewReceipt AppendFxCore(string owner,string code,NativePreview original,FxReviewRequest request,
-        bool originalChecked,bool noOtherUnexplainedMovement,FxReviewCursor? expectedOperation,ref bool commitEntered)
+    FxReviewReceipt AppendFxCore(string owner,string code,string hash,NativePreview copy,FxReviewRequest request,
+        FxReviewCursor? expectedOperation,ref bool commitEntered)
     {
-        var hash=FxLedger(owner,code,original,originalChecked&&noOtherUnexplainedMovement,out var copy);
+        // Both hash and replay data come from the single FxLedger capture in
+        // the corresponding public entry point, never the caller's live list.
         FxNeed(request!=null&&request.Previous!=null,"操作内容と既知の末尾履歴が必要です。");
         var bytes=FxEncode(new FxFrame(1,owner,code,hash,request!));FxNeed(bytes.Length<=FxMaxBody,"移管の根拠情報が上限を超えています。");
         var digest=FxHash(bytes);var op=request!.OperationId.ToString("D");
