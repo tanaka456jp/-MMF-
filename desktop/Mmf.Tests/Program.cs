@@ -1801,12 +1801,19 @@ try
     Check(WorkStore.UniqueCustomerUnitChoices([usdChoice,usdChoice with {Choice=usdChoice.Choice with {Reference=new(Guid.NewGuid(),SpecialHistoryKind.Ordinary),Ready=false}}],uniqueDay).Length==0,"customer units bulk selection refuses alternate incomplete history");
     Check(WorkStore.UniqueCustomerUnitChoices([usdChoice,usdChoice with {Choice=usdChoice.Choice with {Key=new("Renamed security","USD"),AsOf=null}}],uniqueDay).Length==0,"customer units bulk selection refuses duplicate native code");
     var nativeEvidence=restoredE2e.Preview.NativeEvidence!;
-    var auditSource=new NativePreview([],[],[
-        new(uniqueDay,"A","Synthetic A",10,"10","","","",""),
-        new(uniqueDay,"UNSELECTED","Synthetic unselected",1,"1","","","",""),
-        new(uniqueDay,"ZERO","Synthetic zero",0,"0","","","",""),
-        new(uniqueDay.AddDays(-1),"OTHERDAY","Synthetic other date",2,"2","","","","")
-    ]){CheckComplete=true};
+    var auditPrior=uniqueDay.AddDays(-1);
+    var auditRawName=nativeEvidence.Source.Securities.Single(s=>s.Code=="A").Name;
+    var auditSource=new NativePreview([
+        new("A",auditRawName,"A",0,10,10),
+        new("UNSELECTED","Synthetic unselected","U",0,1,1),
+        new("ZERO","Synthetic zero","Z",0,0,0)
+    ],[],[
+        new(uniqueDay,"A",auditRawName,10,"10","","","synthetic.pdf","2"),
+        new(uniqueDay,"UNSELECTED","Synthetic unselected",1,"1","","","synthetic.pdf","2"),
+        new(uniqueDay,"ZERO","Synthetic zero",0,"0","","","synthetic.pdf","2"),
+        new(auditPrior,"A",auditRawName,10,"10","","","synthetic.pdf","1"),
+        new(auditPrior,"UNSELECTED","Synthetic unselected",1,"1","","","synthetic.pdf","1")
+    ]){CheckComplete=true,Checks=[new(uniqueDay,"A",10,0,10,10,0,10),new(uniqueDay,"UNSELECTED",1,0,1,1,0,1)]};
     var auditSelected=usdChoice with {Quantity=5};
     var coverage=WorkStore.AuditCustomerUnitInventory([auditSource],uniqueDay,[auditSelected]);
     Check(coverage.Length==2&&coverage.Single(x=>x.Code=="A").Status=="選択済・全口座数量範囲内"&&coverage.Single(x=>x.Code=="UNSELECTED").Status.StartsWith("未照合"),"customer inventory reveals omitted original holdings and excludes zero/other dates");
@@ -1818,6 +1825,18 @@ try
     Check(WorkStore.AuditCustomerUnitInventory([auditSource],uniqueDay,[auditSelected with {Choice=auditSelected.Choice with {Code=""}}]).Single(x=>x.Code=="").TotalQuantity==null,"customer inventory refuses name-only matching");
     Check(WorkStore.AuditCustomerUnitInventory([],uniqueDay,[auditSelected]).Single().Status=="同一基準日の原本残高なし・別途確認","customer inventory reveals positive selection without original sources");
     Check(WorkStore.AuditCustomerUnitInventory([auditSource],uniqueDay,[auditSelected with {Choice=auditSelected.Choice with {Code="OTHERDAY"}}]).Single(x=>x.Code=="OTHERDAY").TotalQuantity==null,"customer inventory refuses cross-date matching");
+    CustomerUnitInventoryRow InventoryA(NativePreview source,CustomerUnitRow selected)
+        =>WorkStore.AuditCustomerUnitInventory([source],uniqueDay,[selected]).Single(x=>x.Code=="A");
+    var missingAuditA=auditSource with {Checks=auditSource.Checks.Where(x=>x.Code!="A").ToArray()};
+    Check(InventoryA(missingAuditA,auditSelected).Status=="原本残高・照合要確認","inventory source flag and other-code check cannot replace selected code chain");
+    Check(InventoryA(auditSource with {Checks=[]},auditSelected).Status=="原本残高・照合要確認","inventory refuses vacuous checked source");
+    Check(InventoryA(auditSource with {Checks=[..auditSource.Checks,auditSource.Checks[0]]},auditSelected).Status=="原本残高・照合要確認","inventory duplicate code/date check held");
+    Check(InventoryA(auditSource with {Holdings=[..auditSource.Holdings,auditSource.Holdings[0]]},auditSelected).Status=="原本残高・照合要確認","inventory duplicate code/date holding held");
+    Check(InventoryA(auditSource with {Checks=[auditSource.Checks[0] with {Prior=11,Closing=11,ReportedPrior=11,ReportedClosing=11},auditSource.Checks[1]]},auditSelected).Status=="原本残高・照合要確認","inventory refuses internally matching check that contradicts original holdings");
+    Check(InventoryA(auditSource,auditSelected with {Choice=auditSelected.Choice with {Key=new("Different synthetic name",auditSelected.Currency)}}).Status=="選択履歴・銘柄名要確認","inventory does not accept selected code with different name");
+    Check(InventoryA(auditSource with {Holdings=auditSource.Holdings.Select(h=>h.Code=="A"?h with {Name="Historical synthetic title"}:h).ToArray()},auditSelected).Status=="選択済・全口座数量範囲内","inventory uses exact indexed calculation identity rather than historical display name");
+    Check(InventoryA(auditSource with {Securities=auditSource.Securities.Select(x=>x.Code=="A"?x with {Name="Different indexed security"}:x).ToArray()},auditSelected).Status=="選択履歴・銘柄名要確認","inventory mismatched indexed calculation identity held");
+    Check(WorkStore.AuditCustomerUnitInventory([missingAuditA],uniqueDay,[auditSelected]).Single(x=>x.Code=="UNSELECTED").Status.StartsWith("未照合"),"inventory missing one code check does not discard intact sibling source");
     Check(storeE2e.CustomerGeneralUnitInventory("synthetic-e2e",uniqueDay,[usdChoice]).Any(x=>x.Code=="A"),"customer inventory loads saved original source");
     var partialCoverageBook=storeE2e.BuildCustomerGeneralUnitReport("synthetic-e2e",uniqueDay,[usdChoice.Choice]);
     Check(partialCoverageBook.Pages.All(x=>x.Scope.Contains("対象2件・範囲確認1件・要確認1件")&&x.Scope.Contains("全保有銘柄")),"partial general units report persists unresolved holding count");

@@ -22,23 +22,92 @@ public sealed partial class WorkStore
                 :Load(x.Id,customer).Preview.NativeEvidence?.Source).OfType<NativePreview>();
         return AuditCustomerUnitInventory(sources,asOf,verified);
     }
+    // Independently bind a displayed all-account quantity to the actual
+    // per-code source holdings, trades and reconciliation rows. CheckComplete
+    // is a reported source flag, not a substitute for the quantity chain.
+    static bool InventoryChain(NativeSecurity[] securities,NativeTrade[] trades,NativeHolding[] holdings,NativeCheck[] checks,DateOnly[] dates)
+    {
+        try
+        {
+            if(securities.Length!=1||dates.Length is <2 or >400||
+                securities[0].TradeCount!=trades.Length||
+                holdings.Select(x=>x.Date).Distinct().Count()!=holdings.Length||
+                holdings.Any(x=>x.Quantity<0)||
+                checks.Select(x=>x.Date).Distinct().Count()!=checks.Length||
+                checks.Any(x=>!x.Matches||!dates.Skip(1).Contains(x.Date)))
+                return false;
+            var source=securities[0];
+            var quantities=holdings.ToDictionary(x=>x.Date,x=>x.Quantity);
+            var byDate=checks.ToDictionary(x=>x.Date);
+            var deltas=new Dictionary<DateOnly,decimal>();
+            foreach(var t in trades)
+            {
+                if(t.SettlementDate is not DateOnly day||day<=dates[0]||day>dates[^1]||
+                    t.Buy is <0||t.Sell is <0||(t.Buy==null&&t.Sell==null))return false;
+                int i=Array.BinarySearch(dates,day);
+                if(i<0)i=~i;
+                var key=dates[i];
+                deltas[key]=deltas.GetValueOrDefault(key)+(t.Buy??0)-(t.Sell??0);
+            }
+            decimal prior=quantities.GetValueOrDefault(dates[0]);
+            if(source.Opening!=prior)return false;
+            foreach(var day in dates.Skip(1))
+            {
+                var closing=quantities.GetValueOrDefault(day);
+                var delta=deltas.GetValueOrDefault(day);
+                if(prior+delta!=closing)return false;
+                if(byDate.TryGetValue(day,out var c))
+                {
+                    if(c.Prior!=prior||c.Delta!=delta||c.Closing!=closing)return false;
+                }
+                else if(prior!=0||closing!=0||deltas.ContainsKey(day))return false;
+                prior=closing;
+            }
+            return source.Closing==prior;
+        }
+        catch(OverflowException){return false;}
+    }
+    static IEnumerable<(NativeHolding Holding,bool Checked,string? IdentityName)> InventoryObservations(NativePreview p,DateOnly asOf)
+    {
+        bool valid;
+        try{valid=p.CheckComplete&&p.CheckIssues.Count==0&&p.Checks.Count!=0&&p.Checks.All(c=>c.Matches);}
+        catch(OverflowException){valid=false;}
+        var dates=p.Holdings.Select(h=>h.Date).Distinct().Order().ToArray();
+        var securities=p.Securities.ToLookup(s=>s.Code,StringComparer.Ordinal);
+        var trades=p.Rows.ToLookup(t=>t.Code,StringComparer.Ordinal);
+        var holdings=p.Holdings.ToLookup(h=>h.Code,StringComparer.Ordinal);
+        var checks=p.Checks.ToLookup(c=>c.Code,StringComparer.Ordinal);
+        foreach(var group in p.Holdings.Where(h=>h.Date==asOf).GroupBy(h=>h.Code,StringComparer.Ordinal))
+        {
+            var code=group.Key;
+            var indexed=securities[code].ToArray();
+            bool ok=valid&&InventoryChain(indexed,trades[code].ToArray(),
+                holdings[code].ToArray(),checks[code].ToArray(),dates);
+            // NativeCalculation and Internal/ExternalHistory use index final
+            // name plus [code] for SecurityKey. A historical holding name is
+            // raw display text, not that compound calculation identity.
+            string? identity=indexed.Length==1?indexed[0].Name+" ["+code+"]":null;
+            foreach(var holding in group)yield return (holding,ok,identity);
+        }
+    }
     public static CustomerUnitInventoryRow[] AuditCustomerUnitInventory(IEnumerable<NativePreview> sources,DateOnly asOf,IEnumerable<CustomerUnitRow> verified)
     {
         var readyRows=verified.Where(x=>x.AsOf==asOf&&x.Choice.Ready).ToArray();
         var selected=readyRows.Where(x=>!string.IsNullOrEmpty(x.Choice.Code)).ToArray();
-        var holdings=sources.SelectMany(p=>p.Holdings.Where(h=>h.Date==asOf)
-            .Select(h=>(Holding:h,Checked:p.CheckComplete&&p.CheckIssues.Count==0&&p.Checks.All(c=>c.Matches)))).ToArray();
+        var holdings=sources.SelectMany(p=>InventoryObservations(p,asOf)).ToArray();
         var inventory=holdings.GroupBy(x=>x.Holding.Code,StringComparer.Ordinal)
             .Where(g=>g.Any(x=>x.Holding.Quantity!=0)||selected.Any(x=>x.Choice.Code==g.Key&&x.Quantity!=0))
             .OrderBy(g=>g.Key,StringComparer.Ordinal).Select(g=>{
                 var quantities=g.Select(x=>x.Holding.Quantity).Distinct().ToArray();
                 var names=g.Select(x=>x.Holding.Name).Distinct(StringComparer.Ordinal).ToArray();
+                var identities=g.Select(x=>x.IdentityName).Distinct(StringComparer.Ordinal).ToArray();
                 var rows=selected.Where(x=>x.Choice.Code==g.Key).ToArray();
                 decimal? total=quantities.Length==1?quantities[0]:null;
                 string status;
-                if(total==null||names.Length!=1||total<0||g.Any(x=>!x.Checked))status="原本残高・照合要確認";
+                if(total==null||names.Length!=1||identities.Length!=1||identities[0]==null||total<0||g.Any(x=>!x.Checked))status="原本残高・照合要確認";
                 else if(rows.Length==0)status="未照合（未計算・未選択を含む）";
                 else if(rows.Length!=1||rows[0].Quantity<0||rows[0].Quantity>total)status="選択履歴・数量要確認";
+                else if(!string.Equals(rows[0].Security,identities[0],StringComparison.Ordinal))status="選択履歴・銘柄名要確認";
                 else status=rows[0].Quantity==0?"一般口座数量ゼロ・選択済":"選択済・全口座数量範囲内";
                 return new CustomerUnitInventoryRow(g.Key,names[0],total,status);
             }).ToList();
