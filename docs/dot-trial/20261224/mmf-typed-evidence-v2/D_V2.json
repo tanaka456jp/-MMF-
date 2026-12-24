@@ -1,0 +1,42 @@
+{
+  "review": "REVIEWED_LIMITED_DETACHED_TYPED_V2",
+  "fixed_parent": "b752869910dee69a2116cd07750fb626fc1dcaef",
+  "patch_sha256": "772db471e1faf5cf5667fa6c9e0035a2d49247800c2cd2c8425a1d847f8f8fef",
+  "pins": {
+    "Mmf.Core/CustomerGeneralUnits.cs": "31f6955ea19abf6eb04149a0f462cb8c3635eaa7",
+    "Mmf.Core/FxTypedEvidenceManifest.cs": "e664b110d58d70e20a4dba687015cb9d08b34407",
+    "Mmf.Tests/FxTypedEvidenceManifestFixture.cs": "5dd7e3267dab251072e06e4b5438674b804bcda9",
+    "Mmf.Tests/FxMixedProductPeriodTests.cs": "63d0b40a17aa0775f7cc576a5a6337035a82c537"
+  },
+  "counts": {
+    "raw_docs_cases": 6480,
+    "raw_docs_hold": 6475,
+    "raw_docs_pass": 5,
+    "coord_cases": 1944,
+    "coord_hold": 1828,
+    "coord_pass": 116,
+    "literal_page_cases": 11,
+    "active_cases": 405,
+    "active_hold": 401,
+    "active_pass": 4,
+    "full_chain_normal": 260,
+    "full_chain_reject": 780,
+    "selected_chain_changed_reject": 1008,
+    "target_missing_check_reject": 258,
+    "mapping_pin_cases": 512,
+    "mapping_pin_preserved": 1,
+    "always_authority_none": 512,
+    "mapping_pin_reject": 511
+  },
+  "v1_counterexamples": {
+    "missing_selected_quantity_chain": "V2 shared InventoryChain plus all known check codes",
+    "self_matching_wrong_quantity": "V2 recomputes every code from actual rows and holdings, rejects internally matched but inconsistent check",
+    "label_document_swap": "V2 unchanged independently retained pin rejects swapping binding IDs, re-pinning changed evidence cannot authenticate anything"
+  },
+  "limitations": [
+    "Python source contract model only; .NET/Windows/C# NOT_RUN",
+    "No CLR serializer portability/canonical byte guarantee across versions",
+    "No raw PDF/XLSX parse, complete document lineage, authenticity, independent receipt acquisition or physical-source independence proof",
+    "Product connection NOT_WIRED; HOLD_EXTERNAL_AUTHENTICITY / NONE always"
+  ]
+}

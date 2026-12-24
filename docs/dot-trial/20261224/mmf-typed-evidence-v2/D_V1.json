@@ -1,0 +1,32 @@
+{
+  "review": "HOLD_STRUCTURAL_CHAIN_AND_UNPINNED_MAPPING_OR_LIMIT_SCOPE",
+  "patch_sha256": "6f8660bca5804025a5016663348a742fbf21e47238d60d912ee57a0d6fdead5e",
+  "pins": {
+    "Mmf.Core/FxTypedEvidenceManifest.cs": "5b291c02c01e9c6517af7553f6b863edb1fc8941",
+    "Mmf.Tests/FxTypedEvidenceManifestFixture.cs": "8cac5c6de0753220e0da423663f00f405588a349",
+    "Mmf.Tests/FxMixedProductPeriodTests.cs": "63d0b40a17aa0775f7cc576a5a6337035a82c537"
+  },
+  "counts": {
+    "raw_docs_cases": 6480,
+    "raw_docs_hold": 6475,
+    "raw_docs_pass": 5,
+    "coord_cases": 1944,
+    "coord_hold": 1828,
+    "coord_pass": 116,
+    "literal_page_cases": 11,
+    "active_cases": 405,
+    "active_hold": 401,
+    "active_pass": 4
+  },
+  "counterexamples": {
+    "missing_selected_quantity_chain": "Remove all SYN quantity checks, preserve matching OTHER; recompute declared full projection pin. Freeze accepts; participant proof slots still supplied.",
+    "wrong_selected_quantity_chain": "SYN holdings1/2/trades+1 vs check51+1=52 internally matching; Freeze accepts if pin matches declaration.",
+    "label_document_swap": "Two distinct valid byte-pinned artifacts and two declared labels A/B each on page1, swapping original IDs across all respective bindings passes raw-site map uniqueness and usage; original declaration and independent receipt UUID lack assignment content pin.",
+    "serializer_domain": "Default JsonSerializer order/serialization semantics; no portable canonical byte format guaranteed across .NET versions. Treat as same-runtime structural projection only."
+  },
+  "limitations": [
+    "Source-bound Python only; .NET/Windows NOT_RUN",
+    "No actual documents or external authentication; product connection NOT_WIRED",
+    "HOLD_EXTERNAL_AUTHENTICITY / NONE always preserved"
+  ]
+}
