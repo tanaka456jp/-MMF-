@@ -389,6 +389,24 @@ Reject(()=>NativeCalculation.PrepareHolding(initialZeroNative with {Checks=[]},"
 Reject(()=>Scope.Select(initialHoldingPreview,initialZeroStart.AddDays(2),initialZeroEnd,[initialHoldingKey]),"initial zero-trade period cannot be projected");
 Reject(()=>NativeCalculation.Verify(initialHoldingPreview with {NativeEvidence=initialHoldingPreview.NativeEvidence! with {StandaloneNoTrade=false}}),"initial zero-trade replay rejects modified mode");
 var candidate=NativeCalculation.Prepare(candidatePreview,["X"],true);
+var midOrdinary=new DateOnly(2025,1,31);
+var midHold=candidateHoldings[0] with {Date=midOrdinary,Quantity=10};
+var midGood=candidatePreview with {Holdings=[..candidateHoldings,midHold],Checks=[
+    new(midOrdinary,"X",0,10,10,0,10,10),new(nativeEnd,"X",10,-4,6,10,-4,6),candidatePreview.Checks[1]]};
+var midPreview=NativeCalculation.Prepare(midGood,["X"],true);
+NativeCalculation.Verify(midPreview);
+NativeCalculation.Verify(initialHoldingPreview);
+var midWrong=midGood with {Holdings=[..candidateHoldings,midHold with {Quantity=11}]};
+var ambiguousRow=midGood with {Rows=[candidateRows[0],candidateRows[1],candidateRows[2] with {Row=candidateRows[0].Row}]};
+foreach(var bad in new[]{midWrong,ambiguousRow,midGood with {Checks=[midGood.Checks[1],midGood.Checks[2]]},
+    midGood with {Checks=[..midGood.Checks,midGood.Checks[0]]},
+    midGood with {Checks=[midGood.Checks[0] with {Code="Y"},midGood.Checks[1],midGood.Checks[2]]}})
+{
+    Check(!NativeCalculation.Assess(bad).Single(x=>x.Code=="X").Eligible,"ordinary invalid chain not offered");
+    Reject(()=>NativeCalculation.Prepare(bad,["X"],true),"ordinary selected custody chain must match");
+    Reject(()=>NativeCalculation.Verify(midPreview with {NativeEvidence=midPreview.NativeEvidence! with {Source=bad}}),"ordinary replay refuses altered raw chain");
+}
+
 var candidateKey=new SecurityKey("Synthetic fund [X]","JPY");
 var candidateSelection=Scope.Select(candidate,new(2025,1,6),new(2025,2,3),[candidateKey]);
 var candidateOpening=new Dictionary<AccountKey,Opening>{{new(candidateKey,Account.General),new(0,0,0)},{new(candidateKey,Account.Specific),new(0,0,0)}};
@@ -1867,12 +1885,19 @@ try
     }
     var alteredChecks=nativeEvidence.Source.Checks.Select(x=>x.Code=="A"?x with {Prior=x.Prior+1,Closing=x.Closing+1,ReportedPrior=x.ReportedPrior+1,ReportedClosing=x.ReportedClosing+1}:x).ToArray();
     var changedNative=nativeEvidence.Source with {Checks=alteredChecks};
-    var changedPreview=NativeCalculation.Prepare(changedNative,["A","B"],true);
-    var changedWork=WorkSnapshot.Capture("synthetic-unit-checkpoint",changedPreview,Scope.Select(changedPreview,selectedE2e.Start,selectedE2e.End,selectedE2e.Keys),openE2e,quotesE2e,overridesE2e)
-        .WithBasis(aGeneral.Key,new(BasisProfile.GeneralMmf,100,2),true);
-    storeE2e.Save(changedWork);
-    var changedUnits=storeE2e.CustomerGeneralUnitOptions("synthetic-unit-checkpoint");
-    Check(changedUnits.Single(x=>x.Currency=="USD").AsOf==null&&!changedUnits.Single(x=>x.Currency=="USD").Choice.Ready,"customer units independently reject self-consistent but incorrect native checkpoint");
+    // Keep the downstream predicate tested, even though Prepare now rejects these
+    // fixtures earlier. No production bypass flag and no corrupt record is saved.
+    void InvalidUnitSource(NativePreview source,string label)
+    {
+        Reject(()=>NativeCalculation.Prepare(source,["A","B"],true),label+": intake");
+        var forged=restoredE2e with {Preview=prepared with {NativeEvidence=nativeEvidence with {Source=source}}};
+        Reject(()=>NativeCalculation.Verify(forged.Preview),label+": replay");
+        var predicate=typeof(WorkStore).GetMethod("NativeUnitCheckpoint",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)
+            ?? throw new Exception("missing independent unit-checkpoint predicate");
+        var id=nativeEvidence.Identities.Single(x=>x.Code=="A");
+        Check(predicate.Invoke(null,[forged,aGeneral,id,uniqueDay]) is false,label+": independent downstream raw unit checkpoint");
+    }
+    InvalidUnitSource(changedNative,"customer units reject contradictory reported chain");
     // A real native layout may omit a security's check before its first trade,
     // but it must never omit a check in any period with holdings or trade activity.
     var unitSource=nativeEvidence.Source;
@@ -1890,13 +1915,13 @@ try
     var sparseUnit=UnitFromSource(sparseUnitSource,"sparse-zero-unit");
     Check(sparseUnit.Choice.Ready&&sparseUnit.AsOf==uniqueDay&&sparseUnit.Unit==usdChoice.Unit,"customer units accept omitted zero-to-zero no-trade checkpoint");
     var activeMarker=unitSource.Holdings.Single(x=>x.Code=="A"&&x.Date==uniqueDay) with {Date=new DateOnly(2025,3,31)};
-    Check(!UnitFromSource(unitSource with {Holdings=[..unitSource.Holdings,activeMarker]},"sparse-active-unit").Choice.Ready,"customer units reject omitted active checkpoint");
+    InvalidUnitSource(unitSource with {Holdings=[..unitSource.Holdings,activeMarker]},"customer units reject omitted active checkpoint");
     var finalHolding=unitSource.Holdings.Single(x=>x.Code=="A"&&x.Date==uniqueDay);
-    Check(!UnitFromSource(unitSource with {Holdings=unitSource.Holdings.Select(x=>x==finalHolding?x with {Quantity=x.Quantity+1}:x).ToArray()},"wrong-unit-holding").Choice.Ready,"customer units reject inconsistent original holding despite matching check chain");
-    Check(!UnitFromSource(unitSource with {Holdings=[..unitSource.Holdings,finalHolding]},"duplicate-unit-holding").Choice.Ready,"customer units reject duplicate holding");
+    InvalidUnitSource(unitSource with {Holdings=unitSource.Holdings.Select(x=>x==finalHolding?x with {Quantity=x.Quantity+1}:x).ToArray()},"customer units reject inconsistent original holding despite matching check chain");
+    InvalidUnitSource(unitSource with {Holdings=[..unitSource.Holdings,finalHolding]},"customer units reject duplicate holding");
     var finalCheck=unitSource.Checks.Single(x=>x.Code=="A");
-    Check(!UnitFromSource(unitSource with {Checks=[..unitSource.Checks,finalCheck]},"duplicate-unit-check").Choice.Ready,"customer units reject duplicate checkpoint");
-    Check(!UnitFromSource(unitSource with {Checks=[..unitSource.Checks,finalCheck with {Date=beforeTradeDay}]},"outside-unit-check").Choice.Ready,"customer units reject checkpoint outside source dates");
+    InvalidUnitSource(unitSource with {Checks=[..unitSource.Checks,finalCheck]},"customer units reject duplicate checkpoint");
+    InvalidUnitSource(unitSource with {Checks=[..unitSource.Checks,finalCheck with {Date=beforeTradeDay}]},"customer units reject checkpoint outside source dates");
 
 
 

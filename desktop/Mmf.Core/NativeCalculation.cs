@@ -114,8 +114,10 @@ public static class NativeCalculation
     }
     static (Trade[] Trades,QuantityReference Reference) ConvertSecurity(NativePreview p,NativeSecurity s)
     {
-        if(!p.CheckComplete || p.CheckIssues.Count>0 || p.Checks.Any(x=>!x.Matches))
-            throw new InvalidDataException("原本数量照合が未完了");
+        try {
+            if(!p.CheckComplete || p.CheckIssues.Count>0 || p.Checks.Any(x=>!x.Matches))
+                throw new InvalidDataException("原本数量照合が未完了");
+        } catch(OverflowException e) { throw new InvalidDataException("原本照合の数量が範囲外です。",e); }
         var rows=p.Rows.Where(t=>t.Code==s.Code).ToArray();
         if(rows.Length==0 || rows.Length!=s.TradeCount)
             throw new InvalidDataException("取引なし・件数不一致");
@@ -123,6 +125,17 @@ public static class NativeCalculation
             throw new InvalidDataException("期首・期末数量が不明");
         var dates=p.Holdings.Select(h=>h.Date).Distinct().Order().ToArray();
         if(dates.Length<2)throw new InvalidDataException("原本の残高期間が不明");
+        // Reader row numbers belong to a single integrated worksheet. A second security
+        // may not claim a selected physical row, even using a different PDF/page label.
+        var selectedRowNumbers=rows.Select(t=>t.Row).ToHashSet();
+        var holdings=p.Holdings.Where(h=>h.Code==s.Code).ToArray();
+        if(string.IsNullOrWhiteSpace(s.Code)||string.IsNullOrWhiteSpace(s.Name)||
+            rows.Any(t=>t.Row<=0||string.IsNullOrWhiteSpace(t.Source)||string.IsNullOrWhiteSpace(t.Page))||
+            selectedRowNumbers.Count!=rows.Length||p.Rows.Any(t=>t.Code!=s.Code&&selectedRowNumbers.Contains(t.Row))||
+            holdings.Any(h=>string.IsNullOrWhiteSpace(h.Source)||string.IsNullOrWhiteSpace(h.Page))||
+            !WorkStore.InventoryChain(p.Securities.Where(x=>x.Code==s.Code).ToArray(),rows,holdings,
+                p.Checks.Where(c=>c.Code==s.Code).ToArray(),dates))
+            throw new InvalidDataException("対象銘柄の原本行、基準日別残高、受渡増減または照合票が一致しません。");
         var currencies=rows.Select(t=>t.Currency).Distinct().ToArray();
         if(currencies.Length!=1)throw new InvalidDataException("同一銘柄の通貨が複数");
         var currency=currencies[0];

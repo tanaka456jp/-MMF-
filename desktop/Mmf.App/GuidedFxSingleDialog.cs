@@ -30,30 +30,42 @@ internal static class GuidedFxSingleDialog
     }
     static DateOnly Date(string s,string label)=>DateOnly.TryParseExact(s,"yyyy-MM-dd",Inv,DateTimeStyles.None,out var d)
         ?d:throw new InputFault(label+"は yyyy-MM-dd で入力してください。");
-    static ManualForeignQuantityUnit Unit(string s)=>s switch {
+    static ManualForeignQuantityUnit Unit(string s,string label)=>s switch {
         "株"=>ManualForeignQuantityUnit.EquityShares,"額面"=>ManualForeignQuantityUnit.BondFaceCurrencyUnits,
-        _=>throw new InputFault("数量単位は「株」又は「額面」を原本どおり指定してください。")};
-    static Guid Id(string s)=>Guid.TryParseExact(s,"D",out var id)&&id!=Guid.Empty?id:throw new InputFault("全件表の有効移管IDを確認してください。");
+        _=>throw new InputFault(label+"は「株」又は「額面」を原本どおり指定してください。")};
+    static Guid Id(string s,string label)=>Guid.TryParseExact(s,"D",out var id)&&id!=Guid.Empty?id:throw new InputFault(label+"を原本で確認してください。");
     // Indexer binding updates on each keystroke, not on focus loss. Empty cells never mean zero.
     public sealed class Entry:IEditableObject,INotifyPropertyChanged
     {
-        readonly string[] values;readonly Action changed;string[]? saved;
+        readonly string[] values;readonly IReadOnlyList<string> captions;readonly Action changed;string[]? saved;
         public event PropertyChangedEventHandler? PropertyChanged;
         public void BeginEdit()=>saved??=(string[])values.Clone();
         public void EndEdit()=>saved=null;
         public void CancelEdit(){if(saved==null)return;Array.Copy(saved,values,values.Length);saved=null;PropertyChanged?.Invoke(this,new PropertyChangedEventArgs("Item[]"));changed();}
         public string Label{get;} public int Row{get;}
         public bool TransferSource=>Label is "移管専用原本" or "移管直前" or "移管直後" or "全件表";
-        internal Entry(string label,int row,int count,Action changed){Label=label;Row=row;values=new string[count];Array.Fill(values,"");this.changed=changed;}
+        internal Entry(string label,int row,IReadOnlyList<string> captions,Action changed){Label=label;Row=row;this.captions=captions;values=new string[captions.Count];Array.Fill(values,"");this.changed=changed;}
         public string this[int i]{get=>values[i];set{if(values[i]==value)return;values[i]=value??"";PropertyChanged?.Invoke(this,new PropertyChangedEventArgs("Item[]"));changed();}}
         // A new original must not inherit a prior edit, even via a later row-Escape.
         internal void DiscardSource(){saved=null;Array.Fill(values,"");PropertyChanged?.Invoke(this,new PropertyChangedEventArgs("Item[]"));}
-        internal string T(int i)=>Required(values[i],Label+"："+(i+1)+"列目");
-        internal decimal N(int i)=>Amount(T(i),Label+"："+(i+1)+"列目");
-        internal DateOnly D(int i)=>Date(T(i),Label+"："+(i+1)+"列目");
-        internal ManualFxReferenceScope Scope(int i)=>new(T(i),T(i+2),T(i+4),T(i+1),Unit(T(i+5)));
+        string Field(int i)=>Label+"："+captions[i];
+        internal string T(int i)=>Required(values[i],Field(i));
+        internal decimal N(int i)=>Amount(T(i),Field(i));
+        internal DateOnly D(int i)=>Date(T(i),Field(i));
+        internal Guid TransferId(int i)=>Id(T(i),Field(i));
+        internal ManualFxReferenceScope Scope(int i)=>new(T(i),T(i+2),T(i+4),T(i+1),Unit(T(i+5),Field(i+5)));
     }
     static readonly string[] Identity=["所有者符号","金融機関符号","銘柄コード","正式銘柄名","通貨","数量単位（株／額面）"];
+    internal readonly record struct DisplayLine(string AccountLabel,string Quantity,string ForeignBasis,string YenBasis,string YenPerSingleUnit)
+    {
+        internal static DisplayLine From(FxMixedPeriodPreview.AccountLine l)=>new(AccountLabel:l.AccountLabel,Quantity:l.Quantity,
+            ForeignBasis:l.ForeignBasis,YenBasis:l.YenBasis,YenPerSingleUnit:l.YenPerSingleUnit);
+    }
+    internal static string FormatAccounts(DisplayLine general,DisplayLine specific)
+    {
+        static string Line(DisplayLine l)=>string.Join(Environment.NewLine,l.AccountLabel,"数量："+l.Quantity,"外貨取得費："+l.ForeignBasis,"円貨取得費："+l.YenBasis,"円貨単価："+l.YenPerSingleUnit);
+        return Line(general)+Environment.NewLine+Line(specific);
+    }
     static string LocalPath(string s)
     {
         var path=Path.GetFullPath(s);var root=Path.GetPathRoot(path);
@@ -127,12 +139,13 @@ internal static class GuidedFxSingleDialog
         Entry[] Table(StackPanel p,string caption,string[] cols,(string label,int row)[] keys)
         {
             p.Children.Add(Text(caption+"（横スクロール可・数値はカンマなし）"));
-            var entries=keys.Select(k=>new Entry(k.label,k.row,cols.Length,Changed)).ToArray();
+            var captions=Array.AsReadOnly(cols);
+            var entries=keys.Select(k=>new Entry(k.label,k.row,captions,Changed)).ToArray();
             var grid=new DataGrid{ItemsSource=entries,AutoGenerateColumns=false,CanUserAddRows=false,CanUserDeleteRows=false,
-                CanUserReorderColumns=false,CanUserSortColumns=false,FrozenColumnCount=0,EnableRowVirtualization=true,
+                CanUserResizeColumns=true,CanUserReorderColumns=false,CanUserSortColumns=false,FrozenColumnCount=0,EnableRowVirtualization=true,
                 MaxHeight=Math.Min(290,SystemParameters.WorkArea.Height/3),HorizontalScrollBarVisibility=ScrollBarVisibility.Auto};
             grid.Columns.Add(new DataGridTextColumn{Header="対象",Binding=new Binding("Label"),IsReadOnly=true,MinWidth=104});
-            for(int i=0;i<cols.Length;i++)grid.Columns.Add(new DataGridTextColumn{Header=cols[i],MinWidth=110,Width=145,EditingElementStyle=editStyle,
+            for(int i=0;i<cols.Length;i++)grid.Columns.Add(new DataGridTextColumn{Header=captions[i],MinWidth=145,Width=DataGridLength.SizeToHeader,EditingElementStyle=editStyle,
                 Binding=new Binding("["+i.ToString(Inv)+"]"){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged}});
             grid.FrozenColumnCount=1;grids.Add(grid);p.Children.Add(grid);return entries;
         }
@@ -228,16 +241,15 @@ internal static class GuidedFxSingleDialog
                     new(s,name,Required(terms.Text,"商品条件資料"),Amount(quote.Text,"価格表示の基準数量"),flags[0].IsChecked==true,second,first),
                     Cut(cuts[0]),Cut(cuts[3]),t,fills.Select(j=>new DocumentedFxFill(j.Row,j.T(6),j.T(7),j.D(8),j.D(9),j.T(10),j.T(11),
                     j.N(12),j.N(13),j.N(14),j.N(15),j.T(16),checkedFills,checkedFills,j.Scope(0),j.T(3))).ToArray(),
-                    [new(Id(inv.T(6)),inv.D(7),inv.N(8),inv.N(9),inv.N(10),inv.T(11),inv.Scope(0),inv.T(3))],
+                    [new(inv.TransferId(6),inv.D(7),inv.N(8),inv.N(9),inv.N(10),inv.T(11),inv.Scope(0),inv.T(3))],
                     flags[0].IsChecked==true,checkedFills,flags[2].IsChecked==true);
                 var missing=FxSingleTransferIntake.MissingOrConflictingInputs(input);
                 if(missing.Count!=0){SetStatus("保留："+string.Join(" ／ ",missing));return;}
                 var tick=version;var captured=transfer;
                 var result=await Task.Run(()=>FxSingleTransferIntake.ReadVerified(new WorkStore(WorkStore.DefaultPath),input));
                 if(closed||version!=tick||!ReferenceEquals(captured,transfer)||flags.Any(f=>f.IsChecked!=true))return;
-                static string Line(FxMixedPeriodPreview.AccountLine l)=>l.AccountLabel+" ｜ 数量 "+l.Quantity+" ｜ 外貨取得費 "+l.ForeignBasis+" ｜ 円貨取得費 "+l.YenBasis+" ｜ 円貨単価 "+l.YenPerSingleUnit;
-                outcome.Text=result.SecurityCode+" "+result.SecurityName+" ／ "+result.Period+Environment.NewLine+result.QuoteConvention+Environment.NewLine+Line(result.General)+Environment.NewLine+Line(result.Specific);
-                SetStatus(result.Status);
+                outcome.Text=result.SecurityCode+" "+result.SecurityName+" ／ "+result.Period+Environment.NewLine+result.QuoteConvention+Environment.NewLine+FormatAccounts(DisplayLine.From(result.General),DisplayLine.From(result.Specific));
+                outcome.ScrollToHome();SetStatus(result.Status);
             }catch(InputFault err){if(!closed)SetStatus("保留："+err.Message);}
             catch(Exception err) when(err is not OutOfMemoryException and not AccessViolationException)
             {if(!closed)SetStatus("保留：資料・入力値・既存の保存履歴を読み取り照合できません。取得費は確定していません。");}

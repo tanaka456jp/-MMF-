@@ -31,6 +31,22 @@ internal static class GuidedFxSingleSmoke
             foreach(var g in grids)foreach(var row in g.Items.OfType<GuidedFxSingleDialog.Entry>())
                 for(int i=0;i<g.Columns.Count-1;i++)Test(row[i]=="","no copied confirmation");
             Test(answer.IsReadOnly&&flags.All(c=>c.IsChecked!=true),"starts empty and unconfirmed");
+            static string Fault(Action read)
+            {try{read();}catch(Exception e){return e.Message;}return "";}
+            foreach(var grid in grids)foreach(var row in grid.Items.OfType<GuidedFxSingleDialog.Entry>())
+                for(int i=0;i<grid.Columns.Count-1;i++)
+                    Test(Fault(()=>row.T(i))==row.Label+"："+grid.Columns[i+1].Header+"を原資料で確認して入力してください。","missing cell names visible row and header");
+            var fill=(GuidedFxSingleDialog.Entry)grids[4].Items[0];
+            var inventory=(GuidedFxSingleDialog.Entry)grids[3].Items[0];
+            const string privateInput="SYNTHETIC-SECRET";
+            for(int i=0;i<6;i++)fill[i]=privateInput;
+            fill[8]=fill[12]=inventory[6]=privateInput;
+            Test(Fault(()=>fill.Scope(0))=="原本行 11：数量単位（株／額面）は「株」又は「額面」を原本どおり指定してください。","unit names correct field, no value");
+            Test(Fault(()=>fill.D(8))=="原本行 11：約定日は yyyy-MM-dd で入力してください。","invalid date names field, no value");
+            Test(Fault(()=>fill.N(12))=="原本行 11：数量はカンマ・指数を含まない半角の非負数で入力してください。","invalid amount names field, no value");
+            Test(Fault(()=>inventory.TransferId(6))=="全件表：全件表の移管IDを原本で確認してください。","inventory ID does not blame receipt or reveal value");
+            for(int i=0;i<6;i++)fill[i]="";
+            fill[8]=fill[12]=inventory[6]="";
             // Select/cancel without accessing documents. An empty selected path fails
             // immediately in Path.GetFullPath; no disk, SQLite or external traffic.
             var firstInputs=Page(0).Children.OfType<TextBox>().ToArray();
@@ -169,8 +185,46 @@ internal static class GuidedFxSingleSmoke
                 Require(tabs.ActualHeight>0&&verify.ActualHeight>0&&verify.IsEnabled&&area.Bottom<=Math.Min(submitBox.Top,closeBox.Top)+tol,
                     "compact navigation");
             }
+            // Scroll to a long header in each grid. Validate WPF's arranged width at the current
+            // display font, not an assumed pixel count based on the number of Japanese characters.
+            static System.Windows.Controls.Primitives.DataGridColumnHeader? HeaderFor(DependencyObject visual,DataGridColumn column)
+            {
+                if(visual is System.Windows.Controls.Primitives.DataGridColumnHeader header&&header.Column==column)return header;
+                for(int i=0;i<System.Windows.Media.VisualTreeHelper.GetChildrenCount(visual);i++)
+                    if(HeaderFor(System.Windows.Media.VisualTreeHelper.GetChild(visual,i),column) is {} match)return match;
+                return null;
+            }
+            foreach(var grid in grids){
+                tabs.SelectedIndex=Enumerable.Range(0,4).Single(i=>Page(i).Children.Contains(grid));Layout();
+                var column=grid.Columns.Skip(1).OrderByDescending(c=>((string)c.Header).Length).First();
+                grid.ScrollIntoView(grid.Items[0],column);Layout();
+                var header=HeaderFor(grid,column);
+                Require(header!=null&&header.Column==column&&grid.CanUserResizeColumns&&column.CanUserResize&&
+                    column.Width.IsSizeToHeader&&grid.FrozenColumnCount==1&&grid.HorizontalScrollBarVisibility==ScrollBarVisibility.Auto,"resizable, reachable named header");
+                var sample=new TextBlock{Text=(string)column.Header,FontFamily=header!.FontFamily,FontSize=header.FontSize,
+                    FontStyle=header.FontStyle,FontWeight=header.FontWeight,FontStretch=header.FontStretch,Language=header.Language};
+                sample.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
+                Require(header.ActualWidth+tol>=sample.DesiredSize.Width+header.Padding.Left+header.Padding.Right,"complete visible column label");
+            }
             for(int i=0;i<tabs.Items.Count;i++)CheckPage(i);
+            // Presentation proof only: this synthetic output does not exercise or authorize real data access.
             string held=status.Text;
+            // The UI formatter receives display strings already produced by Core; no private constructor,
+            // duplicate numeric formatting, database or evidence admission is needed in this synthetic fixture.
+            string formatted=GuidedFxSingleDialog.FormatAccounts(
+                new("一般口座（参考・申告未採用）","3,000 株","1,234.123456789012 USD","3,001,000 円","1,000.33333333… 円／1株（正確な比：3,001,000 円 ÷ 3,000 株）"),
+                new("特定口座（参考・申告未採用）","0 株","0 USD","0 円","算出なし（残高ゼロ）"));
+            const string lastLine="円貨単価：算出なし（残高ゼロ）";
+            var expected=new[]{"一般口座（参考・申告未採用）","数量：3,000 株","外貨取得費：1,234.123456789012 USD","円貨取得費：3,001,000 円",
+                "円貨単価：1,000.33333333… 円／1株（正確な比：3,001,000 円 ÷ 3,000 株）","特定口座（参考・申告未採用）",
+                "数量：0 株","外貨取得費：0 USD","円貨取得費：0 円",lastLine};
+            Require(formatted==string.Join(Environment.NewLine,expected),"both actual formatted accounts, exact ordered labels and values");
+            answer.Text=formatted;
+            CheckPage(4);Bounds(answer,"wrapped result");
+            Require(answer.TextWrapping==TextWrapping.Wrap&&answer.ExtentHeight>answer.ViewportHeight,"long account blocks remain scrollable");
+            answer.ScrollToEnd();Layout();
+            Require(answer.VerticalOffset>0&&answer.VerticalOffset+tol>=answer.ExtentHeight-answer.ViewportHeight&&answer.Text.EndsWith(lastLine,StringComparison.Ordinal),"complete unit price remains reachable");
+            answer.Clear();Layout();
             status.Text=string.Join(Environment.NewLine,Enumerable.Repeat("保留：資料箇所と両口座の残高を再確認してください。",48));
             CheckPage(0);Bounds(statusView,"scrollable status");
             Require(statusView.ScrollableHeight>0,"long HOLD reasons remain scrollable");
