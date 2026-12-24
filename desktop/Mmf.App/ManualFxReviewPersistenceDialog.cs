@@ -21,6 +21,12 @@ internal static class ManualFxReviewPersistenceDialog
         public override string ToString()=>FormattableString.Invariant($"{Date:yyyy-MM-dd} ｜ {Units:#,0.############} 単位 ｜ {Currency} ｜ ID {Id:D}");
     }
     static string Pin(FxReviewCursor h)=>h.Revision.ToString(CultureInfo.InvariantCulture)+":"+h.Digest;
+    // Both confirmation paths retain the external operation AND transfer IDs. A
+    // cancellation receipt refers to the retired ID; it is not an active transfer.
+    internal static string VerifiedReceipt(FxReviewRequest q,FxReviewCursor expected,bool reconciled)=>
+        (reconciled?"読み戻しで保存確認済み":"保存確認済み")+"　操作ID："+q.OperationId.ToString("D")+
+        "　移管ID："+q.TransferId.ToString("D")+(q.Change==FxReviewChange.Cancel?"（取消済み・有効移管として使用不可）":"")+
+        Environment.NewLine+"固定版："+Pin(expected);
     static FxReviewCursor? ParsePin(string s)
     {
         if(s=="")return null;var a=s.Split(':');
@@ -162,7 +168,7 @@ internal static class ManualFxReviewPersistenceDialog
             if(result.Operation!=expected||result.Current!=expected)throw new InvalidDataException();
             var verified=await Task.Run(()=>store.ProbeFxReview(user,code,ledger,true,expected));
             if(verified.Head!=expected||verified.Status is not (FxReviewProbeStatus.ValidActive or FxReviewProbeStatus.ValidEmpty))throw new InvalidDataException();
-            receipt.Text="保存確認済み　操作ID："+q.OperationId+"　移管ID："+q.TransferId+Environment.NewLine+"固定版："+Pin(expected);
+            receipt.Text=VerifiedReceipt(q,expected,false);
             status.Text="選択した1操作を保存し、同じ原本と固定版で読み戻しました。申告計算は変更していません。";pending=null;
         });
         reconcile.Click+=async(_,_)=>await Operation(async()=>{
@@ -170,7 +176,7 @@ internal static class ManualFxReviewPersistenceDialog
             var q=pending;var expected=predicted;var r=await Task.Run(()=>store.ProbeFxReview(pendingOwner,code,ledger,true,expected));
             if(r.Head!=expected||r.Status is not (FxReviewProbeStatus.ValidActive or FxReviewProbeStatus.ValidEmpty))
             {status.Text="結果不明のままです。再送・新規登録はしないでください。";return;}
-            receipt.Text="読み戻しで保存確認済み　操作ID："+q.OperationId+Environment.NewLine+"固定版："+Pin(expected);
+            receipt.Text=VerifiedReceipt(q,expected,true);
             status.Text="予定固定版の記録を原本から再照合しました。再送はしていません。";pending=null;
         });
         who.TextChanged+=(_,_)=>{if(frozen)return;reread.IsChecked=false;Invalidate();};

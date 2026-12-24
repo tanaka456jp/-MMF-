@@ -61,10 +61,33 @@ internal static class ManualFxReviewPersistenceSmoke
             Flag("対象・操作").IsChecked=true;Click("確認した1操作をローカルDBに記録");
             string saved=Input("操作控え").Text;
             Need(saved.StartsWith("保存確認済み",StringComparison.Ordinal)&&saved.EndsWith(predicted,StringComparison.Ordinal),"exact reread after explicit commit");
+            var opLabel="操作ID：";var moveLabel="移管ID：";
+            string Identity(string receipt,string label){
+                int at=receipt.IndexOf(label,StringComparison.Ordinal);Need(at>=0,"ID label on receipt");
+                var raw=receipt.Substring(at+label.Length,36);
+                Need(Guid.TryParseExact(raw,"D",out var id)&&id!=Guid.Empty,"exact external ID");return raw;}
+            Need(Identity(proposal,opLabel)==Identity(saved,opLabel)&&Identity(proposal,moveLabel)==Identity(saved,moveLabel),"proposal and saved identity match");
+            Need(saved.Contains("取消済み・有効移管として使用不可",StringComparison.Ordinal)==action.Contains("取消",StringComparison.Ordinal),"cancelled receipt is not active");
             Need(!FindButton("確認した1操作をローカルDBに記録").IsEnabled,"no second submission");
             return predicted;
         }
         try{
+            // Exercise both render paths and two separate IDs without retrying or
+            // introducing uncertainty into a live transaction.
+            var seen=new HashSet<string>(StringComparer.Ordinal);
+            foreach(var change in new[]{FxReviewChange.Register,FxReviewChange.Correct,FxReviewChange.Cancel}){
+                var q=new FxReviewRequest(Guid.NewGuid(),Guid.NewGuid(),FxReviewCursor.Empty,change,null,"synthetic");
+                var fixedHead=new FxReviewCursor(2,new string('B',64));
+                foreach(bool reconciled in new[]{false,true}){
+                    string r=ManualFxReviewPersistenceDialog.VerifiedReceipt(q,fixedHead,reconciled);
+                    Need(r.StartsWith(reconciled?"読み戻しで保存確認済み":"保存確認済み",StringComparison.Ordinal)&&
+                        r.Contains("操作ID："+q.OperationId.ToString("D"),StringComparison.Ordinal)&&
+                        r.Contains("移管ID："+q.TransferId.ToString("D"),StringComparison.Ordinal)&&
+                        r.EndsWith("固定版：2:"+new string('B',64),StringComparison.Ordinal)&&
+                        r.Contains("取消済み・有効移管として使用不可",StringComparison.Ordinal)==(change==FxReviewChange.Cancel)&&seen.Add(r),
+                        "distinct exact receipt after either kind of verification");
+                }
+            }
             Open(evidence);Need(!File.Exists(file),"constructing a screen never initializes a DB");Inspect();
             Need(!File.Exists(file)&&!FindButton("新規登録を準備").IsEnabled,"missing DB held without creating one");Shut();
             _=store.List(); // create ONLY this test's synthetic v1 base DB, not part of the UI

@@ -43,8 +43,11 @@ internal static class GuidedFxSingleDialog
         public void EndEdit()=>saved=null;
         public void CancelEdit(){if(saved==null)return;Array.Copy(saved,values,values.Length);saved=null;PropertyChanged?.Invoke(this,new PropertyChangedEventArgs("Item[]"));changed();}
         public string Label{get;} public int Row{get;}
+        public bool TransferSource=>Label is "移管専用原本" or "移管直前" or "移管直後" or "全件表";
         internal Entry(string label,int row,int count,Action changed){Label=label;Row=row;values=new string[count];Array.Fill(values,"");this.changed=changed;}
         public string this[int i]{get=>values[i];set{if(values[i]==value)return;values[i]=value??"";PropertyChanged?.Invoke(this,new PropertyChangedEventArgs("Item[]"));changed();}}
+        // A new original must not inherit a prior edit, even via a later row-Escape.
+        internal void DiscardSource(){saved=null;Array.Fill(values,"");PropertyChanged?.Invoke(this,new PropertyChangedEventArgs("Item[]"));}
         internal string T(int i)=>Required(values[i],Label+"："+(i+1)+"列目");
         internal decimal N(int i)=>Amount(T(i),Label+"："+(i+1)+"列目");
         internal DateOnly D(int i)=>Date(T(i),Label+"："+(i+1)+"列目");
@@ -66,7 +69,29 @@ internal static class GuidedFxSingleDialog
         catch(Exception e) when(e is not OutOfMemoryException and not AccessViolationException)
         {MessageBox.Show(owner,"選択した全銘柄台帳またはローカルの読取り条件を確認してください。原本や保存履歴は変更していません。");}
     }
-    internal static Window Build(Window? owner,NativePreview mixed,NativeSecurity selected,string mixedPath)
+    // WPF documents that disabling IsUndoEnabled clears the undo/redo stack.
+    // Clear while disabled as well, then preserve the previous edit preference.
+    static void DiscardReceiptText(TextBox field)
+    {
+        bool enabled=field.IsUndoEnabled;
+        field.IsUndoEnabled=false;
+        try{field.Clear();}
+        finally{field.IsUndoEnabled=enabled;}
+    }
+    static Style SourceSafeEditorStyle()
+    {
+        var style=new Style(typeof(TextBox),DataGridTextColumn.DefaultEditingElementStyle);
+        var sourceRow=new DataTrigger{Binding=new Binding(nameof(Entry.TransferSource)),Value=true};
+        sourceRow.Setters.Add(new Setter(TextBox.IsUndoEnabledProperty,false));
+        style.Triggers.Add(sourceRow);
+        return style;
+    }
+    static string? ChooseOriginal(Window owner)
+    {
+        var f=new OpenFileDialog{Title="移管専用の別原本を選択",Filter="Excel取引台帳 (*.xlsx)|*.xlsx",CheckFileExists=true};
+        return f.ShowDialog(owner)==true?f.FileName:null;
+    }
+    internal static Window Build(Window? owner,NativePreview mixed,NativeSecurity selected,string mixedPath,Func<Window,string?>? chooseOriginal=null)
     {
         var rows=mixed.Rows.Where(x=>x.Code==selected.Code).Take(4097).ToArray();
         if(!mixed.CheckComplete||mixed.CheckIssues.Count!=0||mixed.Checks.Count==0||mixed.Checks.Any(c=>!c.Matches)||rows.Length is 0 or >4096||
@@ -98,6 +123,7 @@ internal static class GuidedFxSingleDialog
         {p.Children.Add(Text(label));var b=new TextBox{MaxLength=max,Margin=new Thickness(2)};b.TextChanged+=(_,_)=>Changed();p.Children.Add(b);return b;}
         void Flag(StackPanel p,string label)
         {var b=new CheckBox{Content=Text(label),IsChecked=false};b.Checked+=(_,_)=>Forget();b.Unchecked+=(_,_)=>Forget();p.Children.Add(b);flags.Add(b);}
+        var editStyle=SourceSafeEditorStyle();
         Entry[] Table(StackPanel p,string caption,string[] cols,(string label,int row)[] keys)
         {
             p.Children.Add(Text(caption+"（横スクロール可・数値はカンマなし）"));
@@ -106,13 +132,14 @@ internal static class GuidedFxSingleDialog
                 CanUserReorderColumns=false,CanUserSortColumns=false,FrozenColumnCount=0,EnableRowVirtualization=true,
                 MaxHeight=Math.Min(290,SystemParameters.WorkArea.Height/3),HorizontalScrollBarVisibility=ScrollBarVisibility.Auto};
             grid.Columns.Add(new DataGridTextColumn{Header="対象",Binding=new Binding("Label"),IsReadOnly=true,MinWidth=104});
-            for(int i=0;i<cols.Length;i++)grid.Columns.Add(new DataGridTextColumn{Header=cols[i],MinWidth=110,Width=145,
+            for(int i=0;i<cols.Length;i++)grid.Columns.Add(new DataGridTextColumn{Header=cols[i],MinWidth=110,Width=145,EditingElementStyle=editStyle,
                 Binding=new Binding("["+i.ToString(Inv)+"]"){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged}});
             grid.FrozenColumnCount=1;grids.Add(grid);p.Children.Add(grid);return entries;
         }
         var a=Page("① 原本・対象");a.Children.Add(Text("混在台帳："+Path.GetFileName(mixedPath)+" ／ "+selected.Code+" "+selected.Name+
             "。申告・保存・出力は行いません。別に保管した移管専用台帳と独立した確認資料を用意してください。"));
         var original=Text("移管専用原本：未選択");a.Children.Add(original);var pick=Button(a,"別の移管専用原本（Excel）を選択");
+        a.Children.Add(Text("原本を選び直すと、その移管の表頭・前後残高・全件表・受領票だけを消去します（元に戻せません）。混在原本と約定の入力は残ります。"));
         var key=Table(a,"選択対象を原本から転記",Identity,[("選択対象",0)])[0];
         var pickedFrom=Box(a,"今回照合したい期間の開始日（yyyy-MM-dd）",10);var pickedThrough=Box(a,"今回照合したい期間の終了日（yyyy-MM-dd）",10);
         var terms=Box(a,"商品条件及び単価の表示単位を確認した資料箇所",300);
@@ -137,11 +164,31 @@ internal static class GuidedFxSingleDialog
         w.Closed+=(_,_)=>{closed=true;outcome.Clear();};
         void Busy(bool v){busy=v;tabs.IsEnabled=!v;verify.IsEnabled=!v;close.IsEnabled=!v;}
         pick.Click+=async(_,_)=>{
-            if(busy)return;transfer=null;original.Text="移管専用原本：未選択";Changed();
-            var f=new OpenFileDialog{Title="移管専用の別原本を選択",Filter="Excel取引台帳 (*.xlsx)|*.xlsx",CheckFileExists=true};
-            if(f.ShowDialog(w)!=true)return;Busy(true);
+            if(busy)return;Busy(true);
             try{
-                var path=LocalPath(f.FileName);if(string.Equals(path,mixedPath,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
+                Changed();
+                string? chosen=chooseOriginal==null?ChooseOriginal(w):chooseOriginal(w);
+                if(chosen==null){SetStatus("選択を取り消しました。資料と入力は変更していません。照合するには⑤で再確認してください。");return;}
+                // Includes a same-path reselection: its contents may have changed. Do this
+                // before I/O, so a failed replacement cannot revive the old input.
+                transfer=null;original.Text="移管専用原本：未選択";
+                Entry[] reset=[heads[1],cuts[1],cuts[2],inv];
+                DiscardReceiptText(pin);DiscardReceiptText(extId);
+                foreach(var grid in grids)
+                {
+                    var editing=(IEditableCollectionView)grid.Items;
+                    bool currentIsSource=grid.CurrentItem is Entry current&&current.TransferSource;
+                    bool pendingIsSource=editing.CurrentEditItem is Entry pending&&pending.TransferSource;
+                    if(!currentIsSource&&!pendingIsSource)continue;
+                    // Never cancel an unrelated mixed/ordinary row. A retained or
+                    // inconsistent edit must prevent the new source from being loaded.
+                    if(editing.IsEditingItem&&(!currentIsSource||!pendingIsSource||!ReferenceEquals(grid.CurrentItem,editing.CurrentEditItem))||
+                        !grid.CancelEdit(DataGridEditingUnit.Cell)||!grid.CancelEdit(DataGridEditingUnit.Row)||editing.IsEditingItem)
+                        throw new InputFault("移管行の編集中の状態を解除できません。該当行を確認してから原本を選び直してください。");
+                }
+                foreach(var row in reset)row.DiscardSource();
+                Changed();
+                var path=LocalPath(chosen);if(string.Equals(path,mixedPath,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
                 var doc=await Task.Run(()=>LedgerReader.Read(path,null));
                 if(closed)return;
                 if(doc.RequestId!=null&&!doc.RequestVerified){
@@ -154,8 +201,9 @@ internal static class GuidedFxSingleDialog
                     n.CheckIssues.Count!=0||n.Securities.Count(v=>v.Code==selected.Code&&v.Name==selected.Name)!=1||
                     n.Rows.Any(v=>v.Code==selected.Code))throw new InvalidDataException();
                 transfer=n;Changed();original.Text="移管専用原本："+Path.GetFileName(path);SetStatus("移管専用原本を読みました。移管や取得費はまだ照合していません。");
-            }catch(Exception err) when(err is not OutOfMemoryException and not AccessViolationException)
-            {transfer=null;if(!closed)SetStatus("保留：対応する独立した移管専用原本・数量照合・依頼ZIPを確認してください。");}
+            }catch(InputFault err){if(!closed)SetStatus("保留："+err.Message);}
+            catch(Exception err) when(err is not OutOfMemoryException and not AccessViolationException)
+            {if(!closed)SetStatus("保留：対応する独立した移管専用原本・数量照合・依頼ZIPを確認してください。");}
             finally{if(!closed)Busy(false);}
         };
         verify.Click+=async(_,_)=>{

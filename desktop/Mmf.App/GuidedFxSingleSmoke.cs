@@ -14,7 +14,8 @@ internal static class GuidedFxSingleSmoke
         var mixed=new NativePreview([security],[new("SYN","Synthetic shares","一般口座","USD",new DateOnly(2024,1,2),
             new DateOnly(2024,1,4),"買付",4,10,null,40,5000,"","","fiction", "3",11)],[])
             {CheckComplete=true,Checks=[new(new DateOnly(2024,1,4),"SYN",0,4,4,0,4,4)]};
-        var form=GuidedFxSingleDialog.Build(null,mixed,security,"C:\\fiction\\mixed.xlsx");
+        string? nextTestChoice=null;
+        var form=GuidedFxSingleDialog.Build(null,mixed,security,"C:\\fiction\\mixed.xlsx",_=>nextTestChoice);
         try{
             var dock=(DockPanel)form.Content;var tabs=dock.Children.OfType<TabControl>().Single();
             var foot=dock.Children.OfType<StackPanel>().Single();var statusView=foot.Children.OfType<ScrollViewer>().Single();
@@ -30,6 +31,26 @@ internal static class GuidedFxSingleSmoke
             foreach(var g in grids)foreach(var row in g.Items.OfType<GuidedFxSingleDialog.Entry>())
                 for(int i=0;i<g.Columns.Count-1;i++)Test(row[i]=="","no copied confirmation");
             Test(answer.IsReadOnly&&flags.All(c=>c.IsChecked!=true),"starts empty and unconfirmed");
+            // Select/cancel without accessing documents. An empty selected path fails
+            // immediately in Path.GetFullPath; no disk, SQLite or external traffic.
+            var firstInputs=Page(0).Children.OfType<TextBox>().ToArray();
+            var pick=Page(0).Children.OfType<Button>().Single();
+            var allRows=grids.SelectMany(g=>g.Items.OfType<GuidedFxSingleDialog.Entry>()).ToArray();
+            var scopeRows=new[]{allRows[2],allRows[4],allRows[5],allRows[7]};
+            Test(scopeRows.Select(r=>r.Label).SequenceEqual(new[]{"移管専用原本","移管直前","移管直後","全件表"}),"replacement scope is explicit");
+            for(int i=0;i<allRows.Length;i++){
+                allRows[i][0]="row-"+i;allRows[i].BeginEdit();allRows[i][0]+="-edit";}
+            foreach(var input in firstInputs)input.Text="source";
+            foreach(var f in flags)f.IsChecked=true;
+            pick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Test(flags.All(f=>f.IsChecked!=true)&&firstInputs.All(x=>x.Text=="source")&&allRows.All(x=>x[0].EndsWith("-edit",StringComparison.Ordinal)),"cancel preserves sources but revokes confirmation");
+            nextTestChoice="";
+            foreach(var f in flags)f.IsChecked=true;
+            pick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            foreach(var row in scopeRows){row.CancelEdit();Test(row[0]=="","old row edit snapshot cannot revive removed source");}
+            Test(allRows.Where(r=>!scopeRows.Contains(r)).All(r=>r[0].EndsWith("-edit",StringComparison.Ordinal)),"independent mixed source values untouched");
+            Test(flags.All(f=>f.IsChecked!=true)&&answer.Text==""&&status.Text.StartsWith("保留",StringComparison.Ordinal)&&firstInputs.Take(4).All(x=>x.Text=="source")&&firstInputs.Skip(4).Count()==2&&firstInputs.Skip(4).All(x=>x.Text==""),"new unreadable original cannot inherit receipt, flags or result");
+            foreach(var r in allRows)r.EndEdit();
             foreach(var f in flags)f.IsChecked=true;
             var entry=(GuidedFxSingleDialog.Entry)grids[^1].Items[0];
             entry.BeginEdit();entry[5]="株";Test(flags.All(f=>f.IsChecked!=true)&&answer.Text=="","all edits revoke checks");
@@ -58,6 +79,57 @@ internal static class GuidedFxSingleSmoke
                 $"close={close.ActualWidth:F1}x{close.ActualHeight:F1} loaded={form.IsLoaded}";
             void Require(bool ok,string condition){if(!ok)throw new InvalidOperationException("Guided FX intake: "+condition+"; "+Geometry());}
             Require(form.IsLoaded&&PresentationSource.FromVisual(dock)!=null,"compact loaded dialog");
+            // Exercise actual loaded TextBox undo/redo stacks, not just Text assignment.
+            tabs.SelectedIndex=0;Layout();
+            var pinBox=firstInputs[4];var idBox=firstInputs[5];
+            void SeedUndo(TextBox box,string value)
+            {
+                box.IsUndoEnabled=false;box.Clear();box.IsUndoEnabled=true;
+                box.AppendText(value);
+                Require(box.Text==value&&box.CanUndo,"synthetic receipt must have real undo history");
+            }
+            SeedUndo(pinBox,"prior-pin");SeedUndo(idBox,"prior-id");
+            Require(idBox.Undo()&&idBox.CanRedo,"synthetic receipt must have real redo history");
+            string previousPin=pinBox.Text,previousId=idBox.Text;
+            var history=new[]{pinBox.CanUndo,pinBox.CanRedo,idBox.CanUndo,idBox.CanRedo};
+            nextTestChoice=null;foreach(var f in flags)f.IsChecked=true;
+            pick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(pinBox.Text==previousPin&&idBox.Text==previousId&&
+                history.SequenceEqual(new[]{pinBox.CanUndo,pinBox.CanRedo,idBox.CanUndo,idBox.CanRedo})&&
+                flags.All(f=>f.IsChecked!=true)&&answer.Text=="","cancel preserves receipt history but clears confirmation");
+            Require(idBox.Redo()&&idBox.Text=="prior-id","cancel retained a usable redo history");
+            Require(idBox.Undo()&&idBox.CanRedo,"prepare both old undo and redo before replacement");
+            nextTestChoice="";foreach(var f in flags)f.IsChecked=true;
+            pick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Layout();
+            Require(pinBox.IsUndoEnabled&&idBox.IsUndoEnabled&&pinBox.Text==""&&idBox.Text==""&&
+                !pinBox.CanUndo&&!pinBox.CanRedo&&!idBox.CanUndo&&!idBox.CanRedo&&
+                !pinBox.Undo()&&!idBox.Redo()&&flags.All(f=>f.IsChecked!=true)&&answer.Text=="",
+                "reselect discards old receipt undo and redo units");
+            // On a loaded grid, the editing TextBox for a transfer-only row cannot
+            // retain text undo history. Adjacent mixed and settlement rows keep it.
+            foreach(var grid in grids)
+            {
+                var page=Enumerable.Range(0,4).Single(i=>Page(i).Children.Contains(grid));
+                tabs.SelectedIndex=page;Layout();
+                foreach(var row in grid.Items.OfType<GuidedFxSingleDialog.Entry>())
+                {
+                    var column=grid.Columns[1];
+                    grid.ScrollIntoView(row,column);Layout();
+                    grid.CurrentCell=new DataGridCellInfo(row,column);
+                    Require(grid.BeginEdit(),"grid entered editable source cell");
+                    Layout();
+                    var editor=column.GetCellContent(row) as TextBox;
+                    Require(editor!=null&&editor.IsUndoEnabled!=row.TransferSource,"source-specific editor undo policy");
+                    if(row.TransferSource){
+                        editor!.AppendText("temporary");
+                        Require(!editor.CanUndo&&!editor.CanRedo,"no source-cell text undo units");}
+                    Require(grid.CancelEdit(DataGridEditingUnit.Cell)&&grid.CancelEdit(DataGridEditingUnit.Row),"close grid editor safely");
+                }
+            }
+            foreach(var f in flags)f.IsChecked=true;
+            verify.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Layout();
+            Require(status.Text.StartsWith("保留",StringComparison.Ordinal)&&answer.Text==""&&flags.Select(f=>f.IsChecked).SequenceEqual(expectedChecks),"undo checks leave the missing-original HOLD unchanged");
             // DPI rounding can affect an edge by one device-independent pixel.
             const double tol=1;
             Require(dock.ActualWidth>0&&dock.ActualHeight>0&&form.ActualWidth<=compact.Width+tol&&form.ActualHeight<=compact.Height+tol,"compact viewport");
