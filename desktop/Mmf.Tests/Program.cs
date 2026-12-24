@@ -736,6 +736,7 @@ var fxExternalSnapshot=ExternalSnapshot.CaptureWithFx("synthetic-FX",fxExternalP
 Check(fxExternalSnapshot.Version==2&&fxExternalSnapshot.Replay().Result.General==new Opening(50,50,5000)&&fxExternalSnapshot.Rates.Length==1,"external FX version two replay");
 Reject(()=> (fxExternalSnapshot with {Rates=[]}).Replay(),"external FX missing rate evidence rejected");
 var fxExternalBook=ReferenceReports.BuildExternal(fxExternalSnapshot);
+ExternalUnitReportChecks.Run(fxExternalSnapshot,Check);
 Check(fxExternalBook.Pages.All(x=>x.Currency=="USD")&&fxExternalBook.Pages[1].Rows[0][1].Contains("為替再換算なし")&&fxExternalBook.Pages[2].Rows[0][1].Contains("TTB 149"),"external FX report provenance");
 using(var fxStream=new MemoryStream()){ReferenceReports.WriteExcel(fxExternalBook,fxStream);Check(fxStream.Length>0,"external FX report Excel export");}
 var extTtm=new ExternalRateOverride(102,FxType.TTM,null,"synthetic external TTM");

@@ -161,6 +161,18 @@ public static class ReferenceReports
     public static ReportBook BuildExternal(ExternalSnapshot snapshot)
     {
         var result=snapshot.Replay();var g=result.Result.General;var s=result.Result.Specific;
+        // Same per-quantity, pre-product-rounding reference basis as the closing summary.
+        string Unit(Opening balance)
+        {
+            if(balance.Quantity==0)return N(null);
+            try
+            {
+                var value=balance.YenCost/balance.Quantity;
+                // Replay validates positive basis whenever units are held. Do not print an apparent zero.
+                return value==0&&balance.YenCost>0?"表示精度未満":N(value);
+            }
+            catch(OverflowException){return "表示範囲超過";}
+        }
         string[] Line(string label,decimal? a,decimal? b)=>[label,N(a),N(b)];
         decimal Gain(Account account)=>result.Result.Details.Where(x=>x.Event is OrdinaryEvent e&&e.Trade.Account==account).Sum(x=>x.Gain??0);
         decimal Sold(Account account)=>result.Result.Details.Where(x=>x.Event is OrdinaryEvent e&&e.Trade.Account==account).Sum(x=>x.SaleCost??0);
@@ -168,24 +180,42 @@ public static class ReferenceReports
             ["項目","一般口座","特定口座"],[
                 Line("期首数量",snapshot.General.Quantity,snapshot.Specific.Quantity),Line("期首外貨取得費",snapshot.General.ForeignCost,snapshot.Specific.ForeignCost),Line("期首円貨取得費",snapshot.General.YenCost,snapshot.Specific.YenCost),
                 Line("期末数量",g.Quantity,s.Quantity),Line("期末外貨取得費",g.ForeignCost,s.ForeignCost),Line("期末円貨取得費",g.YenCost,s.YenCost),
-                Line("1数量単位あたり参考単価（円）",g.Quantity==0?null:g.YenCost/g.Quantity,s.Quantity==0?null:s.YenCost/s.Quantity),
+                ["1数量単位あたり参考単価（円）",Unit(g),Unit(s)],
                 Line("期間内売却取得費（円）",Sold(Account.General),Sold(Account.Specific)),Line("期間内参考損益（円）",Gain(Account.General),Gain(Account.Specific))])};
-        foreach(var chunk in result.Result.Details.Chunk(result.Key.Currency=="JPY"?4:1))
+        const string heading="外部入出庫・取引明細", mode="外部入出庫を含む丸め前参考計算 / 円単価は表示精度内の近似を含む";
+        const string scope="取引後の口座別参考単価：1数量単位あたりの円額（商品別丸め前・申告不可）";
+        string[] headers=["取引日・口座","取引数量・金額","残高・参考損益","原本・確認根拠"];
+        var widths=ColumnWidths(headers.Length);
+        var period=Period(result.Start,result.End);
+        var budget=700-TextHeight(ReportBook.Warning+" | "+heading,widths.Sum(),15,30)
+            -TextHeight("顧客："+snapshot.CustomerCode+" / "+period,widths.Sum(),11,34)
+            -TextHeight(result.Key.Name+" / "+result.Key.Currency,widths.Sum(),11,40)
+            -TextHeight(mode+" / "+scope,widths.Sum(),11,40)-headers.Select((v,i)=>TextHeight(v,widths[i],11,25)).Max()-28;
+        var pending=new List<string[]>();double used=0;
+        void Flush()
         {
-            pages.Add(new("外部入出庫・取引明細",result.Key.Name,result.Key.Currency,"一般・特定口座",["取引日・口座","取引数量・金額","残高・参考損益","原本・確認根拠"],
-                chunk.Select(x=>{
-                    var e=x.Event;string label,amount,evidence;
-                    if(e is ExternalTransferEvent t)
-                    {label=(t.Incoming?"外部入庫":"外部出庫")+" / "+AccountName(t.Account);amount=result.Key.Currency=="JPY"?"数量 "+N(t.Quantity)+"\n引継簿価 "+N(t.YenCost):"数量 "+N(t.Quantity)+"\n引継外貨 "+N(t.ForeignCost)+"\n引継円貨 "+N(t.YenCost)+"\n為替再換算なし";evidence=t.LegEvidence+"\n取得費："+t.Evidence+"\n相手側："+t.CounterpartyEvidence;}
-                    else if(e is OrdinaryEvent o)
-                    {label=o.Trade.KindName+" / "+o.Trade.AccountName;amount="数量 "+N(o.Trade.Quantity)+"\n円貨 "+N(o.Trade.Yen);
-                        if(snapshot.Version>=2){var fx=snapshot.Rates.Single(q=>q.Trade.Row==o.Trade.Row&&q.Trade.Source==o.Trade.Source);amount+="\n外貨 "+N(o.Trade.ForeignAmount)+"\n"+fx.Type+" "+N(fx.Rate)+"\n"+fx.Source;}
-                        evidence=o.Evidence;}
-                    else throw new InvalidDataException("未対応の帳票イベントです。");
-                    return new[]{Day(e.Date)+"\n"+label+"\n行 "+e.Sequence,amount,"一般 "+N(x.General.Quantity)+" / "+N(x.General.YenCost)+(result.Key.Currency=="JPY"?"":"\n外貨簿価 "+N(x.General.ForeignCost))+"\n特定 "+N(x.Specific.Quantity)+" / "+N(x.Specific.YenCost)+(result.Key.Currency=="JPY"?"":"\n外貨簿価 "+N(x.Specific.ForeignCost))+"\n売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain),evidence};
-                }).ToArray()));
+            if(pending.Count==0)return;
+            pages.Add(new(heading,result.Key.Name,result.Key.Currency,scope,headers,pending.ToArray()));
+            pending.Clear();used=0;
         }
-        return Book(snapshot.CustomerCode,Period(result.Start,result.End),"外部入出庫を含む丸め前参考計算",pages);
+        foreach(var x in result.Result.Details)
+        {
+            var e=x.Event;string label,amount,evidence;
+            if(e is ExternalTransferEvent t)
+            {label=(t.Incoming?"外部入庫":"外部出庫")+" / "+AccountName(t.Account);amount=result.Key.Currency=="JPY"?"数量 "+N(t.Quantity)+"\n引継簿価 "+N(t.YenCost):"数量 "+N(t.Quantity)+"\n引継外貨 "+N(t.ForeignCost)+"\n引継円貨 "+N(t.YenCost)+"\n為替再換算なし";evidence=t.LegEvidence+"\n取得費："+t.Evidence+"\n相手側："+t.CounterpartyEvidence;}
+            else if(e is OrdinaryEvent o)
+            {label=o.Trade.KindName+" / "+o.Trade.AccountName;amount="数量 "+N(o.Trade.Quantity)+"\n円貨 "+N(o.Trade.Yen);
+                if(snapshot.Version>=2){var fx=snapshot.Rates.Single(q=>q.Trade.Row==o.Trade.Row&&q.Trade.Source==o.Trade.Source);amount+="\n外貨 "+N(o.Trade.ForeignAmount)+"\n"+fx.Type+" "+N(fx.Rate)+"\n"+fx.Source;}
+                evidence=o.Evidence;}
+            else throw new InvalidDataException("未対応の帳票イベントです。");
+            string[] row=[Day(e.Date)+"\n"+label+"\n行 "+e.Sequence,amount,"一般 "+N(x.General.Quantity)+" / "+N(x.General.YenCost)+(result.Key.Currency=="JPY"?"":"\n外貨簿価 "+N(x.General.ForeignCost))+"\n一般円単価 "+Unit(x.General)+"\n特定 "+N(x.Specific.Quantity)+" / "+N(x.Specific.YenCost)+(result.Key.Currency=="JPY"?"":"\n外貨簿価 "+N(x.Specific.ForeignCost))+"\n特定円単価 "+Unit(x.Specific)+"\n売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain),evidence];
+            var height=row.Select((v,i)=>TextHeight(v,widths[i],11,76)).Max();
+            if(height>budget)throw new InvalidDataException("外部移管明細の1行がA4に収まりません。原本出典と数値を確認してください。");
+            if(pending.Count>=(result.Key.Currency=="JPY"?4:1)||used+height>budget)Flush();
+            pending.Add(row);used+=height;
+        }
+        Flush();
+        return Book(snapshot.CustomerCode,period,mode,pages);
     }
     public static ReportBook BuildInternal(InternalSnapshot snapshot)
     {
