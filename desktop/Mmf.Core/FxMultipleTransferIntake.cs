@@ -49,15 +49,22 @@ public static class FxMultipleTransferIntake
         foreach(var r in nativeRows)Need(byRow.TryGetValue(r.Row,out var fill)&&
             FxProductPeriodReplay.SingleEntryFillMatches(r,fill,s,x.Product,x.From,x.Through),"原本の取引行と独立した確認票が一致しません。");
         var moves=inventory.ToDictionary(y=>y.ActiveId);var slices=new List<FxRegisteredSlice>();
+        // This entry is the independent-file variant. One v1 head binds one full ledger per
+        // owner/code, not one raw original per active ID. Reject a known duplicate before I/O.
+        // Case aliases are rejected conservatively for the Windows-only verified read; distinct
+        // text is not proof of distinct OS file IDs. The pinned DB/active-ID checks still apply.
+        var paths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var heads=new HashSet<FxReviewCursor>();
         foreach(var j in journals)
         {
             Need(j?.Store!=null&&j.Transfer!=null&&j.OriginalOwnerAndCustodianChecked,"各移管の保存先と別原本の所有者・金融機関を指定してください。");
-            var t=j!.Transfer;
+            Need(j!.Store.ReserveIndependentFxJournalPath(paths),"移管ごとに別の既存DBを選んでください。同じDBの複数移管はこの受付の対象外です。");
+            var t=j.Transfer;
             Need(t.Original!=null&&!ReferenceEquals(t.Original,x.Mixed)&&t.Header?.SourceScope==s&&t.Header.OriginalSecurityName==x.SelectedName&&
                 t.Before?.Scope==s&&t.After?.Scope==s&&FxProductPeriodReplay.SingleEntryCutMatches(t.Before)&&
                 FxProductPeriodReplay.SingleEntryCutMatches(t.After),"独立した移管前後の原本・両口座の根拠資料が必要です。");
-            Need(FxSingleTransferIntake.Receipt(t,out var head,out var id)&&moves.Remove(id,out var movement)&&
-                movement.Date>t.Before!.Cut.Date&&movement.Date<=t.After!.Cut.Date,"外部受領票と全件表のID・日付が一致しません。");
+            Need(FxSingleTransferIntake.Receipt(t,out var head,out var id)&&heads.Add(head!)&&moves.Remove(id,out var movement)&&
+                movement.Date>t.Before!.Cut.Date&&movement.Date<=t.After!.Cut.Date,"外部受領票が重複しているか、全件表のID・日付が一致しません。");
             var original=Freeze(t.Original);
             Need(!original.Rows.Any(y=>y.Code==s.Code),"移管原本に対象銘柄の通常取引があります。");
             FxProductPeriodReplay.CheckHeader(original,s,x.SelectedName,t.Header!);
@@ -103,6 +110,11 @@ public static class FxMultipleTransferIntake
 
 public sealed partial class WorkStore
 {
+    // Non-I/O input-only check: the public constructor already normalized the file path.
+    // No listing, inspection, creation or journal/edit authority is granted by this step.
+    internal bool ReserveIndependentFxJournalPath(HashSet<string> selectedPaths)=>
+        memoryConnectionString==null&&selectedPaths.Add(path);
+
     // Validate an explicitly selected file with the existing Windows local path/sidecar checks,
     // then retain both its inspection lease and a read-only, no-write/no-delete main-file guard.
     // Main-file sharing is not a proof of directory/sidecar/file-ID immutability under out-of-band

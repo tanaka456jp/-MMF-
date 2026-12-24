@@ -16,6 +16,14 @@ internal static class FxMultipleTransferIntakeTests
         check(accepted,"two selected originals with reverse input order, external receipts and full independent inventory");
         void Bad(FxMultiplePeriodInputs bad,string why)=>reject(()=>FxMultipleTransferIntake.CheckSelectedInputs(bad),why);
         Bad(x with {Journals=[a]},"no silent fallback from multiple to one");
+        // These contradictions must fail without opening/detecting a DB (also on Linux).
+        Bad(x with {Journals=[a,b with {Store=a.Store}]},"one store selected for two distinct active IDs");
+        Bad(x with {Journals=[a,b with {Store=new WorkStore(Path.Combine(dir,".","first.db"))}]},"separate object, same normalized path");
+        Bad(x with {Journals=[a,b with {Store=new WorkStore(Path.Combine(dir,"FIRST.DB"))}]},"Windows case alias cannot be a second journal");
+        Bad(x with {Journals=[a,b with {Transfer=b.Transfer with {ExternalPin=a.Transfer.ExternalPin}}]},"same external journal head with different active IDs");
+        var nested=new WorkStore(Path.Combine(dir,"not-an-opened-journal","first.db"));
+        FxMultipleTransferIntake.CheckSelectedInputs(x with {Journals=[a,b with {Store=nested}]});
+        check(!Directory.Exists(Path.Combine(dir,"not-an-opened-journal")),"different directories can share a basename; input validation never creates/open DBs");
         Bad(x with {Inventory=[m1]},"incomplete independent move list");
         Bad(x with {Journals=[a,a]},"same selected receipt repeated");
         Bad(x with {Inventory=[m1,m1]},"duplicate independent ID");
