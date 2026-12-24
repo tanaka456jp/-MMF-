@@ -1,0 +1,31 @@
+{
+  "review": "REVIEWED_DESIGN_ONLY",
+  "old_blob": "46fdc4aaabc359ef03c1168f3a6170c3bf0e1f3b",
+  "proposal_blob": "4c3ae027ab9590c866f8017e7d222195077d15e8",
+  "exact_replacements": {
+    "title": 1,
+    "branch": 4,
+    "product_sha": 12
+  },
+  "jobs": [
+    "core-and-build",
+    "fixture",
+    "excel",
+    "pdf-structure"
+  ],
+  "fixed_product": "037a2727b840b915b7f0e1987f31e93ab76cea90",
+  "standard_entry_program_blob": "b3731bf243161c1e08ed7b3f9ff5c28463037652",
+  "standard_calls": [
+    "Ordinary",
+    "Parent",
+    "External",
+    "Internal",
+    "AnnualBound"
+  ],
+  "limits": [
+    "No branch, workflow commit, runner or Actions started",
+    "Before separate approved run, verify cost, branch protection, isolated runner allocation and no duplicate in-flight task. Existing Excel concurrency only; does not itself cover hosted jobs",
+    "Existing VBA baseline and permissions preserved; all prior workflow lines identical except three exact replacements",
+    "No test result claimed for new product"
+  ]
+}
