@@ -195,6 +195,8 @@ finally { File.Delete(exchangePath); File.Delete(packPath); }
 var nativePath=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xlsx");
 try
 {
+    // Keep the save target alive until ClosedXML disposes the workbook.
+    using var dateStream=new MemoryStream();
     using var book=new XLWorkbook();
     void Row(IXLWorksheet sheet,int row,params string[] cells){for(int i=0;i<cells.Length;i++)sheet.Cell(row,i+1).Value=cells[i];}
     var index=book.AddWorksheet(NativeLedger.Index);
@@ -240,10 +242,12 @@ try
             var invalid=NativeLedger.Read(book);
             Check(invalid.Native==null&&invalid.Issues.Any(x=>x.Contains(label+" に時刻")),
                 "native rejects typed timestamp even with date-only display: "+label);
-            using(var dateStream=new MemoryStream())
+            // Reuse the live backing stream across all four round trips.
+            
             {
-                book.SaveAs(dateStream);dateStream.Position=0;
-                using var reopenedDate=new XLWorkbook(dateStream);
+                book.SaveAs(dateStream);
+                using var readStream=new MemoryStream(dateStream.ToArray());
+                using var reopenedDate=new XLWorkbook(readStream);
                 var disk=NativeLedger.Read(reopenedDate);
                 Check(disk.Native==null&&disk.Issues.Count>0,"native rejects timestamp saved/reopened: "+label);
             }
