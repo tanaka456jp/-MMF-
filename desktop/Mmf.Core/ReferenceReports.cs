@@ -110,7 +110,7 @@ public static class ReferenceReports
                 if(rows.Length==0)continue;
                 const string heading="取引明細";
                 var scope=account.AccountName+"・参考単価は1数量単位あたりの円額（商品別丸め前・申告不可）";
-                string[] headers=["約定日・取引","約定額・為替","残高・取得費（円）","原本出典"];
+                string[] headers=["約定日・取引","約定額（円・外貨）","残高・取得費（円）","為替・原本出典"];
                 var widths=ColumnWidths(headers.Length);
                 var chrome=TextHeight(ReportBook.Warning+" | "+heading,widths.Sum(),15,30)
                     +TextHeight("顧客："+customer+" / "+Period(start,end),widths.Sum(),11,34)
@@ -119,24 +119,27 @@ public static class ReferenceReports
                     +headers.Select((v,i)=>TextHeight(v,widths[i],11,25)).Max()+28;
                 var budget=700-chrome;
                 var pending=new List<string[]>();double used=0;
+                var amounts=new Dictionary<(int Row,int Column),InlineReportAmount>();
                 void Flush()
                 {
                     if(pending.Count==0)return;
-                    pages.Add(new(heading,key.Name,key.Currency,scope,headers,pending.ToArray()));
-                    pending.Clear();used=0;
+                    pages.Add(new ReportPage(heading,key.Name,key.Currency,scope,headers,pending.ToArray()) { Amounts=new Dictionary<(int Row,int Column),InlineReportAmount>(amounts) });
+                    pending.Clear();amounts.Clear();used=0;
                 }
                 foreach(var x in rows)
                 {
+                    var amount=new InlineReportAmount(x.Yen,x.Fx.Trade.ForeignAmount);
                     string[] row=[
                         Day(x.Date)+"\n"+x.KindName+"\n数量 "+N(x.Fx.Trade.Quantity)+"\n受渡 "+Day(x.Fx.Trade.Receipt),
-                        "外貨 "+N(x.Fx.Trade.ForeignAmount)+"\n円貨 "+N(x.Yen)+"\n"+x.Fx.Type+" "+N(x.Rate)+"\n"+x.FxSource,
+                        amount.Text,
                         "残高 "+N(x.Quantity)+"\n円簿価 "+N(x.YenCost)+"\n参考単価 "+PerQuantityYen(new(x.Quantity,x.Balance.ForeignCost,x.YenCost))+"\n売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain),
-                        x.Fx.Trade.Source+"\n原本行 "+x.Fx.Trade.Row];
+                        x.Fx.Type+" "+N(x.Rate)+"\n"+x.FxSource+"\n"+x.Fx.Trade.Source+"\n原本行 "+x.Fx.Trade.Row];
                     // Use the same width/height model as XLSX and the existing transfer report.
                     // Refuse an oversized row; never crop its source, round its unit, or emit a partial book.
                     var height=row.Select((v,i)=>TextHeight(v,widths[i],11,76)).Max();
                     if(height>budget)throw new InvalidDataException("通常取引明細の1行がA4に収まりません。原本出典と数値を確認してください。");
                     if(pending.Count>=5||used+height>budget)Flush();
+                    amounts.Add((pending.Count,1),amount);
                     pending.Add(row);used+=height;
                 }
                 Flush();
