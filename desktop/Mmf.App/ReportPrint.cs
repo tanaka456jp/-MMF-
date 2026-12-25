@@ -24,7 +24,7 @@ public static class ReportPrint
             panel.Children.Add(Text("顧客："+book.Customer+" / "+book.Period));
             panel.Children.Add(Text(model.Security+" / "+model.Currency,15,true));
             panel.Children.Add(Text(book.Mode+" / "+model.Scope,12));
-            void AddRow(string[] values,bool header)
+            void AddRow(string[] values,bool header,int rowIndex=-1)
             {
                 var grid=new Grid();
                 var widths=ReferenceReports.ColumnWidths(values.Length);
@@ -34,13 +34,26 @@ public static class ReportPrint
                     var cell=Text(values[c],12,header);cell.Margin=new Thickness(0);
                     if(header)cell.Foreground=Brushes.White;
                     else if(ReferenceReports.NumericColumn(values.Length,c))cell.TextAlignment=TextAlignment.Right;
+                    if(!header && model.Amounts is not null && model.Amounts.TryGetValue((rowIndex,c),out var amount))
+                    {
+                        if(values[c]!=amount.Text)
+                            throw new System.IO.InvalidDataException("帳票金額の表示情報が一致しません。");
+                        cell.Text="";
+                        cell.TextAlignment=TextAlignment.Right;
+                        if(amount.Secondary.Length!=0)
+                        {
+                            cell.Inlines.Add(new Run(amount.Secondary){FontSize=InlineReportAmount.SecondaryPoints*96/72,FontWeight=FontWeights.Normal});
+                            cell.Inlines.Add(new LineBreak());
+                        }
+                        cell.Inlines.Add(new Run(amount.Primary){FontSize=InlineReportAmount.PrimaryPoints*96/72,FontWeight=FontWeights.SemiBold});
+                    }
                     var border=new Border{Child=cell,BorderBrush=Brushes.LightGray,BorderThickness=new Thickness(.5),Padding=new Thickness(7),
                         Background=header?new SolidColorBrush(Color.FromRgb(24,51,78)):Brushes.White};
                     Grid.SetColumn(border,c);grid.Children.Add(border);
                 }
                 panel.Children.Add(grid);
             }
-            AddRow(model.Headers,true);foreach(var row in model.Rows)AddRow(row,false);
+            AddRow(model.Headers,true);for(int row=0;row<model.Rows.Length;row++)AddRow(model.Rows[row],false,row);
             panel.Children.Add(Text(ReportBook.Warning+" / "+(i+1)+" / "+book.Pages.Count,12));
             panel.Measure(new Size(Width-2*Margin,double.PositiveInfinity));
             if(panel.DesiredSize.Height>Height-2*Margin)
