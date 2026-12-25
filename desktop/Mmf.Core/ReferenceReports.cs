@@ -93,17 +93,23 @@ public static class ReferenceReports
             var s=group.Single(a=>a.Key.Account==Account.Specific);
             var key=group.Key;
             string[] Line(string label,decimal? left,decimal? right)=>[label,N(left),N(right)];
-            pages.Add(new("銘柄別・口座別まとめ表",key.Name,key.Currency,"口座合算単価は表示しません。",
+            var openingG=new InlineReportAmount(g.Opening.YenCost,key.Currency=="JPY"?null:g.Opening.ForeignCost);
+            var openingS=new InlineReportAmount(s.Opening.YenCost,key.Currency=="JPY"?null:s.Opening.ForeignCost);
+            var closingG=new InlineReportAmount(g.YenCost,key.Currency=="JPY"?null:g.ForeignCost);
+            var closingS=new InlineReportAmount(s.YenCost,key.Currency=="JPY"?null:s.ForeignCost);
+            pages.Add(new ReportPage("銘柄別・口座別まとめ表",key.Name,key.Currency,"口座合算単価は表示しません。",
                 ["項目","一般口座","特定口座"],[
                     Line("期首数量",g.Opening.Quantity,s.Opening.Quantity),
-                    Line("期首外貨取得費",g.Opening.ForeignCost,s.Opening.ForeignCost),
-                    Line("期首円貨取得費",g.Opening.YenCost,s.Opening.YenCost),
+                    ["期首取得費（円・外貨）",openingG.Text,openingS.Text],
                     Line("期末数量",g.Quantity,s.Quantity),
-                    Line("期末外貨取得費",g.ForeignCost,s.ForeignCost),
-                    Line("期末円貨取得費",g.YenCost,s.YenCost),
+                    ["期末取得費（円・外貨）",closingG.Text,closingS.Text],
                     ["1数量単位あたり参考単価（円）",PerQuantityYen(new(g.Quantity,g.ForeignCost,g.YenCost)),PerQuantityYen(new(s.Quantity,s.ForeignCost,s.YenCost))],
                     Line("期間内売却取得費（円）",g.SaleCost,s.SaleCost),
-                    Line("期間内参考損益（円）",g.Gain,s.Gain)]));
+                    Line("期間内参考損益（円）",g.Gain,s.Gain)]) {
+                    Amounts=new Dictionary<(int Row,int Column),InlineReportAmount> {
+                        [(1,1)]=openingG,[(1,2)]=openingS,[(3,1)]=closingG,[(3,2)]=closingS
+                    }
+                });
             foreach(var account in group)
             {
                 var rows=result.Details.Where(x=>x.Security==key.Name&&x.Currency==key.Currency&&x.Fx.Trade.Account==account.Key.Account).ToArray();
@@ -128,7 +134,7 @@ public static class ReferenceReports
                 }
                 foreach(var x in rows)
                 {
-                    var amount=new InlineReportAmount(x.Yen,x.Fx.Trade.ForeignAmount);
+                    var amount=new InlineReportAmount(x.Yen,key.Currency=="JPY"?null:x.Fx.Trade.ForeignAmount);
                     var balanceAmount=new InlineReportAmount(x.YenCost,key.Currency=="JPY"?null:x.Balance.ForeignCost);
                     string[] row=[
                         Day(x.Date)+"\n"+x.KindName+"\n数量 "+N(x.Fx.Trade.Quantity)+"\n受渡 "+Day(x.Fx.Trade.Receipt),
