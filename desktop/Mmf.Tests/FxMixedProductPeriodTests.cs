@@ -3,6 +3,15 @@ using Mmf.Core;
 // Entirely fictional native previews, independent cutoffs, receipts and distinct original work journals.
 internal static class FxMixedProductPeriodTests
 {
+    // No scheduler or threads: successive enumerations observe different snapshots.
+    sealed class SwitchingRows(NativeTrade[] first,NativeTrade[] later):IReadOnlyList<NativeTrade>
+    {
+        public int Reads {get;private set;}
+        public int Count=>first.Length;
+        public NativeTrade this[int i]=>first[i];
+        public IEnumerator<NativeTrade> GetEnumerator()=>((IEnumerable<NativeTrade>)(++Reads==1?first:later)).GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()=>GetEnumerator();
+    }
     public static void Run(Action<bool,string> check,Action<Action,string> reject)
     {
         foreach(var bond in new[]{false,true})
@@ -137,6 +146,30 @@ internal static class FxMixedProductPeriodTests
                     original,[fill[0]],[m1],true,true,true);
                 bool Block(FxSinglePeriodInputs x,string part)=>FxSingleTransferIntake.MissingOrConflictingInputs(x).Any(v=>v.Contains(part,StringComparison.Ordinal));
                 check(FxSingleTransferIntake.MissingOrConflictingInputs(intake).Count==0,"single-transfer prepared for verification, not yet reviewed");
+                var absentSnapshot=Path.Combine(dir.FullName,"unopened-snapshot");
+                bool BeforeJournal(FxSinglePeriodInputs request,string expected)
+                {
+                    try{_=FxSingleTransferIntake.ReadVerified(new WorkStore(Path.Combine(absentSnapshot,"not-selected.db")),request);}
+                    catch(InvalidDataException ex){return ex.Message.Contains(expected,StringComparison.Ordinal)&&!Directory.Exists(absentSnapshot);}
+                    return false;
+                }
+                var changingMixed=new SwitchingRows([Buy() with {YenAmount=1201}],[Buy()]);
+                check(BeforeJournal(intake with {Mixed=single with {Rows=changingMixed}},"90")&&changingMixed.Reads==1,
+                    "first captured mixed observation cannot be replaced by a later matching currency amount");
+                var changingTransfer=new SwitchingRows([Buy()],[]);
+                check(BeforeJournal(intake with {Transfer=original with {Original=ls with {Rows=changingTransfer}}},"別の")&&changingTransfer.Reads==1,
+                    "transfer original with an ordinary row cannot become a rowless original on the next read");
+                foreach(var invalid in new[]{single with {CheckComplete=false},single with {CheckIssues=["synthetic mismatch"]},
+                    single with {Checks=[]},single with {Checks=[single.Checks[0] with {ReportedClosing=999m}]}})
+                    check(BeforeJournal(intake with {Mixed=invalid},"数量照合"),"invalid source checks held before journal inspection");
+                check(BeforeJournal(intake with {Transfer=original with {Original=single}},"別の"),
+                    "known identical mixed/transfer original rejected before independent clones");
+                var overflowing=single.Checks[0] with {Prior=decimal.MaxValue,Delta=1m};
+                var overflowingMixed=intake with {Mixed=single with {Checks=[overflowing]}};
+                var overflowingMove=intake with {Transfer=original with {Original=ls with {Checks=[overflowing]}}};
+                check(Block(overflowingMixed,"数量照合")&&Block(overflowingMove,"数量照合")&&
+                    BeforeJournal(overflowingMixed,"数量照合")&&BeforeJournal(overflowingMove,"数量照合"),
+                    "overflowing native checks in either ledger produce diagnostic and hold before journal");
                 // Two matched purchases in their own original rows and confirmations.
                 // Keep actual three-axis endpoint amounts consistent with both purchases.
                 FxSinglePeriodInputs Two(int trade1,int receipt1,int trade2,int receipt2,bool reverse)

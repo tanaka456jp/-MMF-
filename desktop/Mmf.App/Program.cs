@@ -1127,8 +1127,8 @@ public sealed class MainWindow : Window
         var result=calculation.History;
         Frame(5,corporate?.Count>0?"株式分割・併合を含む参考計算結果":external?.Count>0?"内部・外部移管を含む参考計算結果":"内部移管を含む参考計算結果","申告不可 / "+result.Key.Name+" / "+result.Start+" ～ "+result.End+"。原本数量照合済み。円単価は1数量の丸め前参考値（近似含む）。顧客別保存・A4参考帳票に対応します。");
         var panel=new StackPanel();content.Content=panel;
-        panel.Children.Add(Grid(new[]{new {Account="一般口座",result.Key.Currency,result.Result.General.Quantity,result.Result.General.ForeignCost,result.Result.General.YenCost,PerQuantityUnitText=ReferenceReports.PerQuantityYen(result.Result.General)},new {Account="特定口座",result.Key.Currency,result.Result.Specific.Quantity,result.Result.Specific.ForeignCost,result.Result.Specific.YenCost,PerQuantityUnitText=ReferenceReports.PerQuantityYen(result.Result.Specific)}},
-            ("口座","Account"),("通貨","Currency"),("期末数量","Quantity"),("外貨取得費","ForeignCost"),("円貨取得費","YenCost"),("参考円単価（1数量）","PerQuantityUnitText")));
+        panel.Children.Add(YenPriorityGrid(new[]{new {Account="一般口座",result.Key.Currency,result.Result.General.Quantity,result.Result.General.ForeignCost,result.Result.General.YenCost,PerQuantityUnitText=ReferenceReports.PerQuantityYen(result.Result.General)},new {Account="特定口座",result.Key.Currency,result.Result.Specific.Quantity,result.Result.Specific.ForeignCost,result.Result.Specific.YenCost,PerQuantityUnitText=ReferenceReports.PerQuantityYen(result.Result.Specific)}},
+            ("口座","Account"),("通貨","Currency"),("円貨取得費","YenCost"),("参考円単価（1数量）","PerQuantityUnitText"),("期末数量","Quantity"),("外貨取得費","ForeignCost")));
         panel.Children.Add(Grid(result.Result.Details.Select(x=>new {x.Event.Date,x.Event.Sequence,result.Key.Currency,Kind=x.Event is TransferEvent t?(t.From==Account.General?"一般 → 特定":"特定 → 一般"):x.Event is ExternalTransferEvent et?(et.Incoming?"外部入庫":"外部出庫"):x.Event is SplitEvent split?(split.Numerator>split.Denominator?"株式分割":"株式併合"):((OrdinaryEvent)x.Event).Trade.KindName,General=x.General.Quantity,GeneralCost=x.General.YenCost,GeneralUnitText=ReferenceReports.PerQuantityYen(x.General),Specific=x.Specific.Quantity,SpecificCost=x.Specific.YenCost,SpecificUnitText=ReferenceReports.PerQuantityYen(x.Specific),x.SaleCost,x.Gain,x.Event.Evidence}).ToArray(),
             ("日付","Date"),("原本行","Sequence"),("区分","Kind"),("通貨","Currency"),("一般数量","General"),("一般簿価（円）","GeneralCost"),("一般参考円単価（1数量）","GeneralUnitText"),("特定数量","Specific"),("特定簿価（円）","SpecificCost"),("特定参考円単価（1数量）","SpecificUnitText"),("売却取得費","SaleCost"),("参考損益","Gain"),("根拠","Evidence")));
         if(calculation.Rates.Count>0)
@@ -1376,8 +1376,8 @@ public sealed class MainWindow : Window
         var result=snapshot.Replay();
         Frame(5,"外部入出庫を含む参考計算結果","申告不可 / 顧客："+snapshot.CustomerCode+" / "+result.Key.Name+" / "+result.Start+" ～ "+result.End+"。原本期末数量照合済み。円単価は1数量の丸め前参考値（近似含む）。税務上の取得費引継ぎは利用者確認に基づきます。");
         var panel=new StackPanel();content.Content=panel;
-        panel.Children.Add(Grid(new[]{new {Account="一般口座",result.Key.Currency,result.Result.General.Quantity,result.Result.General.ForeignCost,result.Result.General.YenCost,PerQuantityUnitText=ReferenceReports.PerQuantityYen(result.Result.General)},new {Account="特定口座",result.Key.Currency,result.Result.Specific.Quantity,result.Result.Specific.ForeignCost,result.Result.Specific.YenCost,PerQuantityUnitText=ReferenceReports.PerQuantityYen(result.Result.Specific)}},
-            ("口座","Account"),("通貨","Currency"),("期末数量","Quantity"),("外貨取得費","ForeignCost"),("円貨取得費","YenCost"),("参考円単価（1数量）","PerQuantityUnitText")));
+        panel.Children.Add(YenPriorityGrid(new[]{new {Account="一般口座",result.Key.Currency,result.Result.General.Quantity,result.Result.General.ForeignCost,result.Result.General.YenCost,PerQuantityUnitText=ReferenceReports.PerQuantityYen(result.Result.General)},new {Account="特定口座",result.Key.Currency,result.Result.Specific.Quantity,result.Result.Specific.ForeignCost,result.Result.Specific.YenCost,PerQuantityUnitText=ReferenceReports.PerQuantityYen(result.Result.Specific)}},
+            ("口座","Account"),("通貨","Currency"),("円貨取得費","YenCost"),("参考円単価（1数量）","PerQuantityUnitText"),("期末数量","Quantity"),("外貨取得費","ForeignCost")));
         panel.Children.Add(Grid(result.Result.Details.Select(x=>new {x.Event.Date,x.Event.Sequence,result.Key.Currency,Kind=x.Event is ExternalTransferEvent e?(e.Incoming?"外部入庫":"外部出庫"):((OrdinaryEvent)x.Event).Trade.KindName,General=x.General.Quantity,GeneralCost=x.General.YenCost,GeneralUnitText=ReferenceReports.PerQuantityYen(x.General),Specific=x.Specific.Quantity,SpecificCost=x.Specific.YenCost,SpecificUnitText=ReferenceReports.PerQuantityYen(x.Specific),x.SaleCost,x.Gain,x.Event.Evidence}).ToArray(),
             ("日付","Date"),("原本行","Sequence"),("区分","Kind"),("通貨","Currency"),("一般数量","General"),("一般簿価（円）","GeneralCost"),("一般参考円単価（1数量）","GeneralUnitText"),("特定数量","Specific"),("特定簿価（円）","SpecificCost"),("特定参考円単価（1数量）","SpecificUnitText"),("売却取得費","SaleCost"),("参考損益","Gain"),("根拠","Evidence")));
         if(snapshot.Rates.Length>0)
@@ -1423,10 +1423,18 @@ public sealed class MainWindow : Window
     }
 
     DataGrid Grid(object items, params (string Header,string Property)[] columns)
+        => GridWithDisplay(items,false,columns);
+
+    // Only computed account summaries / carry review opt into this style.
+    // Original statement fields, amounts and editable evidence are unchanged.
+    DataGrid YenPriorityGrid(object items, params (string Header,string Property)[] columns)
+        => GridWithDisplay(items,true,columns);
+
+    DataGrid GridWithDisplay(object items,bool yenPriority,(string Header,string Property)[] columns)
     {
         var grid=new DataGrid { AutoGenerateColumns=false, IsReadOnly=true, CanUserAddRows=false, ItemsSource=(System.Collections.IEnumerable)items,
             MaxHeight=360, MinHeight=110, AlternatingRowBackground=Brushes.AliceBlue, HeadersVisibility=DataGridHeadersVisibility.Column };
-        DetailGridLayout.Configure(grid,pageScroll,body.Margin,FontFamily,FontSize,columns);
+        DetailGridLayout.Configure(grid,pageScroll,body.Margin,FontFamily,FontSize,columns,yenPriority);
         return grid;
     }
     void ScopeStep()
@@ -1766,8 +1774,8 @@ public sealed class MainWindow : Window
     {
         Frame(4,"前年の口座別残高を引き継ぎます","顧客："+customerCode+"。前回保存の丸め前参考残高と、原本で期首ゼロを確認した新規銘柄です。新台帳の原本合計数量と照合済みですが、口座別の原本証明ではありません。");
         var panel=new StackPanel();
-        panel.Children.Add(Grid(openings.Select(x=>new {Security=x.Key.Security.Name,Currency=x.Key.Security.Currency,Account=x.Key.Account==Account.General?"一般口座":"特定口座",x.Value.Quantity,x.Value.ForeignCost,x.Value.YenCost}).ToArray(),
-            ("銘柄","Security"),("通貨","Currency"),("口座","Account"),("期首数量","Quantity"),("外貨簿価","ForeignCost"),("円貨簿価","YenCost")));
+        panel.Children.Add(YenPriorityGrid(openings.Select(x=>new {Security=x.Key.Security.Name,Currency=x.Key.Security.Currency,Account=x.Key.Account==Account.General?"一般口座":"特定口座",x.Value.Quantity,x.Value.ForeignCost,x.Value.YenCost}).ToArray(),
+            ("銘柄","Security"),("通貨","Currency"),("口座","Account"),("円貨簿価","YenCost"),("期首数量","Quantity"),("外貨簿価","ForeignCost")));
         if(basisCarry.Length>0)
         {
             panel.Children.Add(new TextBlock{Text="商品別丸め後の引継ぎ（上表の丸め前簿価とは別）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,10,0,4)});
@@ -1966,7 +1974,7 @@ public sealed class MainWindow : Window
         Frame(5,"参考取得費の計算結果","申告不可：移動平均法の丸め前参考値です。一般・特定を別表示します。税務丸め・特殊取引は限定対応です。参考計算結果の保存・A4帳票出力ができます。銘柄を選ぶとその銘柄のみ出力します。");
         var panel=new StackPanel();
         panel.Children.Add(new TextBlock{Text="口座別の期末取得費・単価（円）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,0,0,6)});
-        var accounts=Grid(result.Accounts,("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("残高数量","Quantity"),("外貨簿価","ForeignCost"),("円貨簿価","YenCost"),("参考単価（円／1数量）","UnitCost"),("売却取得費","SaleCost"),("参考損益","Gain"));
+        var accounts=YenPriorityGrid(result.Accounts,("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("円貨簿価","YenCost"),("参考単価（円／1数量）","UnitCost"),("残高数量","Quantity"),("売却取得費","SaleCost"),("参考損益","Gain"),("外貨簿価","ForeignCost"));
         accounts.SelectionMode=DataGridSelectionMode.Single;panel.Children.Add(accounts);
         if(savedWork?.BasisComparisons.Length>0)panel.Children.Add(new TextBlock{Text="商品別丸め比較の保存済み口座："+savedWork.BasisComparisons.Length+" 件。口座を選択して商品別比較を開くと、保存結果を確認できます。翌年は商品別簿価と丸め前簿価を別々に引き継ぎます。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,6)});
         var holdingOnly=preview?.NativeEvidence is {StandaloneNoTrade:true};
@@ -2067,6 +2075,7 @@ public sealed class MainWindow : Window
         GuidedFxSingleSmoke.Check(compact);
         DetailGridSmoke.Check(content,pageScroll,body.Margin,(DockPanel)Content,compact,Grid,false);
         DetailGridSmoke.Check(content,pageScroll,body.Margin,(DockPanel)Content,compact,Grid,true);
+        DetailGridSmoke.CheckYenPriority(content,(DockPanel)Content,compact,YenPriorityGrid,Grid,FontSize);
         var homeLabels=actions.Children.OfType<Button>().Select(b=>b.Content.ToString()).ToArray();
         if(!homeLabels.SequenceEqual(new[]{"取引台帳を選ぶ","保存履歴を開く（通常・特殊）","サンプルで操作を試す","一般口座の取得単価一覧","特殊取引の年度引継ぎ","ChatGPTで取引台帳を作成する","実務資料のローカル検証"}))
             throw new InvalidOperationException("Home action order");

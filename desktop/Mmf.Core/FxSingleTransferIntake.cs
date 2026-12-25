@@ -48,6 +48,23 @@ public static class FxSingleTransferIntake
             !string.Equals(id.ToString("D"),transfer.ExternalTransferId,StringComparison.OrdinalIgnoreCase))return false;
         head=new(rev,a[1]);return true;
     }
+    // Compare original object identity BEFORE cloning. Freeze both independent ledgers
+    // and pass precisely these observations to the input checks, inspection and replay.
+    static FxSinglePeriodInputs Capture(FxSinglePeriodInputs input)
+    {
+        var t=input.Transfer;
+        if(input.Mixed==null||t?.Original==null||ReferenceEquals(input.Mixed,t.Original))
+            throw new InvalidDataException("混在原本とは別の移管原本が必要です。");
+        if(input.Settlements is {Count:>4096}||input.FullInventory is {Count:>1})
+            throw new InvalidDataException("移管1件・通常明細4096行までの専用経路です。");
+        var mixed=FxMultipleTransferIntake.Freeze(input.Mixed);
+        var original=FxMultipleTransferIntake.Freeze(t.Original);
+        if(mixed.Checks.Count==0||original.Checks.Count==0)
+            throw new InvalidDataException("原本の数量照合が未完了です。");
+        return input with {Mixed=mixed,Transfer=t with {Original=original},
+            Settlements=input.Settlements?.ToArray(),FullInventory=input.FullInventory?.ToArray()};
+    }
+
     // No journal/DB access. Empty means ready to attempt the independent replay, not a pass.
     public static IReadOnlyList<string> MissingOrConflictingInputs(FxSinglePeriodInputs? x)
     {
@@ -58,6 +75,9 @@ public static class FxSingleTransferIntake
             n.Securities.All(z=>z!=null)&&n.Holdings.All(z=>z!=null)&&n.Rows.All(z=>z!=null)&&n.Checks.All(z=>z!=null);
         if(x?.Selection==null||!HasNative(x.Mixed)||x.Product==null||!HasCut(x.Opening)||!HasCut(x.Closing))
             return ["混在原本・原本で確認した対象・数量単位・両端の口座別数量及び外貨／円貨簿価を指定してください。"];
+        static bool Checked(NativePreview p)=>p.CheckComplete&&p.CheckIssues.Count==0&&p.Checks.Count!=0&&FxMultipleTransferIntake.AllChecksMatch(p.Checks);
+        if(!Checked(x.Mixed)||x.Transfer?.Original is {} ot&&HasNative(ot)&&!Checked(ot))
+            m.Add("原本の数量照合が未完了です。");
         var s=x.Selection;var names=x.Mixed.Securities.Where(z=>z.Code==s.Code).Take(2).ToArray();
         if(!x.BothOriginalOwnersAndCustodiansChecked||names.Length!=1||names[0].Name!=x.SelectedName||
             x.Product.Scope!=s||x.Product.SecurityName!=x.SelectedName||x.Opening.Scope!=s||x.Closing.Scope!=s||
@@ -122,9 +142,7 @@ public static class FxSingleTransferIntake
     public static FxMixedPeriodPreview ReadVerified(WorkStore explicitlySelectedExistingStore,FxSinglePeriodInputs input)
     {
         ArgumentNullException.ThrowIfNull(input);ArgumentNullException.ThrowIfNull(explicitlySelectedExistingStore);
-        if(input.Settlements is {Count:>4096}||input.FullInventory is {Count:>1})
-            throw new InvalidDataException("移管1件・通常明細4096行までの専用経路です。");
-        var x=input with {Settlements=input.Settlements?.ToArray(),FullInventory=input.FullInventory?.ToArray()};
+        var x=Capture(input);
         var missing=MissingOrConflictingInputs(x);
         if(missing.Count!=0)throw new InvalidDataException(string.Join(" ",missing));
         var t=x.Transfer!;if(!Receipt(t,out var head,out var id))throw new InvalidDataException("外部受領票が不正です。");

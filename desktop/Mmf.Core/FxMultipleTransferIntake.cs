@@ -12,13 +12,20 @@ public sealed record FxMultiplePeriodInputs(ManualFxReferenceScope Selection,str
 public static class FxMultipleTransferIntake
 {
     static void Need(bool condition,string reason){if(!condition)throw new InvalidDataException(reason);}
-    static NativePreview Freeze(NativePreview p)
+    // NativeCheck.Matches evaluates decimal arithmetic; an untrusted
+    // overflowing check is a failed source observation, not a usable result.
+    internal static bool AllChecksMatch(IReadOnlyList<NativeCheck> checks)
+    {
+        try{return checks.All(x=>x!=null&&x.Matches);}
+        catch(OverflowException){return false;}
+    }
+    internal static NativePreview Freeze(NativePreview p)
     {
         Need(p?.Securities!=null&&p.Rows!=null&&p.Holdings!=null&&p.Checks!=null&&p.CheckIssues!=null,"原本の全項目が必要です。");
         var result=p! with {Securities=p.Securities.ToArray(),Rows=p.Rows.ToArray(),Holdings=p.Holdings.ToArray(),
             Checks=p.Checks.ToArray(),CheckIssues=p.CheckIssues.ToArray()};
         Need(result.Rows.All(x=>x!=null)&&result.Holdings.All(x=>x!=null)&&result.Securities.All(x=>x!=null)&&
-            result.Checks.All(x=>x!=null)&&result.CheckComplete&&result.CheckIssues.Count==0&&result.Checks.All(x=>x.Matches),
+            result.CheckComplete&&result.CheckIssues.Count==0&&AllChecksMatch(result.Checks),
             "原本の数量照合が未完了です。");
         return result;
     }

@@ -99,4 +99,66 @@ internal static class DetailGridSmoke
         }
         finally{host.Content=before;Layout();}
     }
+    // Exercise actual opted-in Grid factory cell rendering. No physical monitor,
+    // separate source-table style remains unchanged and still fully formatted.
+    internal static void CheckYenPriority(ContentControl host,Panel root,Size viewport,
+        Func<object,(string Header,string Property)[],DataGrid> priority,
+        Func<object,(string Header,string Property)[],DataGrid> ordinary,double size)
+    {
+        var before=host.Content;
+        var rows=new[]{"USD","AUD"}.Select(currency=>new {Security="Synthetic same name",Account="一般口座",
+            YenCost=1234567.010200m,PerQuantityUnitText="0.0000000000000000000000000001",
+            Quantity=2.500m,Currency=currency,ForeignCost=-123456.00000001m}).ToArray();
+        (string Header,string Property)[] columns=[("銘柄","Security"),("通貨","Currency"),("口座","Account"),("円貨取得費","YenCost"),
+            ("参考円単価（1数量）","PerQuantityUnitText"),("期末数量","Quantity"),("外貨取得費","ForeignCost")];
+        void Layout()
+        {
+            root.Measure(viewport);root.Arrange(new Rect(new Point(),viewport));root.UpdateLayout();
+            root.Dispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.DataBind);root.UpdateLayout();
+        }
+        TextBlock Cell(DataGrid table,int index,string expected)
+        {
+            var col=(DataGridTextColumn)table.Columns[index];
+            table.ScrollIntoView(rows[0],col);Layout();
+            var cell=col.GetCellContent(rows[0]) as TextBlock;
+            if(cell==null||cell.Text!=expected||cell.ToolTip?.ToString()!=expected||cell.TextAlignment!=TextAlignment.Right||
+                cell.TextWrapping!=TextWrapping.Wrap||!col.CanUserResize||col.ActualWidth+1<col.MinWidth||!table.IsReadOnly)
+                throw new InvalidOperationException("Yen priority exact readable value / "+col.Header);
+            var probe=new TextBlock{Text=cell.Text,FontSize=cell.FontSize,FontFamily=cell.FontFamily,FontWeight=cell.FontWeight,
+                TextWrapping=TextWrapping.Wrap};
+            probe.Measure(new Size(cell.ActualWidth,double.PositiveInfinity));
+            if(cell.ActualWidth<=0||cell.ActualHeight+2<probe.DesiredSize.Height)
+                throw new InvalidOperationException("Yen priority cell clipping");
+            return cell;
+        }
+        try
+        {
+            var table=priority(rows,columns);host.Content=table;Layout();Layout();
+            if(table.Columns[1].DisplayIndex!=1||table.Columns[1].ActualWidth<=0||
+                table.Columns[3].DisplayIndex>=table.Columns[4].DisplayIndex||table.Columns[4].DisplayIndex>=table.Columns[6].DisplayIndex)
+                throw new InvalidOperationException("Actual layout retains identity and yen priority");
+            foreach(var row in rows)
+            {
+                var currency=(DataGridTextColumn)table.Columns[1];table.ScrollIntoView(row,currency);Layout();
+                if(currency.GetCellContent(row) is not TextBlock text||text.Text!=row.Currency||text.ActualWidth<=0)
+                    throw new InvalidOperationException("Same-name currencies not identifiable in compact grid");
+            }
+            var yen=Cell(table,3,"1,234,567.010200");
+            if(yen.FontWeight!=FontWeights.SemiBold||Math.Abs(yen.FontSize-size)>0.1)throw new InvalidOperationException("Primary yen style");
+            var unit=Cell(table,4,rows[0].PerQuantityUnitText);
+            if(unit.FontWeight!=FontWeights.SemiBold||Math.Abs(unit.FontSize-size)>0.1)throw new InvalidOperationException("Primary unit style");
+            var foreign=Cell(table,6,"-123,456.00000001");
+            if(foreign.FontWeight!=FontWeights.Normal||Math.Abs(foreign.FontSize-Math.Min(size,Math.Max(12d,size-2d)))>0.1)
+                throw new InvalidOperationException("Secondary foreign style");
+            if(table.Columns[6].SortMemberPath!="ForeignCost"||!table.Columns[6].CanUserSort||
+                table.Columns[4].CanUserSort)throw new InvalidOperationException("Yen priority sort key");
+            var control=ordinary(rows,columns);host.Content=control;Layout();Layout();
+            _=Cell(control,6,"-123,456.00000001");
+            var ordinaryStyle=((DataGridTextColumn)control.Columns[6]).ElementStyle;
+            if(ordinaryStyle.Setters.OfType<Setter>().Any(x=>x.Property==TextBlock.FontSizeProperty||x.Property==TextBlock.FontWeightProperty))
+                throw new InvalidOperationException("Ordinary grid must retain its inherited/theme typography");
+        }
+        finally{host.Content=before;Layout();}
+    }
+
 }

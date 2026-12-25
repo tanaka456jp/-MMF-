@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using Mmf.Core;
@@ -24,8 +25,41 @@ internal static class CurrencyDetailSmoke
         return text.Text;
     }
 
+    static void YenFirst(DataGrid grid,string yenLabel,string unitLabel,string unitField,string foreignLabel)
+    {
+        _=Column(grid,yenLabel,"YenCost");_=Column(grid,unitLabel,unitField);_=Column(grid,foreignLabel,"ForeignCost");
+        var yen=grid.Columns.OfType<DataGridTextColumn>().Single(c=>Equals(c.Header,yenLabel));
+        var unit=grid.Columns.OfType<DataGridTextColumn>().Single(c=>Equals(c.Header,unitLabel));
+        var foreign=grid.Columns.OfType<DataGridTextColumn>().Single(c=>Equals(c.Header,foreignLabel));
+        var currency=grid.Columns.Single(c=>Equals(c.Header,"通貨"));
+        // The production screen can be built before its first layout, when
+        // WPF DisplayIndex is not initialized. Verify intended column order
+        // here; the separate compact layout test checks actual DisplayIndex.
+        if(grid.Columns.IndexOf(currency)>2||grid.Columns.IndexOf(currency)>=grid.Columns.IndexOf(yen)||
+            grid.Columns.IndexOf(yen)>=grid.Columns.IndexOf(unit)||grid.Columns.IndexOf(unit)>=grid.Columns.IndexOf(foreign))
+            throw new InvalidOperationException("Currency identity stays leading; yen and unit before foreign amount");
+        static object Value(DataGridTextColumn c,DependencyProperty prop)
+            => c.ElementStyle.Setters.OfType<Setter>().Single(s=>s.Property==prop).Value;
+        if(Value(yen,TextBlock.FontWeightProperty) is not FontWeight yw||yw!=FontWeights.SemiBold||
+            Value(unit,TextBlock.FontWeightProperty) is not FontWeight uw||uw!=FontWeights.SemiBold||
+            Value(foreign,TextBlock.FontWeightProperty) is not FontWeight fw||fw!=FontWeights.Normal||
+            Value(yen,TextBlock.FontSizeProperty) is not double ys||Value(foreign,TextBlock.FontSizeProperty) is not double fs||
+            fs!=Math.Min(ys,Math.Max(12d,ys-2d))||!foreign.CanUserResize||!foreign.CanUserSort)
+            throw new InvalidOperationException("Yen emphasis on actual result grid");
+    }
+
     internal static void Ordinary(StackPanel page,CalculatedTrade row)
     {
+        var accounts=page.Children.OfType<DataGrid>().Single(g=>g.Columns.Any(c=>Equals(c.Header,"外貨簿価")));
+        YenFirst(accounts,"円貨簿価","参考単価（円／1数量）","UnitCost","外貨簿価");
+        var identity=accounts.ItemsSource.Cast<AccountSummary>().First();
+        var accountCurrency=Column(accounts,"通貨","Currency");var accountName=Column(accounts,"銘柄","Security");
+        foreach(var code in new[]{"USD","AUD"})
+        {
+            var distinct=identity with {Key=identity.Key with {Security=identity.Key.Security with {Currency=code}}};
+            if(Shown(accountCurrency,distinct)!=code||Shown(accountName,distinct)!=identity.Security)
+                throw new InvalidOperationException("Same-name currencies must remain distinguishable in account list");
+        }
         var detail=page.Children.OfType<DataGrid>().Single(g=>g.Columns.Any(c=>Equals(c.Header,"為替出典")));
         var currency=Column(detail,"通貨","Currency");
         _=Column(detail,"参考単価（円／1数量）","UnitCost");
@@ -47,7 +81,7 @@ internal static class CurrencyDetailSmoke
         var grids=page.Children.OfType<DataGrid>().ToArray();
         var accounts=grids.Single(g=>g.Columns.Any(c=>Equals(c.Header,"期末数量")));
         var events=grids.Single(g=>g.Columns.Any(c=>Equals(c.Header,"一般数量")));
-        _=Column(accounts,"外貨取得費","ForeignCost");_=Column(accounts,"円貨取得費","YenCost");
+        YenFirst(accounts,"円貨取得費","参考円単価（1数量）","PerQuantityUnitText","外貨取得費");
         _=Column(events,"一般簿価（円）","GeneralCost");_=Column(events,"特定簿価（円）","SpecificCost");
         foreach(var grid in new[]{accounts,events})
         {

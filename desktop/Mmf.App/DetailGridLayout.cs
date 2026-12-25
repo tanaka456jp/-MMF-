@@ -74,7 +74,7 @@ internal static class DetailGridLayout
     }
 
     internal static void Configure(DataGrid grid, ScrollViewer outer, Thickness bodyMargin, FontFamily font, double size,
-        IEnumerable<(string Header,string Property)> columns)
+        IEnumerable<(string Header,string Property)> columns,bool yenPriority=false)
     {
         // The page intentionally allows wider non-table controls; don't let its infinite measure
         // force the user to move the entire page to read a distant table column.
@@ -97,6 +97,18 @@ internal static class DetailGridLayout
             var cell=new Style(typeof(TextBlock),DataGridTextColumn.DefaultElementStyle);
             cell.Setters.Add(new Setter(TextBlock.TextAlignmentProperty,spec.Numeric?TextAlignment.Right:TextAlignment.Left));
             cell.Setters.Add(new Setter(TextBlock.TextWrappingProperty,TextWrapping.Wrap));
+            if(yenPriority&&path=="ForeignCost")
+            {
+                // Keep the source value, full formatter, Tooltip and width;
+                // only secondary typography changes. Never shrink an already small font.
+                cell.Setters.Add(new Setter(TextBlock.FontSizeProperty,Math.Min(size,Math.Max(12d,size-2d))));
+                cell.Setters.Add(new Setter(TextBlock.FontWeightProperty,FontWeights.Normal));
+            }
+            else if(yenPriority&&(path is "YenCost" or "UnitCost" or "PerQuantityUnitText"))
+            {
+                cell.Setters.Add(new Setter(TextBlock.FontSizeProperty,size));
+                cell.Setters.Add(new Setter(TextBlock.FontWeightProperty,FontWeights.SemiBold));
+            }
             cell.Setters.Add(new Setter(FrameworkElement.ToolTipProperty,new Binding(nameof(TextBlock.Text)){RelativeSource=RelativeSource.Self}));
             grid.Columns.Add(new DataGridTextColumn
             {
