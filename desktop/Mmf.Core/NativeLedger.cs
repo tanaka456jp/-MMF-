@@ -84,7 +84,14 @@ public static class NativeLedger
         public DateOnly? Day(string label)
         {
             var cell=Cell(label);if(cell.IsEmpty())return null;
-            if(cell.DataType==XLDataType.DateTime && cell.TryGetValue<DateTime>(out var dt))return DateOnly.FromDateTime(dt);
+            if(cell.DataType==XLDataType.DateTime && cell.TryGetValue<DateTime>(out var dt))
+            {
+                // All of these source columns are date-only. Excel's date
+                // formatting must not hide a fractional-day value that the
+                // equivalent unformatted serial would reject.
+                Need(dt.TimeOfDay==TimeSpan.Zero,Sheet.Name+" "+Number+"行： "+label+" に時刻が含まれています。日付だけの原本値を確認してください。");
+                return DateOnly.FromDateTime(dt);
+            }
             if(cell.DataType==XLDataType.Number && cell.TryGetValue<double>(out var serial) && serial>=61 && serial<=80000 && Math.Truncate(serial)==serial)
                 return DateOnly.FromDateTime(DateTime.FromOADate(serial));
             if(DateOnly.TryParseExact(cell.GetString(),["yyyy-MM-dd","yyyy/MM/dd","yyyy/M/d"],CultureInfo.InvariantCulture,DateTimeStyles.None,out var day))return day;

@@ -21,6 +21,7 @@ internal static class DetailGridLayout
         "Code" or "CustomerCode" or "Category" or "Kind" or "KindName" or "Profile" or "Type" or "RateType" or "OutRows" or "InRows" => new(152,112),
         "Row" or "OutRow" or "InRow" or "Sequence" or "Page" or "TradeCount" or "Trades" or "Count" or "Decimals" or "PublicFxRequired" or "SpecificYenMissing" => new(100,76,true),
         "Quantity" or "TotalQuantity" or "OriginalQuantity" or "Quote" or "Opening" or "Closing" or "OpeningMinimum" or "OpeningMaximum" or "Buy" or "Sell" or "Prior" or "Delta" or "Difference" or "General" or "Specific" => new(162,136,true,true),
+        "PerQuantityUnitText" or "GeneralUnitText" or "SpecificUnitText" => new(192,160,true),
         "BeforeYenRounding" or "ForeignAmount" or "ForeignCost" or "Gain" or "GeneralCost" or "SpecificCost" or "Rate" or "SaleCost" or "SaleUnit" or "Unit" or "UnitCost" or "Yen" or "YenAmount" or "YenCost" => new(184,152,true,true),
         _ => new(160,112)
     };
@@ -100,7 +101,7 @@ internal static class DetailGridLayout
             grid.Columns.Add(new DataGridTextColumn
             {
                 Header=header,MinWidth=minimum,Width=new DataGridLength(Math.Max(spec.Preferred,minimum)),
-                CanUserResize=true,ElementStyle=cell,SortMemberPath=path,
+                CanUserResize=true,CanUserSort=path is not ("PerQuantityUnitText" or "GeneralUnitText" or "SpecificUnitText"),ElementStyle=cell,SortMemberPath=path,
                 Binding=new Binding(path){Mode=BindingMode.OneWay,Converter=formatter,ConverterParameter=spec.GroupValue}
             });
         }

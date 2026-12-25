@@ -222,6 +222,38 @@ try
     Check(p.Issues.Count==0 && p.Native?.Securities.Count==2 && p.Native.Rows.Count==2 && p.Native.Holdings.Count==4 && p.Trades.Count==0,"native catalog including zero trades and no tax inference");
     Check(p.Native!.Rows[1].TradeDate==null && p.Native.Rows[1].SettlementDate==new DateOnly(2025,1,9) && p.Native.Rows[1].Account=="NISA" && p.Native.Rows[0].Currency=="JPY","native preserves dates and account");
     Check(p.Native!.CheckComplete && p.Native.Checks.Count==2 && p.Native.Checks.All(x=>x.Matches),"native independent settlement reconciliation");
+    // A typed DateTime and an unformatted Excel serial describe the same
+    // source day. Reject explicit time on all four date-only paths, including
+    // when the xlsx cell formatting hides the time, without changing the sheet.
+    foreach(var (cell,day,label) in new[]{
+        (tx.Cell(5,5),new DateTime(2025,1,6),"約定日"),
+        (tx.Cell(5,12),new DateTime(2025,1,8),"受渡日"),
+        (balances.Cell(6,1),new DateTime(2025,12,31),"基準日"),
+        (check.Cell(6,1),new DateTime(2025,12,31),"基準日")})
+    {
+        var oldValue=cell.Value;var oldFormat=cell.Style.NumberFormat.Format;
+        try
+        {
+            cell.Value=day;cell.Style.NumberFormat.Format="yyyy-mm-dd";
+            Check(NativeLedger.Read(book).Native?.CheckComplete==true,"native date-only typed midnight: "+label);
+            cell.Value=day.AddHours(12);
+            var invalid=NativeLedger.Read(book);
+            Check(invalid.Native==null&&invalid.Issues.Any(x=>x.Contains(label+" に時刻")),
+                "native rejects typed timestamp even with date-only display: "+label);
+            using(var dateStream=new MemoryStream())
+            {
+                book.SaveAs(dateStream);dateStream.Position=0;
+                using var reopenedDate=new XLWorkbook(dateStream);
+                var disk=NativeLedger.Read(reopenedDate);
+                Check(disk.Native==null&&disk.Issues.Count>0,"native rejects timestamp saved/reopened: "+label);
+            }
+            cell.Style.NumberFormat.Format="General";cell.Value=day.ToOADate();
+            Check(NativeLedger.Read(book).Native?.CheckComplete==true,"native integer serial date: "+label);
+            cell.Value=day.AddHours(12).ToOADate();
+            Check(NativeLedger.Read(book).Native==null,"native fractional serial rejected: "+label);
+        }
+        finally{cell.Value=oldValue;cell.Style.NumberFormat.Format=oldFormat;}
+    }
     tx.Cell(5,10).Value=123.44999999999999d;
     Check(decimal.Round(NativeLedger.Read(book).Native!.Rows[0].ForeignAmount!.Value,2)==123.45m,"native Excel numeric representation preserves cents");
     tx.Cell(5,10).Value=123.46d;
@@ -1156,9 +1188,59 @@ try
     var moveBook=ReferenceReports.BuildInternal(moveLoaded);
     Check(moveBook.Pages.Count==2&&moveBook.Pages[1].Rows.Length==2&&moveBook.Pages[0].Rows.Single(x=>x[0]=="期末円貨取得費")[2]=="7,200"&&moveBook.Pages[0].Headers.SequenceEqual(new[]{"項目","一般口座","特定口座"}),"internal report account separated summary");
     Check(moveBook.Pages[1].Rows[0][1].Contains("為替再換算なし")&&moveBook.Pages[1].Rows[0][2].Contains("損益 —")&&moveBook.Pages[1].Rows[0][3].Contains("confirmed internal basis"),"internal report transfer provenance no realized gain");
-    Check(moveBook.Pages[1].Rows[0][0].Split('\n').Length==3&&moveBook.Pages[1].Rows[0][1].Split('\n').Last()=="為替再換算なし"&&
+    Check(moveBook.Pages[1].Rows[0][0].Split('\n').Length==5&&moveBook.Pages[1].Rows[0][1].Split('\n').Last()=="為替再換算なし"&&
         moveBook.Pages[1].Rows[0][2].Split('\n').Length==8&&moveBook.Pages[1].Rows[0][3].Split('\n').Last()=="取得費：confirmed internal basis"&&
         moveBook.Pages[1].Rows[1][1].Split('\n').Contains("TTB 149"),"internal report field separators are actual newlines before pagination");
+    var moveHistory=moveLoaded.Replay().History.Result;
+    var moveDetails=moveBook.Pages.Skip(1).SelectMany(page=>page.Rows).ToArray();
+    string ExpectedUnit(Opening balance)=>balance.Quantity==0?"—":
+        decimal.Divide(balance.YenCost,balance.Quantity).ToString("#,##0.############################",System.Globalization.CultureInfo.InvariantCulture);
+    Check(moveDetails.Length==moveHistory.Details.Count&&moveDetails.Zip(moveHistory.Details).All(pair=>
+        pair.First[0].Split('\n').Contains("一般円単価 "+ExpectedUnit(pair.Second.General))&&
+        pair.First[0].Split('\n').Contains("特定円単価 "+ExpectedUnit(pair.Second.Specific))),
+        "internal detail unit uses each post-event own-account balance, not closing or market rate");
+    Check(moveBook.Pages[0].Rows.Single(row=>row[0]=="1数量単位あたり参考単価（円）")
+        .SequenceEqual(new[]{"1数量単位あたり参考単価（円）",ExpectedUnit(moveHistory.General),ExpectedUnit(moveHistory.Specific)})&&
+        moveBook.Mode.Contains("円単価は表示精度内の近似を含む")&&moveBook.Pages.Skip(1).All(page=>page.Scope.Contains("1数量単位")),
+        "internal report and closing unit consistent with reference-only meaning");
+    Check(ReferenceReports.PerQuantityYen(new Opening(0,0,0))=="—"&&
+        ReferenceReports.PerQuantityYen(new Opening(2m,2m,0.0000000000000000000000000001m))=="表示精度未満"&&
+        ReferenceReports.PerQuantityYen(new Opening(0.1m,0.1m,decimal.MaxValue))=="表示範囲超過"&&
+        ReferenceReports.PerQuantityYen(new Opening(3m,3m,1m))=="0.3333333333333333333333333333",
+        "shared reference display preserves zero, tiny, overflow and repeating ratio distinctions");
+    // Both accounts have long repeating-decimal balances after partial sales.
+    // Keep one row per event and all existing balance/evidence lines within A4.
+    var denseInput=internalForeign with {
+        Securities=[internalForeign.Securities[0] with {TradeCount=4,Opening=14,Closing=12}],
+        Rows=[internalForeign.Rows[0] with {Sell=1},internalForeign.Rows[1] with {Buy=1},
+              internalForeign.Rows[2] with {Sell=1,ForeignAmount=10,YenAmount=2000},
+              internalForeign.Rows[2] with {Row=103,Account="特定口座",TradeDate=transferDate.AddDays(3),SettlementDate=transferDate.AddDays(4),Sell=1,ForeignAmount=10,YenAmount=2000,Page="4"}],
+        Holdings=[internalForeign.Holdings[0] with {Quantity=14},internalForeign.Holdings[1] with {Quantity=12}],
+        Checks=[new(new(2025,12,31),"X",14,-2,12,14,-2,12)]};
+    var denseSnapshot=InternalSnapshot.Capture("synthetic-dense-units",denseInput,"X",new(6,99,13500),new(8,102,13902),
+        [internalInputs[0] with {ForeignCost=1,YenCost=1}],[],true);
+    var denseHistory=denseSnapshot.Replay().History.Result;
+    var denseBook=ReferenceReports.BuildInternal(denseSnapshot);
+    var denseRows=denseBook.Pages.Skip(1).SelectMany(page=>page.Rows).ToArray();
+    Check(denseRows.Length==3&&denseHistory.General.Quantity==6&&denseHistory.Specific.Quantity==6&&
+        denseRows[^1][0].Split('\n').Contains("一般円単価 "+ExpectedUnit(denseHistory.General))&&
+        denseRows[^1][0].Split('\n').Contains("特定円単価 "+ExpectedUnit(denseHistory.Specific))&&
+        denseRows.All(row=>row[2].Split('\n').Length==8),
+        "internal repeated decimal partial sales preserve original eight balance lines and both units in one event row");
+    using(var denseStream=new MemoryStream()){ReferenceReports.WriteExcel(denseBook,denseStream);Check(denseStream.Length>0,"internal dense account units Excel remains printable");}
+    var changingSnapshot=InternalSnapshot.Capture("synthetic-changing-unit",internalBuy,"X",new(20,20,2000),new(100,100,12000),
+        [internalInputs[0] with {ForeignCost=40}],[new(internalFxDay,"USD",151,149,150)],true);
+    var changingBook=ReferenceReports.BuildInternal(changingSnapshot);
+    var changingHistory=changingSnapshot.Replay().History.Result;
+    var changingRows=changingBook.Pages.Skip(1).SelectMany(page=>page.Rows).ToArray();
+    Check(changingRows.Length==2&&changingHistory.Details[0].General.YenCost==6800m&&changingHistory.General.YenCost==8310m&&
+        ExpectedUnit(changingHistory.Details[0].General)!=ExpectedUnit(changingHistory.General)&&
+        ExpectedUnit(changingHistory.General)!=ExpectedUnit(changingHistory.Specific)&&
+        changingRows[0][0].Split('\n').Contains("一般円単価 "+ExpectedUnit(changingHistory.Details[0].General))&&
+        !changingRows[0][0].Split('\n').Contains("一般円単価 "+ExpectedUnit(changingHistory.General))&&
+        changingRows[1][0].Split('\n').Contains("一般円単価 "+ExpectedUnit(changingHistory.General))&&
+        changingRows.All(row=>row[0].Split('\n').Contains("特定円単価 "+ExpectedUnit(changingHistory.Specific))),
+        "internal ordinary buy changes only its own event-time unit, never substitutes closing or opposite account");
     var preservedPath=@"SYN\notes";
     var escapedProof=InternalSnapshot.Capture("synthetic-literal",missingInternalYen,"X",new(20,20,2000),new(100,100,12000),
         [internalInputs[0] with {ForeignCost=40,BasisEvidence=preservedPath}],[new(internalFxDay,"USD",151,149,150)],true);
@@ -1171,6 +1253,12 @@ try
         using var wb=new XLWorkbook(stream);
         Check(wb.Worksheets.Count==2&&wb.Worksheets.All(ws=>ws.PageSetup.PaperSize==XLPaperSize.A4Paper&&ws.PageSetup.PageOrientation==XLPageOrientation.Portrait),"internal report A4 Excel all pages");
         Check(wb.Worksheets.SelectMany(ws=>ws.CellsUsed()).All(c=>!c.HasFormula)&&wb.Worksheet("P002").Cell("B7").GetString()==moveBook.Pages[1].Rows[1][1],"internal Excel exact literal data");
+        Check(wb.Worksheet("P002").Cell("A6").GetString()==moveDetails[0][0]&&
+            wb.Worksheet("P002").Cell("A7").GetString()==moveDetails[1][0]&&
+            wb.Worksheet("P002").Cell("C6").GetString()==moveDetails[0][2]&&
+            wb.Worksheet("P002").Cell("C7").GetString()==moveDetails[1][2]&&
+            wb.Worksheets.All(ws=>ws.Cell("A4").GetString().Contains("円単価は表示精度内の近似を含む")),
+            "internal Excel retains both event-time unit values and reference-only mode");
     }
     Reject(()=>ReferenceReports.BuildInternal(moveLoaded with {Details=[]}),"internal report rejects inconsistent replay");
     var longMove=InternalSnapshot.Capture("customer-A",missingInternalYen with {Rows=missingInternalYen.Rows.Select(t=>t.Kind=="売"?t with {Source=new string('証',125)}:t).ToArray()},
