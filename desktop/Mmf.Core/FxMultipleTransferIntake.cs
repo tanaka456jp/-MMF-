@@ -79,6 +79,9 @@ public static class FxMultipleTransferIntake
                 "各移管の根拠期間は重複・接触せず、選択期間内に完全に収まる必要があります。");
             last=z.After.Cut.Date;
         }
+        var conflicts=FxProductPeriodReplay.MixedTemporalDiagnostics(fills,x.From,x.Through,
+            ordered.Select(z=>(z.Before.Cut.Date,z.After.Cut.Date)).ToArray());
+        Need(conflicts.Count==0,string.Join(" ",conflicts));
         return (x with {Mixed=mixed,Settlements=fills,Inventory=inventory,Journals=journals},ordered);
     }
     // Input-only check. Success does NOT verify journals, validate output balances or authorize use.

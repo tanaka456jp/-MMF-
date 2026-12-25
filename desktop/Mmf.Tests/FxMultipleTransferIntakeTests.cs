@@ -14,6 +14,25 @@ internal static class FxMultipleTransferIntakeTests
         try{FxMultipleTransferIntake.CheckSelectedInputs(x);}
         catch(InvalidDataException){accepted=false;}
         check(accepted,"two selected originals with reverse input order, external receipts and full independent inventory");
+        FxMultipleTransferIntake.CheckSelectedInputs(x with {Mixed=x.Mixed with {Rows=x.Mixed.Rows.Reverse().ToArray()},
+            Settlements=x.Settlements.Reverse().ToArray()});
+        check(true,"chronological precheck sorts original matched dates, not input array order");
+        var first=x.Settlements[0] with {SettlementDate=b.Transfer.Before.Cut.Date};
+        var changedRows=x.Mixed.Rows.Select(row=>row.Row==first.Row?row with {SettlementDate=first.SettlementDate}:row).Reverse().ToArray();
+        var tooClose=x with {Mixed=x.Mixed with {Rows=changedRows},Settlements=[x.Settlements[1],first]};
+        bool specificReason=false;
+        try{FxMultipleTransferIntake.CheckSelectedInputs(tooClose);}
+        catch(InvalidDataException ex){specificReason=ex.Message.Contains("移管資料の期間と重複",StringComparison.Ordinal)&&
+            ex.Message.Contains(first.Row.ToString(System.Globalization.CultureInfo.InvariantCulture),StringComparison.Ordinal);}
+        check(specificReason,"multiple transfer input rejects settlement touching the next transfer window");
+        var noReadDir=Path.Combine(dir,"unopened-overlap");
+        var noRead=tooClose with {Journals=[a with {Store=new WorkStore(Path.Combine(noReadDir,"A.db"))},
+            b with {Store=new WorkStore(Path.Combine(noReadDir,"B.db"))}]};
+        bool early=false;
+        try{_=FxMultipleTransferIntake.ReadVerified(noRead);}
+        catch(InvalidDataException ex){early=ex.Message.Contains("移管資料の期間と重複",StringComparison.Ordinal);}
+        check(early&&!Directory.Exists(noReadDir),"multiple reference precheck rejects before trying to lock a missing database");
+
         void Bad(FxMultiplePeriodInputs bad,string why)=>reject(()=>FxMultipleTransferIntake.CheckSelectedInputs(bad),why);
         Bad(x with {Journals=[a]},"no silent fallback from multiple to one");
         // These contradictions must fail without opening/detecting a DB (also on Linux).

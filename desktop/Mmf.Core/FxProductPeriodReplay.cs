@@ -81,6 +81,9 @@ public static partial class FxProductPeriodReplay
         (o.Quantity==0?o.ForeignCost==0&&o.YenCost==0:o.ForeignCost>0&&o.YenCost>0);
     static NativePreview Freeze(NativePreview p)=>p with {Securities=p.Securities.ToArray(),Rows=p.Rows.ToArray(),
         Holdings=p.Holdings.ToArray(),Checks=p.Checks.ToArray(),CheckIssues=p.CheckIssues.ToArray()};
+    // Exact existing temporal gate; both replay and input-only diagnosis use it.
+    static bool OrdinaryDatesInOrder(DateOnly trade,DateOnly receipt,DateOnly settled,DateOnly through)=>
+        trade>settled&&receipt>=trade&&receipt<=through;
     // One source-bound ordinary fill; shared by sequential-period and mixed-period reference paths.
     static Trade ReadFill(NativeTrade r,DocumentedFxFill f,ManualFxReferenceScope scope,DocumentedFxProduct product,
         SecurityKey key,DateOnly settled,DateOnly through,HashSet<string> protectedSources)
@@ -94,7 +97,7 @@ public static partial class FxProductPeriodReplay
             Add(FormattableString.Invariant($"{r.Source} / {r.Page} / {r.Row}"));
             Need(f.ConfirmationScope==scope&&f.ConfirmationSecurityName==product.SecurityName&&
                 r.Name==product.SecurityName&&r.Currency==scope.Currency&&r.TradeDate==f.TradeDate&&r.SettlementDate==f.SettlementDate&&
-                f.TradeDate>settled&&f.SettlementDate>=f.TradeDate&&f.SettlementDate<=through&&
+                OrdinaryDatesInOrder(f.TradeDate,f.SettlementDate,settled,through)&&
                 r.Source==f.LedgerSource&&r.Page==f.Page&&r.Account==f.AccountName&&r.Kind==f.NativeKind&&
                 f.PrincipalOnlyAndZeroFeesTaxesInterest&&f.IsActualSecurityPurchaseOrSale,"根拠・決済日・口座・費用内訳が未確定です。");
             var account=r.Account switch {"一般口座"=>Account.General,"特定口座"=>Account.Specific,_=>throw new InvalidDataException("対象外口座。")};

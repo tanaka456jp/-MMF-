@@ -137,6 +137,62 @@ internal static class FxMixedProductPeriodTests
                     original,[fill[0]],[m1],true,true,true);
                 bool Block(FxSinglePeriodInputs x,string part)=>FxSingleTransferIntake.MissingOrConflictingInputs(x).Any(v=>v.Contains(part,StringComparison.Ordinal));
                 check(FxSingleTransferIntake.MissingOrConflictingInputs(intake).Count==0,"single-transfer prepared for verification, not yet reviewed");
+                // Two matched purchases in their own original rows and confirmations.
+                // Keep actual three-axis endpoint amounts consistent with both purchases.
+                FxSinglePeriodInputs Two(int trade1,int receipt1,int trade2,int receipt2,bool reverse)
+                {
+                    var endTwo=C(7,b.General,O(16,280,3200));
+                    var row1=Buy() with {TradeDate=Day(trade1),SettlementDate=Day(receipt1)};
+                    var row2=Buy() with {Row=91,Page="12",TradeDate=Day(trade2),SettlementDate=Day(receipt2)};
+                    var firstFill=fill[0] with {TradeDate=Day(trade1),SettlementDate=Day(receipt1)};
+                    var secondFill=fill[0] with {Row=91,Page="12",TradeDate=Day(trade2),SettlementDate=Day(receipt2),
+                        ConfirmationSource="second independent purchase"};
+                    NativeTrade[] r=reverse?[row2,row1]:[row1,row2];
+                    DocumentedFxFill[] f2=reverse?[secondFill,firstFill]:[firstFill,secondFill];
+                    return intake with {Mixed=Ledger(start,endTwo,r,"mixed one-transfer original"),Closing=endTwo,Settlements=f2};
+                }
+                foreach(var reverse in new[]{false,true})
+                {
+                    check(FxSingleTransferIntake.MissingOrConflictingInputs(Two(4,4,5,6,reverse)).Count==0,
+                        "nonoverlapping ordinary intervals after transfer, original and confirmations reverse order accepted for verification");
+                    foreach(var days in new[]{(4,5,5,6),(4,6,5,6),(4,4,4,5)})
+                    {
+                        var conflict=Two(days.Item1,days.Item2,days.Item3,days.Item4,reverse);
+                        var problem=FxSingleTransferIntake.MissingOrConflictingInputs(conflict);
+                        check(problem.Any(v=>v.Contains("通常売買の約定～受渡区間が重複",StringComparison.Ordinal)&&
+                            v.Contains("91",StringComparison.Ordinal)&&v.Contains("根拠日付は変更しない",StringComparison.Ordinal)),
+                            "same-day contact or overlap quotes the offending later original row without date repair");
+                        var absent=Path.Combine(dir.FullName,"unopened-temporal");
+                        bool exactReason=false;
+                        try{_=FxSingleTransferIntake.ReadVerified(new WorkStore(Path.Combine(absent,"test.db")),conflict);}
+                        catch(InvalidDataException ex){exactReason=ex.Message.Contains("通常売買の約定～受渡区間が重複",StringComparison.Ordinal);}
+                        check(exactReason&&!Directory.Exists(absent),"read verified rejects temporal contradiction before accessing nonexistent database");
+                    }
+                }
+                // A nested interval cannot hide a later overlapping row in the diagnostic.
+                var long1=Buy() with {TradeDate=Day(4),SettlementDate=Day(7)};
+                var short2=Buy() with {Row=91,Page="12",TradeDate=Day(5),SettlementDate=Day(5)};
+                var short3=Buy() with {Row=93,Page="13",TradeDate=Day(6),SettlementDate=Day(6)};
+                var longFill=fill[0] with {TradeDate=Day(4),SettlementDate=Day(7)};
+                var shortFill2=fill[0] with {Row=91,Page="12",TradeDate=Day(5),SettlementDate=Day(5),ConfirmationSource="nested synthetic receipt"};
+                var shortFill3=fill[0] with {Row=93,Page="13",TradeDate=Day(6),SettlementDate=Day(6),ConfirmationSource="later synthetic receipt"};
+                var nestedEnd=C(7,b.General,O(20,380,4400));
+                var nested=intake with {Mixed=Ledger(start,nestedEnd,[short3,long1,short2],"mixed one-transfer original"),
+                    Closing=nestedEnd,Settlements=[shortFill3,longFill,shortFill2]};
+                check(Block(nested,"91, 93"),"all later rows touching an earlier long settled interval are diagnosed, even after a nested earlier receipt");
+                foreach(var datePair in new[]{(1,2),(2,3),(3,4)})
+                {
+                    var match=fill[0] with {TradeDate=Day(datePair.Item1),SettlementDate=Day(datePair.Item2)};
+                    var row=Buy() with {TradeDate=match.TradeDate,SettlementDate=match.SettlementDate};
+                    var conflict=intake with {Mixed=single with {Rows=[row]},Settlements=[match]};
+                    check(Block(conflict,"移管資料の期間と重複")&&Block(conflict,"90"),
+                        "whole transfer window and both endpoints are excluded, not only transfer day");
+                }
+                var actualDate=fill[0] with {TradeDate=Day(4),SettlementDate=Day(4)};
+                check(FxSingleTransferIntake.MissingOrConflictingInputs(intake with {
+                    Mixed=single with {Rows=[Buy() with {TradeDate=Day(4),SettlementDate=Day(4)}]},Settlements=[actualDate]}).Count==0,
+                    "strictly after transfer end, same-day ordinary settlement is valid in this reference gate");
+
                 check(Block(intake with {Transfer=null},"別保管")&&Block(intake with {Transfer=original with {Original=single}},"別の"),"no source slicing or missing external receipt");
                 check(Block(intake with {Settlements=[]},"90")&&Block(intake with {Settlements=[fill[1]]},"92"),"identify missing and extra original settlement rows");
                 check(Block(intake with {Settlements=[fill[0],fill[0]]},"重複")&&Block(intake with {Settlements=[fill[0] with {YenTotal=1201}]},"90"),"duplicate or incorrect independent fill");

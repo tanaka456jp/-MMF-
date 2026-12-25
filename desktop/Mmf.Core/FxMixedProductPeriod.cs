@@ -22,6 +22,36 @@ public static partial class FxProductPeriodReplay
     // Restrict unstructured citations more severely in this path. A citation cannot be disambiguated
     // from an alternate spelling of another row by inserting/removing punctuation, whitespace or case.
     static string MixedKey(string s)=>string.Concat(Id(s).Where(char.IsLetterOrDigit));
+    // Closed transfer window, inclusive at both ends. An ordinary interval must
+    // be strictly outside it, not merely before/after the actual transfer day.
+    static bool OutsideTransferWindow(DateOnly trade,DateOnly receipt,DateOnly before,DateOnly after)=>
+        receipt<before||trade>after;
+
+    // Input-only diagnosis: use only the independently matched fill dates and
+    // already validated windows. Replay still repeats all guards and balance checks.
+    // No dates, evidence, account state, or database values are supplied or repaired here.
+    internal static IReadOnlyList<string> MixedTemporalDiagnostics(IReadOnlyList<DocumentedFxFill> fills,
+        DateOnly from,DateOnly through,IReadOnlyList<(DateOnly Before,DateOnly After)> windows)
+    {
+        var order=new List<int>();var transfer=new List<int>();var last=from;
+        foreach(var f in fills.OrderBy(f=>f.TradeDate).ThenBy(f=>f.Row))
+        {
+            if(!OrdinaryDatesInOrder(f.TradeDate,f.SettlementDate,last,through))order.Add(f.Row);
+            if(windows.Any(w=>!OutsideTransferWindow(f.TradeDate,f.SettlementDate,w.Before,w.After)))transfer.Add(f.Row);
+            // For a valid sequence this equals replay's last-settled update. After
+            // an invalid nested interval retain the maximum earlier receipt so a
+            // later row touching an earlier longer interval is also diagnosed.
+            // Replay still stops at its original first violation; no rule is relaxed.
+            if(f.SettlementDate>last)last=f.SettlementDate;
+        }
+        static string Rows(IEnumerable<int> ids)=>string.Join(", ",ids.Order().Take(12)
+            .Select(v=>v.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        var found=new List<string>();
+        if(order.Count!=0)found.Add("対応範囲外：通常売買の約定～受渡区間が重複または接触しています。原本行（先頭12件）："+Rows(order)+"。根拠日付は変更しないでください。");
+        if(transfer.Count!=0)found.Add("対応範囲外：通常売買の約定～受渡区間が移管資料の期間と重複または接触しています。原本行（先頭12件）："+Rows(transfer)+"。根拠日付は変更しないでください。");
+        return found.AsReadOnly();
+    }
+
     public static FxMixedReference CrossCheckRegisteredSlices(NativePreview mixed,DocumentedFxProduct product,
         ManualFxReferenceScope scope,ManualFxReferenceCut opening,ManualFxReferenceCut closing,
         IReadOnlyList<DocumentedFxFill> confirmations,IReadOnlyList<FxRegisteredSlice> registrations,
@@ -151,7 +181,7 @@ public static partial class FxProductPeriodReplay
             Need(!rawPages.Contains(MixedKey(r.Source)+"/"+MixedKey(r.Page))&&
                 broad.Concat(keys).All(x=>!sourceRoles.Contains(MixedKey(x)))&&aliases.All(rowAliases.Add),"通常明細と移管・確認資料が同じ原本箇所を指しています。");
             var t=ReadFill(r,f,scope,product,key2,last,closing.Cut.Date,ids);
-            Need(slices.All(z=>t.Receipt!.Value<z.Before.Cut.Date||t.Date>z.After.Cut.Date),
+            Need(slices.All(z=>OutsideTransferWindow(t.Date,t.Receipt!.Value,z.Before.Cut.Date,z.After.Cut.Date)),
                 "約定・受渡と移管資料区間の順序が独立していません。");
             trades.Add(t);last=t.Receipt!.Value;
         }

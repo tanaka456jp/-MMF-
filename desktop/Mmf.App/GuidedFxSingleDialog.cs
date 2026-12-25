@@ -63,9 +63,15 @@ internal static class GuidedFxSingleDialog
     }
     internal static string FormatAccounts(DisplayLine general,DisplayLine specific)
     {
-        static string Line(DisplayLine l)=>string.Join(Environment.NewLine,l.AccountLabel,"数量："+l.Quantity,"外貨取得費："+l.ForeignBasis,"円貨取得費："+l.YenBasis,"円貨単価："+l.YenPerSingleUnit);
+        // The local text view remains copyable and wraps long exact ratios. Yen
+        // cost and per-unit value are the primary lines; quantity and foreign
+        // cost are retained as supporting information without reformatting values.
+        static string Line(DisplayLine l)=>string.Join(Environment.NewLine,l.AccountLabel,"円貨取得費："+l.YenBasis,"円貨単価："+l.YenPerSingleUnit,"数量："+l.Quantity,"外貨取得費："+l.ForeignBasis);
         return Line(general)+Environment.NewLine+Line(specific);
     }
+    internal const string CopiedReferenceNotice="参考照合・申告未採用（再表示時は再照合）";
+    internal static string FormatResult(string code,string name,string period,string quote,DisplayLine general,DisplayLine specific)=>
+        CopiedReferenceNotice+"｜"+code+" "+name+" ／ "+period+Environment.NewLine+quote+Environment.NewLine+FormatAccounts(general,specific);
     static string LocalPath(string s)
     {
         var path=Path.GetFullPath(s);var root=Path.GetPathRoot(path);
@@ -248,7 +254,7 @@ internal static class GuidedFxSingleDialog
                 var tick=version;var captured=transfer;
                 var result=await Task.Run(()=>FxSingleTransferIntake.ReadVerified(new WorkStore(WorkStore.DefaultPath),input));
                 if(closed||version!=tick||!ReferenceEquals(captured,transfer)||flags.Any(f=>f.IsChecked!=true))return;
-                outcome.Text=result.SecurityCode+" "+result.SecurityName+" ／ "+result.Period+Environment.NewLine+result.QuoteConvention+Environment.NewLine+FormatAccounts(DisplayLine.From(result.General),DisplayLine.From(result.Specific));
+                outcome.Text=FormatResult(result.SecurityCode,result.SecurityName,result.Period,result.QuoteConvention,DisplayLine.From(result.General),DisplayLine.From(result.Specific));
                 outcome.ScrollToHome();SetStatus(result.Status);
             }catch(InputFault err){if(!closed)SetStatus("保留："+err.Message);}
             catch(Exception err) when(err is not OutOfMemoryException and not AccessViolationException)

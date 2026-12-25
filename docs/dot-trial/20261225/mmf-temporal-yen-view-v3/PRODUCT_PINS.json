@@ -1,0 +1,34 @@
+{
+  "desktop/Mmf.Core/FxProductPeriodReplay.cs": {
+    "old": "731bdf3004f7abc6c6976b04ca03cdeefc571846",
+    "new": "439b49b777bb58cbb5efd8be36087210baef75a0"
+  },
+  "desktop/Mmf.Core/FxMixedProductPeriod.cs": {
+    "old": "6a76ab32e0a10e6966051ed305060a8036b22eea",
+    "new": "363ce7f299968640b8e42928b535b36671517915"
+  },
+  "desktop/Mmf.Core/FxSingleTransferIntake.cs": {
+    "old": "eb3e256a160558bc8d925066b21a4009f458d73a",
+    "new": "8f1f57aef047b453efb28ed338b56ebd42040c38"
+  },
+  "desktop/Mmf.Core/FxMultipleTransferIntake.cs": {
+    "old": "8dc7cc7fda81d72711f0a66d15cb521a72a9ccec",
+    "new": "695431f9d0bfda32351e417513623cddae46cb67"
+  },
+  "desktop/Mmf.Tests/FxMixedProductPeriodTests.cs": {
+    "old": "53cc8f0d1a00068c8aafad14e5c1b84a8a33dd6a",
+    "new": "1350e5ccfaee4f0d8b2245680d85f7f75bcb83e5"
+  },
+  "desktop/Mmf.Tests/FxMultipleTransferIntakeTests.cs": {
+    "old": "318492281585287e2d306bd894f8123e6f6c2d19",
+    "new": "76cb85aa636cf4e5cc6e633414257628dccc2ca6"
+  },
+  "desktop/Mmf.App/GuidedFxSingleDialog.cs": {
+    "old": "a57a3e2497d5f1835349d4367a5cf594a37c941f",
+    "new": "0f41d58ef75a5a2973564d72fc00e2ef0944d0c7"
+  },
+  "desktop/Mmf.App/GuidedFxSingleSmoke.cs": {
+    "old": "ef2506ba2bc3f6a928ca11f85eb6519df5bfd5ba",
+    "new": "a8f048f8787e4261c76a39c0fbd78aa0aafea5c5"
+  }
+}

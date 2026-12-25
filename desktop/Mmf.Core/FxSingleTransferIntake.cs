@@ -63,7 +63,7 @@ public static class FxSingleTransferIntake
             x.Product.Scope!=s||x.Product.SecurityName!=x.SelectedName||x.Opening.Scope!=s||x.Closing.Scope!=s||
             x.SelectedFrom!=x.Opening.Cut.Date||x.SelectedThrough!=x.Closing.Cut.Date||x.SelectedFrom>=x.SelectedThrough)
             m.Add("両方の原本で所有者・金融機関・銘柄・通貨・数量単位・対象期間を確認してください。");
-        var t=x.Transfer;
+        var t=x.Transfer;bool transferWindowValid=false;
         if(t==null||!HasNative(t.Original)||t.Header==null||!HasCut(t.Before)||!HasCut(t.After)||
             ReferenceEquals(t.Original,x.Mixed)||t.Header.SourceScope!=s||t.Header.OriginalSecurityName!=x.SelectedName||
             t.Header!=x.Product.TransferHeader||t.Before.Scope!=s||t.After.Scope!=s||
@@ -79,6 +79,7 @@ public static class FxSingleTransferIntake
                 FxProductPeriodReplay.CheckHeader(t.Original,s,x.SelectedName,t.Header);
                 FxProductPeriodReplay.CheckOriginalCutoffs(x.Mixed,x.Product,s,[x.Opening,x.Closing]);
                 FxProductPeriodReplay.CheckOriginalCutoffs(t.Original,x.Product,s,[t.Before,t.After]);
+                transferWindowValid=true;
             }
             catch(InvalidDataException)
             {
@@ -106,6 +107,14 @@ public static class FxSingleTransferIntake
             var mismatches=rows.Where(r=>byRow.TryGetValue(r.Row,out var f)&&
                 !FxProductPeriodReplay.SingleEntryFillMatches(r,f,s,x.Product,x.SelectedFrom,x.SelectedThrough)).Select(r=>r.Row).ToArray();
             if(mismatches.Length>0)m.Add("出典頁・受渡・口座・数量・両通貨額等が一致しない通常明細の行（先頭12件まで）："+Ids(mismatches));
+            // Only complete, individually valid 1:1 rows can establish time-order
+            // diagnostics. An invalid transfer window is already separately held.
+            if(mismatches.Length==0&&expected.SetEquals(provided))
+            {
+                IReadOnlyList<(DateOnly Before,DateOnly After)> windows=transferWindowValid
+                    ? [(t!.Before.Cut.Date,t.After.Cut.Date)] : [];
+                m.AddRange(FxProductPeriodReplay.MixedTemporalDiagnostics(fills,x.SelectedFrom,x.SelectedThrough,windows));
+            }
         }
         return m.AsReadOnly();
     }

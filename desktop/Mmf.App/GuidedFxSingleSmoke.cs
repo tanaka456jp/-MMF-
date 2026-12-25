@@ -211,19 +211,22 @@ internal static class GuidedFxSingleSmoke
             string held=status.Text;
             // The UI formatter receives display strings already produced by Core; no private constructor,
             // duplicate numeric formatting, database or evidence admission is needed in this synthetic fixture.
-            string formatted=GuidedFxSingleDialog.FormatAccounts(
-                new("一般口座（参考・申告未採用）","3,000 株","1,234.123456789012 USD","3,001,000 円","1,000.33333333… 円／1株（正確な比：3,001,000 円 ÷ 3,000 株）"),
-                new("特定口座（参考・申告未採用）","0 株","0 USD","0 円","算出なし（残高ゼロ）"));
-            const string lastLine="円貨単価：算出なし（残高ゼロ）";
-            var expected=new[]{"一般口座（参考・申告未採用）","数量：3,000 株","外貨取得費：1,234.123456789012 USD","円貨取得費：3,001,000 円",
-                "円貨単価：1,000.33333333… 円／1株（正確な比：3,001,000 円 ÷ 3,000 株）","特定口座（参考・申告未採用）",
-                "数量：0 株","外貨取得費：0 USD","円貨取得費：0 円",lastLine};
-            Require(formatted==string.Join(Environment.NewLine,expected),"both actual formatted accounts, exact ordered labels and values");
-            answer.Text=formatted;
+            GuidedFxSingleDialog.DisplayLine general=new("一般口座（参考・申告未採用）","3,000 株","1,234.123456789012 USD","3,001,000 円","1,000.33333333… 円／1株（正確な比：3,001,000 円 ÷ 3,000 株）");
+            GuidedFxSingleDialog.DisplayLine specific=new("特定口座（参考・申告未採用）","0 株","0 USD","0 円","算出なし（残高ゼロ）");
+            string formatted=GuidedFxSingleDialog.FormatAccounts(general,specific);
+            const string lastLine="外貨取得費：0 USD";
+            var expected=new[]{"一般口座（参考・申告未採用）","円貨取得費：3,001,000 円",
+                "円貨単価：1,000.33333333… 円／1株（正確な比：3,001,000 円 ÷ 3,000 株）","数量：3,000 株","外貨取得費：1,234.123456789012 USD",
+                "特定口座（参考・申告未採用）","円貨取得費：0 円","円貨単価：算出なし（残高ゼロ）","数量：0 株",lastLine};
+            Require(formatted==string.Join(Environment.NewLine,expected),"both actual formatted accounts, yen first and exact secondary values");
+            string copied=GuidedFxSingleDialog.FormatResult("SYN","Synthetic","2023-12-20 ～ 2023-12-27","原本の価格表示：1株当たり",general,specific);
+            Require(copied=="参考照合・申告未採用（再表示時は再照合）｜SYN Synthetic ／ 2023-12-20 ～ 2023-12-27"+Environment.NewLine+
+                "原本の価格表示：1株当たり"+Environment.NewLine+formatted,"copyable result includes its warning and unchanged exact account view");
+            answer.Text=copied;
             CheckPage(4);Bounds(answer,"wrapped result");
             Require(answer.TextWrapping==TextWrapping.Wrap&&answer.ExtentHeight>answer.ViewportHeight,"long account blocks remain scrollable");
             answer.ScrollToEnd();Layout();
-            Require(answer.VerticalOffset>0&&answer.VerticalOffset+tol>=answer.ExtentHeight-answer.ViewportHeight&&answer.Text.EndsWith(lastLine,StringComparison.Ordinal),"complete unit price remains reachable");
+            Require(answer.VerticalOffset>0&&answer.VerticalOffset+tol>=answer.ExtentHeight-answer.ViewportHeight&&answer.Text.EndsWith(lastLine,StringComparison.Ordinal),"complete secondary foreign cost remains reachable");
             answer.Clear();Layout();
             status.Text=string.Join(Environment.NewLine,Enumerable.Repeat("保留：資料箇所と両口座の残高を再確認してください。",48));
             CheckPage(0);Bounds(statusView,"scrollable status");
