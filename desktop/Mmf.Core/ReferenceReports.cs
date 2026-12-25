@@ -110,7 +110,7 @@ public static class ReferenceReports
                 if(rows.Length==0)continue;
                 const string heading="取引明細";
                 var scope=account.AccountName+"・参考単価は1数量単位あたりの円額（商品別丸め前・申告不可）";
-                string[] headers=["約定日・取引","約定額（円・外貨）","残高・取得費（円）","為替・原本出典"];
+                string[] headers=["約定日・取引","約定額（円・外貨）","残高簿価（円・外貨）","残高数量・単価・損益・為替・出典"];
                 var widths=ColumnWidths(headers.Length);
                 var chrome=TextHeight(ReportBook.Warning+" | "+heading,widths.Sum(),15,30)
                     +TextHeight("顧客："+customer+" / "+Period(start,end),widths.Sum(),11,34)
@@ -129,17 +129,19 @@ public static class ReferenceReports
                 foreach(var x in rows)
                 {
                     var amount=new InlineReportAmount(x.Yen,x.Fx.Trade.ForeignAmount);
+                    var balanceAmount=new InlineReportAmount(x.YenCost,key.Currency=="JPY"?null:x.Balance.ForeignCost);
                     string[] row=[
                         Day(x.Date)+"\n"+x.KindName+"\n数量 "+N(x.Fx.Trade.Quantity)+"\n受渡 "+Day(x.Fx.Trade.Receipt),
                         amount.Text,
-                        "残高 "+N(x.Quantity)+"\n円簿価 "+N(x.YenCost)+"\n参考単価 "+PerQuantityYen(new(x.Quantity,x.Balance.ForeignCost,x.YenCost))+"\n売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain),
-                        x.Fx.Type+" "+N(x.Rate)+"\n"+x.FxSource+"\n"+x.Fx.Trade.Source+"\n原本行 "+x.Fx.Trade.Row];
+                        balanceAmount.Text,
+                        "残高 "+N(x.Quantity)+"\n参考単価 "+PerQuantityYen(new(x.Quantity,x.Balance.ForeignCost,x.YenCost))+"\n売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain)+"\n"+x.Fx.Type+" "+N(x.Rate)+"\n"+x.FxSource+"\n"+x.Fx.Trade.Source+"\n原本行 "+x.Fx.Trade.Row];
                     // Use the same width/height model as XLSX and the existing transfer report.
                     // Refuse an oversized row; never crop its source, round its unit, or emit a partial book.
                     var height=row.Select((v,i)=>TextHeight(v,widths[i],11,76)).Max();
                     if(height>budget)throw new InvalidDataException("通常取引明細の1行がA4に収まりません。原本出典と数値を確認してください。");
                     if(pending.Count>=5||used+height>budget)Flush();
                     amounts.Add((pending.Count,1),amount);
+                    amounts.Add((pending.Count,2),balanceAmount);
                     pending.Add(row);used+=height;
                 }
                 Flush();
