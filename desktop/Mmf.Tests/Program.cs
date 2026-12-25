@@ -1413,6 +1413,62 @@ try
     var comparisonBook=ReferenceReports.BuildComparison("report-customer",parityDay,parityDay.AddDays(1),
         new AccountSummary(parityKey,new(0,0,0),200,2,266.666m,133.333m,16.667m),parity);
     Check(comparisonBook.Mode.Contains("丸め比較") && comparisonBook.Pages[0].Rows.Any(x=>x[1]=="133.34"),"report comparison isolated");
+    // Five individually printable rows previously exceeded the whole-sheet guard.
+    ReportBook ComparisonEvidence(string source,int count)
+    {
+        var buy=Enumerable.Range(1,count).Select(i=>ParityFx(parityKey,Kind.Buy,1,150,i,parityDay,parityDay))
+            .Select(x=>x with {Trade=x.Trade with {Source=source}}).ToArray();
+        var computed=VbaBasis.Run(parityKey,new(0,0,0),parityRule,buy);
+        return ReferenceReports.BuildComparison("synthetic-layout",parityDay,parityDay,
+            new AccountSummary(parityKey,new(0,0,0),count,count,150m*count,0,0),computed);
+    }
+    var comparisonLong=ComparisonEvidence(longSource,5);
+    var comparisonPages=comparisonLong.Pages.Skip(1).ToArray();
+    Check(comparisonPages.Length>1&&comparisonPages.SelectMany(p=>p.Rows).Select(r=>r[3])
+        .SequenceEqual(Enumerable.Range(1,5).Select(i=>longSource+"\n原本行 "+i)),
+        "comparison evidence retains one complete ordered row per transaction across page breaks");
+    var comparisonFile=Path.Combine(reportDir,"comparison-evidence.xlsx");
+    ReferenceReports.SaveExcel(comparisonLong,comparisonFile);
+    using(var wb=new XLWorkbook(comparisonFile))
+    {
+        var actual=wb.Worksheets.Skip(1).SelectMany(w=>Enumerable.Range(6,w.LastRowUsed()!.RowNumber()-6)
+            .Select(r=>(w.Cell(r,2).GetString(),w.Cell(r,3).GetString(),w.Cell(r,4).GetString()))).ToArray();
+        Check(actual.SequenceEqual(comparisonPages.SelectMany(p=>p.Rows).Select(r=>(r[1],r[2],r[3])))&&actual.Length==5,
+            "actual comparison workbook preserves yen and source cells once without cutting rows");
+    }
+    // A long but valid normalized customer/security/one-row combination
+    // fits the former 850-point workbook guard and must not newly be refused
+    // merely because another report uses a 700-point grouping budget.
+    var longKey=parityKey with {Security=new SecurityKey(new string('銘',300),"USD")};
+    var longBuyer=ParityFx(longKey,Kind.Buy,1,150,1,parityDay,parityDay);
+    longBuyer=longBuyer with {Trade=longBuyer.Trade with {Source=new string('根',150)}};
+    var longComparison=VbaBasis.Run(longKey,new(0,0,0),parityRule,[longBuyer]);
+    var normalizedCustomer=new string('客',80);
+    var formerlyFitting=ReferenceReports.BuildComparison("  "+normalizedCustomer+"  ",parityDay,parityDay,
+        new AccountSummary(longKey,new(0,0,0),1,1,150,0,0),longComparison);
+    var longChromeFile=Path.Combine(reportDir,"comparison-long-chrome.xlsx");
+    ReferenceReports.SaveExcel(formerlyFitting,longChromeFile);
+    using(var wb=new XLWorkbook(longChromeFile))
+    {
+        var sheet=wb.Worksheet("P002");
+        Check(formerlyFitting.Customer==normalizedCustomer&&wb.Worksheets.Count==2&&
+            sheet.Cell("D6").GetString()==longBuyer.Trade.Source+"\n原本行 1"&&
+            Enumerable.Range(1,sheet.LastRowUsed()!.RowNumber()).Sum(r=>sheet.Row(r).Height)>700&&
+            Enumerable.Range(1,sheet.LastRowUsed()!.RowNumber()).Sum(r=>sheet.Row(r).Height)<=850,
+            "comparison preserves formerly fitting long-chrome singleton at the workbook guard");
+    }
+    // Count-only fixtures preserve the original 500-page cap and valid
+    // five-row groups. Do not write thousands of workbook rows just to test
+    // the grouping boundary.
+    Check(ComparisonEvidence("unused",0).Pages.Count==1,"comparison with no transactions preserves summary only");
+    foreach(var count in new[]{1996,1997,2000,2495})
+    {
+        var dense=ComparisonEvidence(new string('e',70),count);
+        Check(dense.Pages.Count==(count+4)/5+1&&dense.Pages.Skip(1).Sum(p=>p.Rows.Length)==count,
+            "comparison preserves valid fixed-five page count at "+count);
+    }
+    Reject(()=>ComparisonEvidence(new string('e',70),2496),"comparison retains total 500-page maximum including summary");
+    Reject(()=>ComparisonEvidence(new string('根',1000),1),"comparison never truncates an oversized source");
     Reject(()=>ReferenceReports.Build("",refSelection.Start,refSelection.End,referenceResult),"report customer required");
 }finally{Directory.Delete(reportDir,true);}
 
