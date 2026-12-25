@@ -2,7 +2,11 @@ using System.Globalization;
 using ClosedXML.Excel;
 namespace Mmf.Core;
 
-public record ReportPage(string Heading,string Security,string Currency,string Scope,string[] Headers,string[][] Rows);
+public record ReportPage(string Heading,string Security,string Currency,string Scope,string[] Headers,string[][] Rows)
+{
+    // Optional presentation metadata, indexed by zero-based data row and column.
+    public IReadOnlyDictionary<(int Row,int Column),InlineReportAmount>? Amounts { get; init; }
+}
 public record ReportBook(string Customer,string Period,string Mode,IReadOnlyList<ReportPage> Pages)
 {
     public const string Warning="検証用・申告不可";
@@ -432,6 +436,16 @@ public static class ReferenceReports
             int last=5+page.Rows.Length;
             var data=ws.Range(1,1,last,cols);data.Style.Font.FontName="Yu Gothic UI";data.Style.Font.FontSize=font;
             data.Style.Alignment.WrapText=true;data.Style.Alignment.Vertical=XLAlignmentVerticalValues.Center;
+            // Apply rich text after the common range font and wrap settings.
+            if(page.Amounts is not null)
+                foreach(var entry in page.Amounts)
+                {
+                    var (r,c)=entry.Key;
+                    if(r<0||r>=page.Rows.Length||c<0||c>=cols||
+                       page.Rows[r][c]!=entry.Value.Text)
+                        throw new InvalidDataException("帳票金額の表示情報が一致しません。");
+                    entry.Value.WriteExcel(ws.Cell(r+6,c+1));
+                }
             ws.Range(1,1,1,cols).Style.Font.Bold=true;ws.Range(1,1,1,cols).Style.Font.FontSize=15;
             ws.Range(6,1,last,cols).Style.Border.InsideBorder=XLBorderStyleValues.Thin;
             ws.Range(6,1,last,cols).Style.Border.OutsideBorder=XLBorderStyleValues.Thin;
