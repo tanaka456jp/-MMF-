@@ -1428,10 +1428,10 @@ try
     var reportFile=Path.Combine(reportDir,"report.xlsx");ReferenceReports.SaveExcel(reportBook,reportFile);
     using(var wb=new XLWorkbook(reportFile))
     {
-        Check(wb.Worksheet("P002").Cell("C7").GetString().Split('\n').Contains("参考単価 150")&&!wb.Worksheet("P002").Cell("C7").HasFormula&&wb.Worksheet("P002").Cell("D7").GetString().Contains("原本行 2"),"ordinary Excel unit and source preserved on same detail row");
+        Check(wb.Worksheet("P002").Cell("D7").GetString().Split('\n').Contains("参考単価 150")&&!wb.Worksheet("P002").Cell("D7").HasFormula&&wb.Worksheet("P002").Cell("D7").GetString().Contains("原本行 2"),"ordinary Excel unit and source preserved on same detail row");
         Check(wb.Worksheets.Count==2 && wb.Worksheet("P001").Cell("A1").GetString().Contains("申告不可"),"report workbook warning every page");
         Check(wb.Worksheet("P001").PageSetup.PaperSize==XLPaperSize.A4Paper && wb.Worksheet("P001").PageSetup.PageOrientation==XLPageOrientation.Portrait,"report workbook A4 portrait");
-        Check(wb.Worksheet("P001").Cell("B12").GetString()=="150" && !wb.Worksheet("P001").Cell("B12").HasFormula,"report literal exact decimal");
+        Check(wb.Worksheet("P001").Cell("B10").GetString()=="150" && !wb.Worksheet("P001").Cell("B10").HasFormula,"report literal exact decimal");
     }
     bool reportExistsRejected=false;
     try{ReferenceReports.SaveExcel(reportBook,reportFile);}catch(IOException){reportExistsRejected=true;}
@@ -2100,7 +2100,7 @@ try
     using(var wb=new XLWorkbook(xlsxE2e))
     {
         Check(wb.Worksheets.Count==5&&wb.Worksheets.All(w=>w.PageSetup.PageOrientation==XLPageOrientation.Portrait&&w.PageSetup.PaperSize==XLPaperSize.A4Paper),"E2E A4 workbook pages");
-        Check(wb.Worksheet("P001").Cell("B12").GetString()=="150"&&wb.Worksheet("P001").Cell("C12").GetString()=="150","E2E general specific unit cost cells");
+        Check(wb.Worksheet("P001").Cell("B10").GetString()=="150"&&wb.Worksheet("P001").Cell("C12").GetString()=="150","E2E general specific unit cost cells");
         Check(wb.Worksheet("P002").Cell("D7").GetString().Contains("原本行 8")&&wb.Worksheet("P002").Cell("B7").GetString().Contains("指定レート"),"E2E exported source and override");
     }
     Check(LocalAcceptance.Inspect(e2ePath).Steps.Any(x=>x.Check=="QUANTITY_CHECK"&&x.Status=="PASS")&&LocalAcceptance.VerifySaved(storeE2e,savedE2e.Id,"synthetic-e2e",false).Steps.Any(x=>x.Check=="PRODUCT_BASIS_REPLAY"&&x.Status=="PASS"),"E2E privacy diagnostic");
