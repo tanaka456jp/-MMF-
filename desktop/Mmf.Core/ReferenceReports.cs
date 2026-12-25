@@ -97,7 +97,7 @@ public static class ReferenceReports
                     Line("期末数量",g.Quantity,s.Quantity),
                     Line("期末外貨取得費",g.ForeignCost,s.ForeignCost),
                     Line("期末円貨取得費",g.YenCost,s.YenCost),
-                    Line("1数量単位あたり参考単価（円）",g.UnitCost,s.UnitCost),
+                    ["1数量単位あたり参考単価（円）",PerQuantityYen(new(g.Quantity,g.ForeignCost,g.YenCost)),PerQuantityYen(new(s.Quantity,s.ForeignCost,s.YenCost))],
                     Line("期間内売却取得費（円）",g.SaleCost,s.SaleCost),
                     Line("期間内参考損益（円）",g.Gain,s.Gain)]));
             foreach(var account in group)
@@ -126,7 +126,7 @@ public static class ReferenceReports
                     string[] row=[
                         Day(x.Date)+"\n"+x.KindName+"\n数量 "+N(x.Fx.Trade.Quantity)+"\n受渡 "+Day(x.Fx.Trade.Receipt),
                         "外貨 "+N(x.Fx.Trade.ForeignAmount)+"\n円貨 "+N(x.Yen)+"\n"+x.Fx.Type+" "+N(x.Rate)+"\n"+x.FxSource,
-                        "残高 "+N(x.Quantity)+"\n円簿価 "+N(x.YenCost)+"\n参考単価 "+N(x.UnitCost)+"\n売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain),
+                        "残高 "+N(x.Quantity)+"\n円簿価 "+N(x.YenCost)+"\n参考単価 "+PerQuantityYen(new(x.Quantity,x.Balance.ForeignCost,x.YenCost))+"\n売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain),
                         x.Fx.Trade.Source+"\n原本行 "+x.Fx.Trade.Row];
                     // Use the same width/height model as XLSX and the existing transfer report.
                     // Refuse an oversized row; never crop its source, round its unit, or emit a partial book.

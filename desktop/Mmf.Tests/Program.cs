@@ -1393,6 +1393,28 @@ try
         var rr=ReferenceCalculation.Run(pp,sel,reportOpenings,new FxTable([]),new Dictionary<(string,int),FxOverride>());
         return ReferenceReports.Build("synthetic-layout",sel.Start,sel.End,rr);
     }
+    // Ordinary Run -> ReportBook path, not fabricated report DTOs. Exact positive
+    // basis may have a ratio outside a System.Decimal presentation boundary.
+    void OrdinaryUnitBoundary(Account acct,decimal qty,decimal yen,string expectedText)
+    {
+        var day=new DateOnly(2025,2,1);
+        var t=new Trade(refKey.Name,refKey.Currency,acct,day,Kind.Buy,qty,1m,yen,null,"synthetic-unit",1){Receipt=day};
+        var previewUnit=new Preview([t],[]){References=[Scope.Reconcile(refKey,[t],[new(refKey,day,qty,0,qty,0)])]};
+        var selectionUnit=Scope.Select(previewUnit,day,day,[refKey]);
+        var starts=Scope.Requirements(previewUnit,selectionUnit).ToDictionary(r=>r.Key,_=>new Opening(0,0,0));
+        var rr=ReferenceCalculation.Run(previewUnit,selectionUnit,starts,new FxTable([]),new Dictionary<(string,int),FxOverride>());
+        var b=ReferenceReports.Build("synthetic-unit",day,day,rr);
+        var summary=b.Pages[0].Rows.Single(r=>r[0]=="1数量単位あたり参考単価（円）");
+        int i=acct==Account.General?1:2;
+        Check(summary[i]==expectedText&&summary[3-i]=="—"&&b.Pages[1].Rows.Single()[2].Split('\n').Contains("参考単価 "+expectedText)
+            &&rr.Details.Single().YenCost==yen&&rr.Details.Single().Quantity==qty,"ordinary unit boundary: "+acct+" / "+expectedText);
+    }
+    foreach(var acct in new[]{Account.General,Account.Specific})
+    {
+        OrdinaryUnitBoundary(acct,2m,0.0000000000000000000000000001m,"表示精度未満");
+        OrdinaryUnitBoundary(acct,0.1m,decimal.MaxValue,"表示範囲超過");
+        OrdinaryUnitBoundary(acct,8m,12345m,"1,543.125");
+    }
     var longSource=new string('根',100);
     var pagedDetails=OrdinaryLongUnitRows(longSource).Pages.Skip(1).ToArray();
     var outputRows=pagedDetails.SelectMany(p=>p.Rows).ToArray();
