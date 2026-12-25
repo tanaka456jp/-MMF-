@@ -1376,16 +1376,16 @@ try
     Check(reportBook.Pages.Count==2 && reportBook.Pages[0].Headers.SequenceEqual(new[]{"項目","一般口座","特定口座"}),"report summary separates general and specific");
     Check(reportBook.Pages[0].Rows.Single(x=>x[0]=="1数量単位あたり参考単価（円）").SequenceEqual(new[]{"1数量単位あたり参考単価（円）","150","140"}),"report separate unit costs");
     Check(reportBook.Pages[1].Rows.Length==2 && reportBook.Pages[1].Rows[0][3].Contains("原本行 1"),"report trade source preserved");
-    Check(reportBook.Pages[1].Scope.Contains("一般口座")&&reportBook.Pages[1].Scope.Contains("1数量単位")&&reportBook.Pages[1].Rows.All(r=>r[2].Split('\n').Contains("参考単価 150")),"report uses post-trade general yen unit not sale proceeds or specific basis");
+    Check(reportBook.Pages[1].Scope.Contains("一般口座")&&reportBook.Pages[1].Scope.Contains("1数量単位")&&reportBook.Pages[1].Rows.All(r=>r[3].Split('\n').Contains("参考単価 150")),"report uses post-trade general yen unit not sale proceeds or specific basis");
     var mixedDisplay=PrintFixture.Build().Pages.Where(p=>p.Heading=="取引明細").ToArray();
-    Check(mixedDisplay.Length==2&&mixedDisplay.Single(p=>p.Scope.StartsWith("一般口座")).Rows.All(r=>r[2].Split('\n').Contains("参考単価 150.41"))&&
-        mixedDisplay.Single(p=>p.Scope.StartsWith("特定口座")).Rows.Single()[2].Split('\n').Contains("参考単価 157.82"),"ordinary unit stays account-specific through partial sale");
+    Check(mixedDisplay.Length==2&&mixedDisplay.Single(p=>p.Scope.StartsWith("一般口座")).Rows.All(r=>r[3].Split('\n').Contains("参考単価 150.41"))&&
+        mixedDisplay.Single(p=>p.Scope.StartsWith("特定口座")).Rows.Single()[3].Split('\n').Contains("参考単価 157.82"),"ordinary unit stays account-specific through partial sale");
     var closeTrades=new[]{refTrades[0],refTrades[1] with {Quantity=100,ForeignAmount=100}};
     var closePreview=new Preview(closeTrades,[]){References=[Scope.Reconcile(refKey,closeTrades,[new(refKey,new(2025,1,31),20,20,100,100)])]};
     var closeSelection=Scope.Select(closePreview,refSelection.Start,refSelection.End,[refKey]);
     var closeResult=ReferenceCalculation.Run(closePreview,closeSelection,refOpen,refFx,new Dictionary<(string,int),FxOverride>());
     var displayOnly=ReferenceReports.Build("synthetic-display",refSelection.Start,refSelection.End,closeResult);
-    Check(displayOnly.Pages[1].Rows.Last()[2].Split('\n').Contains("参考単価 —"),"zero holding detail does not show a zero or a prior unit");
+    Check(displayOnly.Pages[1].Rows.Last()[3].Split('\n').Contains("参考単価 —"),"zero holding detail does not show a zero or a prior unit");
     ReportBook OrdinaryLongUnitRows(string source)
     {
         var baseDay=new DateOnly(2025,2,1);
@@ -1410,7 +1410,7 @@ try
         var b=ReferenceReports.Build("synthetic-unit",day,day,rr);
         var summary=b.Pages[0].Rows.Single(r=>r[0]=="1数量単位あたり参考単価（円）");
         int i=acct==Account.General?1:2;
-        Check(summary[i]==expectedText&&summary[3-i]=="—"&&b.Pages[1].Rows.Single()[2].Split('\n').Contains("参考単価 "+expectedText)
+        Check(summary[i]==expectedText&&summary[3-i]=="—"&&b.Pages[1].Rows.Single()[3].Split('\n').Contains("参考単価 "+expectedText)
             &&rr.Details.Single().YenCost==yen&&rr.Details.Single().Quantity==qty,"ordinary unit boundary: "+acct+" / "+expectedText);
     }
     foreach(var acct in new[]{Account.General,Account.Specific})
@@ -1422,8 +1422,8 @@ try
     var longSource=new string('根',100);
     var pagedDetails=OrdinaryLongUnitRows(longSource).Pages.Skip(1).ToArray();
     var outputRows=pagedDetails.SelectMany(p=>p.Rows).ToArray();
-    Check(pagedDetails.Length>1&&outputRows.Length==6&&outputRows.Select(r=>r[3]).SequenceEqual(Enumerable.Range(1,6).Select(i=>longSource+"\n原本行 "+i))&&
-        outputRows.All(r=>r[2].Split('\n').Contains("参考単価 1.2345678901234567890123456789")),"long source and decimal preserved once on ordinary detail pages");
+    Check(pagedDetails.Length>1&&outputRows.Length==6&&outputRows.Select(r=>string.Join("\n",r[3].Split('\n').TakeLast(2))).SequenceEqual(Enumerable.Range(1,6).Select(i=>longSource+"\n原本行 "+i))&&
+        outputRows.All(r=>r[3].Split('\n').Contains("参考単価 1.2345678901234567890123456789")),"long source and decimal preserved once on ordinary detail pages");
     Reject(()=>OrdinaryLongUnitRows(new string('根',1000)),"oversized source held instead of shortening original evidence");
     var reportFile=Path.Combine(reportDir,"report.xlsx");ReferenceReports.SaveExcel(reportBook,reportFile);
     using(var wb=new XLWorkbook(reportFile))
