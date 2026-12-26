@@ -1,0 +1,60 @@
+test_exact_style_controls (test_review_stacked_amount_exact.ExactStyles.test_exact_style_controls) ... 
+  test_exact_style_controls (test_review_stacked_amount_exact.ExactStyles.test_exact_style_controls) (name='foreign_wrong_point') ... FAIL
+  test_exact_style_controls (test_review_stacked_amount_exact.ExactStyles.test_exact_style_controls) (name='yen_wrong_point') ... FAIL
+  test_exact_style_controls (test_review_stacked_amount_exact.ExactStyles.test_exact_style_controls) (name='foreign_bold') ... FAIL
+  test_exact_style_controls (test_review_stacked_amount_exact.ExactStyles.test_exact_style_controls) (name='yen_not_bold') ... FAIL
+  test_exact_style_controls (test_review_stacked_amount_exact.ExactStyles.test_exact_style_controls) (name='yen_only_wrong_point') ... FAIL
+  test_exact_style_controls (test_review_stacked_amount_exact.ExactStyles.test_exact_style_controls) (name='yen_only_not_bold') ... FAIL
+
+======================================================================
+FAIL: test_exact_style_controls (test_review_stacked_amount_exact.ExactStyles.test_exact_style_controls) (name='foreign_wrong_point')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-20261226-1105/root/parity_old/test_review_stacked_amount_exact.py", line 40, in test_exact_style_controls
+    self.assertEqual(not errors,expected,errors)
+AssertionError: True != False : []
+
+======================================================================
+FAIL: test_exact_style_controls (test_review_stacked_amount_exact.ExactStyles.test_exact_style_controls) (name='yen_wrong_point')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-20261226-1105/root/parity_old/test_review_stacked_amount_exact.py", line 40, in test_exact_style_controls
+    self.assertEqual(not errors,expected,errors)
+AssertionError: True != False : []
+
+======================================================================
+FAIL: test_exact_style_controls (test_review_stacked_amount_exact.ExactStyles.test_exact_style_controls) (name='foreign_bold')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-20261226-1105/root/parity_old/test_review_stacked_amount_exact.py", line 40, in test_exact_style_controls
+    self.assertEqual(not errors,expected,errors)
+AssertionError: True != False : []
+
+======================================================================
+FAIL: test_exact_style_controls (test_review_stacked_amount_exact.ExactStyles.test_exact_style_controls) (name='yen_not_bold')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-20261226-1105/root/parity_old/test_review_stacked_amount_exact.py", line 40, in test_exact_style_controls
+    self.assertEqual(not errors,expected,errors)
+AssertionError: True != False : []
+
+======================================================================
+FAIL: test_exact_style_controls (test_review_stacked_amount_exact.ExactStyles.test_exact_style_controls) (name='yen_only_wrong_point')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-20261226-1105/root/parity_old/test_review_stacked_amount_exact.py", line 40, in test_exact_style_controls
+    self.assertEqual(not errors,expected,errors)
+AssertionError: True != False : []
+
+======================================================================
+FAIL: test_exact_style_controls (test_review_stacked_amount_exact.ExactStyles.test_exact_style_controls) (name='yen_only_not_bold')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-20261226-1105/root/parity_old/test_review_stacked_amount_exact.py", line 40, in test_exact_style_controls
+    self.assertEqual(not errors,expected,errors)
+AssertionError: True != False : []
+
+----------------------------------------------------------------------
+Ran 1 test in 0.234s
+
+FAILED (failures=6)
