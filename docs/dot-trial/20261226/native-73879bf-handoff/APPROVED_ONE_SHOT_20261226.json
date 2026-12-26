@@ -1,0 +1,85 @@
+{
+  "candidate": "73879bfc6bbb1714c51228b6fd7b7802ce253637",
+  "trialCommit": "589b6d94f4042700ff9649bf5e70343ca904be6f",
+  "tree": "734249ece44714a030481bb8f54c0cd018c8eeca",
+  "workflow": "91a6879b4fce673b30f68adc2ae719286d9a6b58",
+  "branch": "test/mmf-native-73879bf-20261226",
+  "ownerApprovalAtJst": "2026-12-26T14:01:02+09:00",
+  "scope": "one isolated four-job run exact candidate only; no replacement SHA",
+  "receiptState": "RESERVED_ONE_ACTIVATION; no retry on ambiguity; inspect ref and run first",
+  "repositoryVisibility": "public",
+  "standardHostedLabels": [
+    "windows-latest",
+    "windows-latest",
+    "ubuntu-latest"
+  ],
+  "costEvidence": [
+    "https://docs.github.com/en/actions/concepts/billing-and-usage",
+    "https://docs.github.com/en/actions/reference/runners/github-hosted-runners"
+  ],
+  "hostedCompute": "standard public runner free according to official documentation; no billable larger runner",
+  "priorRun": 51862946203,
+  "priorExcelJob": 160342222959,
+  "priorRunner": "MMF-Excel",
+  "priorRunnerId": 21,
+  "priorExcelConclusion": "success",
+  "currentRunnerRegistry": "GET unsupported; current online/idle unverified",
+  "eligibility": "exact previously used dedicated label, existing repository opt-in variable, same mmf-excel-smoke concurrency, exact fixed source plus readiness gate; no registry/config change",
+  "currentRepositoryActiveStates": [
+    {
+      "status": "queued",
+      "count": 0,
+      "risks": []
+    },
+    {
+      "status": "in_progress",
+      "count": 0,
+      "risks": []
+    },
+    {
+      "status": "waiting",
+      "count": 0,
+      "risks": []
+    },
+    {
+      "status": "pending",
+      "count": 0,
+      "risks": []
+    },
+    {
+      "status": "requested",
+      "count": 0,
+      "risks": []
+    }
+  ],
+  "otherWorkflows": [
+    {
+      "path": ".github/workflows/mmf-desktop-parity.yml",
+      "sha": "3ad39036bf7790e9985eebb6110587037fc5873b"
+    },
+    {
+      "path": ".github/workflows/mmf-desktop.yml",
+      "sha": "af8915e1c77899d352fe2aa563679e23430e999e"
+    },
+    {
+      "path": ".github/workflows/mmf-excel-smoke.yml",
+      "sha": "4fdbf4db02a4e9843bf97a236b91de8cb59a6198"
+    },
+    {
+      "path": ".github/workflows/mmf-offline-audit.yml",
+      "sha": "d682a92e176a7f9eb4ef07cb5666ac0b7afa7219"
+    },
+    {
+      "path": ".github/workflows/mmf-print.yml",
+      "sha": "0b6ee8c817c934217f6dba2ee6d2bf8865e8d49d"
+    },
+    {
+      "path": ".github/workflows/mmf-public-fx.yml",
+      "sha": "4413e53290bef7e12a465616afd73d2296cfec68"
+    }
+  ],
+  "trigger": "candidate branch creation expected zero existing workflows; after zero run readback one nonforce ref update workflow only; do not bypass any gate",
+  "publicData": "synthetic test artifacts only; no user records",
+  "mainIntegration": false,
+  "production": false
+}
