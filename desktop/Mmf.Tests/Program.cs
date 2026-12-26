@@ -1864,7 +1864,7 @@ try
         var stopped=OfflineFxAudit.RunPublic(e2ePath,client,cancellationToken:preCancelled.Token);
         Check(handler.Requests.Count==countBefore&&stopped.Steps.Any(x=>x.Check=="FX_DOWNLOAD_COMPLETED"&&x.Status=="BLOCKED"),"public FX pre-cancel makes no request");
     }
-    var fxAuditGood=OfflineFxAudit.Run(e2ePath,e2eDir);
+    var fxAuditGood=OfflineFxAudit.RunDiagnostic(e2ePath,e2eDir,code=>Console.WriteLine("FX_WORKBOOK_DIAGNOSTIC="+code));
     Check(fxAuditGood.Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXACT_DAY_DIRECTION_AMOUNT"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXPLICIT_ZERO_OPENING_DRY_RUN"&&x.Status=="PASS"),"offline FX exact day direction and zero-opening calculation");
     Check(fxAuditGood.Steps.Any(s=>s.Check=="FX_INDEPENDENT_AVERAGE_ROWS"&&s.Status=="PASS"),"offline FX alternate calculation checked");
     Check(fxAuditGood.Steps.Any(s=>s.Check=="FX_SQLITE_MEMORY_ROUND_TRIP"&&s.Status=="PASS"),"offline FX actual SQLite in memory");
