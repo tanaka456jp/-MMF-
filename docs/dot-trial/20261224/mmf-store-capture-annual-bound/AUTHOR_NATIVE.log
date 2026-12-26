@@ -1,0 +1,11 @@
+{
+  "scope": "SOURCE_ORDER + INDEPENDENT_SYNTHETIC_SQLITE_MODEL_ONLY; C# NOT_RUN",
+  "base": "6ab3a954bfd96aeaab406061f85958a28fd12ca1",
+  "cases": 870,
+  "stable_bytes_metadata_digest_equal": 138,
+  "old_inserted_unreadable": 456,
+  "new_inserted_unreadable": 0,
+  "discriminating_variants": 456,
+  "both_load_ok": 276,
+  "toy_capacity_bound_cases": 9
+}

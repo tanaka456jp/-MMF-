@@ -1,0 +1,20 @@
+{
+  "scheduled_for": "2026-12-19T14:09:27Z",
+  "actual_work_started_utc": "2026-12-19T14:08:41.062Z",
+  "prepublish_verified_through_utc": "2026-12-19T14:09:26.000Z",
+  "elapsed_through_read_only_comparison_seconds": 44.938,
+  "source_candidate": "a291a36a5bc6069f10be7ff21fde44d1ff0524c2",
+  "old_candidate": "ad633df4f06767cb37d0d28e708d770158d96fab",
+  "product_files_changed_this_slot": 0,
+  "actions_for_candidate": 0,
+  "outcome": "HOLD",
+  "completed_stages": 1,
+  "stages": [
+    "Verified product diff through current SHA and corrected stale native test ticket without starting tests."
+  ],
+  "linux_this_slot": "NOT_RUN",
+  "windows": "NOT_RUN",
+  "independent_review": "NOT_RUN",
+  "next": "Use the new pinned ticket on a permitted route only. Actual native workflow is outside this branch. Do not change settings or launch the older candidate.",
+  "short_slot_reason": "Latest Python regression already ran; new verification needs native scope. No duplicate run."
+}

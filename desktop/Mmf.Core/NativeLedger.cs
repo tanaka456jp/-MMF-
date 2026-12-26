@@ -37,7 +37,7 @@ public static class NativeLedger
     }
     static void Need(bool ok,string msg){if(!ok)throw new InvalidDataException(msg);}
     // Select one header row; recognize columns by exact label, not by position.
-    static List<Row> Table(XLWorkbook wb,string name,string[] columns,bool flexibleIndex=false)
+    static List<Row> Table(XLWorkbook wb,string name,string[] columns,bool flexibleIndex=false,Action<string,string>? selectedIndexHeaders=null)
     {
         Need(wb.TryGetWorksheet(name,out var ws),name+"シートがありません。");
         var last=ws!.LastRowUsed()?.RowNumber()??0;
@@ -61,7 +61,11 @@ public static class NativeLedger
             if(!duplicate && map.Count==columns.Length)candidates.Add((r,map));
         }
         Need(candidates.Count==1,name+"の見出しを一意に確認できません。");
-        var head=candidates[0]; var rows=new List<Row>();
+        var head=candidates[0];
+        if(selectedIndexHeaders!=null)
+            selectedIndexHeaders(ws.Cell(head.Row,head.Map[columns[4]]).GetString().Trim(),
+                                 ws.Cell(head.Row,head.Map[columns[5]]).GetString().Trim());
+        var rows=new List<Row>();
         for(int r=head.Row+1;r<=last;r++)
         {
             if(Enumerable.Range(1,width).All(c=>ws.Cell(r,c).IsEmpty()))continue;
@@ -78,13 +82,37 @@ public static class NativeLedger
         public decimal? Num(string label)
         {
             var cell=Cell(label);if(cell.IsEmpty())return null;
-            Need(cell.TryGetValue<decimal>(out var n),Sheet.Name+" "+Number+"行： "+label+" の数値が不正です。");
+            var message=Sheet.Name+" "+Number+"行： "+label+" の数値が不正です。";
+            // ClosedXML's generic numeric conversion also coerces Boolean,
+            // date/time and percentage/fraction/date text to a double.
+            // A ledger amount or quantity must not acquire that meaning.
+            if(cell.DataType==XLDataType.Text)
+            {
+                var text=cell.GetText().Trim();
+                if(text.Contains(','))
+                {
+                    Need(System.Text.RegularExpressions.Regex.IsMatch(text,
+                        @"^[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?$"),message);
+                    text=text.Replace(",","",StringComparison.Ordinal);
+                }
+                try{return AcceptancePresentation.ParseExact(text);}
+                catch(InvalidDataException){throw new InvalidDataException(message);}
+            }
+            Need(cell.DataType==XLDataType.Number,message);
+            Need(cell.TryGetValue<decimal>(out var n),message);
             return n;
         }
         public DateOnly? Day(string label)
         {
             var cell=Cell(label);if(cell.IsEmpty())return null;
-            if(cell.DataType==XLDataType.DateTime && cell.TryGetValue<DateTime>(out var dt))return DateOnly.FromDateTime(dt);
+            if(cell.DataType==XLDataType.DateTime && cell.TryGetValue<DateTime>(out var dt))
+            {
+                // All of these source columns are date-only. Excel's date
+                // formatting must not hide a fractional-day value that the
+                // equivalent unformatted serial would reject.
+                Need(dt.TimeOfDay==TimeSpan.Zero,Sheet.Name+" "+Number+"行： "+label+" に時刻が含まれています。日付だけの原本値を確認してください。");
+                return DateOnly.FromDateTime(dt);
+            }
             if(cell.DataType==XLDataType.Number && cell.TryGetValue<double>(out var serial) && serial>=61 && serial<=80000 && Math.Truncate(serial)==serial)
                 return DateOnly.FromDateTime(DateTime.FromOADate(serial));
             if(DateOnly.TryParseExact(cell.GetString(),["yyyy-MM-dd","yyyy/MM/dd","yyyy/M/d"],CultureInfo.InvariantCulture,DateTimeStyles.None,out var day))return day;
@@ -95,7 +123,8 @@ public static class NativeLedger
     {
         Need(!wb.Use1904DateSystem,"1904日付方式の原本は未対応です。");
         var securities=new List<NativeSecurity>();var codes=new HashSet<string>(StringComparer.Ordinal);
-        foreach(var row in Table(wb,Index,IndexColumns,true))
+        (string Opening,string Closing) indexPeriod=default;
+        foreach(var row in Table(wb,Index,IndexColumns,true,(o,c)=>indexPeriod=(o,c)))
         {
             var code=row.Required("銘柄コード");var count=row.Num("取引件数");
             Need(codes.Add(code),"銘柄コードが重複しています。");
@@ -125,11 +154,18 @@ public static class NativeLedger
         }
         var result=new NativePreview(securities,trades,holdings);
         if(wb.TryGetWorksheet(CheckSheet,out _))
-            result=Reconcile(wb,result);
+            result=Reconcile(wb,result,indexPeriod);
         else result=result with {CheckIssues=["残高照合シートがありません。数量照合は未実施です。"]};
         return new Preview([],result.CheckIssues) {Native=result};
     }
-    static NativePreview Reconcile(XLWorkbook wb,NativePreview p)
+    static bool IndexDayMatches(string? label,string prefix,DateOnly expected)
+    {
+        if(label==null||!label.StartsWith(prefix,StringComparison.Ordinal)||!label.EndsWith("）",StringComparison.Ordinal))return false;
+        return DateOnly.TryParseExact(label[prefix.Length..^1],
+            ["yyyy/M/d","yyyy/M/dd","yyyy/MM/d","yyyy/MM/dd","yyyy-MM-dd"],CultureInfo.InvariantCulture,
+            DateTimeStyles.None,out var parsed)&&parsed==expected;
+    }
+    static NativePreview Reconcile(XLWorkbook wb,NativePreview p,(string Opening,string Closing) indexPeriod)
     {
         var issues=new List<string>();var checks=new List<NativeCheck>();
         var dates=p.Holdings.Select(x=>x.Date).Distinct().Order().ToArray();
@@ -137,6 +173,10 @@ public static class NativeLedger
         var holdings=p.Holdings.ToDictionary(x=>(x.Date,x.Code),x=>x.Quantity);
         var codes=p.Securities.Select(s=>s.Code).ToHashSet(StringComparer.Ordinal);
         Need(dates.Length>=2 && dates.Length<=400,"残高照合には期首・期末基準日が必要です。");
+        if(!IndexDayMatches(indexPeriod.Opening,"期首数量（",dates[0]))
+            issues.Add("銘柄一覧の期首数量の基準日を残高明細の最初の基準日と照合できません。原本の見出しを確認してください。");
+        if(!IndexDayMatches(indexPeriod.Closing,"期末数量（",dates[^1]))
+            issues.Add("銘柄一覧の期末数量の基準日を残高明細の最後の基準日と照合できません。原本の見出しを確認してください。");
         // The source format explicitly treats absent holdings as zero; never infer account-level balances.
         decimal Holding(DateOnly d,string code)=>holdings.GetValueOrDefault((d,code));
         var changes=new Dictionary<(DateOnly,string),decimal>();

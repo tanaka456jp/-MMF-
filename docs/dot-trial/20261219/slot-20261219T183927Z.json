@@ -1,0 +1,29 @@
+{
+  "scheduled_for": "2026-12-19T18:39:27Z",
+  "actual_work_started_utc": "2026-12-19T18:39:40.978Z",
+  "prepublish_verified_through_utc": "2026-12-19T18:41:37.071Z",
+  "prepublish_wall_seconds": 116.093,
+  "source_parent": "980e05aff5d16bf823b9dbf65966c233d178552a",
+  "prior_product_sha": "a291a36a5bc6069f10be7ff21fde44d1ff0524c2",
+  "separate_print_checker_sha": "9e0c30a4e3569ab2a9c8aaf6916458d8fce871f7",
+  "outcome": "PASS_LINUX_EXCHANGE_ONLY",
+  "summary": "Admit standard dimensionless streaming worksheets under actual header/row/column bounds, retaining prior rejection when supplied dimensions disagree.",
+  "old_false_rejection_reproduced": true,
+  "new_cases": 3,
+  "linux_passed": 60,
+  "independent_review": {
+    "agents": 1,
+    "assigned_model": "gpt-6.2-astra",
+    "assigned_reasoning": "ultra",
+    "actual_backend_model": "UNCONFIRMED",
+    "finding_reviewed": "fixed prior source; change not yet independently signed off"
+  },
+  "windows": "NOT_RUN",
+  "real_data": "NOT_READ",
+  "formal_review": "HOLD",
+  "tax_acceptance": "NOT_VERIFIED",
+  "actions_dispatched": 0,
+  "work_codex_delegation_count": 0,
+  "shared_usage_attribution": "UNCONFIRMED",
+  "next": "Pin this product candidate in Windows request and compare ordinary dimensionless fixtures against both C# and Python; retain separate print checker proof and all prior gates."
+}

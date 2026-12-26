@@ -1,0 +1,15 @@
+# Explicit foreign-transfer draft and SQLite review UI — isolated candidate
+
+Parent product `df5e0231aec6a6bb554b8bf8736b7482f0ba3fcb`. This change is limited to the 11 reviewed product/test files and this note. Prior Windows run 51039333362 passed 4/4 jobs on **1b5f95c**, not on this candidate. The cumulative exact source patch SHA-256 is `c473f2c64cf02df924800ff2937353dd2b25cc6cd2ee64a3d70c76e7118d4493` (101,353 bytes). No customer material or actual SQLite database is included.
+
+## Product behavior
+- The foreign draft dialog explicitly collects quantity and currency/unit, separate carrying costs in foreign currency and yen, the signed source observations and owner/institution evidence. Optional intervening acquisition has a distinct evidence section. Edits clear confirmations. No market-rate substitution, inferred date or cost, creation of dummy trade, or automatic registration; ambiguous inputs remain held. The established JPY flow is unchanged.
+- A separate persistence dialog requires explicit preparation and save/correction/cancellation. It distinguishes missing or invalid database/stream from valid initialized/empty state, checks a known external head for history changes, rejects unsupported database layout/types and WAL/recovery ambiguity, and never blindly retries an unknown write. Readback is separate from commit. Explicit root callbacks and smoke hooks reach the new UI.
+- Existing user-scope source protection, authority, and tax/filing gates remain. The independent review is limited to code, synthetic arithmetic/SQL and static UI wiring.
+
+## Evidence and remaining test
+- Integrated static checks 20/20 (JPY 10 + FX 10); persistence wiring 15/15; synthetic SQLite SQL 15/15 author and 7 independent; 57/57 field mapping. Independent static review after fixing smoke helper name collision is REVIEWED for this scope. These are not C# compile or actual WPF acceptance.
+- New C# compile, Windows, WPF interaction, native file locking, actual SQLite provider integration, Excel, 150%-scale readability, real customer evidence and filing-grade foreign stock/bond calculation: **NOT_RUN/HOLD**. No prior accepted Windows test was repeated.
+- Independent project-chat handoff: use the new fixed product SHA, exact source and test SHA, existing approved isolated workflow and runner without configuration changes or duplicate jobs. Run C# core tests and new WPF synthetic smoke, including explicit registration, correction, cancellation, read-only head/disk behavior and no inferred cost or source mutation. Confirm actual viewport readability separately. Compare legacy report/transfer and regression baselines. Stop at unresolved outcomes; do not resubmit a write. No production, customer material, main merge, or formal delivery until required approval.
+
+Internal models were requested as GPT-6.2 Astra/Ultra; actual backend and utilization impact are unverified. No Work/Codex external delegation or paid service was used. No new Runner or Actions was triggered in this isolated development work.

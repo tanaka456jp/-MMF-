@@ -95,6 +95,15 @@ public record WorkSnapshot(int Version,string CustomerCode,Preview Preview,DateO
 public record SavedWork(Guid Id,string CustomerCode,string SavedAt,string Start,string End,int Trades);
 public sealed partial class WorkStore
 {
+    // V1 databases are non-STRICT. GetInt32 alone would accept, e.g., a REAL
+    // value of 2.75 as 2. Return NULL for malformed headers, never filter out
+    // a damaged row or copy arbitrary TEXT/BLOB metadata into managed memory.
+    const string StoredTradeCountSql="CASE WHEN typeof(trade_count)='integer' AND trade_count BETWEEN 0 AND 2147483647 THEN trade_count END AS trade_count";
+    static int ReadStoredTradeCount(SqliteDataReader reader,int ordinal)
+    {
+        if(reader.IsDBNull(ordinal))throw new InvalidDataException("保存履歴の取引件数が正しい非負整数ではありません。原本は変更していません。");
+        return reader.GetInt32(ordinal);
+    }
     const int MaxPayload=40_000_000;
     readonly string path;
     readonly string? memoryConnectionString;
@@ -162,13 +171,28 @@ public sealed partial class WorkStore
         }
         catch {connection.Dispose();throw;}
     }
+    // Capture the caller once; every subsequent validation, persisted metadata and
+    // digest must describe the deserialized form of these exact bytes. Callers may
+    // own mutable collections even in records. This does not authenticate the
+    // original or synchronize multiple writers while the serialization is occurring.
+    static (byte[] Payload,T Snapshot) CapturePayload<T>(T value,string capacityMessage) where T:class
+    {
+        var payload=JsonSerializer.SerializeToUtf8Bytes(value);
+        if(payload.Length>MaxPayload)throw new InvalidDataException(capacityMessage);
+        try
+        {
+            var captured=JsonSerializer.Deserialize<T>(payload)??throw new InvalidDataException("保存データがありません。");
+            return (payload,captured);
+        }
+        catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
+    }
     public SavedWork Save(WorkSnapshot snapshot)
     {
+        var (payload,captured)=CapturePayload(snapshot,"保存データが容量上限を超えています。");
+        snapshot=captured;
         _=snapshot.Replay();
         if(snapshot.PreviousWorkId is Guid parent)
-            AnnualContinuation.Verify(Load(parent,snapshot.CustomerCode),snapshot);
-        var payload=JsonSerializer.SerializeToUtf8Bytes(snapshot);
-        if(payload.Length>MaxPayload)throw new InvalidDataException("保存データが容量上限を超えています。");
+            AnnualContinuation.Verify(LoadChain(parent,snapshot.CustomerCode,MaxAnnualChain-1),snapshot);
         var item=new SavedWork(Guid.NewGuid(),snapshot.CustomerCode,DateTimeOffset.UtcNow.ToString("O",CultureInfo.InvariantCulture),
             snapshot.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),snapshot.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),snapshot.Result.Details.Count);
         using var db=Open();using var tx=db.BeginTransaction();using var cmd=db.CreateCommand();cmd.Transaction=tx;
@@ -182,17 +206,19 @@ public sealed partial class WorkStore
     public IReadOnlyList<SavedWork> List()
     {
         using var db=Open();using var cmd=db.CreateCommand();
-        cmd.CommandText="SELECT id,customer,saved_at,start_day,end_day,trade_count FROM work ORDER BY saved_at DESC,id";
+        cmd.CommandText="SELECT id,customer,saved_at,start_day,end_day,"+StoredTradeCountSql+" FROM work ORDER BY saved_at DESC,id";
         using var reader=cmd.ExecuteReader();var items=new List<SavedWork>();
-        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),reader.GetInt32(5)));
+        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),ReadStoredTradeCount(reader,5)));
         return items;
     }
-    public WorkSnapshot Load(Guid id,string customer)
+    const int MaxAnnualChain=100;
+    public WorkSnapshot Load(Guid id,string customer)=>LoadChain(id,customer,MaxAnnualChain);
+    WorkSnapshot LoadChain(Guid id,string customer,int maximum)
     {
         var current=LoadOne(id,customer);var result=current;var seen=new HashSet<Guid>{id};
         while(current.PreviousWorkId is Guid parent)
         {
-            if(!seen.Add(parent)||seen.Count>100)throw new InvalidDataException("年度引継ぎ履歴が循環または上限超過です。");
+            if(!seen.Add(parent)||seen.Count>maximum)throw new InvalidDataException("年度引継ぎ履歴が循環または上限超過です。");
             var prior=LoadOne(parent,customer);AnnualContinuation.Verify(prior,current);current=prior;
         }
         return result;
@@ -200,7 +226,7 @@ public sealed partial class WorkStore
     WorkSnapshot LoadOne(Guid id,string customer)
     {
         using var db=Open();using var cmd=db.CreateCommand();
-        cmd.CommandText="SELECT customer,start_day,end_day,trade_count,payload,digest FROM work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
+        cmd.CommandText="SELECT customer,start_day,end_day,"+StoredTradeCountSql+",payload,digest FROM work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
         cmd.Parameters.AddWithValue("$id",id.ToString("D"));cmd.Parameters.AddWithValue("$customer",WorkSnapshot.Customer(customer));cmd.Parameters.AddWithValue("$max",MaxPayload);
         using var reader=cmd.ExecuteReader();
         if(!reader.Read())throw new InvalidDataException("指定された顧客・保存履歴が見つかりません。");
@@ -210,7 +236,7 @@ public sealed partial class WorkStore
         try{snapshot=JsonSerializer.Deserialize<WorkSnapshot>(bytes)??throw new InvalidDataException("保存データがありません。");}
         catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
         if(snapshot.CustomerCode!=reader.GetString(0) || snapshot.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(1) ||
-            snapshot.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2) || snapshot.Result.Details.Count!=reader.GetInt32(3))
+            snapshot.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2) || snapshot.Result.Details.Count!=ReadStoredTradeCount(reader,3))
             throw new InvalidDataException("保存履歴の情報が一致しません。");
         _=snapshot.Replay();return snapshot;
     }

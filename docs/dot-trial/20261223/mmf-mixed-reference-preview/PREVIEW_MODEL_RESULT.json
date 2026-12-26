@@ -1,0 +1,1 @@
+{"WPF": "NOT_RUN", "csharp_runtime": "NOT_RUN", "currency_product_variations": 6, "fixture_ledger_scenarios": 2, "mutated_projection_rejected": 6, "numeric": {"bounded": 14688, "empty": 6, "exact": 24, "tiny": 354}, "required_source_guards": 26, "view_model_count": 15072}

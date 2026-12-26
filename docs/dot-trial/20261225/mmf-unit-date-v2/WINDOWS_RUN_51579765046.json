@@ -1,0 +1,170 @@
+{
+  "repository": "tanaka456jp/-MMF-",
+  "run": 51579765046,
+  "runHead": "06a29ca8d31c2390d99a87d1a26336daa51dda56",
+  "productSha": "b4fec5f1b3a36d526deb017625457585132aad07",
+  "productTreeDiff": [
+    {
+      "path": ".github/workflows/mmf-isolated-integration.yml",
+      "old": null,
+      "isolated": "a46cc5fd1f127cfe7d5e1efbacd0305d33c6349d"
+    }
+  ],
+  "jobChecks": [
+    {
+      "id": 159418627051,
+      "name": "core-and-build",
+      "conclusion": "success",
+      "verifiedFixedCheckout": true,
+      "steps": [
+        "Set up job",
+        "Run actions/checkout@v4",
+        "Verify fixed synthetic candidate",
+        "Run actions/setup-dotnet@v4",
+        "Run dotnet run --project desktop/Mmf.Tests -c Release",
+        "Run actions/setup-python@v5",
+        "Run python -m pip install openpyxl==3.1.5",
+        "ChatGPT request package round trip (synthetic only)",
+        "Windows isolated disk audit (synthetic only)",
+        "Run actions/upload-artifact@v4",
+        "Run dotnet build desktop/Mmf.App -c Release",
+        "WPF navigation smoke",
+        "WPF fixed-document serialization (synthetic only, no printer)",
+        "Run python desktop/parity/check_xps.py synthetic-wpf.xps",
+        "Run actions/upload-artifact@v4",
+        "Run dotnet publish desktop/Mmf.App -c Release -r win-x64 --self-contained true -o desktop-candidate",
+        "Smoke test the published self-contained app",
+        "Add preview instructions and build manifest",
+        "Run actions/upload-artifact@v4",
+        "Post Run actions/setup-python@v5",
+        "Post Run actions/setup-dotnet@v4",
+        "Post Run actions/checkout@v4",
+        "Complete job"
+      ]
+    },
+    {
+      "id": 159418627527,
+      "name": "fixture",
+      "conclusion": "success",
+      "verifiedFixedCheckout": true,
+      "steps": [
+        "Set up job",
+        "Run actions/checkout@v4",
+        "Verify fixed synthetic candidate",
+        "Run actions/setup-dotnet@v4",
+        "Generate synthetic CSharp comparison values",
+        "Generate synthetic print workbook",
+        "Run actions/upload-artifact@v4",
+        "Run actions/upload-artifact@v4",
+        "Post Run actions/setup-dotnet@v4",
+        "Post Run actions/checkout@v4",
+        "Complete job"
+      ]
+    },
+    {
+      "id": 159419228126,
+      "name": "excel",
+      "conclusion": "success",
+      "verifiedFixedCheckout": true,
+      "steps": [
+        "Set up job",
+        "Run actions/checkout@v4",
+        "Verify fixed synthetic candidate",
+        "Run actions/checkout@v4",
+        "Run actions/download-artifact@v4",
+        "Check isolated Excel readiness",
+        "Compare actual VBA and Excel ROUND to CSharp",
+        "Run actions/download-artifact@v4",
+        "Export synthetic CSharp Excel report as PDF",
+        "Run actions/upload-artifact@v4",
+        "Post Run actions/checkout@v4",
+        "Post Run actions/checkout@v4",
+        "Complete job"
+      ]
+    },
+    {
+      "id": 159420730214,
+      "name": "pdf-structure",
+      "conclusion": "success",
+      "verifiedFixedCheckout": true,
+      "steps": [
+        "Set up job",
+        "Run actions/checkout@v4",
+        "Verify fixed synthetic candidate",
+        "Run actions/download-artifact@v4",
+        "Run actions/setup-python@v5",
+        "Run python -m pip install pymupdf==1.26.5",
+        "Run python desktop/parity/check_pdf.py print-input/synthetic-print.pdf print-pages",
+        "Run actions/upload-artifact@v4",
+        "Post Run actions/setup-python@v5",
+        "Post Run actions/checkout@v4",
+        "Complete job"
+      ]
+    }
+  ],
+  "observations": {
+    "corePassLines": 1701,
+    "uniqueTestCount": "UNCONFIRMED",
+    "endToEnd": "PASS",
+    "exchangeRoundTrip": "PASS",
+    "windowsDisk": "PASS",
+    "wpfNavigation": "PASS",
+    "wpfXpsPages": 6,
+    "publishedSmoke": "PASS",
+    "excelRunner": "MMF-Excel",
+    "actualVbaParityRows": 20,
+    "syntheticExcelPdfPages": 6
+  },
+  "artifacts": [
+    {
+      "id": 17766435343,
+      "name": "synthetic-print-pages",
+      "size": 320213,
+      "digest": "sha256:7fdaef70d475ab57fb09c91bfb0fdb89dacf67eef259819d71619f439d0c7c8d",
+      "expired": false
+    },
+    {
+      "id": 17766005793,
+      "name": "mmf-offline-audit-win-x64",
+      "size": 41338388,
+      "digest": "sha256:40df7ac257a8e2557dc831b0196f66c24186bebc67855555702df302eb7db700",
+      "expired": false
+    },
+    {
+      "id": 17765537064,
+      "name": "synthetic-excel-pdf",
+      "size": 351900,
+      "digest": "sha256:05c129e9ca3e344755db3612102bd7db983010866c312238ed7c78900b4e423c",
+      "expired": false
+    },
+    {
+      "id": 17765272597,
+      "name": "synthetic-wpf-xps",
+      "size": 267863,
+      "digest": "sha256:9bd640524c940cb12d443b80c9f4b410f7bcad6e24449d6b5c76ba72ba611f80",
+      "expired": false
+    },
+    {
+      "id": 17765257660,
+      "name": "synthetic-print-workbook",
+      "size": 11495,
+      "digest": "sha256:04b580a215f5a4005b6754bc613738ce34af5d56123b19632ed6fe83d025d08a",
+      "expired": false
+    },
+    {
+      "id": 17765244721,
+      "name": "mmf-csharp-preview-not-for-tax",
+      "size": 69611227,
+      "digest": "sha256:29ff054aa24e91521dcd90cf23b92dbebbe9adbe859b99ef4f5fac80aeb36946",
+      "expired": false
+    },
+    {
+      "id": 17765234758,
+      "name": "synthetic-parity-values",
+      "size": 454,
+      "digest": "sha256:0af2800fcd7044b51e307c4e246c7076e84e4632c47b3be1f678c43a33317725",
+      "expired": false
+    }
+  ],
+  "scope": "Fixed old product only; artifacts metadata read, binary not accessed; no real source, no tax acceptance, no physical150%/formal distribution; new candidate not covered."
+}

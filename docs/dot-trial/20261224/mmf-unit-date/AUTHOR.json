@@ -1,0 +1,44 @@
+{
+  "fixed_parent": "56d757a24990432c2ba70f1e7c65dcdca28d859c",
+  "model_total": 154273,
+  "labels": {
+    "empty": 1,
+    "receipt": 3504,
+    "missing": 9739,
+    "inconsistent": 87909,
+    "both": 53120
+  },
+  "old_false_settlement_labels": 87909,
+  "valid_unchanged": 3504,
+  "known_reversal_across_missing_receipt": 16835,
+  "new_false_settlement_labels": 0,
+  "patch_sha256": "490bb7aadd1053b50d783460fa9d75a46e635bbe817a75d0eb57dac96c0d19ee",
+  "base_blobs": {
+    "desktop/Mmf.Core/StoredBasis.cs": "c5afbb657c8d7c4a15fd9be00b2a2be934d63179",
+    "desktop/Mmf.Tests/ManualFxReferenceReplayTests.cs": "aadafb25f0b4d3100f7288dd0b114f018bde484c"
+  },
+  "candidate_blobs": {
+    "desktop/Mmf.Core/StoredBasis.cs": "53092df002fb1b974075498de7a7b2194ff94da7",
+    "desktop/Mmf.Tests/GeneralUnitDateFixture.cs": "d3f8c5687f6fff31762ad38e657d34cc067ffef1",
+    "desktop/Mmf.Tests/ManualFxReferenceReplayTests.cs": "379990e55a629e93914fc5f9282f5e9d5d991bc3"
+  },
+  "fixed_dependency_blobs": {
+    "StoredBasis.cs": "c5afbb657c8d7c4a15fd9be00b2a2be934d63179",
+    "WorkStore.cs": "66c3b9dcc096c9bc6c28d2e1486bb879beefa063",
+    "ReferenceReports.cs": "92be36c4334904a448c1b0ec36a42946eebf8054",
+    "Fx.cs": "e660811c96729ea2736bb022e67c8a7147b75332",
+    "ReferenceCalculation.cs": "56a0d99dffe106a9843019f835d5b70809bcb21d",
+    "NativeCalculation.cs": "33087f70269970e95e602c86543a41f882f4984a",
+    "SpecialCalculation.cs": "365b124b82df2ec754c882149aff51cbaaab1d7b",
+    "Scope.cs": "9e7468a8bc96738b9510403a7426691ac9059cc4",
+    "Ledger.cs": "8659be8e73ea2197b94ec32e79cc089bb2764d55",
+    "AnnualContinuation.cs": "eb86eaf03bbc31e7106e9c71411b7ea9a21b43a6",
+    "FxMixedProductPeriodTests.cs": "53cc8f0d1a00068c8aafad14e5c1b84a8a33dd6a",
+    "VbaBasis.cs": "6c11cb21cc0986a225281c55cdbea0e04970d875",
+    "ManualFxReferenceReplayTests.cs": "aadafb25f0b4d3100f7288dd0b114f018bde484c"
+  },
+  "csharp_fixture_cases_each_profile": 14,
+  "csharp": "NOT_RUN",
+  "windows": "NOT_RUN",
+  "independent": "NOT_RUN_BY_AUTHOR"
+}

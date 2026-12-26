@@ -1,0 +1,4 @@
+648 protocol combinations; old accepted invalid row 324, old reloadable 108, detached accepted invalid row 0, detached reloadable 432
+102 parent depth cases; parent100→child101 old save/load mismatch; expected gate max99 parent.
+SQLite protocol model only; no product C# execution, serializer, native source authenticity or DB filesystem concurrency tested.
+SQLite annual chain protocol: 99/100 normal, old 101 admission bug, new unchanged, cycle/customer mismatch rejected.

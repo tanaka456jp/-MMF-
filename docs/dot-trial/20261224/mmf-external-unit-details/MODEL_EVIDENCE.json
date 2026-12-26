@@ -1,0 +1,15 @@
+{
+  "base_commit": "7982a6d802d8754838842173506fccae0c642d8d",
+  "patch_sha256": "68e52b4d2fdf2cad08cc20b0f666f1d1d85c03e3e89b5e1b105d1c056b3c756c",
+  "program_scope": "BuildExternal only, no change to other report kinds, source-bound checker and synthetic oracle; not native execution",
+  "rendered_old_new_cell_cases": 128,
+  "layout_model_cases": 180,
+  "layout_models_accepted": 150,
+  "layout_models_refused_long_evidence": 30,
+  "accepted_model_pages": 639,
+  "accepted_model_rows": 810,
+  "peak_model_height_pts": 696,
+  "native_csharp": "NOT_RUN",
+  "wpf_excel_print_pdf_actual": "NOT_RUN",
+  "linux_dotnet_available": false
+}

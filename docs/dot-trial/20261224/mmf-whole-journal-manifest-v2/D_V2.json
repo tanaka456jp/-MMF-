@@ -1,0 +1,84 @@
+{
+  "parent": "2c099a90542f3dbd2b29c272ae6f928b2796c4f6",
+  "product_blob": "a466747597c921a7012c2c9c28b608a76b89dfd0",
+  "fixed_blob_match": true,
+  "cold_patch_exact": true,
+  "groups": {
+    "sqlite-receipt-global-head-active-inventory": {
+      "cases": 17752,
+      "accepted": 48,
+      "mismatches": 0
+    },
+    "independent-inventory-fields": {
+      "cases": 90,
+      "accepted": 9,
+      "mismatches": 0
+    },
+    "adjacent-cut-dates": {
+      "cases": 50,
+      "accepted": 9,
+      "mismatches": 0
+    },
+    "three-axis-cut-model": {
+      "cases": 486,
+      "accepted": 162,
+      "mismatches": 0
+    },
+    "V2-canonical-doc-page": {
+      "cases": 3332,
+      "accepted": 420,
+      "mismatches": 0
+    },
+    "V2-distinct-document-page-positive-controls": {
+      "cases": 3,
+      "accepted": 2,
+      "mismatches": 0
+    }
+  },
+  "counterexample": {
+    "raw_holdings": [
+      [
+        "2025-01-01",
+        "Synthetic-Whole Native Ledger",
+        "1"
+      ],
+      [
+        "2025-01-04",
+        "Synthetic Whole Native Ledger",
+        "1"
+      ],
+      [
+        "2025-01-07",
+        "Synthetic Whole Native Ledger",
+        "2"
+      ]
+    ],
+    "existing_identity_pairs_distinct": true,
+    "candidate_physical_page_gate": true,
+    "canonical_pairs_distinct": false,
+    "source_role_aliases_still_unverified": [
+      {
+        "role": "separate receipt A",
+        "accepted_by_textual_guard": true
+      },
+      {
+        "role": "P.1",
+        "accepted_by_textual_guard": true
+      },
+      {
+        "role": "Whole Native Ledger p1",
+        "accepted_by_textual_guard": true
+      },
+      {
+        "role": "01",
+        "accepted_by_textual_guard": true
+      }
+    ],
+    "V1_counterexample_rejected_by_V2": true
+  },
+  "judgment": "REVIEWED_BOUNDED_CANONICAL_CUTOFF_GATE_ONLY; EXTERNAL_PROVENANCE_AND_PRODUCT_ADOPTION_HOLD",
+  "CSharp": "NOT_RUN",
+  "Windows": "NOT_RUN",
+  "authenticity": "NOT_VERIFIED",
+  "product_connection": "NOT_WIRED"
+}

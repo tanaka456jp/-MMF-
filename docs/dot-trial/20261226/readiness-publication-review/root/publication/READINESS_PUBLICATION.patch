@@ -1,0 +1,32 @@
+--- a/desktop/Mmf.Core/AcceptanceReadiness.cs
++++ b/desktop/Mmf.Core/AcceptanceReadiness.cs
+@@ -100,13 +100,26 @@
+         }
+         using var bytes=new MemoryStream();wb.SaveAs(bytes);
+         if(!before.SequenceEqual(Hash()))throw new InvalidDataException("原本が変更されたため確認表を保存しません。");
++        // Complete a uniquely named staging file in the destination directory.
++        // Never delete the public destination on a failed or ambiguous write.
++        var full=Path.GetFullPath(outputPath);
++        var stage=Path.Combine(Path.GetDirectoryName(full)!,".mmf-readiness-"+Guid.NewGuid().ToString("N")+".partial");
+         bool created=false;
+         try
+         {
+-            using var output=new FileStream(outputPath,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+-            created=true;bytes.Position=0;bytes.CopyTo(output);
++            using(var output=new FileStream(stage,FileMode.CreateNew,FileAccess.Write,FileShare.None))
++            {
++                created=true;bytes.Position=0;bytes.CopyTo(output);output.Flush(true);
++            }
++            if(!before.SequenceEqual(Hash()))throw new InvalidDataException("原本が変更されたため確認表を公開しません。");
++            File.Move(stage,full,false);
++        }
++        catch(Exception ex) when(created)
++        {
++            // Do not unlink a public or staging pathname after closing its
++            // original handle: another process may now own that name.
++            throw new IOException("確認資料の保存が完了していません。既存ファイルは削除しません。.mmf-readiness-*.partial が残る場合は使用せず、保存先で確認してください。",ex);
+         }
+-        catch{if(created)File.Delete(outputPath);throw;}
+     }
+     // Reference only: preserve source wording and provenance without inferring account splits or basis.
+     static void AddOpeningReferenceSheet(ClosedXML.Excel.XLWorkbook wb,NativePreview native)

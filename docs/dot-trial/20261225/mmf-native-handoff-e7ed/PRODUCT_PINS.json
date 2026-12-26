@@ -1,0 +1,100 @@
+{
+  "lastTestedProduct": "b4fec5f1b3a36d526deb017625457585132aad07",
+  "lastTestedIsolated": "06a29ca8d31c2390d99a87d1a26336daa51dda56",
+  "latestProduct": "e7ed37a7ef12ee033c66efdd7b8029cb077ff755",
+  "run": 51579765046,
+  "sourceDelta": {
+    "desktop/Mmf.App/CurrencyDetailSmoke.cs": {
+      "old": "4ca46188622f1ca2f15d4ef818df96595b00b735",
+      "new": "1df47005182487a570803739a0a503321bef3522"
+    },
+    "desktop/Mmf.App/DetailGridLayout.cs": {
+      "old": "89a2cc2715ff4f4a0b0bca7d155918506479678e",
+      "new": "00996de0e7e9ca0e48799093069948f0f04b39ea"
+    },
+    "desktop/Mmf.App/DetailGridSmoke.cs": {
+      "old": "526c5b5072caeb3fe6005048520aa74b54dd4082",
+      "new": "99ecc06a94ac84e6dc6ffcb7fa8734868215d667"
+    },
+    "desktop/Mmf.App/GuidedFxSingleDialog.cs": {
+      "old": "a57a3e2497d5f1835349d4367a5cf594a37c941f",
+      "new": "0f41d58ef75a5a2973564d72fc00e2ef0944d0c7"
+    },
+    "desktop/Mmf.App/GuidedFxSingleSmoke.cs": {
+      "old": "ef2506ba2bc3f6a928ca11f85eb6519df5bfd5ba",
+      "new": "a8f048f8787e4261c76a39c0fbd78aa0aafea5c5"
+    },
+    "desktop/Mmf.App/Program.cs": {
+      "old": "f2e4d0b1c7b5176b5bb8632565203decd8fca265",
+      "new": "29609704c88c3af30a4a2506c5e064a453dd2557"
+    },
+    "desktop/Mmf.Core/FxMixedProductPeriod.cs": {
+      "old": "6a76ab32e0a10e6966051ed305060a8036b22eea",
+      "new": "363ce7f299968640b8e42928b535b36671517915"
+    },
+    "desktop/Mmf.Core/FxMultipleTransferIntake.cs": {
+      "old": "8dc7cc7fda81d72711f0a66d15cb521a72a9ccec",
+      "new": "cf5f6df5fd5f67b8c648d47d9c2570ac8891b863"
+    },
+    "desktop/Mmf.Core/FxProductPeriodReplay.cs": {
+      "old": "731bdf3004f7abc6c6976b04ca03cdeefc571846",
+      "new": "439b49b777bb58cbb5efd8be36087210baef75a0"
+    },
+    "desktop/Mmf.Core/FxSingleTransferIntake.cs": {
+      "old": "eb3e256a160558bc8d925066b21a4009f458d73a",
+      "new": "f8ae6169f3f54dab29826f5bf09c58f24498a9ac"
+    },
+    "desktop/Mmf.Core/NativeLedger.cs": {
+      "old": "1969d23e289fc57dc193536f2d4c2a7ae2d47455",
+      "new": "9ff7722e7e080fff9259cc63faf05af895254554"
+    },
+    "desktop/Mmf.Core/ReferenceReports.cs": {
+      "old": "92be36c4334904a448c1b0ec36a42946eebf8054",
+      "new": "ff60e20336ca5cf8391ff695ecc6d5e3ad0810a2"
+    },
+    "desktop/Mmf.Tests/FxMixedProductPeriodTests.cs": {
+      "old": "53cc8f0d1a00068c8aafad14e5c1b84a8a33dd6a",
+      "new": "e199cfcfd33821d3bac42682caf98bb80edaa98e"
+    },
+    "desktop/Mmf.Tests/FxMultipleTransferIntakeTests.cs": {
+      "old": "318492281585287e2d306bd894f8123e6f6c2d19",
+      "new": "76cb85aa636cf4e5cc6e633414257628dccc2ca6"
+    },
+    "desktop/Mmf.Tests/Program.cs": {
+      "old": "0b2c7aa2aa46c8945f386f96c7127f1d848e253c",
+      "new": "66724be0304376aceac1df9f56e001ab6f299c66"
+    }
+  },
+  "unchangedWorkflows": [
+    {
+      "path": ".github/workflows/mmf-desktop-parity.yml",
+      "sha": "3ad39036bf7790e9985eebb6110587037fc5873b"
+    },
+    {
+      "path": ".github/workflows/mmf-desktop.yml",
+      "sha": "af8915e1c77899d352fe2aa563679e23430e999e"
+    },
+    {
+      "path": ".github/workflows/mmf-excel-smoke.yml",
+      "sha": "4fdbf4db02a4e9843bf97a236b91de8cb59a6198"
+    },
+    {
+      "path": ".github/workflows/mmf-offline-audit.yml",
+      "sha": "d682a92e176a7f9eb4ef07cb5666ac0b7afa7219"
+    },
+    {
+      "path": ".github/workflows/mmf-print.yml",
+      "sha": "0b6ee8c817c934217f6dba2ee6d2bf8865e8d49d"
+    },
+    {
+      "path": ".github/workflows/mmf-public-fx.yml",
+      "sha": "4413e53290bef7e12a465616afd73d2296cfec68"
+    }
+  ],
+  "workflowDraft": {
+    "sha": "a90052ccc3f7f97bac632a9254ca305fb59d4f64",
+    "path": ".github/workflows/mmf-isolated-integration.yml",
+    "inert": true
+  },
+  "candidateNative": "NOT_RUN"
+}

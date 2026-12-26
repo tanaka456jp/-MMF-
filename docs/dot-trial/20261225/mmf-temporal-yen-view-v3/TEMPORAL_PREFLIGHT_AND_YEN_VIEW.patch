@@ -1,0 +1,287 @@
+diff --git a/desktop/Mmf.Core/FxProductPeriodReplay.cs b/desktop/Mmf.Core/FxProductPeriodReplay.cs
+index 731bdf3..439b49b 100644
+--- a/desktop/Mmf.Core/FxProductPeriodReplay.cs
++++ b/desktop/Mmf.Core/FxProductPeriodReplay.cs
+@@ -81,6 +81,9 @@ public static partial class FxProductPeriodReplay
+         (o.Quantity==0?o.ForeignCost==0&&o.YenCost==0:o.ForeignCost>0&&o.YenCost>0);
+     static NativePreview Freeze(NativePreview p)=>p with {Securities=p.Securities.ToArray(),Rows=p.Rows.ToArray(),
+         Holdings=p.Holdings.ToArray(),Checks=p.Checks.ToArray(),CheckIssues=p.CheckIssues.ToArray()};
++    // Exact existing temporal gate; both replay and input-only diagnosis use it.
++    static bool OrdinaryDatesInOrder(DateOnly trade,DateOnly receipt,DateOnly settled,DateOnly through)=>
++        trade>settled&&receipt>=trade&&receipt<=through;
+     // One source-bound ordinary fill; shared by sequential-period and mixed-period reference paths.
+     static Trade ReadFill(NativeTrade r,DocumentedFxFill f,ManualFxReferenceScope scope,DocumentedFxProduct product,
+         SecurityKey key,DateOnly settled,DateOnly through,HashSet<string> protectedSources)
+@@ -94,7 +97,7 @@ public static partial class FxProductPeriodReplay
+             Add(FormattableString.Invariant($"{r.Source} / {r.Page} / {r.Row}"));
+             Need(f.ConfirmationScope==scope&&f.ConfirmationSecurityName==product.SecurityName&&
+                 r.Name==product.SecurityName&&r.Currency==scope.Currency&&r.TradeDate==f.TradeDate&&r.SettlementDate==f.SettlementDate&&
+-                f.TradeDate>settled&&f.SettlementDate>=f.TradeDate&&f.SettlementDate<=through&&
++                OrdinaryDatesInOrder(f.TradeDate,f.SettlementDate,settled,through)&&
+                 r.Source==f.LedgerSource&&r.Page==f.Page&&r.Account==f.AccountName&&r.Kind==f.NativeKind&&
+                 f.PrincipalOnlyAndZeroFeesTaxesInterest&&f.IsActualSecurityPurchaseOrSale,"根拠・決済日・口座・費用内訳が未確定です。");
+             var account=r.Account switch {"一般口座"=>Account.General,"特定口座"=>Account.Specific,_=>throw new InvalidDataException("対象外口座。")};
+diff --git a/desktop/Mmf.Core/FxMixedProductPeriod.cs b/desktop/Mmf.Core/FxMixedProductPeriod.cs
+index 6a76ab3..363ce7f 100644
+--- a/desktop/Mmf.Core/FxMixedProductPeriod.cs
++++ b/desktop/Mmf.Core/FxMixedProductPeriod.cs
+@@ -22,6 +22,36 @@ public static partial class FxProductPeriodReplay
+     // Restrict unstructured citations more severely in this path. A citation cannot be disambiguated
+     // from an alternate spelling of another row by inserting/removing punctuation, whitespace or case.
+     static string MixedKey(string s)=>string.Concat(Id(s).Where(char.IsLetterOrDigit));
++    // Closed transfer window, inclusive at both ends. An ordinary interval must
++    // be strictly outside it, not merely before/after the actual transfer day.
++    static bool OutsideTransferWindow(DateOnly trade,DateOnly receipt,DateOnly before,DateOnly after)=>
++        receipt<before||trade>after;
++
++    // Input-only diagnosis: use only the independently matched fill dates and
++    // already validated windows. Replay still repeats all guards and balance checks.
++    // No dates, evidence, account state, or database values are supplied or repaired here.
++    internal static IReadOnlyList<string> MixedTemporalDiagnostics(IReadOnlyList<DocumentedFxFill> fills,
++        DateOnly from,DateOnly through,IReadOnlyList<(DateOnly Before,DateOnly After)> windows)
++    {
++        var order=new List<int>();var transfer=new List<int>();var last=from;
++        foreach(var f in fills.OrderBy(f=>f.TradeDate).ThenBy(f=>f.Row))
++        {
++            if(!OrdinaryDatesInOrder(f.TradeDate,f.SettlementDate,last,through))order.Add(f.Row);
++            if(windows.Any(w=>!OutsideTransferWindow(f.TradeDate,f.SettlementDate,w.Before,w.After)))transfer.Add(f.Row);
++            // For a valid sequence this equals replay's last-settled update. After
++            // an invalid nested interval retain the maximum earlier receipt so a
++            // later row touching an earlier longer interval is also diagnosed.
++            // Replay still stops at its original first violation; no rule is relaxed.
++            if(f.SettlementDate>last)last=f.SettlementDate;
++        }
++        static string Rows(IEnumerable<int> ids)=>string.Join(", ",ids.Order().Take(12)
++            .Select(v=>v.ToString(System.Globalization.CultureInfo.InvariantCulture)));
++        var found=new List<string>();
++        if(order.Count!=0)found.Add("対応範囲外：通常売買の約定～受渡区間が重複または接触しています。原本行（先頭12件）："+Rows(order)+"。根拠日付は変更しないでください。");
++        if(transfer.Count!=0)found.Add("対応範囲外：通常売買の約定～受渡区間が移管資料の期間と重複または接触しています。原本行（先頭12件）："+Rows(transfer)+"。根拠日付は変更しないでください。");
++        return found.AsReadOnly();
++    }
++
+     public static FxMixedReference CrossCheckRegisteredSlices(NativePreview mixed,DocumentedFxProduct product,
+         ManualFxReferenceScope scope,ManualFxReferenceCut opening,ManualFxReferenceCut closing,
+         IReadOnlyList<DocumentedFxFill> confirmations,IReadOnlyList<FxRegisteredSlice> registrations,
+@@ -151,7 +181,7 @@ public static partial class FxProductPeriodReplay
+             Need(!rawPages.Contains(MixedKey(r.Source)+"/"+MixedKey(r.Page))&&
+                 broad.Concat(keys).All(x=>!sourceRoles.Contains(MixedKey(x)))&&aliases.All(rowAliases.Add),"通常明細と移管・確認資料が同じ原本箇所を指しています。");
+             var t=ReadFill(r,f,scope,product,key2,last,closing.Cut.Date,ids);
+-            Need(slices.All(z=>t.Receipt!.Value<z.Before.Cut.Date||t.Date>z.After.Cut.Date),
++            Need(slices.All(z=>OutsideTransferWindow(t.Date,t.Receipt!.Value,z.Before.Cut.Date,z.After.Cut.Date)),
+                 "約定・受渡と移管資料区間の順序が独立していません。");
+             trades.Add(t);last=t.Receipt!.Value;
+         }
+diff --git a/desktop/Mmf.Core/FxSingleTransferIntake.cs b/desktop/Mmf.Core/FxSingleTransferIntake.cs
+index eb3e256..8f1f57a 100644
+--- a/desktop/Mmf.Core/FxSingleTransferIntake.cs
++++ b/desktop/Mmf.Core/FxSingleTransferIntake.cs
+@@ -63,7 +63,7 @@ public static class FxSingleTransferIntake
+             x.Product.Scope!=s||x.Product.SecurityName!=x.SelectedName||x.Opening.Scope!=s||x.Closing.Scope!=s||
+             x.SelectedFrom!=x.Opening.Cut.Date||x.SelectedThrough!=x.Closing.Cut.Date||x.SelectedFrom>=x.SelectedThrough)
+             m.Add("両方の原本で所有者・金融機関・銘柄・通貨・数量単位・対象期間を確認してください。");
+-        var t=x.Transfer;
++        var t=x.Transfer;bool transferWindowValid=false;
+         if(t==null||!HasNative(t.Original)||t.Header==null||!HasCut(t.Before)||!HasCut(t.After)||
+             ReferenceEquals(t.Original,x.Mixed)||t.Header.SourceScope!=s||t.Header.OriginalSecurityName!=x.SelectedName||
+             t.Header!=x.Product.TransferHeader||t.Before.Scope!=s||t.After.Scope!=s||
+@@ -79,6 +79,7 @@ public static class FxSingleTransferIntake
+                 FxProductPeriodReplay.CheckHeader(t.Original,s,x.SelectedName,t.Header);
+                 FxProductPeriodReplay.CheckOriginalCutoffs(x.Mixed,x.Product,s,[x.Opening,x.Closing]);
+                 FxProductPeriodReplay.CheckOriginalCutoffs(t.Original,x.Product,s,[t.Before,t.After]);
++                transferWindowValid=true;
+             }
+             catch(InvalidDataException)
+             {
+@@ -106,6 +107,14 @@ public static class FxSingleTransferIntake
+             var mismatches=rows.Where(r=>byRow.TryGetValue(r.Row,out var f)&&
+                 !FxProductPeriodReplay.SingleEntryFillMatches(r,f,s,x.Product,x.SelectedFrom,x.SelectedThrough)).Select(r=>r.Row).ToArray();
+             if(mismatches.Length>0)m.Add("出典頁・受渡・口座・数量・両通貨額等が一致しない通常明細の行（先頭12件まで）："+Ids(mismatches));
++            // Only complete, individually valid 1:1 rows can establish time-order
++            // diagnostics. An invalid transfer window is already separately held.
++            if(mismatches.Length==0&&expected.SetEquals(provided))
++            {
++                IReadOnlyList<(DateOnly Before,DateOnly After)> windows=transferWindowValid
++                    ? [(t!.Before.Cut.Date,t.After.Cut.Date)] : [];
++                m.AddRange(FxProductPeriodReplay.MixedTemporalDiagnostics(fills,x.SelectedFrom,x.SelectedThrough,windows));
++            }
+         }
+         return m.AsReadOnly();
+     }
+diff --git a/desktop/Mmf.Core/FxMultipleTransferIntake.cs b/desktop/Mmf.Core/FxMultipleTransferIntake.cs
+index 8dc7cc7..695431f 100644
+--- a/desktop/Mmf.Core/FxMultipleTransferIntake.cs
++++ b/desktop/Mmf.Core/FxMultipleTransferIntake.cs
+@@ -79,6 +79,9 @@ public static class FxMultipleTransferIntake
+                 "各移管の根拠期間は重複・接触せず、選択期間内に完全に収まる必要があります。");
+             last=z.After.Cut.Date;
+         }
++        var conflicts=FxProductPeriodReplay.MixedTemporalDiagnostics(fills,x.From,x.Through,
++            ordered.Select(z=>(z.Before.Cut.Date,z.After.Cut.Date)).ToArray());
++        Need(conflicts.Count==0,string.Join(" ",conflicts));
+         return (x with {Mixed=mixed,Settlements=fills,Inventory=inventory,Journals=journals},ordered);
+     }
+     // Input-only check. Success does NOT verify journals, validate output balances or authorize use.
+diff --git a/desktop/Mmf.Tests/FxMixedProductPeriodTests.cs b/desktop/Mmf.Tests/FxMixedProductPeriodTests.cs
+index 53cc8f0..1350e5c 100644
+--- a/desktop/Mmf.Tests/FxMixedProductPeriodTests.cs
++++ b/desktop/Mmf.Tests/FxMixedProductPeriodTests.cs
+@@ -137,6 +137,62 @@ internal static class FxMixedProductPeriodTests
+                     original,[fill[0]],[m1],true,true,true);
+                 bool Block(FxSinglePeriodInputs x,string part)=>FxSingleTransferIntake.MissingOrConflictingInputs(x).Any(v=>v.Contains(part,StringComparison.Ordinal));
+                 check(FxSingleTransferIntake.MissingOrConflictingInputs(intake).Count==0,"single-transfer prepared for verification, not yet reviewed");
++                // Two matched purchases in their own original rows and confirmations.
++                // Keep actual three-axis endpoint amounts consistent with both purchases.
++                FxSinglePeriodInputs Two(int trade1,int receipt1,int trade2,int receipt2,bool reverse)
++                {
++                    var endTwo=C(7,b.General,O(16,280,3200));
++                    var row1=Buy() with {TradeDate=Day(trade1),SettlementDate=Day(receipt1)};
++                    var row2=Buy() with {Row=91,Page="12",TradeDate=Day(trade2),SettlementDate=Day(receipt2)};
++                    var firstFill=fill[0] with {TradeDate=Day(trade1),SettlementDate=Day(receipt1)};
++                    var secondFill=fill[0] with {Row=91,Page="12",TradeDate=Day(trade2),SettlementDate=Day(receipt2),
++                        ConfirmationSource="second independent purchase"};
++                    NativeTrade[] r=reverse?[row2,row1]:[row1,row2];
++                    DocumentedFxFill[] f2=reverse?[secondFill,firstFill]:[firstFill,secondFill];
++                    return intake with {Mixed=Ledger(start,endTwo,r,"mixed one-transfer original"),Closing=endTwo,Settlements=f2};
++                }
++                foreach(var reverse in new[]{false,true})
++                {
++                    check(FxSingleTransferIntake.MissingOrConflictingInputs(Two(4,4,5,6,reverse)).Count==0,
++                        "nonoverlapping ordinary intervals after transfer, original and confirmations reverse order accepted for verification");
++                    foreach(var days in new[]{(4,5,5,6),(4,6,5,6),(4,4,4,5)})
++                    {
++                        var conflict=Two(days.Item1,days.Item2,days.Item3,days.Item4,reverse);
++                        var problem=FxSingleTransferIntake.MissingOrConflictingInputs(conflict);
++                        check(problem.Any(v=>v.Contains("通常売買の約定～受渡区間が重複",StringComparison.Ordinal)&&
++                            v.Contains("91",StringComparison.Ordinal)&&v.Contains("根拠日付は変更しない",StringComparison.Ordinal)),
++                            "same-day contact or overlap quotes the offending later original row without date repair");
++                        var absent=Path.Combine(dir.FullName,"unopened-temporal");
++                        bool exactReason=false;
++                        try{_=FxSingleTransferIntake.ReadVerified(new WorkStore(Path.Combine(absent,"test.db")),conflict);}
++                        catch(InvalidDataException ex){exactReason=ex.Message.Contains("通常売買の約定～受渡区間が重複",StringComparison.Ordinal);}
++                        check(exactReason&&!Directory.Exists(absent),"read verified rejects temporal contradiction before accessing nonexistent database");
++                    }
++                }
++                // A nested interval cannot hide a later overlapping row in the diagnostic.
++                var long1=Buy() with {TradeDate=Day(4),SettlementDate=Day(7)};
++                var short2=Buy() with {Row=91,Page="12",TradeDate=Day(5),SettlementDate=Day(5)};
++                var short3=Buy() with {Row=93,Page="13",TradeDate=Day(6),SettlementDate=Day(6)};
++                var longFill=fill[0] with {TradeDate=Day(4),SettlementDate=Day(7)};
++                var shortFill2=fill[0] with {Row=91,Page="12",TradeDate=Day(5),SettlementDate=Day(5),ConfirmationSource="nested synthetic receipt"};
++                var shortFill3=fill[0] with {Row=93,Page="13",TradeDate=Day(6),SettlementDate=Day(6),ConfirmationSource="later synthetic receipt"};
++                var nestedEnd=C(7,b.General,O(20,380,4400));
++                var nested=intake with {Mixed=Ledger(start,nestedEnd,[short3,long1,short2],"mixed one-transfer original"),
++                    Closing=nestedEnd,Settlements=[shortFill3,longFill,shortFill2]};
++                check(Block(nested,"91, 93"),"all later rows touching an earlier long settled interval are diagnosed, even after a nested earlier receipt");
++                foreach(var datePair in new[]{(1,2),(2,3),(3,4)})
++                {
++                    var match=fill[0] with {TradeDate=Day(datePair.Item1),SettlementDate=Day(datePair.Item2)};
++                    var row=Buy() with {TradeDate=match.TradeDate,SettlementDate=match.SettlementDate};
++                    var conflict=intake with {Mixed=single with {Rows=[row]},Settlements=[match]};
++                    check(Block(conflict,"移管資料の期間と重複")&&Block(conflict,"90"),
++                        "whole transfer window and both endpoints are excluded, not only transfer day");
++                }
++                var actualDate=fill[0] with {TradeDate=Day(4),SettlementDate=Day(4)};
++                check(FxSingleTransferIntake.MissingOrConflictingInputs(intake with {
++                    Mixed=single with {Rows=[Buy() with {TradeDate=Day(4),SettlementDate=Day(4)}]},Settlements=[actualDate]}).Count==0,
++                    "strictly after transfer end, same-day ordinary settlement is valid in this reference gate");
++
+                 check(Block(intake with {Transfer=null},"別保管")&&Block(intake with {Transfer=original with {Original=single}},"別の"),"no source slicing or missing external receipt");
+                 check(Block(intake with {Settlements=[]},"90")&&Block(intake with {Settlements=[fill[1]]},"92"),"identify missing and extra original settlement rows");
+                 check(Block(intake with {Settlements=[fill[0],fill[0]]},"重複")&&Block(intake with {Settlements=[fill[0] with {YenTotal=1201}]},"90"),"duplicate or incorrect independent fill");
+diff --git a/desktop/Mmf.Tests/FxMultipleTransferIntakeTests.cs b/desktop/Mmf.Tests/FxMultipleTransferIntakeTests.cs
+index 3184922..76cb85a 100644
+--- a/desktop/Mmf.Tests/FxMultipleTransferIntakeTests.cs
++++ b/desktop/Mmf.Tests/FxMultipleTransferIntakeTests.cs
+@@ -14,6 +14,25 @@ internal static class FxMultipleTransferIntakeTests
+         try{FxMultipleTransferIntake.CheckSelectedInputs(x);}
+         catch(InvalidDataException){accepted=false;}
+         check(accepted,"two selected originals with reverse input order, external receipts and full independent inventory");
++        FxMultipleTransferIntake.CheckSelectedInputs(x with {Mixed=x.Mixed with {Rows=x.Mixed.Rows.Reverse().ToArray()},
++            Settlements=x.Settlements.Reverse().ToArray()});
++        check(true,"chronological precheck sorts original matched dates, not input array order");
++        var first=x.Settlements[0] with {SettlementDate=b.Transfer.Before.Cut.Date};
++        var changedRows=x.Mixed.Rows.Select(row=>row.Row==first.Row?row with {SettlementDate=first.SettlementDate}:row).Reverse().ToArray();
++        var tooClose=x with {Mixed=x.Mixed with {Rows=changedRows},Settlements=[x.Settlements[1],first]};
++        bool specificReason=false;
++        try{FxMultipleTransferIntake.CheckSelectedInputs(tooClose);}
++        catch(InvalidDataException ex){specificReason=ex.Message.Contains("移管資料の期間と重複",StringComparison.Ordinal)&&
++            ex.Message.Contains(first.Row.ToString(System.Globalization.CultureInfo.InvariantCulture),StringComparison.Ordinal);}
++        check(specificReason,"multiple transfer input rejects settlement touching the next transfer window");
++        var noReadDir=Path.Combine(dir,"unopened-overlap");
++        var noRead=tooClose with {Journals=[a with {Store=new WorkStore(Path.Combine(noReadDir,"A.db"))},
++            b with {Store=new WorkStore(Path.Combine(noReadDir,"B.db"))}]};
++        bool early=false;
++        try{_=FxMultipleTransferIntake.ReadVerified(noRead);}
++        catch(InvalidDataException ex){early=ex.Message.Contains("移管資料の期間と重複",StringComparison.Ordinal);}
++        check(early&&!Directory.Exists(noReadDir),"multiple reference precheck rejects before trying to lock a missing database");
++
+         void Bad(FxMultiplePeriodInputs bad,string why)=>reject(()=>FxMultipleTransferIntake.CheckSelectedInputs(bad),why);
+         Bad(x with {Journals=[a]},"no silent fallback from multiple to one");
+         // These contradictions must fail without opening/detecting a DB (also on Linux).
+diff --git a/desktop/Mmf.App/GuidedFxSingleDialog.cs b/desktop/Mmf.App/GuidedFxSingleDialog.cs
+index a57a3e2..0f41d58 100644
+--- a/desktop/Mmf.App/GuidedFxSingleDialog.cs
++++ b/desktop/Mmf.App/GuidedFxSingleDialog.cs
+@@ -63,9 +63,15 @@ internal static class GuidedFxSingleDialog
+     }
+     internal static string FormatAccounts(DisplayLine general,DisplayLine specific)
+     {
+-        static string Line(DisplayLine l)=>string.Join(Environment.NewLine,l.AccountLabel,"数量："+l.Quantity,"外貨取得費："+l.ForeignBasis,"円貨取得費："+l.YenBasis,"円貨単価："+l.YenPerSingleUnit);
++        // The local text view remains copyable and wraps long exact ratios. Yen
++        // cost and per-unit value are the primary lines; quantity and foreign
++        // cost are retained as supporting information without reformatting values.
++        static string Line(DisplayLine l)=>string.Join(Environment.NewLine,l.AccountLabel,"円貨取得費："+l.YenBasis,"円貨単価："+l.YenPerSingleUnit,"数量："+l.Quantity,"外貨取得費："+l.ForeignBasis);
+         return Line(general)+Environment.NewLine+Line(specific);
+     }
++    internal const string CopiedReferenceNotice="参考照合・申告未採用（再表示時は再照合）";
++    internal static string FormatResult(string code,string name,string period,string quote,DisplayLine general,DisplayLine specific)=>
++        CopiedReferenceNotice+"｜"+code+" "+name+" ／ "+period+Environment.NewLine+quote+Environment.NewLine+FormatAccounts(general,specific);
+     static string LocalPath(string s)
+     {
+         var path=Path.GetFullPath(s);var root=Path.GetPathRoot(path);
+@@ -248,7 +254,7 @@ internal static class GuidedFxSingleDialog
+                 var tick=version;var captured=transfer;
+                 var result=await Task.Run(()=>FxSingleTransferIntake.ReadVerified(new WorkStore(WorkStore.DefaultPath),input));
+                 if(closed||version!=tick||!ReferenceEquals(captured,transfer)||flags.Any(f=>f.IsChecked!=true))return;
+-                outcome.Text=result.SecurityCode+" "+result.SecurityName+" ／ "+result.Period+Environment.NewLine+result.QuoteConvention+Environment.NewLine+FormatAccounts(DisplayLine.From(result.General),DisplayLine.From(result.Specific));
++                outcome.Text=FormatResult(result.SecurityCode,result.SecurityName,result.Period,result.QuoteConvention,DisplayLine.From(result.General),DisplayLine.From(result.Specific));
+                 outcome.ScrollToHome();SetStatus(result.Status);
+             }catch(InputFault err){if(!closed)SetStatus("保留："+err.Message);}
+             catch(Exception err) when(err is not OutOfMemoryException and not AccessViolationException)
+diff --git a/desktop/Mmf.App/GuidedFxSingleSmoke.cs b/desktop/Mmf.App/GuidedFxSingleSmoke.cs
+index ef2506b..a8f048f 100644
+--- a/desktop/Mmf.App/GuidedFxSingleSmoke.cs
++++ b/desktop/Mmf.App/GuidedFxSingleSmoke.cs
+@@ -211,19 +211,22 @@ internal static class GuidedFxSingleSmoke
+             string held=status.Text;
+             // The UI formatter receives display strings already produced by Core; no private constructor,
+             // duplicate numeric formatting, database or evidence admission is needed in this synthetic fixture.
+-            string formatted=GuidedFxSingleDialog.FormatAccounts(
+-                new("一般口座（参考・申告未採用）","3,000 株","1,234.123456789012 USD","3,001,000 円","1,000.33333333… 円／1株（正確な比：3,001,000 円 ÷ 3,000 株）"),
+-                new("特定口座（参考・申告未採用）","0 株","0 USD","0 円","算出なし（残高ゼロ）"));
+-            const string lastLine="円貨単価：算出なし（残高ゼロ）";
+-            var expected=new[]{"一般口座（参考・申告未採用）","数量：3,000 株","外貨取得費：1,234.123456789012 USD","円貨取得費：3,001,000 円",
+-                "円貨単価：1,000.33333333… 円／1株（正確な比：3,001,000 円 ÷ 3,000 株）","特定口座（参考・申告未採用）",
+-                "数量：0 株","外貨取得費：0 USD","円貨取得費：0 円",lastLine};
+-            Require(formatted==string.Join(Environment.NewLine,expected),"both actual formatted accounts, exact ordered labels and values");
+-            answer.Text=formatted;
++            GuidedFxSingleDialog.DisplayLine general=new("一般口座（参考・申告未採用）","3,000 株","1,234.123456789012 USD","3,001,000 円","1,000.33333333… 円／1株（正確な比：3,001,000 円 ÷ 3,000 株）");
++            GuidedFxSingleDialog.DisplayLine specific=new("特定口座（参考・申告未採用）","0 株","0 USD","0 円","算出なし（残高ゼロ）");
++            string formatted=GuidedFxSingleDialog.FormatAccounts(general,specific);
++            const string lastLine="外貨取得費：0 USD";
++            var expected=new[]{"一般口座（参考・申告未採用）","円貨取得費：3,001,000 円",
++                "円貨単価：1,000.33333333… 円／1株（正確な比：3,001,000 円 ÷ 3,000 株）","数量：3,000 株","外貨取得費：1,234.123456789012 USD",
++                "特定口座（参考・申告未採用）","円貨取得費：0 円","円貨単価：算出なし（残高ゼロ）","数量：0 株",lastLine};
++            Require(formatted==string.Join(Environment.NewLine,expected),"both actual formatted accounts, yen first and exact secondary values");
++            string copied=GuidedFxSingleDialog.FormatResult("SYN","Synthetic","2023-12-20 ～ 2023-12-27","原本の価格表示：1株当たり",general,specific);
++            Require(copied=="参考照合・申告未採用（再表示時は再照合）｜SYN Synthetic ／ 2023-12-20 ～ 2023-12-27"+Environment.NewLine+
++                "原本の価格表示：1株当たり"+Environment.NewLine+formatted,"copyable result includes its warning and unchanged exact account view");
++            answer.Text=copied;
+             CheckPage(4);Bounds(answer,"wrapped result");
+             Require(answer.TextWrapping==TextWrapping.Wrap&&answer.ExtentHeight>answer.ViewportHeight,"long account blocks remain scrollable");
+             answer.ScrollToEnd();Layout();
+-            Require(answer.VerticalOffset>0&&answer.VerticalOffset+tol>=answer.ExtentHeight-answer.ViewportHeight&&answer.Text.EndsWith(lastLine,StringComparison.Ordinal),"complete unit price remains reachable");
++            Require(answer.VerticalOffset>0&&answer.VerticalOffset+tol>=answer.ExtentHeight-answer.ViewportHeight&&answer.Text.EndsWith(lastLine,StringComparison.Ordinal),"complete secondary foreign cost remains reachable");
+             answer.Clear();Layout();
+             status.Text=string.Join(Environment.NewLine,Enumerable.Repeat("保留：資料箇所と両口座の残高を再確認してください。",48));
+             CheckPage(0);Bounds(statusView,"scrollable status");

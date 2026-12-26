@@ -1,0 +1,1 @@
+{'ordinary_valid': 335, 'old_accepts_contradictory_intermediate': 2661, 'legitimate_sparse_zero_no_activity': 19}

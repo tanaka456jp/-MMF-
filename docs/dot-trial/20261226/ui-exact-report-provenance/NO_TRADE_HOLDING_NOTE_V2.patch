@@ -1,0 +1,66 @@
+diff --git a/desktop/Mmf.Core/NativeCalculation.cs b/desktop/Mmf.Core/NativeCalculation.cs
+--- a/desktop/Mmf.Core/NativeCalculation.cs
++++ b/desktop/Mmf.Core/NativeCalculation.cs
+@@ -86,6 +86,10 @@
+                     var holdings=p.Holdings.Where(h=>h.Code==s.Code&&h.Date==day).ToArray();
+                     if(holdings.Length!=1||holdings[0].Quantity!=s.Opening)
+                         throw new InvalidDataException("無取引銘柄の各基準日残高を明示してください。");
++                    // Equal quantities do not prove unchanged acquisition cost (e.g. return of capital).
++                    // This path cannot value or clear a source annotation. Never rewrite the source or infer an amount.
++                    if(holdings[0].Note is not string note||!string.IsNullOrWhiteSpace(note))
++                        throw new InvalidDataException($"{s.Code}（{day:yyyy-MM-dd}）：残高明細の「原本記載（参考）」を確認してください。数量だけでは取得費の据置きを確認できません。");
+                 }
+                 foreach(var day in dates.Skip(1))
+                 {
+diff --git a/desktop/Mmf.Tests/Program.cs b/desktop/Mmf.Tests/Program.cs
+--- a/desktop/Mmf.Tests/Program.cs
++++ b/desktop/Mmf.Tests/Program.cs
+@@ -429,6 +429,7 @@
+ Reject(()=>NativeCalculation.PrepareHoldings(batchNative,["Z","missing"],"JPY",true),"batch missing rejected");
+ Reject(()=>NativeCalculation.PrepareHoldings(batchNative,["Z","Y"],"JPY",false),"batch confirmation required");
+ var initialHoldingPreview=NativeCalculation.PrepareHolding(initialZeroNative,"Z","JPY",true);
++NoTradeHoldingNoteFixture.Initial(initialZeroNative,batchNative,Check,Reject);
+ var initialHoldingKey=Scope.Keys(initialHoldingPreview).Single();
+ var initialHoldingSelection=Scope.Select(initialHoldingPreview,initialZeroStart.AddDays(1),initialZeroEnd,[initialHoldingKey]);
+ var initialHoldingOpenings=new Dictionary<AccountKey,Opening>{{new(initialHoldingKey,Account.General),new(40,8000,8000)},{new(initialHoldingKey,Account.Specific),new(60,9000,9000)}};
+@@ -1700,6 +1701,7 @@
+         [new(nativeAnnualNextDay,"X","Synthetic fund",4,"","","","synthetic.pdf","1"),new(new(2027,12,31),"X","Synthetic fund",4,"","","","synthetic.pdf","2")])
+         {CheckComplete=true,Checks=[new(new(2027,12,31),"X",4,0,4,4,0,4)]};
+     var zeroNativeNext=NativeCalculation.PrepareNext(naRestored,zeroNative,true);
++    NoTradeHoldingNoteFixture.Annual(naRestored,zeroNative,zeroNativeNext,Reject);
+     var zeroNativePlan=AnnualContinuation.Prepare(naRestored,zeroNativeNext);
+     var zeroNativeChild=WorkSnapshot.Capture("native-annual",zeroNativeNext,zeroNativePlan.Selection,zeroNativePlan.Openings,[],new Dictionary<(string,int),FxOverride>()).WithCarry(naSaved.Id,zeroNativePlan.BasisCarryOpenings);
+     Check(zeroNativeChild.Result.Accounts[0].YenCost==400&&zeroNativeChild.Result.Details.Count==0,"native annual inactive retained from prior currency");
+diff --git a/desktop/Mmf.Tests/NoTradeHoldingNoteFixture.cs b/desktop/Mmf.Tests/NoTradeHoldingNoteFixture.cs
+new file mode 100644
+--- /dev/null
++++ b/desktop/Mmf.Tests/NoTradeHoldingNoteFixture.cs
+@@ -0,0 +1,28 @@
++using Mmf.Core;
++
++// Fictional existing ledger fixtures only. No amount is inferred from a source annotation.
++internal static class NoTradeHoldingNoteFixture
++{
++    public static void Initial(NativePreview single,NativePreview batch,Action<bool,string> check,Action<Action,string> reject)
++    {
++        foreach(int pos in new[]{0,1})
++        foreach(string? note in new string?[]{"元本払戻金 80","取得価額調整あり","未分類の原本注記",null})
++        {
++            var annotated=single with {Holdings=single.Holdings.Select((h,i)=>i==pos?h with {Note=note!}:h).ToArray()};
++            reject(()=>NativeCalculation.PrepareHolding(annotated,"Z","JPY",true),"no-trade annotated cutoff cannot establish unchanged basis");
++        }
++        var peer=batch with {Holdings=batch.Holdings.Select(h=>h.Code=="Y"?h with {Note="元本払戻金 80"}:h).ToArray()};
++        check(NativeCalculation.PrepareHolding(peer,"Z","JPY",true).References.Single().BeforeFirstTrade==100,"unselected note does not block a clean security");
++        reject(()=>NativeCalculation.PrepareHoldings(peer,["Z","Y"],"JPY",true),"never silently skip an annotated security in a selected set");
++        var whitespace=single with {Holdings=single.Holdings.Select(h=>h with {Note="　 "}).ToArray()};
++        check(NativeCalculation.PrepareHolding(whitespace,"Z","JPY",true).References.Single().BeforeFirstTrade==100,"non-substantive whitespace preserves existing result");
++    }
++    public static void Annual(WorkSnapshot prior,NativePreview next,Preview clean,Action<Action,string> reject)
++    {
++        var middle=new DateOnly(2027,6,30);
++        var annotated=next with {Holdings=[next.Holdings[0],next.Holdings[0] with {Date=middle,Note="元本払戻金 80"},next.Holdings[1]],
++            Checks=[new(middle,"X",4,0,4,4,0,4),..next.Checks]};
++        reject(()=>NativeCalculation.PrepareNext(prior,annotated,true),"no-trade annual basis cannot roll through a midyear cost annotation");
++        reject(()=>NativeCalculation.Verify(clean with {NativeEvidence=clean.NativeEvidence! with {Source=annotated}}),"restored evidence must recheck original holding note");
++    }
++}

@@ -1,0 +1,44 @@
+{
+  "candidate": "mmf-mixed-v5",
+  "base": "536ef72c4925357cc12f961c6a8f3c5359168caf",
+  "patch_sha256": "d5b2326eea36a281b18e37763071d0cdad6de25d1acfbbe09c469d67fb2560aa",
+  "files": [
+    {
+      "path": "desktop/Mmf.Core/FxProductPeriodReplay.cs",
+      "old_blob": "3e2af85548f67141124ae82b78b31744b4fb6ca9",
+      "new_blob": "731bdf3004f7abc6c6976b04ca03cdeefc571846"
+    },
+    {
+      "path": "desktop/Mmf.Core/FxMixedProductPeriod.cs",
+      "old_blob": null,
+      "new_blob": "6a76ab32e0a10e6966051ed305060a8036b22eea"
+    },
+    {
+      "path": "desktop/Mmf.Tests/FxProductPeriodTests.cs",
+      "old_blob": "44dfb980bfc38c07dab2952ecb92b46984ec281f",
+      "new_blob": "cc668c79833da817951947d77e26f352ab94bcb7"
+    },
+    {
+      "path": "desktop/Mmf.Tests/FxMixedProductPeriodTests.cs",
+      "old_blob": null,
+      "new_blob": "91f0a8e275a7db7095d8e0295bf711c11e07ebde"
+    }
+  ],
+  "checks": {
+    "exact_patch": "4 files; 6 hunks without fuzz/offset; git apply --numstat",
+    "reuse": "old ordinary fill path's validation and trade construction normalized string comparison equal after renaming close date and extracting return",
+    "author_fraction_oracle": "54 normal / 810 mutation rejections",
+    "independent_d": "conditional source handoff review only",
+    "new_CSharp": "NOT_RUN",
+    "new_SQLite": "NOT_RUN",
+    "new_Windows": "NOT_RUN",
+    "actual_customer_evidence": "NOT_RUN",
+    "UI_Excel_PDF_tax_filing": "NOT_RUN/HOLD"
+  },
+  "reference_only_boundary": "Requires independently existing, original (not constructed/filtered) receipt and confirmed current v1 registration for each transfer window, its pinned external head and active ID, a complete independent movement inventory plus the master mixed ledger with both original cutoffs. Dates and settlement windows must be independently disjoint; no reconstruction of missing cost, filing, or automatic export. No global DB lock. Page/locator spelling rejection is not proof of actual source authenticity.",
+  "historical_windows": {
+    "fixed": "7e155ab",
+    "run": "51106390389",
+    "unchanged": "not rerun; not proof for V5"
+  }
+}

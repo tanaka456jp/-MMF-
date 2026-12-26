@@ -1,0 +1,35 @@
+{
+  "review": "REVIEWED_LIMITED_STRICT_NATIVE_HOLDINGS_CHAIN",
+  "fixed_parent": "56d757a24990432c2ba70f1e7c65dcdca28d859c",
+  "independent_patch_sha256": "a2d007b2a7d6492db3bae851eb5a34fe0ddaef9968c454595aa2fc8d438d58df",
+  "basepins": {
+    "Mmf.Core/CustomerGeneralUnits.cs": "00ed230d004deb03af31962412c5e793252c56f1",
+    "Mmf.Core/ExternalHistory.cs": "f7fff3d3958f4f5ee3aaab4d6f2eda5ce53fae4a",
+    "Mmf.Core/InternalHistory.cs": "ee4ccf57d1ee5039eceabdf4967d2a5e2d240a91",
+    "Mmf.Tests/Program.cs": "02f023cdef6f3b9d4f1f1e1dd70a9b8f625bc009"
+  },
+  "pins": {
+    "Mmf.Core/CustomerGeneralUnits.cs": "31f6955ea19abf6eb04149a0f462cb8c3635eaa7",
+    "Mmf.Core/ExternalHistory.cs": "52c2503626c75fe6765615988da1d00a5cec9521",
+    "Mmf.Core/InternalHistory.cs": "f31c00f75c0c3ad7e0e4a89325a230bd36ece998",
+    "Mmf.Tests/Program.cs": "b19d03e71ef6c2d4dbf721b6feb551b801f44331"
+  },
+  "cases": {
+    "valid_strict_history": 2314,
+    "valid_sparse_zero_history": 221,
+    "old_missing_check_hold_preserved": 4628,
+    "existing_check_guard_preserved": 9256,
+    "old_wrong_accept_new_hold": 26503,
+    "legacy_not_claimed_fixed": 26503,
+    "named_existing_fixture_normal": 8,
+    "old_positive_test_stale_fixture_hold": 1,
+    "date_bound_checks": 2
+  },
+  "scope": "Selected-code raw holdings vs index opening/closing, every existing strict checkpoint, actual dated rows. Existing modern FX/JPY and internal reference guard only. Independent arrays copied before use; not a proof of atomic concurrent input or genuine source.",
+  "limitations": [
+    "ExternalHistory.Run legacy JPY route intentionally unchanged and not claimed corrected",
+    "No whole-source other-code authenticity proof; selected-code contract only",
+    "Source-bound independent synthetic model, not actual C# execution",
+    "Windows, DB, real originals, tax calculation NOT_RUN; no GitHub writes"
+  ]
+}

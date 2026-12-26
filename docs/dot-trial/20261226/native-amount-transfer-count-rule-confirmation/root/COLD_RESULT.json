@@ -1,0 +1,13 @@
+{
+  "dedicated": {
+    "paths": 11,
+    "exact": 11,
+    "patch_blob": "364f549c81c7dd10e8f5cc06827e5a38c22fded0"
+  },
+  "optional_official": {
+    "paths": 17,
+    "exact": 17,
+    "patch_blob": "f445bb67efebafb72e4d3127ae7b7d83869a8266"
+  },
+  "native": "NOT_RUN"
+}

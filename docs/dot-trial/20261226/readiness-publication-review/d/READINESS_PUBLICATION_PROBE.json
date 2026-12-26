@@ -1,0 +1,12 @@
+{
+  "result": {
+    "old_after_close_peer_deleted": true,
+    "old_initial_collision_preserves_peer": true,
+    "old_incomplete_posix_bytes_visible": true,
+    "private_stage_failure_leaves_public_path_absent": true,
+    "private_stage_publish_collision_preserves_peer": true,
+    "private_stage_success_is_complete_and_create_only": true,
+    "no_final_path_cleanup_preserves_postpublish_peer": true
+  },
+  "scope": "synthetic POSIX directory only; not C#/NTFS/SMB/WPF; no real workbook/customer or production access"
+}

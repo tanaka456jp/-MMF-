@@ -1,0 +1,13 @@
+{
+  "pinned": {
+    "desktop/Mmf.Core/ReferenceReports.cs": "f90a4727e12dc9ffa1b9cd82d98dc1d6294b06bb",
+    "desktop/Mmf.Tests/Program.cs": "f4c3886247bc6e10f7fcaecd93d8b9caf4aa86dc",
+    "desktop/Mmf.Core/InlineReportAmount.cs": "5a1d3b26cb8e7cf37e78f39dc670dc5d100783e9"
+  },
+  "candidate": {
+    "desktop/Mmf.Core/ReferenceReports.cs": "72a8539c65084d0c8adf023218693c6052f97c51",
+    "desktop/Mmf.Tests/Program.cs": "c358e8a3626e9ba0a556bc65f847757084c9e1d3"
+  },
+  "patch_sha256": "1a81cab8dcb6ea60f2a4667940297ae69a6ec6d0de00caafa463854d24cc9b8a",
+  "cold_apply": true
+}

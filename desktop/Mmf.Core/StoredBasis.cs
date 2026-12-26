@@ -55,15 +55,33 @@ public static class BasisYears
 public record GeneralUnitEntry(string Security,string Currency,DateOnly? AsOf,decimal Quantity,decimal? YenCost,int? Quote,int? Decimals,decimal? Unit,string Status);
 public static class GeneralUnitList
 {
+    // Domestic product comparisons do not require settlement dates. Receipt
+    // presence alone therefore cannot justify a settlement-date reference.
+    // Use saved calculation order (as for BasisYears); never sort by receipt,
+    // change a receipt or infer one from the trade date.
+    static (DateOnly AsOf,string Status) DisplayDate(BasisRow[] rows,DateOnly noTradeEnd)
+    {
+        if(rows.Length==0)return (noTradeEnd,"無取引・対象終了日");
+        DateOnly? priorReceipt=null;
+        bool missing=false,inconsistent=false;
+        foreach(var row in rows)
+        {
+            if(row.Receipt is not DateOnly day){missing=true;continue;}
+            if(day<row.Date||(priorReceipt.HasValue&&day<priorReceipt.Value))inconsistent=true;
+            priorReceipt=day; // compare known dates even across a missing receipt
+        }
+        if(!missing&&!inconsistent&&priorReceipt.HasValue)return (priorReceipt.Value,"最終受渡日");
+        var reason=missing&&inconsistent?"受渡未確認・受渡日不整合":missing?"受渡未確認":"受渡日不整合";
+        return (rows.Max(row=>row.Date),"最終約定日（参考・"+reason+"）");
+    }
+
     public static IReadOnlyList<GeneralUnitEntry> Build(WorkSnapshot snapshot)
     {
         var result=snapshot.Replay();
         return result.Accounts.Where(a=>a.Key.Account==Account.General).Select(a=>{
             var b=snapshot.BasisComparisons.SingleOrDefault(x=>x.Key==a.Key);
             if(b==null)return new GeneralUnitEntry(a.Security,a.Currency,null,a.Quantity,null,null,null,null,"商品別規則未保存");
-            var receipt=b.Rows.All(x=>x.Receipt.HasValue);
-            var asOf=b.Rows.Length==0?snapshot.End:receipt?b.Rows.Max(x=>x.Receipt!.Value):b.Rows.Max(x=>x.Date);
-            var dateStatus=b.Rows.Length==0?"無取引・対象終了日":receipt?"最終受渡日":"最終約定日（受渡未確認）";
+            var (asOf,dateStatus)=DisplayDate(b.Rows,snapshot.End);
             return new GeneralUnitEntry(a.Security,a.Currency,asOf,b.Quantity,b.YenCost,b.Rule.Quote,b.Rule.Decimals,
                 VbaBasis.ClosingUnit(b.Quantity,b.YenCost,b.Rule),
                 dateStatus+" / "+(b.Rule.RequireVbaEvidence?"VBA入力条件確認":"比較条件")+" / "+b.Rule.ConversionLabel);

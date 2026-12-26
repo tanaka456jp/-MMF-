@@ -1,0 +1,10 @@
+test_duplicate_trade (__main__.ExchangeContract.test_duplicate_trade) ... ok
+test_explicit_issue_only_remains_format_only (__main__.ExchangeContract.test_explicit_issue_only_remains_format_only) ... ok
+test_incorrect_date_syntax (__main__.ExchangeContract.test_incorrect_date_syntax) ... ok
+test_request_id_mismatch (__main__.ExchangeContract.test_request_id_mismatch) ... ok
+test_synthetic_format_roundtrip_is_not_tax_acceptance (__main__.ExchangeContract.test_synthetic_format_roundtrip_is_not_tax_acceptance) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 2.197s
+
+OK

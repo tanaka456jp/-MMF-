@@ -1,0 +1,32 @@
+{
+  "scheduled_for": "2026-12-19T05:09:27Z",
+  "actual_work_started_utc": "2026-12-19T05:09:38.201Z",
+  "prepublish_verified_through_utc": "2026-12-19T05:10:24.131Z",
+  "elapsed_work_to_prepublish_seconds": 45.93,
+  "final_postpublish_end": "Activity after GitHub readback",
+  "source_ref": "fb5b0b28438af07c0af8801a482f8b773baca53f",
+  "source_pr_head": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8",
+  "outcome": "COMPLETED",
+  "operation": "align-python-and-csharp-reserved-sheet-interpretation",
+  "completed_stages": 3,
+  "stages": [
+    "Reproduced acceptance of mixed-case reserved sheet and aligned Python prefix detection with the C# source; ordinary review sheets remain accepted.",
+    "Stream input size and digest together, verified spanning multiple chunks, same-size byte mismatch, and size mismatch.",
+    "Verified balances alone account for a second synthetic source and duplicates are rejected across sources without changing the accounting rules."
+  ],
+  "tests": {
+    "baseline_failure_reproduced": true,
+    "linux_synthetic_pass": 19,
+    "added_cases": 6,
+    "test_suite_seconds": 3.68,
+    "test_start_utc": "2026-12-19T05:10:09.512962472Z",
+    "test_end_utc": "2026-12-19T05:10:13.369597220Z"
+  },
+  "windows": "NOT_RUN",
+  "csharp": "NOT_RUN",
+  "tax_acceptance": "NOT_RUN",
+  "release": "HOLD",
+  "actions_dispatched": 0,
+  "early_stop_reason": "Completed independent Python contract and source comparison stages; the remaining C# build/Excel runtime requires an eligible approved route.",
+  "next": "Continue distinct safe source-contract coverage, or verify the exact scope on authorized C# and Windows route once available."
+}

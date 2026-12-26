@@ -1,0 +1,215 @@
+name: MMF isolated guided caption acceptance
+on:
+  push:
+    branches: ['test/mmf-native-e7ed37a7-20261225']
+    paths: ['.github/workflows/mmf-isolated-integration.yml']
+permissions:
+  contents: read
+jobs:
+  core-and-build:
+    if: github.ref == 'refs/heads/test/mmf-native-e7ed37a7-20261225'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: e7ed37a7ef12ee033c66efdd7b8029cb077ff755
+      - name: Verify fixed synthetic candidate
+        shell: powershell
+        run: |
+          if ((git rev-parse HEAD).Trim() -ne 'e7ed37a7ef12ee033c66efdd7b8029cb077ff755') { throw 'Unexpected candidate SHA' }
+          Write-Output 'MMF_FIXED_CANDIDATE=e7ed37a7ef12ee033c66efdd7b8029cb077ff755'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run --project desktop/Mmf.Tests -c Release
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install openpyxl==3.1.5
+      - name: ChatGPT request package round trip (synthetic only)
+        run: python desktop/Mmf.Tests/exchange_roundtrip.py
+      - name: Windows isolated disk audit (synthetic only)
+        shell: powershell
+        run: |
+          dotnet run --project desktop/Mmf.Tests -c Release -- --audit-fixture synthetic-audit.xlsx
+          if ($LASTEXITCODE -ne 0) { throw 'Synthetic audit fixture failed' }
+          dotnet publish desktop/Mmf.Audit -c Release -r win-x64 --self-contained true -o audit-win
+          if ($LASTEXITCODE -ne 0) { throw 'Audit publish failed' }
+          New-Item -ItemType Directory -Path private-audit-test | Out-Null
+          $output = & ./audit-win/Mmf.Audit.exe --disk-dir private-audit-test synthetic-audit.xlsx
+          if ($LASTEXITCODE -ne 0) { throw 'Disk audit failed' }
+          $steps = ($output | Out-String | ConvertFrom-Json).Steps
+          if (($steps | Where-Object Check -eq REAL_SQLITE_SAVE).Status -ne 'PASS' -or ($steps | Where-Object Check -eq ORIGINAL_UNCHANGED).Status -ne 'PASS' -or ($steps | Where-Object Check -eq TAX_ACCEPTANCE).Status -ne 'NOT_RUN' -or @(Get-ChildItem -Force private-audit-test).Count -ne 0) { throw 'Disk audit acceptance failed' }
+          Write-Output 'MMF_WINDOWS_DISK_AUDIT=PASS'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mmf-offline-audit-win-x64
+          path: audit-win
+          if-no-files-found: error
+          retention-days: 7
+      - run: dotnet build desktop/Mmf.App -c Release
+      - name: WPF navigation smoke
+        shell: powershell
+        run: |
+          $log=Join-Path $env:RUNNER_TEMP 'mmf-navigation-smoke.txt'
+          $p = Start-Process -FilePath (Resolve-Path 'desktop/Mmf.App/bin/Release/net10.0-windows/MmfDesktop.exe') -ArgumentList ('--smoke "'+$log+'"') -Wait -PassThru
+          if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }
+          if ($p.ExitCode -ne 0 -or !(Test-Path -LiteralPath $log) -or (Get-Content -LiteralPath $log -Raw).Trim() -ne 'PASS') { throw 'WPF navigation smoke failed' }
+          Write-Output 'MMF_DESKTOP_NAVIGATION=PASS'
+      - name: WPF fixed-document serialization (synthetic only, no printer)
+        shell: powershell
+        run: |
+          $target=Join-Path $PWD 'synthetic-wpf.xps'
+          $p=Start-Process -FilePath (Resolve-Path 'desktop/Mmf.App/bin/Release/net10.0-windows/MmfDesktop.exe') -ArgumentList ('--xps-smoke "'+$target+'"') -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or !(Test-Path -LiteralPath $target -PathType Leaf)) { throw 'WPF XPS serialization failed' }
+      - run: python desktop/parity/check_xps.py synthetic-wpf.xps
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-wpf-xps
+          path: synthetic-wpf.xps
+          if-no-files-found: error
+          retention-days: 7
+      - run: dotnet publish desktop/Mmf.App -c Release -r win-x64 --self-contained true -o desktop-candidate
+      - name: Smoke test the published self-contained app
+        shell: powershell
+        run: |
+          $folder=(Resolve-Path 'desktop-candidate').Path
+          $log=Join-Path $env:RUNNER_TEMP 'mmf-published-smoke.txt'
+          $p=Start-Process -FilePath (Join-Path $folder 'MmfDesktop.exe') -WorkingDirectory $folder -ArgumentList ('--smoke "'+$log+'"') -Wait -PassThru
+          if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }
+          if ($p.ExitCode -ne 0 -or !(Test-Path -LiteralPath $log) -or (Get-Content -LiteralPath $log -Raw).Trim() -ne 'PASS') { throw 'Published application or SQLite runtime guard failed' }
+          Write-Output 'MMF_PUBLISHED_SMOKE=PASS'
+      - name: Add preview instructions and build manifest
+        shell: powershell
+        run: |
+          Copy-Item -LiteralPath 'desktop/PreviewGuide.txt' -Destination 'desktop-candidate/READ-ME.txt'
+          $folder=(Resolve-Path 'desktop-candidate').Path
+          $files=@(Get-ChildItem -LiteralPath $folder -Recurse -File | Sort-Object FullName | ForEach-Object {
+            @{ path=$_.FullName.Substring($folder.Length+1).Replace('\','/'); bytes=$_.Length; sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+          })
+          @{ commit='e7ed37a7ef12ee033c66efdd7b8029cb077ff755'; run=$env:GITHUB_RUN_ID; purpose='preview-not-for-tax'; files=$files } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath 'desktop-candidate/build-manifest.json' -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mmf-csharp-preview-not-for-tax
+          path: desktop-candidate
+          retention-days: 7
+          if-no-files-found: error
+  fixture:
+    if: github.ref == 'refs/heads/test/mmf-native-e7ed37a7-20261225'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: e7ed37a7ef12ee033c66efdd7b8029cb077ff755
+      - name: Verify fixed synthetic candidate
+        shell: powershell
+        run: |
+          if ((git rev-parse HEAD).Trim() -ne 'e7ed37a7ef12ee033c66efdd7b8029cb077ff755') { throw 'Unexpected candidate SHA' }
+          Write-Output 'MMF_FIXED_CANDIDATE=e7ed37a7ef12ee033c66efdd7b8029cb077ff755'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Generate synthetic CSharp comparison values
+        shell: powershell
+        run: |
+          dotnet build desktop/Mmf.Tests -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'CSharp build failed' }
+          dotnet desktop/Mmf.Tests/bin/Release/net10.0/Mmf.Tests.dll --vba-parity-fixture | Out-File -Encoding utf8 parity-expected.txt
+          if ($LASTEXITCODE -ne 0) { throw 'CSharp parity fixture failed' }
+          if (@(Get-Content parity-expected.txt).Count -ne 20) { throw 'Wrong fixture count' }
+      - name: Generate synthetic print workbook
+        shell: powershell
+        run: |
+          dotnet desktop/Mmf.Tests/bin/Release/net10.0/Mmf.Tests.dll --print-fixture synthetic-print.xlsx
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path synthetic-print.xlsx)) { throw 'Print fixture failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-print-workbook
+          path: synthetic-print.xlsx
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-parity-values
+          path: parity-expected.txt
+          retention-days: 7
+  excel:
+    needs: fixture
+    concurrency:
+      group: mmf-excel-smoke
+      cancel-in-progress: false
+    if: github.ref == 'refs/heads/test/mmf-native-e7ed37a7-20261225' && vars.MMF_EXCEL_RUNNER_ENABLED == 'true'
+    runs-on: [self-hosted, Windows, mmf-excel]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: e7ed37a7ef12ee033c66efdd7b8029cb077ff755
+      - name: Verify fixed synthetic candidate
+        shell: powershell
+        run: |
+          if ((git rev-parse HEAD).Trim() -ne 'e7ed37a7ef12ee033c66efdd7b8029cb077ff755') { throw 'Unexpected candidate SHA' }
+          Write-Output 'MMF_FIXED_CANDIDATE=e7ed37a7ef12ee033c66efdd7b8029cb077ff755'
+      - uses: actions/checkout@v4
+        with:
+          ref: be4764c1673823c28abbee95ff6a2eb6b1a22d35
+          path: vba-baseline
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: synthetic-parity-values
+          path: parity-input
+      - name: Check isolated Excel readiness
+        shell: powershell
+        run: |
+          & .\vba-baseline\scripts\Test-MmfExcelReadiness.ps1
+      - name: Compare actual VBA and Excel ROUND to CSharp
+        shell: powershell
+        run: |
+          & .\desktop\parity\Test-Parity.ps1 -BaselineRoot .\vba-baseline -ExpectedFile .\parity-input\parity-expected.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: synthetic-print-workbook
+          path: print-input
+      - name: Export synthetic CSharp Excel report as PDF
+        shell: powershell
+        run: |
+          & .\desktop\parity\Export-SyntheticPdf.ps1 -FixtureDirectory .\print-input
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-excel-pdf
+          path: print-input/synthetic-print.pdf
+          if-no-files-found: error
+          retention-days: 7
+  pdf-structure:
+    needs: excel
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: e7ed37a7ef12ee033c66efdd7b8029cb077ff755
+      - name: Verify fixed synthetic candidate
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = 'e7ed37a7ef12ee033c66efdd7b8029cb077ff755'
+      - uses: actions/download-artifact@v4
+        with:
+          name: synthetic-excel-pdf
+          path: print-input
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pymupdf==1.26.5
+      - run: python desktop/parity/check_pdf.py print-input/synthetic-print.pdf print-pages
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-print-pages
+          path: print-pages
+          if-no-files-found: error
+          retention-days: 7

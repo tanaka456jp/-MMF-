@@ -50,6 +50,7 @@ public sealed class MainWindow : Window
     readonly TextBlock guide = new() { FontSize=15, TextWrapping=TextWrapping.Wrap, Margin=new Thickness(0,0,0,20) };
     readonly WrapPanel actions = new() { Orientation=Orientation.Horizontal, Margin=new Thickness(0) };
     readonly ContentControl content = new();
+    readonly ScrollViewer pageScroll;
     Preview? preview; bool demo;
     Selection? selection;
     Dictionary<AccountKey,Opening> openings=new();
@@ -77,7 +78,7 @@ public sealed class MainWindow : Window
         FontFamily=new FontFamily("Yu Gothic UI"); FontSize=14; Background=new SolidColorBrush(Color.FromRgb(246,248,251));
         var dock=new DockPanel(); var header=new Border { Background=new SolidColorBrush(Color.FromRgb(23,45,71)), Child=progress };
         DockPanel.SetDock(header,Dock.Top); dock.Children.Add(header);
-        var scroll=new ScrollViewer { VerticalScrollBarVisibility=ScrollBarVisibility.Auto, HorizontalScrollBarVisibility=ScrollBarVisibility.Auto, Content=body };
+        var scroll=pageScroll=new ScrollViewer { VerticalScrollBarVisibility=ScrollBarVisibility.Auto, HorizontalScrollBarVisibility=ScrollBarVisibility.Auto, Content=body };
         // Constrain the home instructions to the visible width while retaining wide-table scrolling elsewhere.
         body.SizeChanged+=(_,_)=>{ if(content.Content is StackPanel panel && panel.Tag is string tag && tag=="home-guide") panel.MaxWidth=Math.Max(1,scroll.ViewportWidth-40); };
         scroll.ScrollChanged+=(_,_)=>{ if(content.Content is StackPanel panel && panel.Tag is string tag && tag=="home-guide" && scroll.ViewportWidth>40) panel.MaxWidth=scroll.ViewportWidth-40; };
@@ -229,7 +230,7 @@ public sealed class MainWindow : Window
     }
     void CustomerUnitsScreen(string initialCustomer="",DateOnly? initialDate=null,CustomerUnitChoice[]? initialChoices=null)
     {
-        Frame(2,"一般口座の取得単価一覧","顧客と原本基準日を指定し、銘柄ごとに採用する保存履歴を選択します。商品別比較未保存・期間不一致の履歴は出力できません。全保有銘柄の網羅性は別途確認してください。");
+        Frame(2,"一般口座の取得単価一覧","顧客と原本基準日を指定し、銘柄ごとに一般口座の保存履歴を選択します。単価は基準数量あたりの商品別参考値で、申告用ではありません。商品別比較未保存・期間不一致の履歴は出力できません。全保有銘柄の網羅性は別途確認してください。");
         var panel=new StackPanel();content.Content=panel;
         var customer=new TextBox{Text=initialCustomer,MaxLength=80};
         panel.Children.Add(new TextBlock{Text="顧客識別コード"});panel.Children.Add(customer);
@@ -264,7 +265,7 @@ public sealed class MainWindow : Window
                 var checkedRows=await Task.Run(()=>workStore.PrepareCustomerGeneralUnits(code,day,chosen));
                 var inventoryRows=await Task.Run(()=>workStore.CustomerGeneralUnitInventory(code,day,checkedRows));
                 verified=checkedRows;ShowInventory(inventoryRows);
-                output.Children.Add(Grid(verified,("銘柄","Security"),("通貨","Currency"),("数量","Quantity"),("取得費（円）","YenCost"),("基準数量","Quote"),("小数桁","Decimals"),("取得単価（円）","Unit")));
+                output.Children.Add(Grid(verified,("銘柄","Security"),("通貨","Currency"),("数量","Quantity"),("取得費（円）","YenCost"),("基準数量","Quote"),("小数桁","Decimals"),("参考単価（円／基準数量）","Unit"),("商品別規則","Status"),("保存履歴","Choice.Label")));
                 var pending=inventoryRows.Count(x=>x.Status!="選択済・全口座数量範囲内"&&x.Status!="一般口座数量ゼロ・選択済");
                 status.Text=verified.Length+"銘柄の取得単価照合が完了しました。"+(inventoryRows.Length==0?"原本残高なし。別途確認してください。":pending>0?"原本照合の要確認 "+pending+"件。別途確認してください。":"全口座数量の範囲確認済み。口座別残高は別途確認してください。")+" 確認後にA4帳票・Excelを出力できます。";
             }
@@ -722,11 +723,8 @@ public sealed class MainWindow : Window
             transferPanel.Children.Add(new TextBlock{Text="複数明細の数量一致候補（未確定・計算対象外）"+(transferReview.GroupSearchLimited?" / 探索上限到達：全候補を網羅していません。":""),TextWrapping=TextWrapping.Wrap,FontWeight=FontWeights.Bold,Margin=new Thickness(0,8,0,4)});
             transferPanel.Children.Add(grouped);
         }
-        var tabs=new TabControl{Margin=new Thickness(0,12,0,0)};
-        tabs.Items.Add(new TabItem{Header="統合取引明細",Content=tx});
-        tabs.Items.Add(new TabItem{Header="原本残高",Content=balances});
-        tabs.Items.Add(new TabItem{Header="独立数量照合",Content=checks});
-        tabs.Items.Add(new TabItem{Header="入出庫・移管確認",Content=transferPanel});
+        var tabs=DetailGridLayout.Tabs(pageScroll,body.Margin,("統合取引明細",tx),("原本残高",balances),
+            ("独立数量照合",checks),("入出庫・移管確認",transferPanel));
         panel.Children.Add(tabs);
         list.SelectionChanged+=(_,_)=>{
             var selected=list.SelectedItem as NativeSecurity;
@@ -741,6 +739,7 @@ public sealed class MainWindow : Window
         reset.Click+=(_,_)=>list.SelectedItem=null;panel.Children.Add(reset);
         content.Content=panel;
         Action("参考計算できる銘柄を選ぶ",()=>NativeCandidates(p),true);
+        Action("口座別残高から移管候補期間を照合する",()=>{if(list.SelectedItem is NativeSecurity selected)TransferBalanceDialog.Show(this,p,selected,ManualFxReviewPersistenceDialog.Show,ManualFxReviewPersistenceDialog.ShowExisting);else MessageBox.Show(this,"照合する銘柄を選択してください。");});
         if(p.CheckComplete&&p.CheckIssues.Count==0)AddReadinessAction(()=>NativeStep(p));
         var internalMove=Action("選択銘柄の内部移管を確認する",()=>{if(list.SelectedItem is NativeSecurity s)InternalInput(p,s.Code);});internalMove.IsEnabled=false;
         list.SelectionChanged+=(_,_)=>internalMove.IsEnabled=list.SelectedItem is NativeSecurity s&&p.CheckComplete&&
@@ -788,6 +787,16 @@ public sealed class MainWindow : Window
             transferReview.Legs.Any(x=>x.Code==s.Code&&x.Status=="分割・併合の数量異動・移管対象外")&&
             transferReview.Legs.Where(x=>x.Code==s.Code).All(x=>x.Status=="分割・併合の数量異動・移管対象外"&&x.Settlement.HasValue)&&p.Rows.Where(x=>x.Code==s.Code).All(x=>x.Currency=="JPY");
         Action("別の台帳を選ぶ",Choose);Action("最初に戻る",Home);
+        // Only the currently loaded real local native ledger can open this separate, read-only path.
+        var capturedPath=loadedLedgerPath;
+        var guided=Action("外株・外債の1件移管を別原本と照合（参考のみ）",()=>{
+            if(!demo&&p.CheckComplete&&p.CheckIssues.Count==0&&capturedPath!=null&&loadedLedgerPath==capturedPath&&ReferenceEquals(preview?.Native,p)&&
+                preview!.Issues.Count==0&&(preview.RequestId==null||preview.RequestVerified)&&list.SelectedItem is NativeSecurity s)
+                GuidedFxSingleDialog.Show(this,p,s,capturedPath);
+        });
+        guided.IsEnabled=false;
+        list.SelectionChanged+=(_,_)=>guided.IsEnabled=!demo&&capturedPath!=null&&loadedLedgerPath==capturedPath&&ReferenceEquals(preview?.Native,p)&&
+            preview!.Issues.Count==0&&(preview.RequestId==null||preview.RequestVerified)&&p.CheckComplete&&p.CheckIssues.Count==0&&list.SelectedItem is NativeSecurity;
     }
 
 
@@ -809,7 +818,7 @@ public sealed class MainWindow : Window
         decimal? Num(TextBox b,bool optional=false)
         {
             if(optional && string.IsNullOrWhiteSpace(b.Text))return null;
-            if(!decimal.TryParse(b.Text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var n)||n<=0)
+            if(!AcceptancePresentation.TryParseUiDecimal(b.Text,out var n)||n<=0)
                 throw new System.IO.InvalidDataException("確認金額を正の数値で入力してください。");
             return n;
         }
@@ -859,7 +868,7 @@ public sealed class MainWindow : Window
                 var current=fields();
                 var verified=TransferEvidenceSheet.Read(p,code,current.Select(x=>x.Target).ToArray(),dialog.FileName);
                 bool Compatible(TextBox box,decimal value)=>string.IsNullOrWhiteSpace(box.Text)||
-                    decimal.TryParse(box.Text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var entered)&&entered==value;
+                    AcceptancePresentation.TryParseUiDecimal(box.Text,out var entered)&&entered==value;
                 bool TextCompatible(TextBox? box,string value)=>box==null?value=="":string.IsNullOrWhiteSpace(box.Text)||box.Text.Trim()==value;
                 for(int i=0;i<current.Length;i++)
                 {
@@ -900,7 +909,7 @@ public sealed class MainWindow : Window
             var box=new TextBox{Text=value,Width=170,MaxLength=500};col.Children.Add(box);parent.Children.Add(col);return box;
         }
         string F(decimal? n)=>n?.ToString(System.Globalization.CultureInfo.InvariantCulture)??"";
-        decimal Num(TextBox b)=>decimal.TryParse(b.Text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var n)?n:throw new System.IO.InvalidDataException("数量・取得費を数値で入力してください。");
+        decimal Num(TextBox b)=>AcceptancePresentation.TryParseUiDecimal(b.Text,out var n)?n:throw new System.IO.InvalidDataException("数量・取得費を数値で入力してください。");
         panel.Children.Add(new TextBlock{Text="原本期首合計数量："+security.Opening,FontWeight=FontWeights.Bold,Margin=new Thickness(0,12,0,0)});
         (TextBox Q,TextBox Fx,TextBox Y) OpeningFields(string account,Opening? old)
         {
@@ -1116,12 +1125,12 @@ public sealed class MainWindow : Window
     void InternalResults(InternalFxResult calculation,NativePreview p,string code,Opening general,Opening specific,IReadOnlyList<InternalBasis> bases,IReadOnlyList<FxQuote> quotes,string? existingCustomer=null,string? draftCustomer=null,IReadOnlyList<InternalRateOverride>? overrides=null,IReadOnlyList<InternalGroupBasis>? groups=null,IReadOnlyList<ExternalBasis>? external=null,SpecialGeneralComparison? storedComparison=null,IReadOnlyList<CorporateActionBasis>? corporate=null)
     {
         var result=calculation.History;
-        Frame(5,corporate?.Count>0?"株式分割・併合を含む参考計算結果":external?.Count>0?"内部・外部移管を含む参考計算結果":"内部移管を含む参考計算結果","申告不可 / "+result.Key.Name+" / "+result.Start+" ～ "+result.End+"。原本数量照合済み。顧客別保存・A4参考帳票に対応します。");
+        Frame(5,corporate?.Count>0?"株式分割・併合を含む参考計算結果":external?.Count>0?"内部・外部移管を含む参考計算結果":"内部移管を含む参考計算結果","申告不可 / "+result.Key.Name+" / "+result.Start+" ～ "+result.End+"。原本数量照合済み。円単価は1数量の丸め前参考値（近似含む）。顧客別保存・A4参考帳票に対応します。");
         var panel=new StackPanel();content.Content=panel;
-        panel.Children.Add(Grid(new[]{new {Account="一般口座",result.Result.General.Quantity,result.Result.General.ForeignCost,result.Result.General.YenCost},new {Account="特定口座",result.Result.Specific.Quantity,result.Result.Specific.ForeignCost,result.Result.Specific.YenCost}},
-            ("口座","Account"),("期末数量","Quantity"),("外貨取得費","ForeignCost"),("円貨取得費","YenCost")));
-        panel.Children.Add(Grid(result.Result.Details.Select(x=>new {x.Event.Date,x.Event.Sequence,Kind=x.Event is TransferEvent t?(t.From==Account.General?"一般 → 特定":"特定 → 一般"):x.Event is ExternalTransferEvent et?(et.Incoming?"外部入庫":"外部出庫"):x.Event is SplitEvent split?(split.Numerator>split.Denominator?"株式分割":"株式併合"):((OrdinaryEvent)x.Event).Trade.KindName,General=x.General.Quantity,GeneralCost=x.General.YenCost,Specific=x.Specific.Quantity,SpecificCost=x.Specific.YenCost,x.SaleCost,x.Gain,x.Event.Evidence}).ToArray(),
-            ("日付","Date"),("原本行","Sequence"),("区分","Kind"),("一般数量","General"),("一般簿価","GeneralCost"),("特定数量","Specific"),("特定簿価","SpecificCost"),("売却取得費","SaleCost"),("参考損益","Gain"),("根拠","Evidence")));
+        panel.Children.Add(YenPriorityGrid(new[]{new {Account="一般口座",result.Key.Currency,result.Result.General.Quantity,result.Result.General.ForeignCost,result.Result.General.YenCost,PerQuantityUnitText=ReferenceReports.PerQuantityYen(result.Result.General)},new {Account="特定口座",result.Key.Currency,result.Result.Specific.Quantity,result.Result.Specific.ForeignCost,result.Result.Specific.YenCost,PerQuantityUnitText=ReferenceReports.PerQuantityYen(result.Result.Specific)}},
+            ("口座","Account"),("通貨","Currency"),("円貨取得費","YenCost"),("参考円単価（1数量）","PerQuantityUnitText"),("期末数量","Quantity"),("外貨取得費","ForeignCost")));
+        panel.Children.Add(Grid(result.Result.Details.Select(x=>new {x.Event.Date,x.Event.Sequence,result.Key.Currency,Kind=x.Event is TransferEvent t?(t.From==Account.General?"一般 → 特定":"特定 → 一般"):x.Event is ExternalTransferEvent et?(et.Incoming?"外部入庫":"外部出庫"):x.Event is SplitEvent split?(split.Numerator>split.Denominator?"株式分割":"株式併合"):((OrdinaryEvent)x.Event).Trade.KindName,General=x.General.Quantity,GeneralCost=x.General.YenCost,GeneralUnitText=ReferenceReports.PerQuantityYen(x.General),Specific=x.Specific.Quantity,SpecificCost=x.Specific.YenCost,SpecificUnitText=ReferenceReports.PerQuantityYen(x.Specific),x.SaleCost,x.Gain,x.Event.Evidence}).ToArray(),
+            ("日付","Date"),("原本行","Sequence"),("区分","Kind"),("通貨","Currency"),("一般数量","General"),("一般簿価（円）","GeneralCost"),("一般参考円単価（1数量）","GeneralUnitText"),("特定数量","Specific"),("特定簿価（円）","SpecificCost"),("特定参考円単価（1数量）","SpecificUnitText"),("売却取得費","SaleCost"),("参考損益","Gain"),("根拠","Evidence")));
         if(calculation.Rates.Count>0)
         {
             panel.Children.Add(new TextBlock{Text="適用為替・円貨額の根拠（参考計算）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,12,0,0)});
@@ -1254,7 +1263,7 @@ public sealed class MainWindow : Window
             var box=new TextBox{Text=value,MaxLength=500};panel.Children.Add(box);return box;
         }
         string F(decimal? n)=>n?.ToString(System.Globalization.CultureInfo.InvariantCulture)??"";
-        decimal Number(TextBox b)=>decimal.TryParse(b.Text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var n)?n:throw new System.IO.InvalidDataException("数値を入力してください。");
+        decimal Number(TextBox b)=>AcceptancePresentation.TryParseUiDecimal(b.Text,out var n)?n:throw new System.IO.InvalidDataException("数値を入力してください。");
         panel.Children.Add(new TextBlock{Text="原本期首合計数量："+s.Opening,FontWeight=FontWeights.Bold,Margin=new Thickness(0,12,0,0)});
         var gq=Field("一般口座 期首数量",previous==null?"":F(previous.General.Quantity));
         var gy=Field("一般口座 期首円貨取得費",previous==null?"":F(previous.General.YenCost));
@@ -1365,12 +1374,12 @@ public sealed class MainWindow : Window
     void ExternalResults(ExternalSnapshot snapshot,Guid? restoredId=null)
     {
         var result=snapshot.Replay();
-        Frame(5,"外部入出庫を含む参考計算結果","申告不可 / 顧客："+snapshot.CustomerCode+" / "+result.Key.Name+" / "+result.Start+" ～ "+result.End+"。原本期末数量照合済み。税務上の取得費引継ぎは利用者確認に基づきます。");
+        Frame(5,"外部入出庫を含む参考計算結果","申告不可 / 顧客："+snapshot.CustomerCode+" / "+result.Key.Name+" / "+result.Start+" ～ "+result.End+"。原本期末数量照合済み。円単価は1数量の丸め前参考値（近似含む）。税務上の取得費引継ぎは利用者確認に基づきます。");
         var panel=new StackPanel();content.Content=panel;
-        panel.Children.Add(Grid(new[]{new {Account="一般口座",result.Result.General.Quantity,result.Result.General.ForeignCost,result.Result.General.YenCost},new {Account="特定口座",result.Result.Specific.Quantity,result.Result.Specific.ForeignCost,result.Result.Specific.YenCost}},
-            ("口座","Account"),("期末数量","Quantity"),("外貨取得費","ForeignCost"),("円貨取得費","YenCost")));
-        panel.Children.Add(Grid(result.Result.Details.Select(x=>new {x.Event.Date,x.Event.Sequence,Kind=x.Event is ExternalTransferEvent e?(e.Incoming?"外部入庫":"外部出庫"):((OrdinaryEvent)x.Event).Trade.KindName,General=x.General.Quantity,GeneralCost=x.General.YenCost,Specific=x.Specific.Quantity,SpecificCost=x.Specific.YenCost,x.SaleCost,x.Gain,x.Event.Evidence}).ToArray(),
-            ("日付","Date"),("原本行","Sequence"),("区分","Kind"),("一般数量","General"),("一般簿価","GeneralCost"),("特定数量","Specific"),("特定簿価","SpecificCost"),("売却取得費","SaleCost"),("参考損益","Gain"),("根拠","Evidence")));
+        panel.Children.Add(YenPriorityGrid(new[]{new {Account="一般口座",result.Key.Currency,result.Result.General.Quantity,result.Result.General.ForeignCost,result.Result.General.YenCost,PerQuantityUnitText=ReferenceReports.PerQuantityYen(result.Result.General)},new {Account="特定口座",result.Key.Currency,result.Result.Specific.Quantity,result.Result.Specific.ForeignCost,result.Result.Specific.YenCost,PerQuantityUnitText=ReferenceReports.PerQuantityYen(result.Result.Specific)}},
+            ("口座","Account"),("通貨","Currency"),("円貨取得費","YenCost"),("参考円単価（1数量）","PerQuantityUnitText"),("期末数量","Quantity"),("外貨取得費","ForeignCost")));
+        panel.Children.Add(Grid(result.Result.Details.Select(x=>new {x.Event.Date,x.Event.Sequence,result.Key.Currency,Kind=x.Event is ExternalTransferEvent e?(e.Incoming?"外部入庫":"外部出庫"):((OrdinaryEvent)x.Event).Trade.KindName,General=x.General.Quantity,GeneralCost=x.General.YenCost,GeneralUnitText=ReferenceReports.PerQuantityYen(x.General),Specific=x.Specific.Quantity,SpecificCost=x.Specific.YenCost,SpecificUnitText=ReferenceReports.PerQuantityYen(x.Specific),x.SaleCost,x.Gain,x.Event.Evidence}).ToArray(),
+            ("日付","Date"),("原本行","Sequence"),("区分","Kind"),("通貨","Currency"),("一般数量","General"),("一般簿価（円）","GeneralCost"),("一般参考円単価（1数量）","GeneralUnitText"),("特定数量","Specific"),("特定簿価（円）","SpecificCost"),("特定参考円単価（1数量）","SpecificUnitText"),("売却取得費","SaleCost"),("参考損益","Gain"),("根拠","Evidence")));
         if(snapshot.Rates.Length>0)
             panel.Children.Add(Grid(snapshot.Rates,("原本行","Trade.Row"),("約定日","Trade.Date"),("通貨","Trade.Currency"),("区分","Type"),("レート","Rate"),("円貨額","Yen"),("出典","Source")));
         var status=new TextBlock{Text="ローカル保存（暗号化なし）。新しい履歴として保存します。",TextWrapping=TextWrapping.Wrap};panel.Children.Add(status);
@@ -1414,10 +1423,18 @@ public sealed class MainWindow : Window
     }
 
     DataGrid Grid(object items, params (string Header,string Property)[] columns)
+        => GridWithDisplay(items,false,columns);
+
+    // Only computed account summaries / carry review opt into this style.
+    // Original statement fields, amounts and editable evidence are unchanged.
+    DataGrid YenPriorityGrid(object items, params (string Header,string Property)[] columns)
+        => GridWithDisplay(items,true,columns);
+
+    DataGrid GridWithDisplay(object items,bool yenPriority,(string Header,string Property)[] columns)
     {
         var grid=new DataGrid { AutoGenerateColumns=false, IsReadOnly=true, CanUserAddRows=false, ItemsSource=(System.Collections.IEnumerable)items,
             MaxHeight=360, MinHeight=110, AlternatingRowBackground=Brushes.AliceBlue, HeadersVisibility=DataGridHeadersVisibility.Column };
-        foreach(var c in columns) grid.Columns.Add(new DataGridTextColumn { Header=c.Header, Binding=new Binding(c.Property), Width=new DataGridLength(1,DataGridLengthUnitType.Star) });
+        DetailGridLayout.Configure(grid,pageScroll,body.Margin,FontFamily,FontSize,columns,yenPriority);
         return grid;
     }
     void ScopeStep()
@@ -1527,7 +1544,7 @@ public sealed class MainWindow : Window
             {
                 if(ranges[input.Req.Key].UniqueQuantity is not decimal qty)continue;
                 Fill(input.Qty,qty);
-                if(qty==0&&decimal.TryParse(input.Qty.Text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var entered)&&entered==0)
+                if(qty==0&&AcceptancePresentation.TryParseUiDecimal(input.Qty.Text,out var entered)&&entered==0)
                 {Fill(input.Fx,0);Fill(input.Yen,0);}
             }
             confirm.IsChecked=false;
@@ -1553,7 +1570,7 @@ public sealed class MainWindow : Window
                     var verified=OpeningEvidenceSheet.Read(preview!,selection!,dialog.FileName);
                     var entries=verified.ToDictionary(x=>x.Key);
                     bool Compatible(TextBox box,decimal value)=>string.IsNullOrWhiteSpace(box.Text)||
-                        decimal.TryParse(box.Text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var entered)&&entered==value;
+                        AcceptancePresentation.TryParseUiDecimal(box.Text,out var entered)&&entered==value;
                     if(inputs.Any(x=>!Compatible(x.Qty,entries[x.Req.Key].Value.Quantity)||!Compatible(x.Fx,entries[x.Req.Key].Value.ForeignCost)||!Compatible(x.Yen,entries[x.Req.Key].Value.YenCost)))
                         throw new System.IO.InvalidDataException("入力済みの値と確認表が異なります。既存入力を変更していません。");
                     string Format(decimal value)=>value.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -1573,7 +1590,7 @@ public sealed class MainWindow : Window
         Action(demo?"サンプルを計算する":holdingOnly?"無取引保有の参考取得費を計算する":"入力内容を確認する",()=>{
             try {
                 if(confirm.IsChecked!=true) throw new System.IO.InvalidDataException("確認チェックを入れてください。");
-                decimal Read(TextBox box) => decimal.TryParse(box.Text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var n)?n:throw new System.IO.InvalidDataException("全項目に数値を入力してください。");
+                decimal Read(TextBox box) => AcceptancePresentation.TryParseUiDecimal(box.Text,out var n)?n:throw new System.IO.InvalidDataException("全項目に数値を入力してください。");
                 var next=inputs.ToDictionary(x=>x.Req.Key,x=>new Opening(Read(x.Qty),Read(x.Fx),Read(x.Yen)));
                 Scope.ValidateOpenings(reqs,next);
                 openings=next;
@@ -1688,7 +1705,7 @@ public sealed class MainWindow : Window
             decimal? value=null;
             if(!string.IsNullOrWhiteSpace(rate.Text))
             {
-                if(!decimal.TryParse(rate.Text,System.Globalization.NumberStyles.AllowDecimalPoint,System.Globalization.CultureInfo.InvariantCulture,out var parsed) || parsed<=0)
+                if(!AcceptancePresentation.TryParseUiDecimal(rate.Text,out var parsed,allowGrouping:false) || parsed<=0)
                 {note.Text="正の数値を半角で入力してください。";return;}
                 value=parsed;
             }
@@ -1757,8 +1774,8 @@ public sealed class MainWindow : Window
     {
         Frame(4,"前年の口座別残高を引き継ぎます","顧客："+customerCode+"。前回保存の丸め前参考残高と、原本で期首ゼロを確認した新規銘柄です。新台帳の原本合計数量と照合済みですが、口座別の原本証明ではありません。");
         var panel=new StackPanel();
-        panel.Children.Add(Grid(openings.Select(x=>new {Security=x.Key.Security.Name,Currency=x.Key.Security.Currency,Account=x.Key.Account==Account.General?"一般口座":"特定口座",x.Value.Quantity,x.Value.ForeignCost,x.Value.YenCost}).ToArray(),
-            ("銘柄","Security"),("通貨","Currency"),("口座","Account"),("期首数量","Quantity"),("外貨簿価","ForeignCost"),("円貨簿価","YenCost")));
+        panel.Children.Add(YenPriorityGrid(openings.Select(x=>new {Security=x.Key.Security.Name,Currency=x.Key.Security.Currency,Account=x.Key.Account==Account.General?"一般口座":"特定口座",x.Value.Quantity,x.Value.ForeignCost,x.Value.YenCost}).ToArray(),
+            ("銘柄","Security"),("通貨","Currency"),("口座","Account"),("円貨簿価","YenCost"),("期首数量","Quantity"),("外貨簿価","ForeignCost")));
         if(basisCarry.Length>0)
         {
             panel.Children.Add(new TextBlock{Text="商品別丸め後の引継ぎ（上表の丸め前簿価とは別）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,10,0,4)});
@@ -1900,11 +1917,18 @@ public sealed class MainWindow : Window
         {
             reportResult=null;reportButton.IsEnabled=false;saveBasis.IsEnabled=false;output.Children.Clear();error.Text="";
         }
-        profile.SelectionChanged+=(_,_)=>InvalidateComparison();
-        quote.SelectionChanged+=(_,_)=>InvalidateComparison();
-        digits.SelectionChanged+=(_,_)=>InvalidateComparison();
-        yenMode.SelectionChanged+=(_,_)=>InvalidateComparison();
-        vbaEvidence.Checked+=(_,_)=>InvalidateComparison();vbaEvidence.Unchecked+=(_,_)=>InvalidateComparison();
+        // Confirmation covers the selected rule and evidence conditions, not this screen forever.
+        // Restoring a verified saved result still explicitly confirms it after restoring its controls.
+        void ComparisonConditionsChanged()
+        {
+            confirm.IsChecked=false;
+            InvalidateComparison();
+        }
+        profile.SelectionChanged+=(_,_)=>ComparisonConditionsChanged();
+        quote.SelectionChanged+=(_,_)=>ComparisonConditionsChanged();
+        digits.SelectionChanged+=(_,_)=>ComparisonConditionsChanged();
+        yenMode.SelectionChanged+=(_,_)=>ComparisonConditionsChanged();
+        vbaEvidence.Checked+=(_,_)=>ComparisonConditionsChanged();vbaEvidence.Unchecked+=(_,_)=>ComparisonConditionsChanged();
         confirm.Checked+=(_,_)=>InvalidateComparison();
         confirm.Unchecked+=(_,_)=>InvalidateComparison();
         void DisplayBasis(BasisResult calculated)
@@ -1957,12 +1981,12 @@ public sealed class MainWindow : Window
         Frame(5,"参考取得費の計算結果","申告不可：移動平均法の丸め前参考値です。一般・特定を別表示します。税務丸め・特殊取引は限定対応です。参考計算結果の保存・A4帳票出力ができます。銘柄を選ぶとその銘柄のみ出力します。");
         var panel=new StackPanel();
         panel.Children.Add(new TextBlock{Text="口座別の期末取得費・単価（円）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,0,0,6)});
-        var accounts=Grid(result.Accounts,("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("残高数量","Quantity"),("外貨簿価","ForeignCost"),("円貨簿価","YenCost"),("参考単価 円","UnitCost"),("売却取得費","SaleCost"),("参考損益","Gain"));
+        var accounts=YenPriorityGrid(result.Accounts,("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("円貨簿価","YenCost"),("参考単価（円／1数量）","UnitCost"),("残高数量","Quantity"),("売却取得費","SaleCost"),("参考損益","Gain"),("外貨簿価","ForeignCost"));
         accounts.SelectionMode=DataGridSelectionMode.Single;panel.Children.Add(accounts);
         if(savedWork?.BasisComparisons.Length>0)panel.Children.Add(new TextBlock{Text="商品別丸め比較の保存済み口座："+savedWork.BasisComparisons.Length+" 件。口座を選択して商品別比較を開くと、保存結果を確認できます。翌年は商品別簿価と丸め前簿価を別々に引き継ぎます。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,6)});
         var holdingOnly=preview?.NativeEvidence is {StandaloneNoTrade:true};
         panel.Children.Add(new TextBlock{Text=holdingOnly?"原本全期間に取引なし。取得費は確認した期首取得費を引き継いでいます。":"取引別明細（銘柄・口座を選択すると絞り込み）",Margin=new Thickness(0,12,0,6),TextWrapping=TextWrapping.Wrap});
-        var detail=Grid(result.Details,("日付","Date"),("取引","KindName"),("銘柄","Security"),("口座","AccountName"),("為替","Rate"),("換算額","Yen"),("残高数量","Quantity"),("円貨簿価","YenCost"),("参考単価","UnitCost"),("売却取得費","SaleCost"),("参考損益","Gain"),("為替出典","FxSource"));
+        var detail=Grid(result.Details,("日付","Date"),("取引","KindName"),("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("為替","Rate"),("換算額","Yen"),("残高数量","Quantity"),("円貨簿価","YenCost"),("参考単価（円／1数量）","UnitCost"),("売却取得費","SaleCost"),("参考損益","Gain"),("為替出典","FxSource"),("原本出典","Fx.Trade.Source"),("原本行","Fx.Trade.Row"));
         if(!holdingOnly)panel.Children.Add(detail);
         accounts.SelectionChanged+=(_,_)=>{
             var account=accounts.SelectedItem as AccountSummary;
@@ -2054,6 +2078,11 @@ public sealed class MainWindow : Window
             footerScroll.ScrollToTop();mainScroll.ScrollToTop();
         }
         CheckCompactLayout();
+        ManualForeignTransferSmoke.Check(compact);
+        GuidedFxSingleSmoke.Check(compact);
+        DetailGridSmoke.Check(content,pageScroll,body.Margin,(DockPanel)Content,compact,Grid,false);
+        DetailGridSmoke.Check(content,pageScroll,body.Margin,(DockPanel)Content,compact,Grid,true);
+        DetailGridSmoke.CheckYenPriority(content,(DockPanel)Content,compact,YenPriorityGrid,Grid,FontSize);
         var homeLabels=actions.Children.OfType<Button>().Select(b=>b.Content.ToString()).ToArray();
         if(!homeLabels.SequenceEqual(new[]{"取引台帳を選ぶ","保存履歴を開く（通常・特殊）","サンプルで操作を試す","一般口座の取得単価一覧","特殊取引の年度引継ぎ","ChatGPTで取引台帳を作成する","実務資料のローカル検証"}))
             throw new InvalidOperationException("Home action order");
@@ -2093,6 +2122,7 @@ public sealed class MainWindow : Window
         ReferenceResults(fixtureResult);
         var resultsPanel=(StackPanel)content.Content;
         var accountGrid=resultsPanel.Children.OfType<DataGrid>().First();
+        CurrencyDetailSmoke.Ordinary(resultsPanel,fixtureResult.Details[0]);
         accountGrid.SelectedItem=fixtureResult.Accounts[0];
         resultsPanel.Children.OfType<TextBox>().Single().Text="synthetic-ui";
         void ClickLabel(string label)
@@ -2108,6 +2138,61 @@ public sealed class MainWindow : Window
         var returned=(StackPanel)content.Content;
         if(returned.Children.OfType<TextBox>().Single().Text!="synthetic-ui"||returned.Children.OfType<DataGrid>().First().SelectedItem is not AccountSummary chosen||chosen.Key!=fixtureResult.Accounts[0].Key)
             throw new InvalidOperationException("report navigation state");
+        // Synthetic, no export/save/print. Exercise the actual controls, calculate handler
+        // and report/save button states. Existing tests continue with their original inputs.
+        {
+            var previousSelection=selection;var previousPreview=preview;
+            try
+            {
+                var key=new SecurityKey("SYN-CONFIRM","USD");
+                var day=new DateOnly(2026,1,12);
+                var trade=new Trade(key.Name,key.Currency,Account.Specific,day,Kind.Buy,1,1,150,null,"SYN",1){Receipt=day};
+                var synthetic=new Preview([trade],[]){References=[Scope.Reconcile(key,[trade],[new(key,day,1,0,1,0)])]};
+                preview=synthetic;
+                var sel=Scope.Select(synthetic,day,day,[key]);selection=sel;
+                var starts=Scope.Requirements(synthetic,sel).ToDictionary(x=>x.Key,_=>new Opening(0,0,0));
+                var confirmationResult=ReferenceCalculation.Run(synthetic,sel,starts,new FxTable([]),new Dictionary<(string,int),FxOverride>());
+                var account=confirmationResult.Accounts.Single(x=>x.Key.Account==Account.Specific);
+                BasisComparison(confirmationResult,account,"SYN-CONFIRM");
+                var controls=((StackPanel)content.Content).Children;
+                var combos=controls.OfType<ComboBox>().ToArray();
+                var checks=controls.OfType<CheckBox>().ToArray();
+                var box=checks[1];var evidence=checks[0];
+                var output=controls.OfType<StackPanel>().Single();
+                Button Get(string label)=>actions.Children.OfType<Button>().Single(x=>x.Content.ToString()==label);
+                var report=Get("比較帳票の印刷・Excel");var save=Get("商品別計算を顧客別保存");
+                var calc=Get("商品別参考計算を実行");
+                void Calculate()=>calc.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                void Reconfirm()
+                {
+                    box.IsChecked=true;Calculate();
+                    if(!report.IsEnabled||!save.IsEnabled||output.Children.Count==0)
+                        throw new InvalidOperationException("synthetic current rule should calculate after confirmation");
+                }
+                void Change(System.Action change)
+                {
+                    change();
+                    if(box.IsChecked!=false||report.IsEnabled||save.IsEnabled||output.Children.Count!=0)
+                        throw new InvalidOperationException("changed rule kept previous confirmation or stale result");
+                    Calculate();
+                    if(report.IsEnabled||save.IsEnabled||output.Children.Count!=0)
+                        throw new InvalidOperationException("changed rule recalculated without reconfirmation");
+                    Reconfirm();  // controls and legitimate calculation must recover.
+                }
+                combos[0].SelectedIndex=1; // NomuraSpecificMmf, flexible quote and decimals
+                combos[1].SelectedItem=1;combos[2].SelectedItem=0;
+                Reconfirm();
+                Change(()=>combos[1].SelectedItem=100);
+                Change(()=>combos[2].SelectedItem=2);
+                Change(()=>combos[3].SelectedIndex=1);
+                Change(()=>evidence.IsChecked=true);
+                Change(()=>evidence.IsChecked=false);
+                Change(()=>combos[0].SelectedIndex=2); // SBI: both derived fields change too.
+                if(combos[1].IsEnabled||combos[2].IsEnabled||!Equals(combos[1].SelectedItem,1)||!Equals(combos[2].SelectedItem,4))
+                    throw new InvalidOperationException("SBI profile constraints changed");
+            }
+            finally{selection=previousSelection;preview=previousPreview;}
+        }
         var readiness=AcceptanceReadiness.Build(preview!);
         ReadinessScreen(readiness,"synthetic.xlsx",null,Home);
         if(step!=2||actions.Children.OfType<Button>().Count(b=>b.Content.ToString()=="期首・移管資料確認表をExcel保存")!=1)
@@ -2161,6 +2246,18 @@ public sealed class MainWindow : Window
         ((StackPanel)content.Content).Children.OfType<CheckBox>().Single().IsChecked=true;
         ClickLabel("確認済み内部移管を参考計算する");
         if(step!=5||((StackPanel)content.Content).Children.OfType<DataGrid>().Count()!=2)throw new InvalidOperationException("internal transfer result");
+        var transferGrids=((StackPanel)content.Content).Children.OfType<DataGrid>().ToArray();
+        var summaryUnit=transferGrids[0].Columns.OfType<DataGridTextColumn>().Single(c=>c.SortMemberPath=="PerQuantityUnitText");
+        var detailGeneral=transferGrids[1].Columns.OfType<DataGridTextColumn>().Single(c=>c.SortMemberPath=="GeneralUnitText");
+        var detailSpecific=transferGrids[1].Columns.OfType<DataGridTextColumn>().Single(c=>c.SortMemberPath=="SpecificUnitText");
+        string UnitText(object row,string property)=>(string)(row.GetType().GetProperty(property)?.GetValue(row)??throw new InvalidOperationException("missing reference unit"));
+        var displayRows=transferGrids[0].ItemsSource.Cast<object>().ToArray();
+        var eventRows=transferGrids[1].ItemsSource.Cast<object>().ToArray();
+        if(summaryUnit.CanUserSort||detailGeneral.CanUserSort||detailSpecific.CanUserSort||
+           UnitText(displayRows[0],"PerQuantityUnitText")!="120"||UnitText(displayRows[1],"PerQuantityUnitText")!="120"||
+           UnitText(eventRows[0],"GeneralUnitText")!="120"||UnitText(eventRows[0],"SpecificUnitText")!="120")
+            throw new InvalidOperationException("internal account reference unit columns");
+
         ((StackPanel)content.Content).Children.OfType<TextBox>().Single().Text="synthetic-move";
         ClickLabel("A4まとめ表・明細／Excel");
         if(step!=5||title.Text!="A4縦の帳票プレビュー"||!((Button)actions.Children[0]).IsEnabled)
@@ -2201,6 +2298,7 @@ public sealed class MainWindow : Window
         rateInputs[1].Text="synthetic TTM evidence";fxConfirm.IsChecked=true;
         ClickLabel("確認済み内部移管を参考計算する");
         if(step!=5)throw new InvalidOperationException("internal TTM navigation");
+        CurrencyDetailSmoke.Transfer((StackPanel)content.Content,"USD");
         var fxResult=((StackPanel)content.Content).Children.OfType<DataGrid>().Last().ItemsSource.Cast<FxResolution>().Single();
         if(fxResult.Type!=FxType.TTM||fxResult.Rate!=150||fxResult.Yen!=1500||!fxResult.Source.Contains("synthetic TTM evidence"))
             throw new InvalidOperationException("internal TTM displayed calculation");
@@ -2395,6 +2493,7 @@ public sealed class MainWindow : Window
         extFields[9].Text=extValues[9];extConfirm.IsChecked=true;
         ClickLabel("確認済みデータで参考計算する");
         if(step!=5||title.Text!="外部入出庫を含む参考計算結果")throw new InvalidOperationException("external FX result navigation");
+        CurrencyDetailSmoke.Transfer((StackPanel)content.Content,"USD");
         var extRate=((StackPanel)content.Content).Children.OfType<DataGrid>().Last().ItemsSource.Cast<FxResolution>().Single();
         if(extRate.Rate!=149||extRate.Yen!=1490)throw new InvalidOperationException("external FX displayed result");
         ClickLabel("A4まとめ表・明細／Excel");

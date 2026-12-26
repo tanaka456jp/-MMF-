@@ -20,6 +20,8 @@ public static class AcceptancePresentation
         ["FX_EXACT_DAY_DIRECTION_AMOUNT"]="日付・為替区分・円換算額照合",
         ["FX_EXPLICIT_ZERO_OPENING_DRY_RUN"]="外貨・明示期首ゼロの仮計算",["FX_CATALOG_ZERO_DRY_RUN"]="外貨・銘柄一覧期首ゼロの限定仮計算",["FX_INDEPENDENT_AVERAGE_ROWS"]="外貨・別計算式による明細検算",
         ["FX_SQLITE_MEMORY_ROUND_TRIP"]="外貨・SQLiteメモリ内保存復元",
+        ["FX_REAL_VALUE_EXCEL_MEMORY"]="外貨・実額Excel帳票のメモリ内検証",
+        ["FX_REAL_SQLITE_SAVE"]="外貨・実ディスクへの顧客DB保存",
         ["ORIGINAL_IMPORT"]="原本の再取込",["SAVED_REPLAY"]="保存計算の復元・再計算",
         ["SOURCE_FACTS_MATCH"]="保存時と現在の原本内容一致",["REFERENCE_CALCULATION"]="参考取得費計算",
         ["PRODUCT_BASIS_REPLAY"]="商品別取得費規則の再計算",["REPORT_MODEL"]="帳票構造",
@@ -31,18 +33,41 @@ public static class AcceptancePresentation
     };
     public static string Japanese(AcceptanceResult result)
     {
-        var blocked=result.Steps.Any(x=>x.Status=="BLOCKED"||x.Status is not ("PASS" or "NOT_RUN"));
-        var lines=new List<string>{blocked?"要確認：不合格または確認が必要な項目があります。":
-            "実施した検証項目に不合格はありません。未実施・対象外の項目は別途確認してください。",
+        var blocked=result.Steps.Any(x=>!Labels.ContainsKey(x.Check)||x.Status is not ("PASS" or "NOT_RUN"));
+        var passed=result.Steps.Count(x=>Labels.ContainsKey(x.Check)&&x.Status=="PASS");
+        var notRun=result.Steps.Count(x=>Labels.ContainsKey(x.Check)&&x.Status=="NOT_RUN");
+        var summary=blocked?"要確認：不合格または未分類の項目があります。":
+            passed==0?"未実施：合否を判定できる検証結果がありません。":
+            "実施した検証項目に不合格はありません。未実施・対象外の項目は別途確認してください。";
+        var lines=new List<string>{summary,$"合格 {passed}件 ／ 要確認 {result.Steps.Count-passed-notRun}件 ／ 未実施・対象外 {notRun}件",
             "※ 検証結果は正式申告の承認ではありません。",""};
         foreach(var step in result.Steps)
         {
             // Unknown strings must not be echoed into a diagnostic presentation.
             var label=Labels.GetValueOrDefault(step.Check,"未分類の検証項目");
-            var status=step.Status switch{"PASS"=>"合格","BLOCKED"=>"要確認","NOT_RUN"=>"未実施・対象外",_=>"要確認"};
+            var status=!Labels.ContainsKey(step.Check)?"要確認":step.Status switch
+                {"PASS"=>"合格","NOT_RUN"=>"未実施・対象外",_=>"要確認"};
             lines.Add(status+"　"+label);
         }
         return string.Join(Environment.NewLine,lines);
+    }
+    // Manual screen fields allow correctly grouped decimal input, but must
+    // not silently round excessive precision or accept mismatched separators.
+    public static bool TryParseUiDecimal(string text,out decimal value,bool allowGrouping=true)
+    {
+        value=0;
+        var trimmed=text.Trim();
+        if(trimmed.Length>67)return false;
+        // The FX-rate field previously used AllowDecimalPoint only.
+        if(!allowGrouping&&(text!=trimmed||trimmed.StartsWith("+",StringComparison.Ordinal)||trimmed.StartsWith("-",StringComparison.Ordinal)))return false;
+        if(trimmed.Contains(','))
+        {
+            if(!allowGrouping||!System.Text.RegularExpressions.Regex.IsMatch(trimmed,
+                @"^[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?$"))return false;
+            trimmed=trimmed.Replace(",","",StringComparison.Ordinal);
+        }
+        try{value=ParseExact(trimmed);return true;}
+        catch(InvalidDataException){return false;}
     }
     // Decimal.TryParse alone may round a value with too many significant digits.
     // Canonicalize only redundant zeroes and require exact decimal representation.

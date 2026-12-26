@@ -1,0 +1,1 @@
+fixed source comparison: six unchanged validation/confirmation/selection intervals; same captions, bounds policy and five display strings by name; no CLR execution

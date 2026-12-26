@@ -1,0 +1,36 @@
+{
+  "scheduled_for": "2026-12-19T10:09:27Z",
+  "actual_work_started_utc": "2026-12-19T10:09:32.468Z",
+  "prepublish_verified_through_utc": "2026-12-19T10:10:01.935Z",
+  "source_parent": "2eae64c43cf76d459bda85b802b49cda853e1b5a",
+  "official_candidate": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8",
+  "outcome": "REVIEW_ONLY",
+  "completed_stages": 3,
+  "stages": [
+    "Pinned existing Linux C# executable diagnostic against official current PR head, job, and test-step conclusions",
+    "Checked job log and scoped artifact metadata; separated disk/cleanup synthetic result and VBA static contract success from native Excel",
+    "Confirmed exact registered Excel job is still queued; recorded distinct existing result with no new execution"
+  ],
+  "linux_this_slot": "NOT_RUN",
+  "windows_this_slot": "NOT_RUN",
+  "csharp_this_slot": "NOT_RUN",
+  "tax": "NOT_VERIFIED",
+  "product": "HOLD",
+  "observed_linux_job": 155025434240,
+  "observed_linux_artifact": {
+    "id": 17211052350,
+    "name": "mmf-offline-audit-linux-x64",
+    "expired": false,
+    "expires_at": "2026-12-25T09:06:28Z",
+    "size": 41683404
+  },
+  "observed_native_job": {
+    "id": 155025966903,
+    "state": "queued"
+  },
+  "actions_dispatched": 0,
+  "work_codex_delegation_count": 0,
+  "subagents_used": 0,
+  "shared_usage_attribution": "UNCONFIRMED",
+  "early_stop_reason": "Verified a distinct existing proof but found no separate current mismatch or authorized native path; do not repeat the prior Linux fixture run."
+}

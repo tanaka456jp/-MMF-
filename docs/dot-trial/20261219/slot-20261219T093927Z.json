@@ -1,0 +1,31 @@
+{
+  "scheduled_for": "2026-12-19T09:39:27Z",
+  "source_parent": "dc44dd80155009f7d2f54e1b95010b3b3cf98372",
+  "actual_work_started_utc": "2026-12-19T09:38:25.229Z",
+  "prepublish_verified_through_utc": "2026-12-19T09:39:30.226Z",
+  "outcome": "COMPLETED",
+  "completed_stages": 3,
+  "stages": [
+    "Reproduced that an interrupted copy writes an incomplete XLSX at the final name on Linux synthetic data",
+    "Write and validate a same-volume staged workbook before an atomic no-overwrite link; fail closed when unsupported",
+    "Linux synthetic end-to-end generation/readback, writer failure, destination race and unavailable atomic link controls verified"
+  ],
+  "linux_regression_passed": 48,
+  "baseline_regressions": 1,
+  "linux_suite_seconds": 11.18,
+  "windows_this_slot": "NOT_RUN",
+  "filesystem_compatibility": "Native Windows and network destinations unverified. Unsupported link leaves no named delivery; not a Windows or crash-durability claim.",
+  "csharp_this_slot": "NOT_RUN",
+  "tax": "NOT_VERIFIED",
+  "product": "HOLD",
+  "observed_prior_excel_job": {
+    "id": 155025966903,
+    "state": "queued"
+  },
+  "actions_dispatched": 0,
+  "work_codex_delegation_count": 0,
+  "subagents_used": 0,
+  "shared_usage_attribution": "UNCONFIRMED",
+  "early_stop_reason": "Synthetic consistency and destination collision verified. Native approved rerun path absent and prior trusted exact Excel job queued.",
+  "next": "Before considering a production change, verify publication from the intended Windows volume and classify unsupported shares; retain Windows and tax HOLD."
+}
