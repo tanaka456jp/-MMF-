@@ -21,6 +21,12 @@ def inspect_amount(cell, yen, foreign):
         a,b = runs
         if a.text != "(" + foreign + ")\n" or b.text != yen:
             errors.append("Incorrect run boundaries")
-        if not a.font.sz or not b.font.sz or a.font.sz >= b.font.sz:
-            errors.append("Foreign must be smaller")
+        if a.font.sz != 8 or b.font.sz != 11:
+            errors.append("Expected 8pt foreign and 11pt yen")
+        if bool(a.font.b) or not bool(b.font.b):
+            errors.append("Expected normal foreign and bold yen")
+    else:
+        primary = runs[0]
+        if primary.text != yen or primary.font.sz != 11 or not bool(primary.font.b):
+            errors.append("Expected exact bold 11pt yen")
     return errors

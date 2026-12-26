@@ -1,4 +1,3 @@
-using ClosedXML.Excel;
 namespace Mmf.Core;
 
 // Public quotations + entirely synthetic transactions, never a customer ledger.
@@ -68,25 +67,10 @@ public static class PublicFxIntegration
         try{_=VbaBasis.Run(specific,new Opening(0,0,0),specificRule,[table.Resolve(missing)]);return false;}
         catch(InvalidDataException){}
         if(!WorkStore.VerifyMemoryRoundTrip(snapshot))return false;
-        bool Workbook(ReportBook book)
-        {
-            using var stream=new MemoryStream();
-            ReferenceReports.WriteExcel(book,stream);stream.Position=0;
-            using var wb=new XLWorkbook(stream);
-            if(wb.Worksheets.Count!=book.Pages.Count)return false;
-            for(int i=0;i<book.Pages.Count;i++)
-            {
-                var page=book.Pages[i];var sheet=wb.Worksheet(i+1);
-                if(sheet.PageSetup.PaperSize!=XLPaperSize.A4Paper||sheet.PageSetup.PageOrientation!=XLPageOrientation.Portrait)return false;
-                for(int row=0;row<page.Rows.Length;row++)
-                    for(int col=0;col<page.Headers.Length;col++)
-                        if(sheet.Cell(row+6,col+1).HasFormula||sheet.Cell(row+6,col+1).GetString()!=page.Rows[row][col])return false;
-            }
-            return true;
-        }
-        return Workbook(ReferenceReports.Build(snapshot.CustomerCode,snapshot.Start,snapshot.End,snapshot.Result))&&
-            snapshot.BasisComparisons.All(b=>Workbook(ReferenceReports.BuildComparison(snapshot.CustomerCode,snapshot.Start,snapshot.End,
+        // Reuse the guarded XLSX representation check, not the independent numeric oracle above.
+        return OfflineAudit.CheckExcel(ReferenceReports.Build(snapshot.CustomerCode,snapshot.Start,snapshot.End,snapshot.Result))&&
+            snapshot.BasisComparisons.All(b=>OfflineAudit.CheckExcel(ReferenceReports.BuildComparison(snapshot.CustomerCode,snapshot.Start,snapshot.End,
                 snapshot.Result.Accounts.Single(a=>a.Key==b.Key),b.Result())))&&
-            Workbook(ReferenceReports.BuildGeneralUnits(snapshot));
+            OfflineAudit.CheckExcel(ReferenceReports.BuildGeneralUnits(snapshot));
     }
 }

@@ -41,7 +41,34 @@ public static class OfflineAudit
                 if(ws.Cell(5,c+1).HasFormula||ws.Cell(5,c+1).GetString()!=page.Headers[c])return false;
             for(int row=0;row<page.Rows.Length;row++)
                 for(int c=0;c<page.Headers.Length;c++)
-                    if(ws.Cell(row+6,c+1).HasFormula||ws.Cell(row+6,c+1).GetString()!=page.Rows[row][c])return false;
+                {
+                    var cell=ws.Cell(row+6,c+1);
+                    if(cell.HasFormula)return false;
+                    var expected=page.Rows[row][c];
+                    if(page.Amounts is { } amounts && amounts.TryGetValue((row,c),out var amount))
+                    {
+                        // ClosedXML 0.105.1 materializes each rich run using the host newline.
+                        // Only the layout-owned separator changes; all ordinary strings remain exact.
+                        if(!cell.HasRichText || expected!=amount.Text)return false;
+                        var runs=cell.GetRichText().ToArray();
+                        var alignment=cell.Style.Alignment;
+                        if(!alignment.WrapText || alignment.ShrinkToFit ||
+                           alignment.Horizontal!=ClosedXML.Excel.XLAlignmentHorizontalValues.Right ||
+                           alignment.Vertical!=ClosedXML.Excel.XLAlignmentVerticalValues.Center ||
+                           runs.Length!=(amount.Foreign.HasValue?2:1))return false;
+                        if(amount.Foreign.HasValue)
+                        {
+                            var upper=runs[0];
+                            if(upper.Text!=amount.Secondary+Environment.NewLine ||
+                               upper.FontSize!=8 || upper.Bold)return false;
+                        }
+                        var lower=runs[^1];
+                        if(lower.Text!=amount.Primary || lower.FontSize!=11 || !lower.Bold)return false;
+                        expected=amount.Foreign.HasValue
+                            ? amount.Secondary+Environment.NewLine+amount.Primary : amount.Primary;
+                    }
+                    if(cell.GetString()!=expected)return false;
+                }
         }
         return true;
     }

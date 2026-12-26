@@ -1864,6 +1864,7 @@ try
         var stopped=OfflineFxAudit.RunPublic(e2ePath,client,cancellationToken:preCancelled.Token);
         Check(handler.Requests.Count==countBefore&&stopped.Steps.Any(x=>x.Check=="FX_DOWNLOAD_COMPLETED"&&x.Status=="BLOCKED"),"public FX pre-cancel makes no request");
     }
+    InlineAmountRoundTripRegression.Run();
     var fxAuditGood=OfflineFxAudit.Run(e2ePath,e2eDir);
     Check(fxAuditGood.Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXACT_DAY_DIRECTION_AMOUNT"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXPLICIT_ZERO_OPENING_DRY_RUN"&&x.Status=="PASS"),"offline FX exact day direction and zero-opening calculation");
     Check(fxAuditGood.Steps.Any(s=>s.Check=="FX_INDEPENDENT_AVERAGE_ROWS"&&s.Status=="PASS"),"offline FX alternate calculation checked");
@@ -2100,8 +2101,15 @@ try
     using(var wb=new XLWorkbook(xlsxE2e))
     {
         Check(wb.Worksheets.Count==5&&wb.Worksheets.All(w=>w.PageSetup.PageOrientation==XLPageOrientation.Portrait&&w.PageSetup.PaperSize==XLPaperSize.A4Paper),"E2E A4 workbook pages");
-        Check(wb.Worksheet("P001").Cell("B10").GetString()=="150"&&wb.Worksheet("P001").Cell("C12").GetString()=="150","E2E general specific unit cost cells");
-        Check(wb.Worksheet("P002").Cell("D7").GetString().Contains("原本行 8")&&wb.Worksheet("P002").Cell("B7").GetString().Contains("指定レート"),"E2E exported source and override");
+        var e2eSummary=wb.Worksheet("P001");
+        Check(e2eSummary.Cell("A10").GetString()=="1数量単位あたり参考単価（円）"&&
+            e2eSummary.Cell("B10").GetString()=="150"&&e2eSummary.Cell("C10").GetString()=="150"&&
+            !e2eSummary.Cell("B10").HasFormula&&!e2eSummary.Cell("C10").HasFormula,"E2E general specific unit cost cells");
+        var e2eDetail=wb.Worksheet("P002");
+        Check(e2eDetail.Cell("D5").GetString()=="残高数量・単価・損益・為替・出典"&&
+            e2eDetail.Cell("D7").GetString().Split('\n').Contains("原本行 8")&&
+            e2eDetail.Cell("D7").GetString().Split('\n').Contains("指定レート")&&
+            !e2eDetail.Cell("D7").HasFormula,"E2E exported source and override");
     }
     Check(LocalAcceptance.Inspect(e2ePath).Steps.Any(x=>x.Check=="QUANTITY_CHECK"&&x.Status=="PASS")&&LocalAcceptance.VerifySaved(storeE2e,savedE2e.Id,"synthetic-e2e",false).Steps.Any(x=>x.Check=="PRODUCT_BASIS_REPLAY"&&x.Status=="PASS"),"E2E privacy diagnostic");
     var originalAudit=LocalAcceptance.VerifyOriginal(storeE2e,savedE2e.Id,"synthetic-e2e",false,e2ePath);
