@@ -24,26 +24,29 @@ public static class OfflineAudit
     }
     // Validate a private real-value report and persisted snapshot representation
     // entirely in memory. This is not a test of the on-disk SQLite database or PDF.
-    internal static bool CheckExcel(ReportBook book)
+    internal static bool CheckExcel(ReportBook book) => CheckExcel(book,out _);
+    // Diagnostic codes deliberately omit customer identifiers, amounts and paths.
+    internal static bool CheckExcel(ReportBook book,out string diagnostic)
     {
+        diagnostic="EXPORT_OR_REOPEN";
         using var stream=new MemoryStream();
         ReferenceReports.WriteExcel(book,stream);
         stream.Position=0;
         using var wb=new ClosedXML.Excel.XLWorkbook(stream);
-        if(wb.Worksheets.Count!=book.Pages.Count)return false;
+        if(wb.Worksheets.Count!=book.Pages.Count){diagnostic="PAGE_COUNT";return false;}
         for(int i=0;i<book.Pages.Count;i++)
         {
             var page=book.Pages[i];var ws=wb.Worksheet(i+1);
             if(ws.PageSetup.PaperSize!=ClosedXML.Excel.XLPaperSize.A4Paper||
                 ws.PageSetup.PageOrientation!=ClosedXML.Excel.XLPageOrientation.Portrait||
-                ws.Cell(1,1).GetString()!=ReportBook.Warning+" | "+page.Heading)return false;
+                ws.Cell(1,1).GetString()!=ReportBook.Warning+" | "+page.Heading){diagnostic="PAGE_SETUP_OR_WARNING";return false;}
             for(int c=0;c<page.Headers.Length;c++)
-                if(ws.Cell(5,c+1).HasFormula||ws.Cell(5,c+1).GetString()!=page.Headers[c])return false;
+                if(ws.Cell(5,c+1).HasFormula||ws.Cell(5,c+1).GetString()!=page.Headers[c]){diagnostic="HEADER";return false;}
             for(int row=0;row<page.Rows.Length;row++)
                 for(int c=0;c<page.Headers.Length;c++)
-                    if(ws.Cell(row+6,c+1).HasFormula||ws.Cell(row+6,c+1).GetString()!=page.Rows[row][c])return false;
+                    if(ws.Cell(row+6,c+1).HasFormula||ws.Cell(row+6,c+1).GetString()!=page.Rows[row][c]){diagnostic="DATA_CELL";return false;}
         }
-        return true;
+        diagnostic="PASS";return true;
     }
     // Explicitly opt-in only. The caller must select a private, nonsynchronised local folder.
     // Never use the production database. A fresh directory is removed on normal completion.
