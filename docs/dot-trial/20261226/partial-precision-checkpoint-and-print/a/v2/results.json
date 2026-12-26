@@ -1,0 +1,83 @@
+{
+  "scope": "synthetic bounded integer/decimal model; native not run",
+  "counts": {
+    "all": 73160,
+    "hold": 12677,
+    "old_invalid": 13177,
+    "exact_recovered_different": 2670,
+    "full_unchanged": 2360,
+    "old_negative": 765,
+    "partial_unchanged": 55453
+  },
+  "witnesses": [
+    {
+      "basis_ticks": 6,
+      "sold_100": 9,
+      "held_100": 10,
+      "old_debit": 10,
+      "new_pair": null,
+      "exact_quota": "27/5"
+    },
+    {
+      "basis_ticks": 6,
+      "sold_100": 1,
+      "held_100": 2,
+      "old_debit": 0,
+      "new_pair": [
+        3,
+        3
+      ],
+      "exact_quota": "3"
+    },
+    {
+      "basis_ticks": 26,
+      "sold_100": 2,
+      "held_100": 4,
+      "old_debit": 25,
+      "new_pair": [
+        13,
+        13
+      ],
+      "exact_quota": "13"
+    },
+    {
+      "basis_ticks": 1,
+      "sold_100": 55,
+      "held_100": 60,
+      "old_debit": 2,
+      "new_pair": null,
+      "exact_quota": "11/12"
+    },
+    {
+      "basis_ticks": 6,
+      "sold_100": 10,
+      "held_100": 10,
+      "old_debit": 6,
+      "new_pair": [
+        6,
+        0
+      ],
+      "exact_quota": "6"
+    }
+  ],
+  "normal_repeated_sale": {
+    "first": [
+      "3333333333333333333333333333/10000000000000000000000000000",
+      "6666666666666666666666666667/10000000000000000000000000000"
+    ],
+    "second": [
+      "166666666666666666666666667/5000000000000000000000000000",
+      "6333333333333333333333333333/10000000000000000000000000000"
+    ],
+    "exact": "6666666666666666666666666667/200000000000000000000000000000"
+  },
+  "wider_coefficient_model": {
+    "assessed_model": 2691,
+    "unchanged": 2415,
+    "guard_hold": 258,
+    "exact_recovered": 18,
+    "positive_legacy_conservation_unresolved": 567,
+    "overflow_model": 9
+  },
+  "candidate_blob": "50e33af2b99bba8d7c70c1a05e5957e9258101be"
+}

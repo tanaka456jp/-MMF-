@@ -1,0 +1,62 @@
+--- a/desktop/Mmf.Core/Ledger.cs
++++ b/desktop/Mmf.Core/Ledger.cs
+@@ -18,6 +18,44 @@
+ }
+ public static class Calculator
+ {
++    // Only the ordinary reference sale uses this; carry no new fiscal-rounding policy.
++    private static readonly System.Numerics.BigInteger TickUnit=System.Numerics.BigInteger.Pow(10,28);
++    private static System.Numerics.BigInteger Ticks(decimal v)
++    {
++        var w=decimal.GetBits(v);
++        var n=((System.Numerics.BigInteger)(uint)w[2]<<64)|((System.Numerics.BigInteger)(uint)w[1]<<32)|(uint)w[0];
++        return (v<0?-n:n)*System.Numerics.BigInteger.Pow(10,28-((w[3]>>16)&255));
++    }
++    private static bool TryExactPositive(System.Numerics.BigInteger n,out decimal exact)
++    {
++        int scale=28;
++        while(scale>0 && n%10==0){n/=10;--scale;}
++        if(n<=0 || n>>96!=0){exact=0m;return false;}
++        var mask=(System.Numerics.BigInteger)uint.MaxValue;
++        exact=new decimal(unchecked((int)(uint)(n&mask)),unchecked((int)(uint)((n>>32)&mask)),
++            unchecked((int)(uint)((n>>64)&mask)),false,(byte)scale);
++        return true;
++    }
++    private static (decimal Debit,decimal Remaining) SplitReferenceBasis(decimal basis,decimal sold,decimal held)
++    {
++        if(sold==held)return (basis,0m); // preserve full liquidation
++        var weighted=basis*sold; // keep previous overflow behavior; no unsupported range expansion
++        var allocated=weighted/held;var remaining=basis-allocated;
++        var b=Ticks(basis);var product=b*Ticks(sold);
++        if(Ticks(weighted)*TickUnit!=product)
++        {
++            // Recover exact, jointly representable splits without defining a new rounding policy.
++            var debit=System.Numerics.BigInteger.DivRem(product,Ticks(held),out var rest);
++            if(rest.IsZero && TryExactPositive(debit,out var exactDebit) &&
++                TryExactPositive(b-debit,out var exactRemaining))
++                return (exactDebit,exactRemaining);
++            // A nonrepresentable rational must keep the established positive reference result,
++            // not introduce a new HOLD or a new fiscal rounding rule.
++        }
++        if(allocated<=0 || remaining<=0)
++            throw new InvalidDataException("部分売却の取得費残高または配賦額を正確に保持できません。");
++        return (allocated,remaining);
++    }
+     // Unrounded moving-average reference only; not a tax rounding policy.
+     public static IReadOnlyList<Balance> Calculate(Opening opening, IEnumerable<Trade> trades)
+     {
+@@ -41,10 +79,10 @@
+             if (t.Kind == Kind.Sell)
+             {
+                 if (t.Quantity > q) throw new InvalidDataException("売付数量が保有残高を超えています。");
+-                var foreignCost = t.Quantity == q ? f : f * t.Quantity / q;
+-                cost = t.Quantity == q ? y : y * t.Quantity / q;
+-                gain = yen - cost.Value;
+-                q -= t.Quantity; f -= foreignCost; y -= cost.Value;
++                var foreign=SplitReferenceBasis(f,t.Quantity,q);
++                var local=SplitReferenceBasis(y,t.Quantity,q);
++                cost=local.Debit;gain=yen-cost.Value;
++                q-=t.Quantity;f=foreign.Remaining;y=local.Remaining;
+             }
+             else { q += t.Quantity; f += t.ForeignAmount; y += yen; }
+             rows.Add(new(t,q,f,y,cost,gain));

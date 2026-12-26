@@ -1,0 +1,18 @@
+{
+  "parent_bc_tree": "68ff419919fe7dc8e488b2383e0559ebb894d278",
+  "candidate_tree": "862c44c0a06c73967b2fee14459078cd05cd0345",
+  "paths": [
+    [
+      "desktop/Mmf.Core/Ledger.cs",
+      "8659be8e73ea2197b94ec32e79cc089bb2764d55",
+      "50e33af2b99bba8d7c70c1a05e5957e9258101be"
+    ],
+    [
+      "desktop/Mmf.Tests/Program.cs",
+      "09f8fd448dc929db875aced46145b1ebe5e31cf8",
+      "0e9f71ccc3f3837a59210c6909f06d24809a2c59"
+    ]
+  ],
+  "native": "NOT_RUN",
+  "review_only": true
+}

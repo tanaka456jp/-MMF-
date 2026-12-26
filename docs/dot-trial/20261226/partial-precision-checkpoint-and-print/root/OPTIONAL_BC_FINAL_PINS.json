@@ -1,0 +1,47 @@
+{
+  "official_base": "4ea8022",
+  "candidate_tree": "68ff419919fe7dc8e488b2383e0559ebb894d278",
+  "paths": [
+    [
+      "desktop/Mmf.Core/NativeLedger.cs",
+      "9ff7722e7e080fff9259cc63faf05af895254554",
+      "9025d4e79612218dac479a7e5bdc84dbd8d44c1f"
+    ],
+    [
+      "desktop/Mmf.Core/OfflineAudit.cs",
+      "365ae81f6f6a68e56b53edca2a3cdc132e0ef5d0",
+      "0a501893d444151c24ebb2322d13bd7c7ad67c5c"
+    ],
+    [
+      "desktop/Mmf.Core/PublicFxIntegration.cs",
+      "6c1d41a5de56475b1a3357953956b8a2e90dbf3c",
+      "cfd253b85ed2da756e92c8f818ec077084c17122"
+    ],
+    [
+      "desktop/Mmf.Tests/InlineAmountRoundTripRegression.cs",
+      null,
+      "73296b1b92d628367947a8c60c9c5fa5850725fa"
+    ],
+    [
+      "desktop/Mmf.Tests/PrintFixture.cs",
+      "bbae14b04c635cf2c36238208ae288bed38c1c50",
+      "9b8e8db0f3ab7d0b4731d766989dc944ded88d28"
+    ],
+    [
+      "desktop/Mmf.Tests/Program.cs",
+      "f4c3886247bc6e10f7fcaecd93d8b9caf4aa86dc",
+      "09f8fd448dc929db875aced46145b1ebe5e31cf8"
+    ],
+    [
+      "desktop/parity/review_stacked_amount.py",
+      "36702b0569c1831dcb72f2ded9b5be92f8e553f9",
+      "fd2b4a58bb8a048eaf681ae6af010a50e6d68b56"
+    ],
+    [
+      "desktop/parity/test_review_stacked_amount_exact.py",
+      null,
+      "8214a8ec6e926e1e667ac60cd8b4b5630f91e086"
+    ]
+  ],
+  "native": "NOT_RUN"
+}

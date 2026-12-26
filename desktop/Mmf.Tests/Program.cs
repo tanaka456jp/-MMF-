@@ -222,6 +222,25 @@ try
     Check(p.Issues.Count==0 && p.Native?.Securities.Count==2 && p.Native.Rows.Count==2 && p.Native.Holdings.Count==4 && p.Trades.Count==0,"native catalog including zero trades and no tax inference");
     Check(p.Native!.Rows[1].TradeDate==null && p.Native.Rows[1].SettlementDate==new DateOnly(2025,1,9) && p.Native.Rows[1].Account=="NISA" && p.Native.Rows[0].Currency=="JPY","native preserves dates and account");
     Check(p.Native!.CheckComplete && p.Native.Checks.Count==2 && p.Native.Checks.All(x=>x.Matches),"native independent settlement reconciliation");
+    // A source header date is evidence, not merely a column-name suffix.
+    var nativeIndexOpeningHeader=index.Cell(3,5);var nativeIndexClosingHeader=index.Cell(3,6);var nativeIndexOpeningOriginal=nativeIndexOpeningHeader.Value;var nativeIndexClosingOriginal=nativeIndexClosingHeader.Value;
+    try
+    {
+        foreach(var (headerOpeningText,headerClosingText,headerDatesValid) in new[]{
+            ("2025/1/1","2025/12/31",true),("2025-01-01","2025-12-31",true),
+            ("2025/01/01","2025/12/31",true),("2024/1/1","2025/12/31",false),
+            ("2025/1/1","2026/12/31",false),("2025/12/31","2025/1/1",false),
+            ("","2025/12/31",false),("2025/2/29","2025/12/31",false),
+            ("2025/1/1","未確定",false),("2025/1/1","2025/12/31 00:00",false)})
+        {
+            nativeIndexOpeningHeader.Value="期首数量（"+headerOpeningText+"）";nativeIndexClosingHeader.Value="期末数量（"+headerClosingText+"）";
+            var headerDateReview=NativeLedger.Read(book);
+            Check(headerDateReview.Native is { } headerNativePreview&&headerNativePreview.CheckComplete==headerDatesValid&&headerNativePreview.Checks.Count==2&&
+                  headerNativePreview.Checks.All(headerDateCheck=>headerDateCheck.Matches)&&headerNativePreview.CheckIssues.Any(headerDateIssue=>headerDateIssue.Contains("基準日を残高明細"))==!headerDatesValid,
+                  "native index checkpoint dates: "+headerOpeningText+" / "+headerClosingText);
+        }
+    }
+    finally{nativeIndexOpeningHeader.Value=nativeIndexOpeningOriginal;nativeIndexClosingHeader.Value=nativeIndexClosingOriginal;}
     // A typed DateTime and an unformatted Excel serial describe the same
     // source day. Reject explicit time on all four date-only paths, including
     // when the xlsx cell formatting hides the time, without changing the sheet.

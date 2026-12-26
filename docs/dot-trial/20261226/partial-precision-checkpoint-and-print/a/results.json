@@ -1,0 +1,63 @@
+{
+  "scope": "synthetic tiny input grid; not native .NET",
+  "counts": {
+    "all": 73160,
+    "hold": 65170,
+    "exact_recovered_different": 2670,
+    "full_unchanged": 2360,
+    "old_negative_retained": 765,
+    "partial_unchanged": 2960
+  },
+  "witnesses": [
+    {
+      "basis_ticks": 6,
+      "sold_100": 9,
+      "held_100": 10,
+      "old_debit": 10,
+      "new_pair": null,
+      "exact_quota": "27/5"
+    },
+    {
+      "basis_ticks": 6,
+      "sold_100": 1,
+      "held_100": 2,
+      "old_debit": 0,
+      "new_pair": [
+        3,
+        3
+      ],
+      "exact_quota": "3"
+    },
+    {
+      "basis_ticks": 26,
+      "sold_100": 2,
+      "held_100": 4,
+      "old_debit": 25,
+      "new_pair": [
+        13,
+        13
+      ],
+      "exact_quota": "13"
+    },
+    {
+      "basis_ticks": 1,
+      "sold_100": 55,
+      "held_100": 60,
+      "old_debit": 2,
+      "new_pair": null,
+      "exact_quota": "11/12"
+    },
+    {
+      "basis_ticks": 6,
+      "sold_100": 10,
+      "held_100": 10,
+      "old_debit": 6,
+      "new_pair": [
+        6,
+        0
+      ],
+      "exact_quota": "6"
+    }
+  ],
+  "candidate_blob": "8d6c48730a65b13ecaa6ad5b014e261721bef92e"
+}

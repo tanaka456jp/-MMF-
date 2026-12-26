@@ -1,0 +1,49 @@
+{
+  "v3_to_bc": {
+    "inserted_lines": 19,
+    "new_identifiers": [
+      "headerClosingText",
+      "headerDateCheck",
+      "headerDateIssue",
+      "headerDateReview",
+      "headerDatesValid",
+      "headerNativePreview",
+      "headerOpeningText",
+      "nativeIndexClosingHeader",
+      "nativeIndexClosingOriginal",
+      "nativeIndexOpeningHeader",
+      "nativeIndexOpeningOriginal"
+    ]
+  },
+  "bc_to_a": {
+    "inserted_lines": 29,
+    "new_identifiers": [
+      "BasisPrecisionSyntheticSale",
+      "RequireBasisPrecisionHold",
+      "basisPrecisionAccount",
+      "basisPrecisionCaseAccount",
+      "basisPrecisionExactPair",
+      "basisPrecisionFirstTrade",
+      "basisPrecisionFullSale",
+      "basisPrecisionMixedPair",
+      "basisPrecisionNormalRows",
+      "basisPrecisionOldFirst",
+      "basisPrecisionOldRemaining",
+      "basisPrecisionOldSecond",
+      "basisPrecisionOpening",
+      "basisPrecisionSecondTrade",
+      "basisPrecisionSold",
+      "basisPrecisionTick",
+      "basisPrecisionTrade"
+    ]
+  },
+  "bc_tree": "68ff419919fe7dc8e488b2383e0559ebb894d278",
+  "a_optional_tree": "862c44c0a06c73967b2fee14459078cd05cd0345",
+  "reconstructed_cold_paths": [
+    8,
+    2
+  ],
+  "dedicated_program": "8d1ea946fb7bb4b4918dca238ca4b6bd1924886a",
+  "bc_program": "09f8fd448dc929db875aced46145b1ebe5e31cf8",
+  "a_program": "0e9f71ccc3f3837a59210c6909f06d24809a2c59"
+}
