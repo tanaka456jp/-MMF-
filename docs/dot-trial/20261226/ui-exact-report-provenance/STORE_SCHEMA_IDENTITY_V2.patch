@@ -1,0 +1,175 @@
+--- a/desktop/Mmf.Core/WorkStore.cs
++++ b/desktop/Mmf.Core/WorkStore.cs
+@@ -103,6 +103,48 @@
+     {
+         if(reader.IsDBNull(ordinal))throw new InvalidDataException("保存履歴の取引件数が正しい非負整数ではありません。原本は変更していません。");
+         return reader.GetInt32(ordinal);
++    }
++    // Exact v1 core DDL emitted by this application. A shared user_version is not an ownership marker.
++    const string WorkV1TableSql="CREATE TABLE work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL)";
++    const string ExternalV1TableSql="CREATE TABLE external_work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, security TEXT NOT NULL, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL)";
++    const string InternalV1TableSql="CREATE TABLE internal_work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL)";
++    const string AnnualV1TableSql="CREATE TABLE special_annual(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, end_day TEXT NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL)";
++    // Complete whitelist of the actual v1 application-created objects. This is
++    // a schema-compatibility gate, not authentication of file ownership. Optional
++    // legacy additive groups are allowed only when all objects of that group match.
++    static void VerifyWorkV1Schema(SqliteConnection db,SqliteTransaction tx)
++    {
++        var expected=new Dictionary<string,(string Type,string Table,string? Sql)>(StringComparer.Ordinal);
++        var groups=new List<string[]>();
++        void AddOrdinary(string name,string ddl)
++        {
++            expected.Add(name,("table",name,ddl));
++            string idx=name+"_customer", auto="sqlite_autoindex_"+name+"_1";
++            expected.Add(idx,("index",name,"CREATE INDEX "+idx+" ON "+name+"(customer,saved_at)"));
++            expected.Add(auto,("index",name,null));
++            groups.Add([name,idx,auto]);
++        }
++        AddOrdinary("work",WorkV1TableSql);
++        AddOrdinary("external_work",ExternalV1TableSql);
++        AddOrdinary("internal_work",InternalV1TableSql);
++        AddOrdinary("special_annual",AnnualV1TableSql);
++        expected.Add(FxHead,("table",FxHead,FxHeadSql));
++        expected.Add(FxLog,("table",FxLog,FxLogSql));
++        expected.Add("sqlite_autoindex_fx_review_log_v1_1",("index",FxLog,null));
++        groups.Add([FxHead,FxLog,"sqlite_autoindex_fx_review_log_v1_1"]);
++        using var c=db.CreateCommand();c.Transaction=tx;
++        c.CommandText="SELECT type,name,tbl_name,sql FROM sqlite_schema";
++        using var reader=c.ExecuteReader();
++        var seen=new HashSet<string>(StringComparer.Ordinal);
++        while(reader.Read())
++        {
++            string name=reader.GetString(1);
++            if(!seen.Add(name)||!expected.TryGetValue(name,out var wanted)||
++                wanted!=(reader.GetString(0),reader.GetString(2),reader.IsDBNull(3)?null:reader.GetString(3)))
++                throw new InvalidDataException("既存の作業DBのスキーマが未対応です。原本は変更していません。");
++        }
++        if(!seen.Contains("work")||groups.Any(g=>g.Any(seen.Contains)&&!g.All(seen.Contains)))
++            throw new InvalidDataException("既存の作業DBの構成が不完全です。原本は変更していません。");
+     }
+     const int MaxPayload=40_000_000;
+     readonly string path;
+@@ -150,16 +192,22 @@
+             }
+             using var transaction=connection.BeginTransaction();
+             using var cmd=connection.CreateCommand();cmd.Transaction=transaction;
++            cmd.CommandText="PRAGMA application_id";
++            if(Convert.ToInt64(cmd.ExecuteScalar(),CultureInfo.InvariantCulture)!=0)
++                throw new InvalidDataException("別アプリケーションのDBを変更しません。");
+             cmd.CommandText="PRAGMA user_version";
+             var version=Convert.ToInt32(cmd.ExecuteScalar(),CultureInfo.InvariantCulture);
+             if(version==0)
+             {
+-                cmd.CommandText="SELECT count(*) FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'";
++                cmd.CommandText="SELECT EXISTS(SELECT 1 FROM sqlite_schema)";
+                 if(Convert.ToInt64(cmd.ExecuteScalar(),CultureInfo.InvariantCulture)!=0)throw new InvalidDataException("既存の未知のデータベースを変更しません。");
+-                cmd.CommandText="CREATE TABLE work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL); CREATE INDEX work_customer ON work(customer,saved_at); PRAGMA user_version=1;";
++                cmd.CommandText=WorkV1TableSql+"; CREATE INDEX work_customer ON work(customer,saved_at); PRAGMA user_version=1;";
+                 cmd.ExecuteNonQuery();
+             }
+             else if(version!=1)throw new InvalidDataException("未対応の保存データベース規格です。");
++            // Validate all present objects before any additive migration in the
++            // same transaction. Core-only legacy v1 remains migratable.
++            VerifyWorkV1Schema(connection,transaction);
+             cmd.CommandText="CREATE TABLE IF NOT EXISTS external_work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, security TEXT NOT NULL, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL); CREATE INDEX IF NOT EXISTS external_work_customer ON external_work(customer,saved_at);";
+             cmd.ExecuteNonQuery();
+             cmd.CommandText="CREATE TABLE IF NOT EXISTS internal_work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL); CREATE INDEX IF NOT EXISTS internal_work_customer ON internal_work(customer,saved_at);";
+--- a/desktop/Mmf.Tests/Program.cs
++++ b/desktop/Mmf.Tests/Program.cs
+@@ -18,6 +18,7 @@
+     return;
+ }
+ 
++WorkStoreSchemaIdentityFixture.Run();
+ Check(ReferenceReports.N(1234567.123456789m)=="1,234,567.123456789","report grouping retains decimal precision");
+ Check(ReferenceReports.N(-12345.67m)=="-12,345.67","report grouping retains negative sign");
+ Check(ReferenceReports.N(0m)=="0"&&ReferenceReports.N(null)=="—"&&ReferenceReports.N(0.0000000000000000000000000001m)=="0.0000000000000000000000000001","report grouping retains zero null and tiny values");
+diff --git a/desktop/Mmf.Tests/WorkStoreSchemaIdentityFixture.cs b/desktop/Mmf.Tests/WorkStoreSchemaIdentityFixture.cs
+new file mode 100644
+--- /dev/null
++++ b/desktop/Mmf.Tests/WorkStoreSchemaIdentityFixture.cs
+@@ -0,0 +1,84 @@
++using Microsoft.Data.Sqlite;
++using Mmf.Core;
++
++static class WorkStoreSchemaIdentityFixture
++{
++    static void Exec(string p,string sql)
++    {
++        using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=p,Pooling=false}.ToString());
++        db.Open();using var c=db.CreateCommand();c.CommandText=sql;c.ExecuteNonQuery();
++    }
++    public static void Run()
++    {
++        var dir=Directory.CreateTempSubdirectory("mmf-schema-owner-");
++        try
++        {
++            int n=0;
++            foreach(var sql in new[]{
++                "CREATE TABLE sqliteArchive(v TEXT); INSERT INTO sqliteArchive VALUES('synthetic');",
++                "CREATE TABLE note(v TEXT); INSERT INTO note VALUES('synthetic'); PRAGMA user_version=1;",
++                "CREATE TABLE work(v TEXT); INSERT INTO work VALUES('synthetic'); PRAGMA user_version=1;",
++                "CREATE VIEW work AS SELECT 'synthetic' AS v; PRAGMA user_version=1;",
++                "PRAGMA application_id=123456;","PRAGMA application_id=-4; PRAGMA user_version=1;",
++                "CREATE TABLE retired(id INTEGER PRIMARY KEY AUTOINCREMENT); DROP TABLE retired;"})
++            {
++                string p=Path.Combine(dir.FullName,$"foreign-{++n}.sqlite");
++                Exec(p,sql);var before=File.ReadAllBytes(p);
++                try{_=new WorkStore(p).List();throw new Exception("unrelated SQLite accepted");}
++                catch(InvalidDataException){}
++                if(!before.AsSpan().SequenceEqual(File.ReadAllBytes(p)))throw new Exception("unrelated SQLite modified");
++            }
++            // Existing exact core is not enough: reject unrelated objects and
++            // partial/malformed known groups without changing the SQLite file.
++            foreach(var sql in new[]{
++                "CREATE TABLE unrelated(x);",
++                "CREATE VIEW unrelated AS SELECT id FROM work;",
++                "CREATE TRIGGER unrelated AFTER INSERT ON work BEGIN DELETE FROM work; END;",
++                "CREATE INDEX unrelated ON work(digest);",
++                "DROP INDEX work_customer; CREATE INDEX work_customer ON work(digest);",
++                "DROP INDEX work_customer;",
++                "DROP TABLE external_work; CREATE TABLE external_work(v TEXT);",
++                "DROP INDEX internal_work_customer;",
++                "ANALYZE;",
++                "CREATE TABLE fx_review_head_v1(v TEXT);"})
++            {
++                string p=Path.Combine(dir.FullName,$"bad-owned-{++n}.sqlite");
++                _=new WorkStore(p).List();
++                Exec(p,sql);
++                var before=File.ReadAllBytes(p);
++                try{_=new WorkStore(p).List();throw new Exception("altered SQLite admitted");}
++                catch(InvalidDataException){}
++                if(!before.AsSpan().SequenceEqual(File.ReadAllBytes(p)))throw new Exception("altered SQLite modified");
++            }
++            const string CreateReview="CREATE TABLE fx_review_head_v1 (customer TEXT NOT NULL, code TEXT NOT NULL, ledger TEXT NOT NULL, revision INTEGER NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(customer,code)) WITHOUT ROWID;CREATE TABLE fx_review_log_v1 (customer TEXT NOT NULL, code TEXT NOT NULL, revision INTEGER NOT NULL, operation TEXT NOT NULL UNIQUE, body BLOB NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(customer,code,revision)) WITHOUT ROWID;";
++            for(int mask=0;mask<16;mask++)
++            {
++                string p=Path.Combine(dir.FullName,$"known-stage-{mask}.sqlite");
++                var store=new WorkStore(p);
++                _=store.List();
++                if((mask&1)==0)Exec(p,"DROP TABLE external_work;");
++                if((mask&2)==0)Exec(p,"DROP TABLE internal_work;");
++                if((mask&4)==0)Exec(p,"DROP TABLE special_annual;");
++                if((mask&8)!=0)Exec(p,CreateReview);
++                if(store.List().Count!=0||store.ListExternal().Count!=0||store.ListInternal().Count!=0||store.ListSpecialAnnual().Count!=0)
++                    throw new Exception("known stage migration");
++                if((mask&8)!=0)
++                {
++                    // Existing review journal tables and UNIQUE autoindex survive reopen.
++                    using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=p,Pooling=false}.ToString());
++                    db.Open();using var cmd=db.CreateCommand();
++                    cmd.CommandText="SELECT count(*) FROM sqlite_schema WHERE name IN ('fx_review_head_v1','fx_review_log_v1','sqlite_autoindex_fx_review_log_v1_1')";
++                    if(Convert.ToInt64(cmd.ExecuteScalar())!=3L)throw new Exception("review schema preservation");
++                }
++            }
++            var good=Path.Combine(dir.FullName,"owned.sqlite");
++            if(new WorkStore(good).List().Count!=0)throw new Exception("fresh store");
++            Exec(good,"DROP TABLE external_work; DROP TABLE internal_work; DROP TABLE special_annual;");
++            var existing=new WorkStore(good);
++            if(existing.List().Count!=0||existing.ListExternal().Count!=0||existing.ListInternal().Count!=0||existing.ListSpecialAnnual().Count!=0)
++                throw new Exception("legitimate v1 additive migration");
++            Console.WriteLine("PASS WorkStore rejects seven non-product and ten altered schemas unchanged; sixteen known migration stages and fresh/legacy opened");
++        }
++        finally{dir.Delete(true);}
++    }
++}

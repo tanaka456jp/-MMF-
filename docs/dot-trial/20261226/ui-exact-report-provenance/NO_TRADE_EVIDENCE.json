@@ -1,0 +1,18 @@
+{
+  "semantic_model": {
+    "all": 3168,
+    "old_false_clear": 126,
+    "new_false_clear": 0,
+    "old_valid_preserved": 270,
+    "prior_holds_preserved": 2772
+  },
+  "explicit_cost_change_counterexamples": 81,
+  "prior_dedicated": "18c7fc76f18c1316ffb91592cfe4b5bdf043a124",
+  "base_product": "12b5eac7a00cddc250a37e2947070867a59f5c65",
+  "candidate_product": "9094ec6c417d18d61938ed8ccb88ce87990cf025",
+  "base_test": "716cd37a23dd0e65dd605b1f22f47319c133be83",
+  "candidate_test": "c68c621ec09b38888553078ee68ad6e043786bbe",
+  "candidate_fixture": "c603c6e195ce60b99aa5d2675afe304d406bfa3d",
+  "patch_sha256": "a91e9be697926aedf6352a0fe39452eb6de7da2c73076bced68619f2f1877e6e",
+  "scope": "no-trade reference only; application C#, Windows, tax correctness, real evidence NOT_RUN; no account values or filing authority are inferred; no data, PC, network or CI used by test."
+}

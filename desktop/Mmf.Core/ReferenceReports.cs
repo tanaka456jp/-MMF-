@@ -145,9 +145,9 @@ public static class ReferenceReports
         var key=account.Key.Security;var rule=result.Rule;
         if(carry!=null&&(carry.Key!=account.Key||carry.Rule!=rule||carry.Quantity!=account.Opening.Quantity))throw new InvalidDataException("商品別帳票の引継ぎ情報が一致しません。");
         var openingYen=carry?.YenCost??account.Opening.YenCost;
-        var scope=account.AccountName+" / "+ProfileLabel(rule.Profile)+" / 基準数量 "+rule.Quote+" / 小数 "+rule.Decimals+" 桁 / "+rule.ConversionLabel+(rule.RequireVbaEvidence?" / VBA入力条件確認":" / 比較条件");
+        var scope=account.AccountName+" / "+ProfileLabel(rule.Profile)+" / 基準数量 "+rule.Quote+" / 小数 "+rule.Decimals+" 桁 / "+rule.ConversionLabel+(rule.RequireVbaEvidence?" / VBA入力条件指定":" / 比較条件");
         var pages=new List<ReportPage>{
-            new("商品別取得費・比較表",key.Name,key.Currency,scope,["項目","既存VBA方式の参考値"],[
+            new("商品別取得費・比較表",key.Name,key.Currency,scope,["項目",rule.RequireVbaEvidence?"VBA入力条件指定の参考値":"選択条件での参考値"],[
                 ["期首数量",N(account.Opening.Quantity)],["期首円貨取得費",N(openingYen)],["期末数量",N(result.Quantity)],
                 ["期末円貨取得費",N(result.YenCost)],["基準数量あたり参考単価（円）",N(result.ClosingUnit)],
                 ["期間内売却取得費（円）",N(result.Rows.Sum(x=>x.SaleCost??0))],["期間内参考損益（円）",N(result.Rows.Sum(x=>x.Gain??0))]])};
@@ -156,7 +156,8 @@ public static class ReferenceReports
         // when each member fits on its own; measure before admitting another row.
         const string heading="商品別取得費・比較明細";
         string[] headers=["約定・受渡日","取引・円貨額","参考取得費・損益","原本出典"];
-        var mode=rule.ConversionRounding==YenRounding.RequireInteger?"既存VBA商品別丸め比較・通常参考計算とは別":"選択式円貨換算端数処理・商品別参考比較";
+        // The rounding choice describes arithmetic, not whether the VBA input-evidence gate ran.
+        const string mode="商品別丸め比較・通常参考計算とは別";
         var period=Period(start,end);
         if(result.Rows.Count==0)return Book(customer,period,mode,pages);
         customer=WorkSnapshot.Customer(customer);

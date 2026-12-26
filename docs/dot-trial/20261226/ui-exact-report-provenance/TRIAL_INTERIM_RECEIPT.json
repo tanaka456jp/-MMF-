@@ -1,0 +1,229 @@
+{
+  "observed_at": "2026-12-26T05:15:25Z",
+  "candidate": "73879bfc6bbb1714c51228b6fd7b7802ce253637",
+  "activation": "589b6d94f4042700ff9649bf5e70343ca904be6f",
+  "run_id": 51900488482,
+  "attempt": 1,
+  "approval_consumed": true,
+  "status": "queued",
+  "jobs": [
+    {
+      "id": 160462557859,
+      "name": "core-and-build",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-26T05:04:20Z",
+      "completed_at": "2026-12-26T05:06:40Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Verify fixed synthetic candidate",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Run actions/setup-dotnet@v4",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Run dotnet run --project desktop/Mmf.Tests -c Release",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Run python -m pip install openpyxl==3.1.5",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "ChatGPT request package round trip (synthetic only)",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Windows isolated disk audit (synthetic only)",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Run dotnet build desktop/Mmf.App -c Release",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "WPF navigation smoke",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "WPF fixed-document serialization (synthetic only, no printer)",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Run python desktop/parity/check_xps.py synthetic-wpf.xps",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Run dotnet publish desktop/Mmf.App -c Release -r win-x64 --self-contained true -o desktop-candidate",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Smoke test the published self-contained app",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Add preview instructions and build manifest",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Post Run actions/setup-dotnet@v4",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": 160462558156,
+      "name": "fixture",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-26T05:04:19Z",
+      "completed_at": "2026-12-26T05:05:12Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Verify fixed synthetic candidate",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Run actions/setup-dotnet@v4",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Generate synthetic CSharp comparison values",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Generate synthetic print workbook",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Post Run actions/setup-dotnet@v4",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "status": "completed"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "id": 160462865587,
+      "name": "excel",
+      "status": "queued",
+      "conclusion": null,
+      "started_at": "2026-12-26T05:05:13Z",
+      "completed_at": null,
+      "steps": []
+    }
+  ],
+  "core_log": {
+    "fixed_candidate_confirmed": true,
+    "pass_lines": 1803,
+    "distinct_labels": 1331,
+    "fail_lines": 0,
+    "actual_native_sqlite": "3.53.3",
+    "windows_disk_audit": "PASS",
+    "wpf_navigation": "PASS",
+    "xps_structure": "PASS",
+    "warnings_present": true
+  },
+  "excel_runner": {
+    "name": "MMF-Excel",
+    "id": 21,
+    "observed": "offline",
+    "observation": "GitHub runner registry browser read only at approximately 05:12Z"
+  },
+  "pdf": "NOT_RUN",
+  "retry": false
+}

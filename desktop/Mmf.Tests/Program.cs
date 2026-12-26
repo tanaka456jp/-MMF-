@@ -18,6 +18,7 @@ if(args.Length==3 && args[0]=="--verify-exchange-fixture")
     return;
 }
 
+ExactUiDecimalRegression.Run(Check);
 Check(ReferenceReports.N(1234567.123456789m)=="1,234,567.123456789","report grouping retains decimal precision");
 Check(ReferenceReports.N(-12345.67m)=="-12,345.67","report grouping retains negative sign");
 Check(ReferenceReports.N(0m)=="0"&&ReferenceReports.N(null)=="—"&&ReferenceReports.N(0.0000000000000000000000000001m)=="0.0000000000000000000000000001","report grouping retains zero null and tiny values");
@@ -2169,6 +2170,38 @@ try
 }finally{if(Directory.Exists(roundingDir))Directory.Delete(roundingDir,true);}
 
 var strictGeneral=nearestRule with {RequireVbaEvidence=true};
+// Workbook/WPF consume the same ReportBook. A user-selected rounding result
+// must not acquire the VBA input-evidence label, even if it agrees numerically.
+{
+    var srcAccount=new AccountSummary(roundingKey,new(0,0,0),100,1.01m,151.5m,0,0);
+    void CheckLabel(BasisRule rule,FxResolution source,decimal expectedYen)
+    {
+        var result=VbaBasis.Run(roundingKey,new(0,0,0),rule,[source]);
+        var book=ReferenceReports.BuildComparison("SYN-LABEL",roundingDay,roundingDay,srcAccount,result);
+        var label=rule.RequireVbaEvidence?"VBA入力条件指定の参考値":"選択条件での参考値";
+        Check(result.YenCost==expectedYen && book.Pages[0].Rows.Single(r=>r[0]=="期末円貨取得費")[1]==ReferenceReports.N(expectedYen)
+            && book.Mode=="商品別丸め比較・通常参考計算とは別" && book.Pages[0].Headers[1]==label
+            && book.Pages.All(p=>p.Scope.Contains(rule.ConversionLabel)),"comparison provenance by evidence, not interval/rounding");
+        using var stream=new MemoryStream();ReferenceReports.WriteExcel(book,stream);stream.Position=0;
+        using var wb=new XLWorkbook(stream);
+        Check(wb.Worksheet("P001").Cell("B5").GetString()==label && wb.Worksheets.All(w=>w.Cell("A4").GetString().Contains(rule.ConversionLabel)),
+            "XLSX comparison provenance in summary and rounding scope on every page");
+    }
+    var documented=new FxTable([]).Resolve(roundingTrade with {Yen=152m});
+    foreach(var rounding in Enum.GetValues<YenRounding>())
+    foreach(bool evidence in new[]{false,true})
+        CheckLabel(roundingRule with {ConversionRounding=rounding,RequireVbaEvidence=evidence},documented,152m);
+    CheckLabel(floorRule,roundingFx,151m);
+    CheckLabel(nearestRule,roundingFx,152m);
+    CheckLabel(strictGeneral,roundingFx,152m);
+    var emptyAccount=srcAccount with {Quantity=0,ForeignCost=0,YenCost=0};
+    var empty=VbaBasis.Run(roundingKey,new(0,0,0),strictGeneral,[]);
+    var emptyBook=ReferenceReports.BuildComparison("SYN-EMPTY",roundingDay,roundingDay,emptyAccount,empty);
+    Check(empty.Rows.Count==0 && emptyBook.Pages[0].Headers[1]=="VBA入力条件指定の参考値" &&
+        emptyBook.Pages.All(p=>p.Scope.Contains("VBA入力条件指定")&&!p.Scope.Contains("VBA入力条件確認")),
+        "empty comparison never claims VBA input verification");
+}
+
 Check(VbaBasis.Run(roundingKey,new(0,0,0),strictGeneral,[roundingFx]).YenCost==152m,"VBA evidence general ROUND reference");
 Reject(()=>VbaBasis.Run(roundingKey,new(0,0,0),floorRule with {RequireVbaEvidence=true},[roundingFx]),"VBA evidence general rejects truncate");
 var strictSpecificKey=roundingKey with {Account=Account.Specific};

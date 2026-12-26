@@ -1,0 +1,9 @@
+{
+  "source_sites": 8,
+  "synthetic_contract_cases": 540,
+  "accepted": 103,
+  "rejected": 437,
+  "legacy_decimal_rounding_examples_model": 2,
+  "actual_CLR": "NOT_RUN",
+  "actual_WPF": "NOT_RUN"
+}

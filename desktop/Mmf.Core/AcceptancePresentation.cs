@@ -51,6 +51,24 @@ public static class AcceptancePresentation
         }
         return string.Join(Environment.NewLine,lines);
     }
+    // Manual screen fields allow correctly grouped decimal input, but must
+    // not silently round excessive precision or accept mismatched separators.
+    public static bool TryParseUiDecimal(string text,out decimal value,bool allowGrouping=true)
+    {
+        value=0;
+        var trimmed=text.Trim();
+        if(trimmed.Length>67)return false;
+        // The FX-rate field previously used AllowDecimalPoint only.
+        if(!allowGrouping&&(text!=trimmed||trimmed.StartsWith("+",StringComparison.Ordinal)||trimmed.StartsWith("-",StringComparison.Ordinal)))return false;
+        if(trimmed.Contains(','))
+        {
+            if(!allowGrouping||!System.Text.RegularExpressions.Regex.IsMatch(trimmed,
+                @"^[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?$"))return false;
+            trimmed=trimmed.Replace(",","",StringComparison.Ordinal);
+        }
+        try{value=ParseExact(trimmed);return true;}
+        catch(InvalidDataException){return false;}
+    }
     // Decimal.TryParse alone may round a value with too many significant digits.
     // Canonicalize only redundant zeroes and require exact decimal representation.
     public static decimal ParseExact(string text)

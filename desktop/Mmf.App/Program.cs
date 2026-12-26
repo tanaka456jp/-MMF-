@@ -818,7 +818,7 @@ public sealed class MainWindow : Window
         decimal? Num(TextBox b,bool optional=false)
         {
             if(optional && string.IsNullOrWhiteSpace(b.Text))return null;
-            if(!decimal.TryParse(b.Text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var n)||n<=0)
+            if(!AcceptancePresentation.TryParseUiDecimal(b.Text,out var n)||n<=0)
                 throw new System.IO.InvalidDataException("確認金額を正の数値で入力してください。");
             return n;
         }
@@ -868,7 +868,7 @@ public sealed class MainWindow : Window
                 var current=fields();
                 var verified=TransferEvidenceSheet.Read(p,code,current.Select(x=>x.Target).ToArray(),dialog.FileName);
                 bool Compatible(TextBox box,decimal value)=>string.IsNullOrWhiteSpace(box.Text)||
-                    decimal.TryParse(box.Text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var entered)&&entered==value;
+                    AcceptancePresentation.TryParseUiDecimal(box.Text,out var entered)&&entered==value;
                 bool TextCompatible(TextBox? box,string value)=>box==null?value=="":string.IsNullOrWhiteSpace(box.Text)||box.Text.Trim()==value;
                 for(int i=0;i<current.Length;i++)
                 {
@@ -909,7 +909,7 @@ public sealed class MainWindow : Window
             var box=new TextBox{Text=value,Width=170,MaxLength=500};col.Children.Add(box);parent.Children.Add(col);return box;
         }
         string F(decimal? n)=>n?.ToString(System.Globalization.CultureInfo.InvariantCulture)??"";
-        decimal Num(TextBox b)=>decimal.TryParse(b.Text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var n)?n:throw new System.IO.InvalidDataException("数量・取得費を数値で入力してください。");
+        decimal Num(TextBox b)=>AcceptancePresentation.TryParseUiDecimal(b.Text,out var n)?n:throw new System.IO.InvalidDataException("数量・取得費を数値で入力してください。");
         panel.Children.Add(new TextBlock{Text="原本期首合計数量："+security.Opening,FontWeight=FontWeights.Bold,Margin=new Thickness(0,12,0,0)});
         (TextBox Q,TextBox Fx,TextBox Y) OpeningFields(string account,Opening? old)
         {
@@ -1263,7 +1263,7 @@ public sealed class MainWindow : Window
             var box=new TextBox{Text=value,MaxLength=500};panel.Children.Add(box);return box;
         }
         string F(decimal? n)=>n?.ToString(System.Globalization.CultureInfo.InvariantCulture)??"";
-        decimal Number(TextBox b)=>decimal.TryParse(b.Text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var n)?n:throw new System.IO.InvalidDataException("数値を入力してください。");
+        decimal Number(TextBox b)=>AcceptancePresentation.TryParseUiDecimal(b.Text,out var n)?n:throw new System.IO.InvalidDataException("数値を入力してください。");
         panel.Children.Add(new TextBlock{Text="原本期首合計数量："+s.Opening,FontWeight=FontWeights.Bold,Margin=new Thickness(0,12,0,0)});
         var gq=Field("一般口座 期首数量",previous==null?"":F(previous.General.Quantity));
         var gy=Field("一般口座 期首円貨取得費",previous==null?"":F(previous.General.YenCost));
@@ -1544,7 +1544,7 @@ public sealed class MainWindow : Window
             {
                 if(ranges[input.Req.Key].UniqueQuantity is not decimal qty)continue;
                 Fill(input.Qty,qty);
-                if(qty==0&&decimal.TryParse(input.Qty.Text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var entered)&&entered==0)
+                if(qty==0&&AcceptancePresentation.TryParseUiDecimal(input.Qty.Text,out var entered)&&entered==0)
                 {Fill(input.Fx,0);Fill(input.Yen,0);}
             }
             confirm.IsChecked=false;
@@ -1570,7 +1570,7 @@ public sealed class MainWindow : Window
                     var verified=OpeningEvidenceSheet.Read(preview!,selection!,dialog.FileName);
                     var entries=verified.ToDictionary(x=>x.Key);
                     bool Compatible(TextBox box,decimal value)=>string.IsNullOrWhiteSpace(box.Text)||
-                        decimal.TryParse(box.Text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var entered)&&entered==value;
+                        AcceptancePresentation.TryParseUiDecimal(box.Text,out var entered)&&entered==value;
                     if(inputs.Any(x=>!Compatible(x.Qty,entries[x.Req.Key].Value.Quantity)||!Compatible(x.Fx,entries[x.Req.Key].Value.ForeignCost)||!Compatible(x.Yen,entries[x.Req.Key].Value.YenCost)))
                         throw new System.IO.InvalidDataException("入力済みの値と確認表が異なります。既存入力を変更していません。");
                     string Format(decimal value)=>value.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -1590,7 +1590,7 @@ public sealed class MainWindow : Window
         Action(demo?"サンプルを計算する":holdingOnly?"無取引保有の参考取得費を計算する":"入力内容を確認する",()=>{
             try {
                 if(confirm.IsChecked!=true) throw new System.IO.InvalidDataException("確認チェックを入れてください。");
-                decimal Read(TextBox box) => decimal.TryParse(box.Text,System.Globalization.NumberStyles.Number,System.Globalization.CultureInfo.InvariantCulture,out var n)?n:throw new System.IO.InvalidDataException("全項目に数値を入力してください。");
+                decimal Read(TextBox box) => AcceptancePresentation.TryParseUiDecimal(box.Text,out var n)?n:throw new System.IO.InvalidDataException("全項目に数値を入力してください。");
                 var next=inputs.ToDictionary(x=>x.Req.Key,x=>new Opening(Read(x.Qty),Read(x.Fx),Read(x.Yen)));
                 Scope.ValidateOpenings(reqs,next);
                 openings=next;
@@ -1705,7 +1705,7 @@ public sealed class MainWindow : Window
             decimal? value=null;
             if(!string.IsNullOrWhiteSpace(rate.Text))
             {
-                if(!decimal.TryParse(rate.Text,System.Globalization.NumberStyles.AllowDecimalPoint,System.Globalization.CultureInfo.InvariantCulture,out var parsed) || parsed<=0)
+                if(!AcceptancePresentation.TryParseUiDecimal(rate.Text,out var parsed,allowGrouping:false) || parsed<=0)
                 {note.Text="正の数値を半角で入力してください。";return;}
                 value=parsed;
             }
