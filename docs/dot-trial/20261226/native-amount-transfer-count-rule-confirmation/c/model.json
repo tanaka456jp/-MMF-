@@ -1,0 +1,58 @@
+{
+  "scope": "model only; assumes valid inputs and actual change events, not WPF event dispatch or saved data acceptance",
+  "base": "29609704c88c3af30a4a2506c5e064a453dd2557",
+  "product": "0ead28a73163c23216a1559ae194df2f0f9bfac7",
+  "cases": {
+    "total": 10000,
+    "old_any_unsafe": 8652,
+    "old_recalculation_without_current_confirmation": 1716,
+    "new_any_unsafe": 0,
+    "old_valid_controls_disagreed": 0
+  },
+  "six_targeted": {
+    "profile.SelectionChanged": {
+      "total": 1,
+      "old_any_unsafe": 1,
+      "old_recalculation_without_current_confirmation": 1,
+      "new_any_unsafe": 0,
+      "old_valid_controls_disagreed": 0
+    },
+    "quote.SelectionChanged": {
+      "total": 1,
+      "old_any_unsafe": 1,
+      "old_recalculation_without_current_confirmation": 1,
+      "new_any_unsafe": 0,
+      "old_valid_controls_disagreed": 0
+    },
+    "digits.SelectionChanged": {
+      "total": 1,
+      "old_any_unsafe": 1,
+      "old_recalculation_without_current_confirmation": 1,
+      "new_any_unsafe": 0,
+      "old_valid_controls_disagreed": 0
+    },
+    "yenMode.SelectionChanged": {
+      "total": 1,
+      "old_any_unsafe": 1,
+      "old_recalculation_without_current_confirmation": 1,
+      "new_any_unsafe": 0,
+      "old_valid_controls_disagreed": 0
+    },
+    "vbaEvidence.Checked": {
+      "total": 1,
+      "old_any_unsafe": 1,
+      "old_recalculation_without_current_confirmation": 1,
+      "new_any_unsafe": 0,
+      "old_valid_controls_disagreed": 0
+    },
+    "vbaEvidence.Unchecked": {
+      "total": 1,
+      "old_any_unsafe": 1,
+      "old_recalculation_without_current_confirmation": 1,
+      "new_any_unsafe": 0,
+      "old_valid_controls_disagreed": 0
+    }
+  },
+  "native_fixture": "0bb0bcb1e1225a1b80d2497eb21bfda3f0e7d77b",
+  "native": "NOT_RUN"
+}

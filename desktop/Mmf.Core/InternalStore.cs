@@ -60,15 +60,15 @@ public sealed partial class WorkStore
     public IReadOnlyList<SavedWork> ListInternal()
     {
         using var db=Open();using var cmd=db.CreateCommand();
-        cmd.CommandText="SELECT id,customer,saved_at,start_day,end_day,trade_count FROM internal_work ORDER BY saved_at DESC,id";
+        cmd.CommandText="SELECT id,customer,saved_at,start_day,end_day,"+StoredTradeCountSql+" FROM internal_work ORDER BY saved_at DESC,id";
         using var reader=cmd.ExecuteReader();var items=new List<SavedWork>();
-        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),reader.GetInt32(5)));
+        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),ReadStoredTradeCount(reader,5)));
         return items;
     }
     public InternalSnapshot LoadInternal(Guid id,string customer)
     {
         using var db=Open();using var cmd=db.CreateCommand();
-        cmd.CommandText="SELECT customer,start_day,end_day,trade_count,payload,digest FROM internal_work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
+        cmd.CommandText="SELECT customer,start_day,end_day,"+StoredTradeCountSql+",payload,digest FROM internal_work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
         cmd.Parameters.AddWithValue("$id",id.ToString("D"));cmd.Parameters.AddWithValue("$customer",WorkSnapshot.Customer(customer));cmd.Parameters.AddWithValue("$max",MaxPayload);
         using var reader=cmd.ExecuteReader();
         if(!reader.Read())throw new InvalidDataException("指定された顧客・内部移管履歴が見つかりません。");
@@ -79,7 +79,7 @@ public sealed partial class WorkStore
         catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
         var x=snapshot.Replay().History;
         if(snapshot.CustomerCode!=reader.GetString(0)||x.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(1)||
-            x.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2)||snapshot.Details.Length!=reader.GetInt32(3))
+            x.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2)||snapshot.Details.Length!=ReadStoredTradeCount(reader,3))
             throw new InvalidDataException("保存履歴の情報が一致しません。");
         return snapshot;
     }

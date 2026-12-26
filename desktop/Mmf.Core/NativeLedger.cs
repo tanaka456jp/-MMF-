@@ -82,7 +82,24 @@ public static class NativeLedger
         public decimal? Num(string label)
         {
             var cell=Cell(label);if(cell.IsEmpty())return null;
-            Need(cell.TryGetValue<decimal>(out var n),Sheet.Name+" "+Number+"行： "+label+" の数値が不正です。");
+            var message=Sheet.Name+" "+Number+"行： "+label+" の数値が不正です。";
+            // ClosedXML's generic numeric conversion also coerces Boolean,
+            // date/time and percentage/fraction/date text to a double.
+            // A ledger amount or quantity must not acquire that meaning.
+            if(cell.DataType==XLDataType.Text)
+            {
+                var text=cell.GetText().Trim();
+                if(text.Contains(','))
+                {
+                    Need(System.Text.RegularExpressions.Regex.IsMatch(text,
+                        @"^[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?$"),message);
+                    text=text.Replace(",","",StringComparison.Ordinal);
+                }
+                try{return AcceptancePresentation.ParseExact(text);}
+                catch(InvalidDataException){throw new InvalidDataException(message);}
+            }
+            Need(cell.DataType==XLDataType.Number,message);
+            Need(cell.TryGetValue<decimal>(out var n),message);
             return n;
         }
         public DateOnly? Day(string label)

@@ -273,6 +273,7 @@ try
         }
         finally{cell.Value=oldValue;cell.Style.NumberFormat.Format=oldFormat;}
     }
+    NativeNumberCellFixture.Run(book,Check);
     tx.Cell(5,10).Value=123.44999999999999d;
     Check(decimal.Round(NativeLedger.Read(book).Native!.Rows[0].ForeignAmount!.Value,2)==123.45m,"native Excel numeric representation preserves cents");
     tx.Cell(5,10).Value=123.46d;
@@ -349,6 +350,7 @@ try
     var quotes=new FxQuote[]{new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)};
     var snapshot=WorkSnapshot.Capture("customer-A",refPreview,refSelection,refOpen,quotes,refOverrides);
     WorkStoreCaptureFixture.Ordinary(snapshot);
+    StoredTradeCountFixture.Ordinary(snapshot);
     var store=new WorkStore(storePath);
     var first=store.Save(snapshot);
     var second=store.Save(snapshot with {CustomerCode="customer-B"});
@@ -1186,6 +1188,7 @@ try
     var normalSaved=extStore.Save(WorkSnapshot.Capture("customer-A",refPreview,refSelection,refOpen,[new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)],refOverrides));
     var extSnapshot=ExternalSnapshot.Capture("customer-A",externalPreview,"X",g0,new(0,0,0),externalInputs,true);
     WorkStoreCaptureFixture.External(extSnapshot);
+    StoredTradeCountFixture.External(extSnapshot);
     var extSaved=extStore.SaveExternal(extSnapshot);
     var extReopen=new WorkStore(Path.Combine(externalStoreDir,"fixture.sqlite"));
     Check(extReopen.ListExternal().Count==1 && extReopen.List().Count==1,"external and normal histories separated");
@@ -1201,6 +1204,7 @@ try
         [new(internalFxDay,"USD",151,149,150),new(internalFxDay.AddDays(5),"USD",160,158,159)],true);
     Check(moveSnapshot.Quotes.Length==1&&moveSnapshot.Rates.Single().Yen==1490,"internal snapshot only applied date quotes");
     WorkStoreCaptureFixture.Internal(moveSnapshot);
+    StoredTradeCountFixture.Internal(moveSnapshot);
     var moveSaved=extStore.SaveInternal(moveSnapshot);
     var moveLoaded=extReopen.LoadInternal(moveSaved.Id,"customer-A");
     Check(moveLoaded.Bases.SequenceEqual(moveSnapshot.Bases)&&moveLoaded.Rates.SequenceEqual(moveSnapshot.Rates)&&moveLoaded.Details.SequenceEqual(moveSnapshot.Details)&&moveLoaded.Replay().History.Result.Specific==new Opening(60,60,7200),"internal exact persisted FX and transfer replay");

@@ -1,0 +1,99 @@
+--- a/desktop/Mmf.Core/FxProductPeriodReplay.cs
++++ b/desktop/Mmf.Core/FxProductPeriodReplay.cs
+@@ -116,6 +116,44 @@
+                 r.ForeignAmount==f.ForeignTotal&&r.YenAmount==f.YenTotal&&
+                 f.Quantity*f.Price==f.ForeignTotal*product.QuantityPerQuote,"額面／株数・実際の両通貨額・単価表示が一致しません。");
+             return new Trade(key.Name,key.Currency,account,f.TradeDate,kind,f.Quantity,f.ForeignTotal,f.YenTotal,null,loc,r.Row){Receipt=f.SettlementDate};
++    }
++    // A holding observation and an independent settlement receipt cannot be the same page.
++    // Compare only named documents in this already-selected sequence. No source is opened here.
++    // Same-document reuse requires an explicitly different numeric page; unreadable folios HOLD.
++    static void CheckSequentialConfirmationPages(IEnumerable<NativeHolding> observations,IEnumerable<DocumentedFxFill> fills)
++    {
++        static string Locator(string s)=>string.Join("/",Id(s).Split('/').Select(part=>part.Trim()));
++        static string? Folio(string s)
++        {
++            // Normalize P.10 / p10 / 010 only to detect ambiguity, never to supply a missing page.
++            var n=s.StartsWith("P.",StringComparison.Ordinal)?s[2..]:s.StartsWith("P",StringComparison.Ordinal)?s[1..]:s;
++            n=n.TrimStart(' ');
++            if(n.Length is <1 or >32||!n.All(char.IsAsciiDigit))return null;
++            var canonical=n.TrimStart('0');return canonical.Length==0?null:canonical;
++        }
++        var sources=new Dictionary<string,HashSet<string?>>(StringComparer.Ordinal);
++        var sheet=Locator(NativeLedger.Holdings);
++        foreach(var h in observations)
++        {
++            var doc=Locator(h.Source);var page=Folio(Locator(h.Page));
++            foreach(var key in new[]{doc,sheet+"/"+doc})
++            {
++                if(!sources.TryGetValue(key,out var pages))sources.Add(key,pages=new());
++                pages.Add(page);
++            }
++        }
++        foreach(var f in fills)
++        {
++            var role=Locator(f.ConfirmationSource);
++            foreach(var (doc,pages) in sources)
++            {
++                if(role!=doc&&!role.StartsWith(doc+"/",StringComparison.Ordinal))continue;
++                var token=role.Length>doc.Length?role[(doc.Length+1)..]:string.Empty;
++                var page=Folio(token);
++                Need(page!=null&&!pages.Contains(null)&&!pages.Contains(page),
++                    "約定確認票が残高資料と同じ頁、または別の頁として識別できません。独立した確認箇所を指定してください。");
++            }
++        }
+     }
+     // Prior period: confirmed transfer(s) only. Following period: ordinary trades only, two adjacent
+     // independently observed cutoffs. Interleaving a transfer and a trade in one period is NOT supported.
+@@ -163,6 +201,7 @@
+         foreach(var cut in cuts.Append(closing)){ Add(cut.Cut.Evidence);Add(cut.GeneralCostSource);Add(cut.SpecificCostSource); }
+         var state=store.RestoreFxReview(scope.OwnerKey,scope.Code,prior,true,expectedHead);
+         foreach(var e in state.Active.Values){ Add(e.Basis.Source);Add(e.Debit.Source);Add(e.Credit.Source);Add(e.Basis.ForeignProof!.ContinuitySource!); }
++        CheckSequentialConfirmationPages(prior.Holdings.Where(x=>x.Code==scope.Code).Concat(h),fills);
+         var byId=fills.ToDictionary(f=>f.Row);
+         foreach(var f in fills)Add(f.ConfirmationSource);
+         var key=new SecurityKey(product.SecurityName+" ["+scope.Code+"]",scope.Currency);
+--- a/desktop/Mmf.Tests/FxProductPeriodTests.cs
++++ b/desktop/Mmf.Tests/FxProductPeriodTests.cs
+@@ -60,6 +60,7 @@
+                     FxProductPeriodReplay.Replay(store,prior,scope,head??h2,cuts,contract??terms,ledger??ordinary,cuts[^1],last??close,proof??doc,true);
+                 var ok=Go();check(ok.General==close.General&&ok.Specific==close.Specific&&ok.Unit==unit&&ok.Head==h2&&ok.ConfirmedTransfers==2&&
+                     ok.OrdinaryRows==doc.Length&&ok.Through.Year==2026,"account-specific three-axis cross-calendar reference: "+name);
++                FxSequentialConfirmationPageTests.Run(prior,ordinary,doc,proof=>Go(proof:proof),ok,check);
+                 reject(()=>Go(contract:terms with {QuantityPerQuote=bond?1:100}),"foreign face/share quantity unit mismatch");
+                 foreach(var alt in new[]{"999 枚","2口","ABC","",bond?"額面 EUR 10000":"1.1 株","10,,000 株"})
+                     reject(()=>Go(ledger:ordinary with {Holdings=[ordinary.Holdings[0] with {OriginalQuantity=alt},ordinary.Holdings[1]]}),"raw unit/quantity cannot contradict normalized row");
+--- /dev/null
++++ b/desktop/Mmf.Tests/FxSequentialConfirmationPageTests.cs
+@@ -0,0 +1,31 @@
++using System.Globalization;
++using Mmf.Core;
++
++// Integrated in both synthetic stock and bond sequences. No customer source or market access.
++internal static class FxSequentialConfirmationPageTests
++{
++    const string Reason="約定確認票が残高資料と同じ頁、または別の頁として識別できません。独立した確認箇所を指定してください。";
++    public static void Run(NativePreview prior,NativePreview next,DocumentedFxFill[] originals,
++        Func<DocumentedFxFill[],FxProductPeriodReference> replay,FxProductPeriodReference expected,Action<bool,string> check)
++    {
++        var pages=prior.Holdings.Concat(next.Holdings).Distinct().ToArray();
++        DocumentedFxFill[] Bind(int row,string role)=>originals.Select((x,i)=>i==row?x with {ConfirmationSource=role}:x).ToArray();
++        foreach(var h in pages)
++        foreach(var role in new[]{h.Source,h.Source+" / "+h.Page,h.Source+"/p."+h.Page,
++            NativeLedger.Holdings+" / "+h.Source+" / P.0"+h.Page,
++            NativeLedger.Holdings+"／"+h.Source.ToUpperInvariant()+"／ｐ．"+h.Page,
++            h.Source+" / p."+h.Page+" / row 9",h.Source+" / folio unknown"})
++        foreach(var row in Enumerable.Range(0,originals.Length))
++        {
++            bool correct=false;
++            try{_=replay(Bind(row,role));}
++            catch(InvalidDataException e) when(e.Message==Reason){correct=true;}
++            check(correct,"sequential settlement confirmation cannot reuse or ambiguously name a cutoff page");
++        }
++        var sameDoc=pages[0].Source;
++        var unused=(pages.Max(x=>int.Parse(x.Page,CultureInfo.InvariantCulture))+1).ToString(CultureInfo.InvariantCulture);
++        foreach(var role in new[]{sameDoc+" / p."+unused,"separate-custody-receipt / p."+pages[0].Page,
++            sameDoc+"-different-statement / p."+pages[0].Page})
++            check(replay(Bind(0,role))==expected,"distinct source or documented different page preserves all reported values and revision");
++    }
++}

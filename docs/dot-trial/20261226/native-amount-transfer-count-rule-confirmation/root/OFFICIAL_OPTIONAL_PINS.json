@@ -1,0 +1,92 @@
+{
+  "official_base": "4ea80229ab5136f14d34aee5ba626fd4586f285a",
+  "pending_approval_unchanged": "73879bfc6bbb1714c51228b6fd7b7802ce253637",
+  "prior_optional_tree": "68ff419919fe7dc8e488b2383e0559ebb894d278",
+  "paths": [
+    {
+      "path": "desktop/Mmf.Core/NativeLedger.cs",
+      "old": "9ff7722e7e080fff9259cc63faf05af895254554",
+      "sha": "0be550c470c5736cc07b641bea7a52f2063889a5"
+    },
+    {
+      "path": "desktop/Mmf.Core/OfflineAudit.cs",
+      "old": "365ae81f6f6a68e56b53edca2a3cdc132e0ef5d0",
+      "sha": "0a501893d444151c24ebb2322d13bd7c7ad67c5c"
+    },
+    {
+      "path": "desktop/Mmf.Core/PublicFxIntegration.cs",
+      "old": "6c1d41a5de56475b1a3357953956b8a2e90dbf3c",
+      "sha": "cfd253b85ed2da756e92c8f818ec077084c17122"
+    },
+    {
+      "path": "desktop/Mmf.Tests/InlineAmountRoundTripRegression.cs",
+      "old": null,
+      "sha": "73296b1b92d628367947a8c60c9c5fa5850725fa"
+    },
+    {
+      "path": "desktop/Mmf.Tests/PrintFixture.cs",
+      "old": "bbae14b04c635cf2c36238208ae288bed38c1c50",
+      "sha": "9b8e8db0f3ab7d0b4731d766989dc944ded88d28"
+    },
+    {
+      "path": "desktop/Mmf.Tests/Program.cs",
+      "old": "f4c3886247bc6e10f7fcaecd93d8b9caf4aa86dc",
+      "sha": "1170ade57bb7971bf82d6ca8026d8fa78403a66e"
+    },
+    {
+      "path": "desktop/parity/review_stacked_amount.py",
+      "old": "36702b0569c1831dcb72f2ded9b5be92f8e553f9",
+      "sha": "fd2b4a58bb8a048eaf681ae6af010a50e6d68b56"
+    },
+    {
+      "path": "desktop/parity/test_review_stacked_amount_exact.py",
+      "old": null,
+      "sha": "8214a8ec6e926e1e667ac60cd8b4b5630f91e086"
+    },
+    {
+      "path": "desktop/Mmf.App/Program.cs",
+      "old": "29609704c88c3af30a4a2506c5e064a453dd2557",
+      "sha": "0bb0bcb1e1225a1b80d2497eb21bfda3f0e7d77b"
+    },
+    {
+      "path": "desktop/Mmf.Core/ExternalStore.cs",
+      "old": "f0f11657168a65b75584cbd95dbb1a81186b6122",
+      "sha": "174f63b9ef3e92f0bbbe051d74d49cb68ee1a4e0"
+    },
+    {
+      "path": "desktop/Mmf.Core/FxProductPeriodReplay.cs",
+      "old": "439b49b777bb58cbb5efd8be36087210baef75a0",
+      "sha": "ae98ec8dff90be1fba1ca644fdc2b6833846863d"
+    },
+    {
+      "path": "desktop/Mmf.Core/InternalStore.cs",
+      "old": "07e9bd3384d3d0621c717ef44004a0e6eb1f5385",
+      "sha": "3753ea6758654ae7e31b8f4b6c0b5c3e09557084"
+    },
+    {
+      "path": "desktop/Mmf.Core/WorkStore.cs",
+      "old": "5dbb0bf2c31f406c57e13b14d006412ba8148e0b",
+      "sha": "29316edfd17ee95fab0124f326e89a3e9eebe746"
+    },
+    {
+      "path": "desktop/Mmf.Tests/FxProductPeriodTests.cs",
+      "old": "cc668c79833da817951947d77e26f352ab94bcb7",
+      "sha": "44a0c0d64bffac5375f011d5e5737ea86e9350a3"
+    },
+    {
+      "path": "desktop/Mmf.Tests/FxSequentialConfirmationPageTests.cs",
+      "old": null,
+      "sha": "1f296cd450f7e1e32dd9c9d0f96f1b43547b496f"
+    },
+    {
+      "path": "desktop/Mmf.Tests/NativeNumberCellFixture.cs",
+      "old": null,
+      "sha": "5e2fcb6bfd80b39cfa86d1b7a4ff8ff485b112b7"
+    },
+    {
+      "path": "desktop/Mmf.Tests/StoredTradeCountFixture.cs",
+      "old": null,
+      "sha": "0d8ff82ef8171fb84381349e3d655cbc61862137"
+    }
+  ]
+}

@@ -60,6 +60,7 @@ internal static class FxProductPeriodTests
                     FxProductPeriodReplay.Replay(store,prior,scope,head??h2,cuts,contract??terms,ledger??ordinary,cuts[^1],last??close,proof??doc,true);
                 var ok=Go();check(ok.General==close.General&&ok.Specific==close.Specific&&ok.Unit==unit&&ok.Head==h2&&ok.ConfirmedTransfers==2&&
                     ok.OrdinaryRows==doc.Length&&ok.Through.Year==2026,"account-specific three-axis cross-calendar reference: "+name);
+                FxSequentialConfirmationPageTests.Run(prior,ordinary,doc,proof=>Go(proof:proof),ok,check);
                 reject(()=>Go(contract:terms with {QuantityPerQuote=bond?1:100}),"foreign face/share quantity unit mismatch");
                 foreach(var alt in new[]{"999 枚","2口","ABC","",bond?"額面 EUR 10000":"1.1 株","10,,000 株"})
                     reject(()=>Go(ledger:ordinary with {Holdings=[ordinary.Holdings[0] with {OriginalQuantity=alt},ordinary.Holdings[1]]}),"raw unit/quantity cannot contradict normalized row");

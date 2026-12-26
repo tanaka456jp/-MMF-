@@ -117,6 +117,44 @@ public static partial class FxProductPeriodReplay
                 f.Quantity*f.Price==f.ForeignTotal*product.QuantityPerQuote,"額面／株数・実際の両通貨額・単価表示が一致しません。");
             return new Trade(key.Name,key.Currency,account,f.TradeDate,kind,f.Quantity,f.ForeignTotal,f.YenTotal,null,loc,r.Row){Receipt=f.SettlementDate};
     }
+    // A holding observation and an independent settlement receipt cannot be the same page.
+    // Compare only named documents in this already-selected sequence. No source is opened here.
+    // Same-document reuse requires an explicitly different numeric page; unreadable folios HOLD.
+    static void CheckSequentialConfirmationPages(IEnumerable<NativeHolding> observations,IEnumerable<DocumentedFxFill> fills)
+    {
+        static string Locator(string s)=>string.Join("/",Id(s).Split('/').Select(part=>part.Trim()));
+        static string? Folio(string s)
+        {
+            // Normalize P.10 / p10 / 010 only to detect ambiguity, never to supply a missing page.
+            var n=s.StartsWith("P.",StringComparison.Ordinal)?s[2..]:s.StartsWith("P",StringComparison.Ordinal)?s[1..]:s;
+            n=n.TrimStart(' ');
+            if(n.Length is <1 or >32||!n.All(char.IsAsciiDigit))return null;
+            var canonical=n.TrimStart('0');return canonical.Length==0?null:canonical;
+        }
+        var sources=new Dictionary<string,HashSet<string?>>(StringComparer.Ordinal);
+        var sheet=Locator(NativeLedger.Holdings);
+        foreach(var h in observations)
+        {
+            var doc=Locator(h.Source);var page=Folio(Locator(h.Page));
+            foreach(var key in new[]{doc,sheet+"/"+doc})
+            {
+                if(!sources.TryGetValue(key,out var pages))sources.Add(key,pages=new());
+                pages.Add(page);
+            }
+        }
+        foreach(var f in fills)
+        {
+            var role=Locator(f.ConfirmationSource);
+            foreach(var (doc,pages) in sources)
+            {
+                if(role!=doc&&!role.StartsWith(doc+"/",StringComparison.Ordinal))continue;
+                var token=role.Length>doc.Length?role[(doc.Length+1)..]:string.Empty;
+                var page=Folio(token);
+                Need(page!=null&&!pages.Contains(null)&&!pages.Contains(page),
+                    "約定確認票が残高資料と同じ頁、または別の頁として識別できません。独立した確認箇所を指定してください。");
+            }
+        }
+    }
     // Prior period: confirmed transfer(s) only. Following period: ordinary trades only, two adjacent
     // independently observed cutoffs. Interleaving a transfer and a trade in one period is NOT supported.
     public static FxProductPeriodReference Replay(WorkStore store,NativePreview transferPeriod,ManualFxReferenceScope scope,
@@ -163,6 +201,7 @@ public static partial class FxProductPeriodReplay
         foreach(var cut in cuts.Append(closing)){ Add(cut.Cut.Evidence);Add(cut.GeneralCostSource);Add(cut.SpecificCostSource); }
         var state=store.RestoreFxReview(scope.OwnerKey,scope.Code,prior,true,expectedHead);
         foreach(var e in state.Active.Values){ Add(e.Basis.Source);Add(e.Debit.Source);Add(e.Credit.Source);Add(e.Basis.ForeignProof!.ContinuitySource!); }
+        CheckSequentialConfirmationPages(prior.Holdings.Where(x=>x.Code==scope.Code).Concat(h),fills);
         var byId=fills.ToDictionary(f=>f.Row);
         foreach(var f in fills)Add(f.ConfirmationSource);
         var key=new SecurityKey(product.SecurityName+" ["+scope.Code+"]",scope.Currency);

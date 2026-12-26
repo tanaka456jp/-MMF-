@@ -1,0 +1,24 @@
+{
+  "result": "PASS",
+  "assertion_cases": 4220,
+  "outcomes": {
+    "old_false_ready_fixed": 4010,
+    "unchanged_valid": 180,
+    "unchanged_existing_hold": 30
+  },
+  "categories": {
+    "selected_holding_page": 3840,
+    "ambiguous_same_document": 160,
+    "independent_controls": 160,
+    "unrelated_security": 10,
+    "preexisting_holds": 30,
+    "unresolved_printed_folio": 10,
+    "unrelated_to_unresolved_folio": 10
+  },
+  "pins": {
+    "desktop/Mmf.Core/FxProductPeriodReplay.cs": "ae98ec8dff90be1fba1ca644fdc2b6833846863d",
+    "desktop/Mmf.Tests/FxProductPeriodTests.cs": "44a0c0d64bffac5375f011d5e5737ea86e9350a3",
+    "desktop/Mmf.Tests/FxSequentialConfirmationPageTests.cs": "1f296cd450f7e1e32dd9c9d0f96f1b43547b496f"
+  },
+  "scope": "Python source-bound synthetic gate and independent fixture arithmetic; C# CLR, Windows, customer materials NOT_RUN"
+}

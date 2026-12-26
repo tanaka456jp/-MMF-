@@ -71,15 +71,15 @@ public sealed partial class WorkStore
     public IReadOnlyList<SavedExternal> ListExternal()
     {
         using var db=Open();using var cmd=db.CreateCommand();
-        cmd.CommandText="SELECT id,customer,security,saved_at,start_day,end_day,trade_count FROM external_work ORDER BY saved_at DESC,id";
+        cmd.CommandText="SELECT id,customer,security,saved_at,start_day,end_day,"+StoredTradeCountSql+" FROM external_work ORDER BY saved_at DESC,id";
         using var reader=cmd.ExecuteReader();var items=new List<SavedExternal>();
-        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),reader.GetString(5),reader.GetInt32(6)));
+        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),reader.GetString(5),ReadStoredTradeCount(reader,6)));
         return items;
     }
     public ExternalSnapshot LoadExternal(Guid id,string customer)
     {
         using var db=Open();using var cmd=db.CreateCommand();
-        cmd.CommandText="SELECT security,start_day,end_day,trade_count,payload,digest FROM external_work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
+        cmd.CommandText="SELECT security,start_day,end_day,"+StoredTradeCountSql+",payload,digest FROM external_work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
         cmd.Parameters.AddWithValue("$id",id.ToString("D"));cmd.Parameters.AddWithValue("$customer",WorkSnapshot.Customer(customer));cmd.Parameters.AddWithValue("$max",MaxPayload);
         using var reader=cmd.ExecuteReader();
         if(!reader.Read())throw new InvalidDataException("指定された特殊取引履歴が見つかりません。");
@@ -91,7 +91,7 @@ public sealed partial class WorkStore
         var result=snapshot.Replay();
         if(snapshot.CustomerCode!=WorkSnapshot.Customer(customer) || result.Key.Name!=reader.GetString(0) ||
             result.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(1) || result.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2) ||
-            result.Result.Details.Count!=reader.GetInt32(3))throw new InvalidDataException("特殊取引履歴情報が一致しません。");
+            result.Result.Details.Count!=ReadStoredTradeCount(reader,3))throw new InvalidDataException("特殊取引履歴情報が一致しません。");
         return snapshot;
     }
 }

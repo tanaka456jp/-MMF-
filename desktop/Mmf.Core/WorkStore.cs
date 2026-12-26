@@ -95,6 +95,15 @@ public record WorkSnapshot(int Version,string CustomerCode,Preview Preview,DateO
 public record SavedWork(Guid Id,string CustomerCode,string SavedAt,string Start,string End,int Trades);
 public sealed partial class WorkStore
 {
+    // V1 databases are non-STRICT. GetInt32 alone would accept, e.g., a REAL
+    // value of 2.75 as 2. Return NULL for malformed headers, never filter out
+    // a damaged row or copy arbitrary TEXT/BLOB metadata into managed memory.
+    const string StoredTradeCountSql="CASE WHEN typeof(trade_count)='integer' AND trade_count BETWEEN 0 AND 2147483647 THEN trade_count END AS trade_count";
+    static int ReadStoredTradeCount(SqliteDataReader reader,int ordinal)
+    {
+        if(reader.IsDBNull(ordinal))throw new InvalidDataException("保存履歴の取引件数が正しい非負整数ではありません。原本は変更していません。");
+        return reader.GetInt32(ordinal);
+    }
     const int MaxPayload=40_000_000;
     readonly string path;
     readonly string? memoryConnectionString;
@@ -197,9 +206,9 @@ public sealed partial class WorkStore
     public IReadOnlyList<SavedWork> List()
     {
         using var db=Open();using var cmd=db.CreateCommand();
-        cmd.CommandText="SELECT id,customer,saved_at,start_day,end_day,trade_count FROM work ORDER BY saved_at DESC,id";
+        cmd.CommandText="SELECT id,customer,saved_at,start_day,end_day,"+StoredTradeCountSql+" FROM work ORDER BY saved_at DESC,id";
         using var reader=cmd.ExecuteReader();var items=new List<SavedWork>();
-        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),reader.GetInt32(5)));
+        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),ReadStoredTradeCount(reader,5)));
         return items;
     }
     const int MaxAnnualChain=100;
@@ -217,7 +226,7 @@ public sealed partial class WorkStore
     WorkSnapshot LoadOne(Guid id,string customer)
     {
         using var db=Open();using var cmd=db.CreateCommand();
-        cmd.CommandText="SELECT customer,start_day,end_day,trade_count,payload,digest FROM work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
+        cmd.CommandText="SELECT customer,start_day,end_day,"+StoredTradeCountSql+",payload,digest FROM work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
         cmd.Parameters.AddWithValue("$id",id.ToString("D"));cmd.Parameters.AddWithValue("$customer",WorkSnapshot.Customer(customer));cmd.Parameters.AddWithValue("$max",MaxPayload);
         using var reader=cmd.ExecuteReader();
         if(!reader.Read())throw new InvalidDataException("指定された顧客・保存履歴が見つかりません。");
@@ -227,7 +236,7 @@ public sealed partial class WorkStore
         try{snapshot=JsonSerializer.Deserialize<WorkSnapshot>(bytes)??throw new InvalidDataException("保存データがありません。");}
         catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
         if(snapshot.CustomerCode!=reader.GetString(0) || snapshot.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(1) ||
-            snapshot.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2) || snapshot.Result.Details.Count!=reader.GetInt32(3))
+            snapshot.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2) || snapshot.Result.Details.Count!=ReadStoredTradeCount(reader,3))
             throw new InvalidDataException("保存履歴の情報が一致しません。");
         _=snapshot.Replay();return snapshot;
     }
