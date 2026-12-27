@@ -44,7 +44,15 @@ public static class OfflineAudit
                 if(ws.Cell(5,c+1).HasFormula||ws.Cell(5,c+1).GetString()!=page.Headers[c]){diagnostic="HEADER";return false;}
             for(int row=0;row<page.Rows.Length;row++)
                 for(int c=0;c<page.Headers.Length;c++)
-                    if(ws.Cell(row+6,c+1).HasFormula||ws.Cell(row+6,c+1).GetString()!=page.Rows[row][c]){diagnostic="DATA_CELL";return false;}
+                    {
+                        var cell=ws.Cell(row+6,c+1);
+                        if(cell.HasFormula||cell.GetString()!=page.Rows[row][c])
+                        {
+                            var stacked=page.Amounts?.ContainsKey((row,c))==true;
+                            diagnostic=cell.HasFormula?"DATA_CELL_FORMULA":stacked?"DATA_CELL_STACKED_TEXT":"DATA_CELL_PLAIN_TEXT";
+                            return false;
+                        }
+                    }
         }
         diagnostic="PASS";return true;
     }
