@@ -1864,6 +1864,21 @@ try
         var stopped=OfflineFxAudit.RunPublic(e2ePath,client,cancellationToken:preCancelled.Token);
         Check(handler.Requests.Count==countBefore&&stopped.Steps.Any(x=>x.Check=="FX_DOWNLOAD_COMPLETED"&&x.Status=="BLOCKED"),"public FX pre-cancel makes no request");
     }
+    // Synthetic isolation of the rich-text writer before the full FX replay.
+    foreach(var amount in new InlineReportAmount[]{new(45123m,300m),new(0m,0m),new(123.456m,0.123m),new(null,null),new(45123m,null)})
+    {
+        using var amountStream=new MemoryStream();
+        using var amountBook=new ClosedXML.Excel.XLWorkbook();
+        var amountCell=amountBook.AddWorksheet("Synthetic").Cell("A1");
+        amountCell.Value=amount.Text;
+        amount.WriteExcel(amountCell);
+        Check(amountCell.GetString()==amount.Text,"stacked amount exact text before save");
+        amountBook.SaveAs(amountStream);
+        using var amountReadStream=new MemoryStream(amountStream.ToArray());
+        using var amountReadBook=new ClosedXML.Excel.XLWorkbook(amountReadStream);
+        var reopenedAmount=amountReadBook.Worksheet(1).Cell("A1");
+        Check(!reopenedAmount.HasFormula&&reopenedAmount.GetString()==amount.Text,"stacked amount exact text after reopen");
+    }
     var fxAuditGood=OfflineFxAudit.RunDiagnostic(e2ePath,e2eDir,code=>Console.WriteLine("FX_WORKBOOK_DIAGNOSTIC="+code));
     Check(fxAuditGood.Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXACT_DAY_DIRECTION_AMOUNT"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXPLICIT_ZERO_OPENING_DRY_RUN"&&x.Status=="PASS"),"offline FX exact day direction and zero-opening calculation");
     Check(fxAuditGood.Steps.Any(s=>s.Check=="FX_INDEPENDENT_AVERAGE_ROWS"&&s.Status=="PASS"),"offline FX alternate calculation checked");
