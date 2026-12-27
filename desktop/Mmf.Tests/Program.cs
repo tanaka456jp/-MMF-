@@ -538,6 +538,20 @@ Reject(()=>InternalHistory.RunWithFx(historySplit,"X",g0,s0,[],true,new FxTable(
 Reject(()=>InternalHistory.RunWithFx(historySplit,"X",g0,s0,[],true,new FxTable([]),confirmedCorporateActions:[historyBasis with {GeneralAfter=40}]),"corporate history uses actual preceding balance");
 Reject(()=>InternalHistory.RunWithFx(historySplit,"X",g0,s0,[],true,new FxTable([]),confirmedCorporateActions:[historyBasis,historyBasis]),"corporate history rejects duplicate event");
 Reject(()=>InternalHistory.RunWithFx(historySplit with {Checks=[new(historyEnd,"X",120,129,249,120,129,249)]},"X",g0,s0,[],true,new FxTable([]),confirmedCorporateActions:[historyBasis]),"corporate history independently checks raw checkpoint delta");
+// Verify against the same complete history that otherwise replays successfully.
+var wrongDirection=historySplit with {Rows=historySplit.Rows.Select(t=>t.Row is 100 or 101
+    ? t with {Note="株式併合"} : t).ToArray()};
+Reject(()=>InternalHistory.RunWithFx(wrongDirection,"X",g0,s0,[],true,new FxTable([]),confirmedCorporateActions:[historyBasis]),"corporate source consolidation contradicts increasing ratio");
+var conflictingLeg=historySplit with {Rows=historySplit.Rows.Select(t=>t.Row==101
+    ? t with {Note="",OriginalAmount="株式併合"} : t).ToArray()};
+Reject(()=>InternalHistory.RunWithFx(conflictingLeg,"X",g0,s0,[],true,new FxTable([]),confirmedCorporateActions:[historyBasis]),"corporate conflicting direction across source legs");
+var conflictingFields=splitSource with {Rows=splitSource.Rows.Select(t=>t.Row==101
+    ? t with {OriginalAmount="株式併合"} : t).ToArray()};
+Reject(()=>CorporateActionReview.Confirm(conflictingFields,"X",transferDate,[100,101],g0,s0,2,1,40,200,"synthetic ratio notice",true),"corporate contradictory note and amount direction");
+var falseSplit=consolidationSource with {Rows=consolidationSource.Rows.Select(t=>t with {Note="株式分割"}).ToArray()};
+Reject(()=>CorporateActionReview.Confirm(falseSplit,"X",transferDate,[100,101],g0,s0,1,2,10,50,"synthetic ratio notice",true),"corporate split contradicts decreasing ratio");
+var amountOnlySplit=splitSource with {Rows=splitSource.Rows.Select(t=>t with {OriginalAmount="株式分割",Note=""}).ToArray()};
+Check(CorporateActionReview.Confirm(amountOnlySplit,"X",transferDate,[100,101],g0,s0,2,1,40,200,"synthetic ratio notice",true).GeneralAfter==40,"corporate consistent amount-column mark remains supported");
 var splitSnapshot=InternalSnapshot.Capture("synthetic-corporate",historySplit,"X",g0,s0,[],[],true,corporateActions:[historyBasis]);
 Check(splitSnapshot.Version==6&&splitSnapshot.Replay().History.Result.General==new Opening(50,2500,2500),"corporate snapshot replays confirmed ratio");
 var splitCompared=splitSnapshot.WithGeneralComparison(new BasisRule(BasisProfile.GeneralShares,1,0));

@@ -1,0 +1,6 @@
+object?[] AnnualDateCell(object cell){var row=Daily(new(2025,1,7));row[0]=cell;return row;}
+var annualMidnight=new DateTime(2025,1,7);
+foreach(var dayCell in new object[]{annualMidnight,annualMidnight.ToOADate(),"2025/01/07"})
+    Check(MurcAnnual.Parse([CurrencyHeader(),RateHeader(),AnnualDateCell(dayCell)],2025).All(x=>x.Date==new DateOnly(2025,1,7)),"annual exact midnight preserves date");
+foreach(var badCell in new object[]{annualMidnight.AddTicks(1),annualMidnight.AddHours(12),annualMidnight.ToOADate()+0.5,"2025/01/07 12:00",double.NaN,double.PositiveInfinity})
+    Reject(()=>MurcAnnual.Parse([CurrencyHeader(),RateHeader(),Daily(new(2025,1,6)),AnnualDateCell(badCell)],2025),"annual invalid date after valid row cannot be skipped");

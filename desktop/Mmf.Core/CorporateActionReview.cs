@@ -5,7 +5,8 @@ namespace Mmf.Core;
 public static class CorporateActionReview
 {
     static void Need(bool ok,string message){if(!ok)throw new InvalidDataException(message);}
-    static bool Marked(NativeTrade t)=>new[]{"分割","併合"}.Any(w=>t.Note.Contains(w,StringComparison.Ordinal)||t.OriginalAmount.Contains(w,StringComparison.Ordinal));
+    static bool HasMark(NativeTrade t,string word)=>t.Note.Contains(word,StringComparison.Ordinal)||t.OriginalAmount.Contains(word,StringComparison.Ordinal);
+    static bool Marked(NativeTrade t)=>HasMark(t,"分割")||HasMark(t,"併合");
     public static SplitEvent Confirm(NativePreview p,string code,DateOnly day,IEnumerable<int> sourceRows,
         Opening general,Opening specific,decimal numerator,decimal denominator,decimal generalAfter,decimal specificAfter,
         string ratioEvidence,bool confirmed)
@@ -21,6 +22,12 @@ public static class CorporateActionReview
         Need(ids.Length>0&&ids.All(x=>x>0)&&ids.Distinct().Count()==ids.Length,"原本行を重複なく選択してください。");
         var rows=all.Where(t=>Marked(t)&&t.SettlementDate==day).ToArray();
         Need(rows.Length==ids.Length&&rows.Select(t=>t.Row).ToHashSet().SetEquals(ids)&&ids.All(id=>p.Rows.Count(t=>t.Row==id)==1),"同一銘柄・効力日の分割明細をすべて選択してください。");
+        // Numeric conservation alone cannot distinguish a mistyped split from a consolidation.
+        // Do not infer the ratio from text: the independently confirmed ratio remains mandatory.
+        Need(numerator!=denominator&&rows.All(t=>numerator>denominator
+            ? HasMark(t,"分割")&&!HasMark(t,"併合")
+            : HasMark(t,"併合")&&!HasMark(t,"分割")),
+            "原本の分割・併合の記載と確認比率の増減方向が一致しません。両方の記載がある場合も個別確認してください。");
         Need(rows.All(t=>t.Currency=="JPY"&&(t.Account is "一般口座" or "特定口座")&&
             (t.TradeDate==null||t.TradeDate==day)&&t.ForeignAmount==null&&t.YenAmount==null&&
             !string.IsNullOrWhiteSpace(t.Source)&&!string.IsNullOrWhiteSpace(t.Page)&&
