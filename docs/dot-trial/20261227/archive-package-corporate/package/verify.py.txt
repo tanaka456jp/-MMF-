@@ -1,0 +1,93 @@
+"""Physical Linux files / synthetic ZIP models; ASCII-only OrdinalIgnoreCase subset.
+Models only source selection and publication, not ClosedXML, .NET or Windows.
+"""
+import hashlib, itertools, json, os, tempfile, zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+def blob(b):
+    return hashlib.sha1(b"blob " + str(len(b)).encode() + b"\x00" + b).hexdigest()
+
+def package(raw, dest, hardened):
+    full=[os.path.abspath(p) for p in raw]
+    # This reproducer deliberately uses ASCII-only relative names with a shared prefix.
+    ordered=list(dict.fromkeys(full))
+    if hardened and len({v.lower() for v in ordered}) != len(ordered):
+        return "hold"
+    seen=set()
+    selected=[]
+    for v in ordered:
+        if v.lower() not in seen:
+            selected.append(Path(v))
+            seen.add(v.lower())
+    if not 1 <= len(selected) <= 100:
+        return "hold"
+    rows=[]
+    with zipfile.ZipFile(dest,"x",compression=zipfile.ZIP_DEFLATED) as z:
+        for i,p in enumerate(selected):
+            b=p.read_bytes()
+            member=f"sources/{i+1:04}.csv"
+            z.writestr(member,b)
+            rows.append({"archive_path":member,"original_name":p.name,
+                "sha256":hashlib.sha256(b).hexdigest().upper(),"bytes":len(b)})
+        z.writestr("request.json",json.dumps({"sources":rows}))
+    with zipfile.ZipFile(dest) as z:
+        rows2=json.loads(z.read("request.json"))["sources"]
+        assert rows==rows2
+        got=[]
+        for r in rows2:
+            b=z.read(r["archive_path"])
+            assert r["bytes"]==len(b) and r["sha256"]==hashlib.sha256(b).hexdigest().upper()
+            got.append(b)
+    return tuple(got)
+
+def run():
+    old=ROOT.joinpath("LedgerExchange.before.cs").read_bytes()
+    new=ROOT.joinpath("LedgerExchange.cs").read_bytes()
+    assert blob(old)=="8c2bdb9891653e587340f84d12a662bc3a82afc8"
+    assert b"Distinct(StringComparer.OrdinalIgnoreCase).ToArray()" in old
+    assert new.index(b"Distinct(StringComparer.Ordinal).ToArray()") < new.index(b"Distinct(StringComparer.OrdinalIgnoreCase).Count()") < new.index(b"using(var output=new FileStream")
+    metrics={"normal":0,"old_omitted_verified":0,"new_hold_no_publication":0,"count_controls":0}
+    with tempfile.TemporaryDirectory(dir=ROOT) as d:
+        d=Path(d)
+        def write(s,body):
+            p=d/s;p.parent.mkdir(exist_ok=True);p.write_bytes(body);return p
+        pairs=[
+           (write("a.csv",b"one"),write("A.csv",b"two")),
+           (write("b.csv",b"three"),write("b.CSV",b"four")),
+           (write("Dir/c.csv",b"five"),write("DIR/c.csv",b"six"))]
+        stable=[write("x.csv",b"x"),write("y.csv",b"y")]
+        assert all(os.stat(a).st_ino!=os.stat(b).st_ino and a.read_bytes()!=b.read_bytes() for a,b in pairs)
+        for a,b in pairs:
+            for ordered in itertools.permutations([a,b,*stable]):
+                for with_repeat in [False,True]:
+                    raw=ordered+(ordered[0],) if with_repeat else ordered
+                    exp=tuple(dict.fromkeys(v.read_bytes() for v in raw))
+                    out=d/"old.zip"
+                    bad=package(raw,out,False);out.unlink()
+                    assert len(bad)==len(exp)-1 and set(bad)<set(exp)
+                    metrics["old_omitted_verified"]+=1
+                    out=d/"new.zip"
+                    assert package(raw,out,True)=="hold" and not out.exists()
+                    metrics["new_hold_no_publication"]+=1
+        for length in range(1,5):
+            for raw in itertools.product([pairs[0][0],*stable],repeat=length):
+                exp=tuple(dict.fromkeys(v.read_bytes() for v in raw))
+                for hard in (False,True):
+                    out=d/"normal.zip"
+                    assert package(raw,out,hard)==exp;out.unlink()
+                metrics["normal"]+=1
+        many=[write(f"n{i}.csv",str(i).encode()) for i in range(101)]
+        for raw,exp in [([],0),(many[:100],100),(many,0),(many[:100]+many[:1],100)]:
+            for hard in (False,True):
+                out=d/"bound.zip";r=package(raw,out,hard)
+                if exp: assert len(r)==exp;out.unlink()
+                else: assert r=="hold" and not out.exists()
+            metrics["count_controls"]+=1
+    return {"scope":"Linux physical synthetic files and ZIP, ASCII source selection model only; .NET/Windows NOT_RUN",
+          "source_base":blob(old),"candidate":blob(new),
+          "test_base":blob((ROOT/"RequestReferenceChecks.before.cs").read_bytes()),
+          "test_candidate":blob((ROOT/"RequestReferenceChecks.cs").read_bytes()),**metrics}
+
+if __name__=="__main__":
+    print(json.dumps(run(),indent=2))

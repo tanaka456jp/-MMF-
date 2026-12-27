@@ -1,0 +1,221 @@
+diff --git a/desktop/Mmf.Core/NativeArchiveReadback.cs b/desktop/Mmf.Core/NativeArchiveReadback.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..6ccad0498597111ff6f77388c880e1acbf0280d2
+--- /dev/null
++++ b/desktop/Mmf.Core/NativeArchiveReadback.cs
+@@ -0,0 +1,143 @@
++using Microsoft.Data.Sqlite;
++using System.Data;
++using System.Globalization;
++using System.Security.Cryptography;
++using System.Text.Json;
++namespace Mmf.Core;
++
++// Readback of individual recorded source fields only. Does not deserialize a WorkSnapshot,
++// call Replay, follow PreviousWorkId, or return any accounting/carry/export capability.
++public sealed record RecordedHoldingText(string Date,string Code,string RecordedName,string? OriginalName,
++    string RecordedQuantity,string? OriginalQuantity,string? Note,string Source,string Page)
++{
++    public override string ToString()=>"保存原本欄（ローカル限定）";
++}
++public sealed record RecordedHoldingView(Guid RecordId,string Code,string StartInclusive,string EndInclusive,IReadOnlyList<RecordedHoldingText> Rows)
++{
++    public override string ToString()=>"保存原本欄の閲覧（ローカル限定）";
++    public string Status=>$"保存履歴の対象期間内のみ（{StartInclusive} ～ {EndInclusive}、両端を含む）。{(Rows.Count==0?"該当する保存原本欄なし。":"")}計算・年度引継ぎ・申告には使用できません。";
++}
++public sealed class NativeArchiveReadback : IDisposable
++{
++    static InvalidDataException Hold()=>new("選択した保存履歴・対象銘柄・原本欄を一意に照合できません。");
++    static JsonElement Field(JsonElement obj,string name)
++    {
++        if(obj.ValueKind!=JsonValueKind.Object)throw Hold();
++        JsonElement value=default;
++        foreach(var prop in obj.EnumerateObject())if(prop.NameEquals(name))
++        {if(value.ValueKind!=JsonValueKind.Undefined)throw Hold();value=prop.Value;}
++        return value.ValueKind==JsonValueKind.Undefined?throw Hold():value;
++    }
++    static string Text(JsonElement obj,string name)
++    {var e=Field(obj,name);return e.ValueKind==JsonValueKind.String?e.GetString()!:throw Hold();}
++    static string? Raw(JsonElement obj,string name)
++    {var e=Field(obj,name);return e.ValueKind switch{JsonValueKind.String=>e.GetString(),JsonValueKind.Null=>null,_=>throw Hold()};}
++    static JsonElement ArrayField(JsonElement obj,string name)
++    {var e=Field(obj,name);return e.ValueKind==JsonValueKind.Array?e:throw Hold();}
++    static JsonElement Only(IEnumerable<JsonElement> source)
++    {using var it=source.GetEnumerator();if(!it.MoveNext())throw Hold();var e=it.Current;return it.MoveNext()?throw Hold():e;}
++    const string OrdinaryWork="CREATE TABLE work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL)";
++    const string RowScope=" FROM main.work INDEXED BY sqlite_autoindex_work_1 WHERE id=$id COLLATE BINARY AND customer=$cust COLLATE BINARY AND typeof(id)='text' AND length(CAST(id AS BLOB))<=36 AND length(id)=36 AND typeof(customer)='text' AND length(CAST(customer AS BLOB))<=320 AND length(customer) BETWEEN 1 AND 80 AND typeof(saved_at)='text' AND length(CAST(saved_at AS BLOB))<=33 AND length(saved_at)=33 AND typeof(start_day)='text' AND length(CAST(start_day AS BLOB))<=10 AND length(start_day)=10 AND typeof(end_day)='text' AND length(CAST(end_day AS BLOB))<=10 AND length(end_day)=10 AND typeof(trade_count)='integer' AND trade_count BETWEEN 0 AND 2147483647 AND typeof(payload)='blob' AND length(payload) BETWEEN 1 AND 40000000 AND typeof(digest)='text' AND length(CAST(digest AS BLOB))<=64 AND length(digest)=64";
++    const string Headers="id,customer,saved_at,start_day,end_day,trade_count,digest";
++    readonly SqliteConnection db;readonly SqliteTransaction tx;readonly string owner;
++    public sealed class Choice
++    {
++        internal Choice(SavedWork row,string digest){Row=row;Digest=digest;}
++        public SavedWork Row {get;}
++        internal string Digest {get;}
++        public override string ToString()=>"選択した保存履歴";
++    }
++    Choice? current;bool closed;
++    // Takes sole ownership of ONE already open, private, read-only rollback-mode snapshot.
++    // Host must have verified the user's selected local DB and custody/immutability of
++    // this standalone snapshot. This is not a path opener or permission to open live stores.
++    public static NativeArchiveReadback BindOwnedSnapshot(SqliteConnection connection,string confirmedSnapshotPath,string confirmedCustomer)
++    {
++        try{return new NativeArchiveReadback(connection,confirmedSnapshotPath,confirmedCustomer);}
++        catch{connection.Dispose();throw;}
++    }
++    NativeArchiveReadback(SqliteConnection conn,string confirmedPath,string cust)
++    {
++        if(string.IsNullOrEmpty(confirmedPath)||!Path.IsPathFullyQualified(confirmedPath)||Path.GetFullPath(confirmedPath)!=confirmedPath||cust is null||WorkSnapshot.Customer(cust)!=cust||conn.State!=ConnectionState.Open)throw Hold();
++        var settings=new SqliteConnectionStringBuilder(conn.ConnectionString);
++        if(settings.DataSource!=confirmedPath||settings.Mode!=SqliteOpenMode.ReadOnly||settings.Cache!=SqliteCacheMode.Private||settings.Pooling)throw Hold();
++        db=conn;owner=cust;tx=db.BeginTransaction(deferred:true);
++        using var cmd=db.CreateCommand();cmd.Transaction=tx;
++        cmd.CommandText="PRAGMA database_list";
++        using(var r=cmd.ExecuteReader()){if(!r.Read()||r.GetString(1)!="main"||r.GetString(2)!=confirmedPath||r.Read())throw Hold();}
++        cmd.CommandText="PRAGMA main.journal_mode";if(!Equals(cmd.ExecuteScalar(),"delete"))throw Hold();
++        cmd.CommandText="PRAGMA main.user_version";if(!Equals(cmd.ExecuteScalar(),1L))throw Hold();
++        cmd.CommandText="SELECT sql FROM main.sqlite_schema WHERE name='work' COLLATE BINARY AND type='table' AND rootpage>0";
++        if(!Equals(cmd.ExecuteScalar(),OrdinaryWork))throw Hold(); // exact known writer DDL, no views/virtual/generated columns
++    }
++    // Existing explicit ID is used unchanged; no newest-row, name or ancestor fallback.
++    // Select and Inspect must be called serially by one local owner. The returned opaque
++    // choice is invalid after another selection attempt or disposal (even same ID/DB).
++    public Choice SelectExact(Guid id)
++    {
++        if(closed)throw Hold();current=null;
++        if(id==Guid.Empty)throw Hold();
++        using var cmd=Query(id,false);using var r=cmd.ExecuteReader();
++        if(!r.Read())throw Hold();var (meta,digest)=Header(r,id);if(r.Read())throw Hold();
++        return current=new(meta,digest);
++    }
++    SqliteCommand Query(Guid id,bool includePayload)
++    {
++        var cmd=db.CreateCommand();cmd.Transaction=tx;
++        cmd.CommandText="SELECT "+Headers+(includePayload?",payload":"")+RowScope;
++        cmd.Parameters.AddWithValue("$id",id.ToString("D"));cmd.Parameters.AddWithValue("$cust",owner);return cmd;
++    }
++    static DateOnly Iso(string date)=>DateOnly.TryParseExact(date,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var value)?value:throw Hold();
++    (SavedWork,string) Header(SqliteDataReader r,Guid id)
++    {
++        var saved=r.GetString(2);var start=r.GetString(3);var end=r.GetString(4);var digest=r.GetString(6);
++        if(r.GetString(0)!=id.ToString("D")||r.GetString(1)!=owner||Iso(start)>Iso(end)||
++            !DateTimeOffset.TryParseExact(saved,"O",CultureInfo.InvariantCulture,DateTimeStyles.None,out var at)||at.Offset!=TimeSpan.Zero||
++            at.ToString("O",CultureInfo.InvariantCulture)!=saved||digest.Length!=64||digest.Any(c=>!(c is >= '0' and <= '9' or >= 'A' and <= 'F')))throw Hold();
++        return(new(id,owner,saved,start,end,r.GetInt32(5)),digest);
++    }
++    public RecordedHoldingView Inspect(Choice selection,string code)
++    {
++        if(closed||selection==null||!ReferenceEquals(selection,current)||string.IsNullOrWhiteSpace(code))throw Hold();
++        using var cmd=Query(selection.Row.Id,true);using var r=cmd.ExecuteReader();if(!r.Read())throw Hold();
++        var (meta,digest)=Header(r,selection.Row.Id);
++        if(meta!=selection.Row||digest!=selection.Digest||r.GetValue(7) is not byte[] data||r.Read())throw Hold();
++        return Project(meta,owner,code,data,digest,Iso(meta.Start),Iso(meta.End));
++    }
++    public void Dispose(){if(!closed){closed=true;current=null;try{tx.Dispose();}finally{db.Dispose();}}}
++    static RecordedHoldingView Project(SavedWork selected,string customer,string code,ReadOnlySpan<byte> payload,string storedDigest,DateOnly start,DateOnly end)
++    {
++        if(payload.Length is 0 or >40_000_000)throw Hold();
++        var copy=payload.ToArray(); // exactly the bytes checked are parsed
++        if(Convert.ToHexString(SHA256.HashData(copy))!=storedDigest)throw Hold();
++        try
++        {
++            using var doc=JsonDocument.Parse(copy);var r=doc.RootElement;var v=Field(r,"Version");
++            if(v.ValueKind!=JsonValueKind.Number||!v.TryGetInt32(out var ver)||ver!=1||
++                Text(r,"CustomerCode")!=customer||Text(r,"Start")!=selected.Start||Text(r,"End")!=selected.End||
++                ArrayField(Field(r,"Result"),"Details").GetArrayLength()!=selected.Trades)throw Hold();
++            var preview=Field(r,"Preview");if(Field(preview,"IsNativeSubset").ValueKind!=JsonValueKind.True)throw Hold();
++            var ev=Field(preview,"NativeEvidence");var ids=ArrayField(ev,"Identities");var id=Only(ids.EnumerateArray().Where(x=>Text(x,"Code")==code));
++            var key=Field(id,"Key");var name=Text(key,"Name");var currency=Text(key,"Currency");
++            _=Only(ids.EnumerateArray().Where(x=>Text(Field(x,"Key"),"Name")==name&&Text(Field(x,"Key"),"Currency")==currency));
++            _=Only(ArrayField(r,"Keys").EnumerateArray().Where(k=>Text(k,"Name")==name&&Text(k,"Currency")==currency));
++            var src=Field(ev,"Source");var sec=Only(ArrayField(src,"Securities").EnumerateArray().Where(x=>Text(x,"Code")==code));
++            if(name!=Text(sec,"Name")+" ["+code+"]")throw Hold();
++            var rows=new List<RecordedHoldingText>();var days=new HashSet<DateOnly>();
++            foreach(var h in ArrayField(src,"Holdings").EnumerateArray())
++            {
++                if(Text(h,"Code")!=code)continue;
++                var date=Text(h,"Date");
++                if(!DateOnly.TryParseExact(date,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var day)||
++                    !days.Add(day))throw Hold();
++                if(day<start||day>end)continue;
++                var quantity=Field(h,"Quantity");
++                if(quantity.ValueKind!=JsonValueKind.Number||!quantity.TryGetDecimal(out _))throw Hold();
++                rows.Add(new(date,code,Text(h,"Name"),Raw(h,"OriginalName"),quantity.GetRawText(),Raw(h,"OriginalQuantity"),
++                    Raw(h,"Note"),Text(h,"Source"),Text(h,"Page")));
++            }
++            return new(selected.Id,code,selected.Start,selected.End,rows.AsReadOnly());
++        }
++        catch(JsonException ex){throw new InvalidDataException("保存原本欄の規格を確認してください。",ex);}
++    }
++}
+diff --git a/desktop/Mmf.Tests/NativeArchiveReadbackFixture.cs b/desktop/Mmf.Tests/NativeArchiveReadbackFixture.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..78b8d2a78f82ca3d404227ea5fda5de3a3223de9
+--- /dev/null
++++ b/desktop/Mmf.Tests/NativeArchiveReadbackFixture.cs
+@@ -0,0 +1,66 @@
++using Mmf.Core;
++using Microsoft.Data.Sqlite;
++using System.Security.Cryptography;
++using System.Text.Json;
++internal static class NativeArchiveReadbackFixture
++{
++    // Unregistered review candidate. Private scratch synthetic DBs only. Never pass a work DB.
++    public static void Run(Action<bool,string> check,Action<Action,string> reject)
++    {
++        using var scratch=new OwnedScratch(Directory.CreateTempSubdirectory("mmf-archive-fixture-"));
++        var id=Guid.Parse("11111111-1111-1111-1111-111111111111");
++        var peer=Guid.Parse("22222222-2222-2222-2222-222222222222");
++        const string start="2025-01-01",end="2025-12-31",saved="2025-12-31T00:00:00.0000000+00:00";
++        byte[] Payload(string tag,string customer)
++        {
++            var key=new SecurityKey("模型 [X]","JPY");
++            object Holding(string d,string n,string c="X")=>new {Date=d,Code=c,Name="模型",OriginalName="旧称",Quantity=4m,
++                OriginalQuantity="4（注）",Note=n,Source="架空資料",Page="1"};
++            var src=new {Securities=new[]{new {Code="X",Name="模型"}},Holdings=new[]{
++                Holding("2024-12-31","前期"),Holding(start,tag),Holding(end,"期末"),Holding("2026-01-01","翌期"),Holding(start,"他銘柄","Y")}};
++            return JsonSerializer.SerializeToUtf8Bytes(new{Version=1,CustomerCode=customer,Start=start,End=end,Keys=new[]{key},
++                Result=new{Details=Array.Empty<object>()},Preview=new{IsNativeSubset=true,NativeEvidence=new{Identities=new[]{new{Code="X",Key=key}},Source=src}}});
++        }
++        const string ddl="CREATE TABLE work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL)";
++        SqliteConnection Connection(string file,SqliteOpenMode mode)
++        {
++            var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=file,Mode=mode,Pooling=false,Cache=SqliteCacheMode.Private}.ToString());
++            try{db.Open();return db;}catch{db.Dispose();throw;}
++        }
++        string Build(string name,string tag)
++        {
++            var path=Path.Combine(scratch.Path,name+".sqlite");using var db=Connection(path,SqliteOpenMode.ReadWriteCreate);
++            using var def=db.CreateCommand();def.CommandText=ddl+"; PRAGMA user_version=1;";def.ExecuteNonQuery();
++            foreach(var (rid,n) in new[]{(id,tag),(peer,"別レコード")})
++            {
++                var data=Payload(n,"SYNTH");using var insert=db.CreateCommand();
++                insert.CommandText="INSERT INTO work VALUES($id,'SYNTH',$at,$s,$e,0,$b,$d)";
++                insert.Parameters.AddWithValue("$id",rid.ToString("D"));insert.Parameters.AddWithValue("$at",saved);
++                insert.Parameters.AddWithValue("$s",start);insert.Parameters.AddWithValue("$e",end);
++                insert.Parameters.Add("$b",SqliteType.Blob).Value=data;insert.Parameters.AddWithValue("$d",Convert.ToHexString(SHA256.HashData(data)));
++                insert.ExecuteNonQuery();
++            }
++            return path;
++        }
++        string Hash(string path)=>Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
++        var aPath=Build("a","Aの保存値");var bPath=Build("b","Bの保存値");var ah=Hash(aPath);var bh=Hash(bPath);
++        reject(()=>NativeArchiveReadback.BindOwnedSnapshot(Connection(bPath,SqliteOpenMode.ReadOnly),aPath,"SYNTH"),"owner selected A; connection for B is rejected before any row");
++        using(var a=NativeArchiveReadback.BindOwnedSnapshot(Connection(aPath,SqliteOpenMode.ReadOnly),aPath,"SYNTH"))
++        using(var b=NativeArchiveReadback.BindOwnedSnapshot(Connection(bPath,SqliteOpenMode.ReadOnly),bPath,"SYNTH"))
++        {
++            var ka=a.SelectExact(id);var kb=b.SelectExact(id);var display=a.Inspect(ka,"X");
++            check(display.RecordId==id&&display.StartInclusive==start&&display.EndInclusive==end&&display.Rows.Select(x=>x.Date).SequenceEqual(new[]{start,end})
++                &&display.Rows.Select(x=>x.Note).SequenceEqual(new[]{"Aの保存値","期末"}),"only selected DB, row, customer, code and inclusive period");
++            check(b.Inspect(kb,"X").Rows[0].Note=="Bの保存値","same GUID in another selected database has own value");
++            reject(()=>b.Inspect(ka,"X"),"foreign session ticket denied");reject(()=>a.Inspect(kb,"X"),"foreign session ticket denied in reverse");
++            var kp=a.SelectExact(peer);reject(()=>a.Inspect(ka,"X"),"superseded choice denied");
++            check(a.Inspect(kp,"X").Rows[0].Note=="別レコード","no fallback to peer or prior year");
++            reject(()=>a.SelectExact(Guid.Empty),"empty selection refused");reject(()=>a.Inspect(kp,"X"),"failed selection revokes previous choice");
++        }
++        using(var other=NativeArchiveReadback.BindOwnedSnapshot(Connection(aPath,SqliteOpenMode.ReadOnly),aPath,"OTHER"))
++            reject(()=>other.SelectExact(id),"other customer refused");
++        check(Hash(aPath)==ah&&Hash(bPath)==bh&&Directory.GetFiles(scratch.Path).Length==2,"standalone rollback databases unchanged; no sidecars");
++    }
++    sealed class OwnedScratch(DirectoryInfo dir):IDisposable
++    {public string Path=>dir.FullName;public void Dispose()=>dir.Delete(recursive:true);}
++}

@@ -45,7 +45,12 @@ public static class LedgerExchange
     }
     public static Guid CreatePackage(string destination,IEnumerable<string> inputs)
     {
-        var sources=inputs.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var sources=inputs.Select(Path.GetFullPath).Distinct(StringComparer.Ordinal).ToArray();
+        // Windows directories can be case-sensitive. Never silently discard a selected
+        // statement: aliases on insensitive volumes and distinct originals on sensitive
+        // volumes cannot be distinguished from just their supplied path text.
+        if(sources.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=sources.Length)
+            throw new InvalidDataException("大文字・小文字だけが異なる原本パスが複数選択されています。同じ原本なら1件だけ選択し、別原本なら区別できる名前の作業用コピーを選択してください。");
         var target=Path.GetFullPath(destination);
         if(!target.EndsWith(".zip",StringComparison.OrdinalIgnoreCase) || sources.Length==0 || sources.Length>100 ||
            sources.Contains(target,StringComparer.OrdinalIgnoreCase) || File.Exists(target))

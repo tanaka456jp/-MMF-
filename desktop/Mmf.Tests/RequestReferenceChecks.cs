@@ -7,6 +7,7 @@ internal static class RequestReferenceChecks
 {
     internal static void Run(Action<bool,string> check)
     {
+        CheckPackageSourceSelection(check);
         var id=Guid.NewGuid();
         const string source="synthetic source only";
         string hash=Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(source)));
@@ -56,5 +57,34 @@ internal static class RequestReferenceChecks
         Reject(Normal(row).Replace(id.ToString("D"),id.ToString("D")+"\\n"),"request id trailing newline");
         Reject(Normal(row).Replace(id.ToString("D")," "+id.ToString("D")),"request id leading space");
         Reject(Normal(row.Replace("0001.csv","0001.csv\\n")),"noncanonical source name","sources/0001.csv\n");
+    }
+    static void CheckPackageSourceSelection(Action<bool,string> check)
+    {
+        var root=Directory.CreateTempSubdirectory("mmf-source-selection-");
+        try
+        {
+            string FileAt(string name)=>Path.Combine(root.FullName,name);
+            string a=FileAt("source.csv"),alias=FileAt("SOURCE.csv"),other=FileAt("second.csv");
+            File.WriteAllText(a,"synthetic original A");
+            File.WriteAllText(other,"synthetic original B");
+            // On case-sensitive volumes, ensure these are actually different contents.
+            if(!File.Exists(alias)) File.WriteAllText(alias,"synthetic separate upper-case original");
+            foreach(var selected in new[]{new[]{a,alias},new[]{alias,a}})
+            {
+                string output=FileAt(Guid.NewGuid()+".zip");
+                bool held=false;
+                try{LedgerExchange.CreatePackage(output,selected);}
+                catch(InvalidDataException ex) when(ex.Message.Contains("大文字・小文字",StringComparison.Ordinal)){held=true;}
+                check(held&&!File.Exists(output),"ambiguous source casing held before ZIP publication");
+            }
+            string normal=FileAt("valid.zip");
+            Guid id=LedgerExchange.CreatePackage(normal,[a,a,other]);
+            var verified=RequestReference.Read(normal);
+            check(verified.Id==id&&verified.SourcePaths.SetEquals(["sources/0001.csv","sources/0002.csv"]),"exact repeat once and second source retained");
+            using var zip=ZipFile.OpenRead(normal);
+            string Body(string key){using var r=new StreamReader(zip.GetEntry(key)!.Open());return r.ReadToEnd();}
+            check(Body("sources/0001.csv")=="synthetic original A"&&Body("sources/0002.csv")=="synthetic original B","both original payloads preserved in order");
+        }
+        finally{root.Delete(true);}
     }
 }
