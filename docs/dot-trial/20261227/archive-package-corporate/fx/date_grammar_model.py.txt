@@ -1,0 +1,49 @@
+from datetime import date,datetime,time
+import math,re
+from itertools import product
+from collections import Counter
+# Independent strict grammar model for review; not CLR or ExcelDataReader.
+def full_date(value):
+    if value is None:return None
+    if isinstance(value,datetime):
+        if value.time()!=time():raise ValueError()
+        return value.date()
+    if type(value) is float:
+        if not math.isfinite(value) or not 61<=value<=80000 or not value.is_integer():raise ValueError()
+        return date.fromordinal(date(1899,12,30).toordinal()+int(value))
+    if isinstance(value,str):
+        value=value.strip()
+        if value in ('','年間平均'):return None
+        match=re.fullmatch(r'([0-9]{4})([-/])([0-9]{1,2})\2([0-9]{1,2})|([0-9]{4})年([0-9]{1,2})月([0-9]{1,2})日',value)
+        if match:
+            a=match.groups();return date(*map(int,(a[0],a[2],a[3]) if a[0] else a[4:]))
+    raise ValueError()
+def row(raw,prev,already):
+    d=full_date(raw[0])
+    if d is not None:return 'DAY'
+    blank=lambda x:x is None or isinstance(x,str) and not x.strip()
+    if all(map(blank,raw)):return 'EMPTY'
+    first=str(raw[0]).strip() if raw[0] is not None else ''
+    second=str(raw[1]).strip() if raw[1] is not None else ''
+    if (first,second) in (('年間平均',''),('','年間平均')) and prev==date(2025,12,31) and not already:return 'AVERAGE'
+    raise ValueError()
+def check(fn,expect):
+    try:r=fn()
+    except (ValueError,OverflowError):r='HOLD'
+    assert r==expect,(r,expect)
+    cnt[expect]+=1
+cnt=Counter()
+for y,m,d,sep in product((2024,2025),(1,12),(1,28),('/','-','JP')):
+    valid=f'{y}{sep}{m}{sep}{d}' if sep!='JP' else f'{y}年{m}月{d}日'
+    check(lambda: row([valid,None,151],None,False),'DAY')
+invalid=['00:00','1/7','2025/01','2025/02/29','2025/01/07 25:00','2025/01/07 00:00','2025/01/07Z','2025-01/07','2025年1月7','0','other footer',time(),datetime(2025,1,7,0,0,1),math.nan,math.inf,0.0,80001.0]
+for v in invalid:
+    check(lambda:row([v,None,151],date(2025,1,6),False),'HOLD')
+serial=float((date(2025,1,7)-date(1899,12,30)).days)
+for s in (math.nextafter(serial,math.inf),math.nextafter(serial,-math.inf)):
+    check(lambda:row([s,None,151],date(2025,1,6),False),'HOLD')
+for first,second,rate,prev,already in product((None,'','年間平均'),(None,'','年間平均','他'),(None,151),(date(2025,1,6),date(2025,12,31)),(False,True)):
+    blank=lambda x:x is None or x==''
+    exp='EMPTY' if all(map(blank,(first,second,rate))) else ('AVERAGE' if ((first=='年間平均' and blank(second)) or (blank(first) and second=='年間平均')) and prev.month==12 and not already else 'HOLD')
+    check(lambda: row([first,second,rate],prev,already),exp)
+print(dict(cnt),sum(cnt.values()))

@@ -1,0 +1,33 @@
+"""Synthetic finite independent oracle; models only the source-movement and direction predicates."""
+from fractions import Fraction as F
+from itertools import product
+from collections import Counter
+# Source row text is independently declared with an expected meaning.
+labels=[("", "",None),("株式分割追加発行","","up"),("","株式分割","up"),("株式分割","株式分割","up"),
+        ("株式併合","","down"),("","株式併合","down"),("株式併合","株式併合","down"),
+        ("株式分割","株式併合","ambiguous"),("株式併合","株式分割","ambiguous"),("株式分割・併合","","ambiguous")]
+counts=Counter()
+for num,den in [(2,1),(3,2),(5,4),(1,2),(2,3),(4,5)]:
+    ratio=F(num,den); expected="up" if ratio>1 else "down"; marker,opposite=(("分割","併合") if ratio>1 else ("併合","分割"))
+    for qty1,qty2 in [(20,100),(40,200)]:
+        for moves in ["net","withdraw-and-redeposit"]:
+            for a,b in product(labels,repeat=2):
+                # Same-date two accounts; net or full pre/post legs, same evidence direction per account.
+                rows=[]
+                for q,lab in ((qty1,a),(qty2,b)):
+                    end=F(q)*ratio
+                    legs=[(max(end-q,0),max(q-end,0))] if moves=="net" else [(0,q),(end,0)]
+                    assert q+sum(x-y for x,y in legs)==end
+                    assert F(q)*num==end*den
+                    rows.extend((x,y,lab[0],lab[1]) for x,y in legs)
+                marks=lambda n,v:(n in v[2] or n in v[3])
+                old=all(marks("分割",row) or marks("併合",row) for row in rows)
+                new=old and all(marks(marker,row) and not marks(opposite,row) for row in rows)
+                should=(a[2]==expected and b[2]==expected)
+                assert new==should
+                counts["cases"]+=1
+                counts["correct_accepted"]+=int(should and new)
+                counts["missing_already_held"]+=int(not old)
+                counts["old_false_accepted"]+=int(old and not should)
+                counts["new_false_accepted"]+=int(new and not should)
+print(dict(counts))
