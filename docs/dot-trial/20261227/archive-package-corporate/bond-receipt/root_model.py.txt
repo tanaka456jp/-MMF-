@@ -1,0 +1,18 @@
+from itertools import product
+from datetime import date,timedelta
+from collections import Counter
+# Model exact saved receipt equality only, not CLR or bond tax computation.
+base=(date(2025,1,8),date(2025,12,15))
+cnt=Counter()
+for schema in (0,1,2,-1):
+ for a,b in product(*(tuple([None,d,d-timedelta(days=1),d+timedelta(days=1)]) for d in base)):
+    candidate=(a,b)
+    expected=(None,None) if schema==0 else base if schema==1 else None
+    new=expected is not None and candidate==expected
+    old=candidate==(None,None)
+    cnt['new_accepted']+=new
+    cnt['new_hold']+=not new
+    cnt['old_accepted_if_schema_ignored']+=old
+    if new:assert candidate==(None,None) and schema==0 or candidate==base and schema==1
+assert cnt=={'new_accepted':2,'new_hold':62,'old_accepted_if_schema_ignored':4},cnt
+print(dict(cnt))

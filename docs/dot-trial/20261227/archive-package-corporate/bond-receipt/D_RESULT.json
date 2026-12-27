@@ -1,0 +1,54 @@
+{
+  "scope": "Receipt-only projection model of fixed WorkStore.Replay/ReferenceCalculation.Run/BondPreparation.Verify and unkeyed digest, no C#/Windows",
+  "conditions": 20480,
+  "matching": 20480,
+  "admitted": {
+    "None": {
+      "pv": [
+        null,
+        null
+      ],
+      "fx": [
+        null,
+        null
+      ],
+      "bal": [
+        null,
+        null
+      ],
+      "digest_good": true
+    },
+    "0": {
+      "pv": [
+        null,
+        null
+      ],
+      "fx": [
+        null,
+        null
+      ],
+      "bal": [
+        null,
+        null
+      ],
+      "digest_good": true
+    },
+    "1": {
+      "pv": [
+        "2025-01-08",
+        "2025-12-15"
+      ],
+      "fx": [
+        "2025-01-08",
+        "2025-12-15"
+      ],
+      "bal": [
+        "2025-01-08",
+        "2025-12-15"
+      ],
+      "digest_good": true
+    }
+  },
+  "blocked": 20477,
+  "admitted_scope_note": "Actual native settlement unchanged. Version1 + all-null missing/direct-zero coherent rewrite admits as legacy if stored result receipt fields also coherent. Model assumes all other fields valid."
+}
