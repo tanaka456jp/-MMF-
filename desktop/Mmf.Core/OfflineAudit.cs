@@ -46,9 +46,14 @@ public static class OfflineAudit
                 for(int c=0;c<page.Headers.Length;c++)
                     {
                         var cell=ws.Cell(row+6,c+1);
-                        if(cell.HasFormula||cell.GetString()!=page.Rows[row][c])
+                        var expected=page.Rows[row][c];
+                        var actual=cell.GetString();
+                        var stacked=page.Amounts?.ContainsKey((row,c))==true;
+                        bool matches=stacked
+                            ? page.Amounts![(row,c)].Text==expected && page.Amounts[(row,c)].MatchesExcelText(actual)
+                            : actual==expected;
+                        if(cell.HasFormula||!matches)
                         {
-                            var stacked=page.Amounts?.ContainsKey((row,c))==true;
                             diagnostic=cell.HasFormula?"DATA_CELL_FORMULA":stacked?"DATA_CELL_STACKED_TEXT":"DATA_CELL_PLAIN_TEXT";
                             return false;
                         }
