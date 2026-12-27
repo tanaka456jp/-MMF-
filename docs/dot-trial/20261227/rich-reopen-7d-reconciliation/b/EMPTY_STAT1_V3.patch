@@ -1,0 +1,71 @@
+--- a/desktop/Mmf.Core/WorkStore.cs
++++ b/desktop/Mmf.Core/WorkStore.cs
+@@ -132,6 +132,10 @@
+         expected.Add(FxLog,("table",FxLog,FxLogSql));
+         expected.Add("sqlite_autoindex_fx_review_log_v1_1",("index",FxLog,null));
+         groups.Add([FxHead,FxLog,"sqlite_autoindex_fx_review_log_v1_1"]);
++        // An analyzed database may contain an empty SQLite planner table. It is
++        // accepted only in this exact form and only when there is no planner data.
++        // The optional object is not evidence of origin, prior analysis or ownership.
++        expected.Add("sqlite_stat1",("table","sqlite_stat1","CREATE TABLE sqlite_stat1(tbl,idx,stat)"));
+         using var c=db.CreateCommand();c.Transaction=tx;
+         c.CommandText="SELECT type,name,tbl_name,sql FROM sqlite_schema";
+         using var reader=c.ExecuteReader();
+@@ -145,6 +149,13 @@
+         }
+         if(!seen.Contains("work")||groups.Any(g=>g.Any(seen.Contains)&&!g.All(seen.Contains)))
+             throw new InvalidDataException("既存の作業DBの構成が不完全です。原本は変更していません。");
++        reader.Close();
++        if(seen.Contains("sqlite_stat1"))
++        {
++            c.CommandText="SELECT EXISTS(SELECT 1 FROM main.sqlite_stat1 NOT INDEXED LIMIT 1)";
++            if(c.ExecuteScalar() is not long hasRows || hasRows!=0L)
++                throw new InvalidDataException("作業DBに内容を検証できないSQLiteの統計情報があります。原本は変更していません。");
++        }
+     }
+     const int MaxPayload=40_000_000;
+     readonly string path;
+--- a/desktop/Mmf.Tests/WorkStoreSchemaIdentityFixture.cs
++++ b/desktop/Mmf.Tests/WorkStoreSchemaIdentityFixture.cs
+@@ -39,7 +39,7 @@
+                 "DROP INDEX work_customer;",
+                 "DROP TABLE external_work; CREATE TABLE external_work(v TEXT);",
+                 "DROP INDEX internal_work_customer;",
+-                "ANALYZE;",
++                "INSERT INTO work VALUES('00000000-0000-4000-8000-000000000001','TEST','2026-01-01','2026-01-01','2026-01-01',0,X'00','synthetic'); ANALYZE;",
+                 "CREATE TABLE fx_review_head_v1(v TEXT);"})
+             {
+                 string p=Path.Combine(dir.FullName,$"bad-owned-{++n}.sqlite");
+@@ -50,6 +50,32 @@
+                 catch(InvalidDataException){}
+                 if(!before.AsSpan().SequenceEqual(File.ReadAllBytes(p)))throw new Exception("altered SQLite modified");
+             }
++            // Default planner behavior is preserved when the canonical table is empty,
++            // even when ordinary records are added after the analysis.
++            var optimizedPath=Path.Combine(dir.FullName,"empty-analysis.sqlite");
++            var optimized=new WorkStore(optimizedPath);
++            _=optimized.List();
++            Exec(optimizedPath,"ANALYZE;");
++            bool stat1Only;
++            using(var probe=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=optimizedPath,Pooling=false}.ToString()))
++            {
++                probe.Open();using var query=probe.CreateCommand();
++                query.CommandText="SELECT count(*) FROM main.sqlite_schema WHERE name GLOB 'sqlite_stat*' AND name<>'sqlite_stat1'";
++                stat1Only=Convert.ToInt64(query.ExecuteScalar())==0;
++            }
++            if(stat1Only)
++            {
++                if(optimized.List().Count!=0)throw new Exception("empty analysis rejected");
++                Exec(optimizedPath,"INSERT INTO work VALUES('00000000-0000-4000-8000-000000000001','TEST','2026-01-01','2026-01-01','2026-01-01',0,X'00','synthetic');");
++                if(optimized.List().Count!=1)throw new Exception("empty statistics rejected after ordinary insert");
++                Exec(optimizedPath,"ANALYZE work;");
++            }
++            // Nonempty stat1, or any additional auxiliary object (including
++            // stat4 on some provider builds), remains outside the supported scope.
++            var optimizedBefore=File.ReadAllBytes(optimizedPath);
++            try{_=optimized.List();throw new Exception("unverified statistics admitted");}
++            catch(InvalidDataException){}
++            if(!optimizedBefore.AsSpan().SequenceEqual(File.ReadAllBytes(optimizedPath)))throw new Exception("unverified statistics modified");
+             const string CreateReview="CREATE TABLE fx_review_head_v1 (customer TEXT NOT NULL, code TEXT NOT NULL, ledger TEXT NOT NULL, revision INTEGER NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(customer,code)) WITHOUT ROWID;CREATE TABLE fx_review_log_v1 (customer TEXT NOT NULL, code TEXT NOT NULL, revision INTEGER NOT NULL, operation TEXT NOT NULL UNIQUE, body BLOB NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(customer,code,revision)) WITHOUT ROWID;";
+             for(int mask=0;mask<16;mask++)
+             {

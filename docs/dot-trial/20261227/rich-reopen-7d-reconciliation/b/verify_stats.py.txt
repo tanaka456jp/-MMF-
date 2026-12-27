@@ -1,0 +1,103 @@
+"""Targeted independent SQLite integration oracle. No work/portfolio/Windows data."""
+from pathlib import Path
+import hashlib, json, re, sqlite3, tempfile, sys
+HERE=Path(__file__).resolve().parent
+OLD=HERE.parent.parent/'mmf-20261227-1105/b'
+C=HERE/'candidate/desktop/Mmf.Core/WorkStore.cs'
+prior=OLD/'candidate/desktop/Mmf.Core/WorkStore.cs'
+fx=(OLD/'base/desktop/Mmf.Core/ManualFxReviewStore.cs').read_text()
+def gh(p):
+    b=p.read_bytes();return hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()
+assert gh(prior)=='29c5b30faf950303c440e5b49e1437d49b69e091'
+src=C.read_text()
+stat=re.search(r'expected.Add\("sqlite_stat1",\("table","sqlite_stat1","([^"]+)"\)\);',src)[1]
+check=re.search(r'c.CommandText="(SELECT EXISTS\(SELECT 1 FROM main.sqlite_stat1 NOT INDEXED LIMIT 1\))";',src)[1]
+assert 'if(c.ExecuteScalar() is not long hasRows || hasRows!=0L)' in src
+assert src.index('reader.Close();')<src.index(check)<src.index('cmd.CommandText="CREATE TABLE IF NOT EXISTS external_work')
+tabledefs=re.findall(r'const string \w+V1TableSql="([^"]+)"',src)
+fxdefs=re.findall(r'const string Fx(?:Head|Log)Sql="([^"]+)"',fx)
+names=[s.split('(')[0].split()[2] for s in tabledefs]
+targetinfo=('table','sqlite_stat1',stat)
+# Independent DDL inventory obtained from SQLite itself on known empty product staging DBs.
+masters={};groups=[]
+def objects(d):return {n:(t,g,s) for t,n,g,s in d.execute('SELECT type,name,tbl_name,sql FROM main.sqlite_schema')}
+def base(d,count):
+    d.execute('PRAGMA user_version=1')
+    for n,s in zip(names[:count],tabledefs):
+        d.execute(s);d.execute(f'CREATE INDEX {n}_customer ON {n}(customer,saved_at)')
+def snap(d):return list(d.iterdump())
+for n,s in zip(names,tabledefs):
+    d=sqlite3.connect(':memory:');d.execute(s);d.execute(f'CREATE INDEX {n}_customer ON {n}(customer,saved_at)');g=objects(d);masters.update(g);groups.append(set(g));d.close()
+d=sqlite3.connect(':memory:')
+for s in fxdefs:d.execute(s)
+g=objects(d);groups.append(set(g));masters.update(g);d.close()
+def decision(d,rows,v):
+    extra=rows.keys()-masters.keys()
+    if v==3 and rows.get('sqlite_stat1')==targetinfo:extra=extra-{'sqlite_stat1'}
+    if extra or 'work' not in rows:return False
+    if any(k in masters and masters[k]!=e for k,e in rows.items()):return False
+    if any(gg&rows.keys() and not gg<=rows.keys() for gg in groups):return False
+    return v==2 or 'sqlite_stat1' not in rows or d.execute(check).fetchone()==(0,)
+def put(d,i):
+    d.execute("INSERT INTO work VALUES(?,?,?,?,?,?,?,?)",(str(i),f'GROUP-{i%2}','2000-04-01','2000-04-01','2000-04-01',0,b'fixture','synthetic'))
+def scenario(d,k):
+    if k=='fresh-no-stat':return True
+    if k=='with-rows-no-stat':put(d,1);return True
+    if k=='fresh-vacuum':d.execute('VACUUM');return True
+    if k in ('fresh-full-analysis','then-insert','then-multiple','unknown-alongside','broken-index','empty-stale-after-remove','unverified-retired','fake-catalog-record'):
+        d.execute('ANALYZE')
+        if k=='then-insert':put(d,1)
+        if k=='then-multiple':
+            for i in range(12):put(d,i)
+        if k=='unknown-alongside':d.execute('CREATE TABLE sqliteX(v)');return False
+        if k=='broken-index':d.execute('DROP INDEX work_customer');return False
+        if k=='empty-stale-after-remove':
+            put(d,1);d.execute('ANALYZE');d.execute('DELETE FROM work');return False # rowcount stale yet still nonempty metadata
+        if k=='unverified-retired':
+            d.execute('CREATE TABLE history(v)');d.execute('INSERT INTO history VALUES(1)');d.execute('ANALYZE');d.execute('DROP TABLE history')
+            return not bool(list(d.execute('SELECT 1 FROM sqlite_stat1')))
+        if k=='fake-catalog-record':d.execute("INSERT INTO sqlite_stat1 VALUES('synthetic-unknown','other','1')");return False
+        return True
+    if k=='empty-single-index':
+        d.execute('ANALYZE work_customer');return True
+    if k=='limited-analysis':
+        put(d,1);d.execute('PRAGMA analysis_limit=1');d.execute('ANALYZE');return False
+    put(d,1);d.execute('ANALYZE')
+    if k=='genuine':return False
+    if k=='stale-genuine':put(d,2);return False
+    if k=='changed-values':d.execute("UPDATE sqlite_stat1 SET stat='5'");return False
+    if k=='null-content':d.execute("UPDATE sqlite_stat1 SET stat=NULL");return False
+    if k=='null-tuple':d.execute("INSERT INTO sqlite_stat1 VALUES(NULL,NULL,NULL)");return False
+    if k=='identifier-lookalike':d.execute('CREATE TABLE sqliteXstat1(a)');return False
+    if k=='readback-equivalence':
+        records=list(d.execute('SELECT * FROM sqlite_stat1 ORDER BY rowid'))
+        d.execute('DELETE FROM sqlite_stat1')
+        d.executemany('INSERT INTO sqlite_stat1(tbl,idx,stat) VALUES(?,?,?)',records)
+        assert records==list(d.execute('SELECT * FROM sqlite_stat1 ORDER BY rowid'))
+        return False
+    raise AssertionError(k)
+kinds='fresh-no-stat with-rows-no-stat fresh-vacuum fresh-full-analysis then-insert then-multiple unknown-alongside broken-index empty-stale-after-remove unverified-retired fake-catalog-record empty-single-index limited-analysis genuine stale-genuine changed-values null-content null-tuple identifier-lookalike readback-equivalence'.split()
+results=[];false_rejects=0;reject_unchanged=0
+with tempfile.TemporaryDirectory() as p:
+    for mode in ('DELETE','WAL'):
+        for count in (1,4):
+            for k in kinds:
+                f=Path(p)/f'{mode}-{count}-{k}';d=sqlite3.connect(f,isolation_level=None);d.execute('pragma journal_mode='+mode);base(d,count)
+                want=scenario(d,k)
+                disk=lambda:[hashlib.sha256(v.read_bytes()).hexdigest() if v.exists() else None for v in (f,Path(str(f)+'-wal'))]
+                before=snap(d);physical=disk();total=d.total_changes;d.execute('BEGIN IMMEDIATE');rows=objects(d)
+                assert d.execute('pragma user_version').fetchone()==(1,) and d.execute('pragma application_id').fetchone()==(0,)
+                old=decision(d,rows,2);new=decision(d,rows,3)
+                assert new==want,(mode,count,k,rows,want)
+                d.execute('ROLLBACK')
+                assert d.total_changes==total and snap(d)==before and disk()==physical
+                results.append({'journal':mode,'product_tables':count,'case':k,'would_allow':new})
+                if want and not old:false_rejects+=1
+                if not want:reject_unchanged+=1
+                d.close()
+# Defensive admission tests over typed catalog tuples without touching reserved schema or corrupting DB.
+d=sqlite3.connect(':memory:');base(d,1);d.execute('ANALYZE');g=objects(d)
+for x in [('view','sqlite_stat1',stat),('table','different',stat),('table','sqlite_stat1',stat+' WITHOUT ROWID'),('table','sqlite_stat1','CREATE TABLE sqlite_stat1(tbl,idx,stat,x)'),('table','sqlite_stat1',None)]:
+    assert not decision(d,{**g,'sqlite_stat1':x},3)
+assert not decision(d,{**g,'sqlite_stat4':('table','sqlite_stat4','CREATE TABLE sqlite_stat4(tbl,idx,neq,nlt,ndlt,sample)')},3)
+print(json.dumps({'sqlite':sqlite3.sqlite_version,'compile_stat4':d.execute("SELECT sqlite_compileoption_used('ENABLE_STAT4')").fetchone()[0],'case_total':len(results),'allowed':sum(row['would_allow'] for row in results),'held_unchanged':reject_unchanged,'former_false_holds_resolved':false_rejects,'catalog_tuple_negative_controls':6,'stats_data_acceptances':0,'scope':'SQLite exact queries and independent Python oracle, not CLR','results':results},indent=2))

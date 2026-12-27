@@ -1,0 +1,13 @@
+{
+  "desktop/Mmf.Core/WorkStore.cs": {
+    "V2": "29c5b30faf950303c440e5b49e1437d49b69e091",
+    "V3_candidate": "9b4d90dd1d41d6e69b3009985a8a01e5d3627e00"
+  },
+  "desktop/Mmf.Tests/WorkStoreSchemaIdentityFixture.cs": {
+    "V2": "d70dbcae340ff6d2e6d38e6daf996f573d668c5f",
+    "V3_candidate": "cd62b3b2c1cc9c28f91c66d995619d9d3018eb61"
+  },
+  "patch_sha256": "fcfd802545f695939f058b41152955521103d7bf7f39a87d8a19a6ec628a9061",
+  "verify_stats_blob": "d9604255da9c1dc0ac3777ce78374a9a4d01c386",
+  "proof_sha256": "df468849371bc62b30dde352b3ba6c98ededf04265299f0676a99eb93424085c"
+}

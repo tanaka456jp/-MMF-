@@ -1,0 +1,78 @@
+"""Separate Python/SQLite transport experiment, not a CLR execution or a tax-basis oracle."""
+import hashlib,json,sqlite3,tempfile
+from pathlib import Path
+from urllib.parse import quote
+H=lambda x:hashlib.sha256(x).hexdigest().upper()
+class Hold(Exception): pass
+def need(b):
+    if not b: raise Hold()
+def dump(obj):return json.dumps(obj,ensure_ascii=False,separators=(',',':')).encode()
+def distinct(pairs):
+    d={}
+    for k,v in pairs:
+        need(k not in d);d[k]=v
+    return d
+def only(seq):
+    rows=list(seq);need(len(rows)==1);return rows[0]
+def row(i,owner='FAKE',parent=None,note='架空メモ',raw='4（数量欄注記）',oname='架空別名'):
+    key={'Name':'模型 [X]','Currency':'JPY'};s='2025-01-01';e='2025-12-31'
+    hold={'Date':s,'Code':'X','Name':'模型','OriginalName':oname,'Quantity':4,'OriginalQuantity':raw,'Note':note,'Source':'架空資料','Page':'1'}
+    o={'Version':1,'CustomerCode':owner,'Start':s,'End':e,'Keys':[key],'PreviousWorkId':parent,'Result':{'Details':[],'Accounts':[{'YenCost':98765}]},
+        'Preview':{'IsNativeSubset':True,'NativeEvidence':{'Identities':[{'Code':'X','Key':key}],
+        'Source':{'Securities':[{'Code':'X','Name':'模型'}],'Holdings':[hold,dict(hold,Code='Y',Note='別銘柄の非公開欄')]}}}}
+    return (i,owner,'day',s,e,0),o
+def read(conn,selected,owner,code):
+    need(owner==selected[1])
+    rec=conn.execute("select id,customer,saved_at,start_day,end_day,trade_count,payload,digest from work where id=? and customer=? and typeof(payload)='blob' and length(payload) between 1 and 40000000 and typeof(trade_count)='integer' and trade_count between 0 and 2147483647",(selected[0],owner)).fetchall()
+    r=only(rec);need(r[:6]==selected);b,d=r[-2:];need(H(b)==d);p=json.loads(b,object_pairs_hook=distinct)
+    need(p['Version']==1 and (p['CustomerCode'],p['Start'],p['End'],len(p['Result']['Details']))==(owner,r[3],r[4],r[5]))
+    need(p['Preview']['IsNativeSubset'] is True);v=p['Preview']['NativeEvidence'];k=only(i['Key'] for i in v['Identities'] if i['Code']==code)
+    only(i for i in v['Identities'] if i['Key']==k);only(i for i in p['Keys'] if i==k)
+    sec=only(s for s in v['Source']['Securities'] if s['Code']==code);need(k['Name']==f"{sec['Name']} [{code}]")
+    fields=('Date','Code','Name','OriginalName','Quantity','OriginalQuantity','Note','Source','Page')
+    result=[tuple(h[f] for f in fields) for h in v['Source']['Holdings'] if h['Code']==code]
+    need(result and len(set(h[0] for h in result))==len(result));return result
+results={}
+def test(label,f,expected=True):
+    try: ok=bool(f())
+    except (Hold,ValueError,KeyError):ok=False
+    assert ok==expected,(label,expected,ok);results[label]=expected
+with tempfile.TemporaryDirectory() as t:
+    p=Path(t)/'synth.sqlite';db=sqlite3.connect(p)
+    db.execute('create table work(id text primary key,customer text,saved_at text,start_day text,end_day text,trade_count integer,payload blob,digest text)');db.execute('pragma user_version=1')
+    def put(m,o,mut=lambda b:b,dg=H):
+        b=mut(dump(o));db.execute('insert into work values (?,?,?,?,?,?,?,?)',(*m,b,dg(b)));return m
+    parent,op=row('p');child,oc=row('c',parent='p',note='',raw='4');foreign,of=row('foreign','OTHER');put(parent,op);put(child,oc);put(foreign,of)
+    def case(i,mut=lambda o:None,blob=lambda b:b,dig=H):
+        m,o=row(i);mut(o);return put(m,o,blob,dig)
+    cases=[
+        case('digest',dig=lambda b:'0'*64),case('bad-date',lambda o:o.update(Start='other')),case('owner',lambda o:o.update(CustomerCode='OTHER')),
+        case('missing-original',lambda o:o['Preview']['NativeEvidence']['Source']['Holdings'][0].pop('OriginalName')),
+        case('no-selected-key',lambda o:o.update(Keys=[])),case('two-id',lambda o:o['Preview']['NativeEvidence']['Identities'].__imul__(2)),
+        case('two-dates',lambda o:o['Preview']['NativeEvidence']['Source']['Holdings'].__imul__(2)),
+        case('two-securities',lambda o:o['Preview']['NativeEvidence']['Source']['Securities'].__imul__(2)),case('alias-identity',lambda o:o['Preview']['NativeEvidence']['Identities'].append(dict(o['Keys'][0],Code='Y',Key=o['Keys'][0]))),
+        case('conflict',blob=lambda b:b.replace(b'"Version":1',b'"Version":2,"Version":1')),case('broken',blob=lambda b:b'{'),
+        case('not-native',lambda o:o['Preview'].update(IsNativeSubset=False)),case('unexpected-result-count',lambda o:o['Result'].update(Details=['a'])),
+        case('wrong-security-name',lambda o:o['Preview']['NativeEvidence']['Source']['Securities'][0].update(Name='別銘柄'))]
+    no_value=case('explicit-null',lambda o:o['Preview']['NativeEvidence']['Source']['Holdings'][0].update(OriginalName=None,OriginalQuantity=None,Note=None))
+    db.commit();db.close();before=H(p.read_bytes());files=sorted(x.name for x in p.parent.iterdir())
+    con=sqlite3.connect('file:'+quote(str(p))+'?mode=ro',uri=True)
+    q=lambda m:read(con,m,'FAKE','X')
+    test('parent original returned literally',lambda:q(parent)==[('2025-01-01','X','模型','架空別名',4,'4（数量欄注記）','架空メモ','架空資料','1')])
+    test('child own record readable despite parent annotation',lambda:q(child)[0][6]=='')
+    test('no peer or result in output',lambda:len(q(parent))==1 and '98765' not in repr(q(parent)) and '別銘柄' not in repr(q(parent)))
+    test('explicit null distinct from empty',lambda:q(no_value)[0][3] is None and q(no_value)[0][5:7]==(None,None))
+    test('wrong selected metadata',lambda:q(tuple('wrong' if i==2 else v for i,v in enumerate(parent))),False)
+    test('cross customer with correct other ID',lambda:read(con,foreign,'FAKE','X'),False)
+    test('unselected sibling denied',lambda:read(con,parent,'FAKE','Y'),False)
+    test('missing row',lambda:q(('absent',*parent[1:])),False)
+    for m in cases:test(m[0],lambda:q(m),False)
+    def authority_on_parent(): # model of new guard, not CLR product
+        r=q(parent)[0];need(not r[6].strip() and r[5]=='4');return True
+    test('parent ineligible for carry despite inspection',authority_on_parent,False)
+    try:con.execute("update work set payload=x'00'");raise AssertionError('writable')
+    except sqlite3.OperationalError as ex:need('readonly' in str(ex).lower())
+    test('synthetic DB remains readable after refused write',lambda:q(child))
+    con.close();test('SQLite bytes unchanged after inspection',lambda:H(p.read_bytes())==before)
+    test('no SQLite sidecars created in rollback mode',lambda:sorted(x.name for x in p.parent.iterdir())==files)
+print(json.dumps({'scope':'synthetic SQLite rollback-mode + independently expressed Python projection and guard; not C#/Windows/WAL/native UI or actual saved histories', 'pass':len(results),'expected_ADMIT_or_HOLD_fully_matched':{k:('ADMIT' if v else 'HOLD') for k,v in results.items()}},indent=2))

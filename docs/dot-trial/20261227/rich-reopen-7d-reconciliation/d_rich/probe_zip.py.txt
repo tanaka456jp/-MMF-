@@ -1,0 +1,53 @@
+"""Independent reader-only review. Build actual ZIP/OOXML; no ClosedXML, Excel, or OS-specific code."""
+from io import BytesIO
+from zipfile import ZipFile
+from xml.sax.saxutils import escape
+from collections import Counter
+import sys
+from pathlib import Path
+import openpyxl as ox
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"root"/"parity"))
+from review_stacked_amount import inspect_amount
+ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+rel="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+pns="http://schemas.openxmlformats.org/package/2006/relationships"
+def package(yen,fx,v,kind):
+    al={'horizontal':'right','vertical':'center','wrapText':'1','shrinkToFit':'0'}
+    if v=='top': al['vertical']='top'
+    if v=='omitted_vertical': del al['vertical']
+    if v=='disable_wrap': al['wrapText']='0'
+    if v=='omit_wrap': del al['wrapText']
+    if v=='wrong_alignment': al['horizontal']='center'
+    if v=='shrink': al['shrinkToFit']='1'
+    def run(t,s,b,tail=""):
+        return '<r><rPr><b val="%s"/><sz val="%d"/></rPr><t xml:space="preserve">%s%s</t></r>'%(int(b),s,escape(t),tail)
+    rs=(run('('+fx+')',8,v=='upper_bold',{'cr_entity':'&#13;','double_sep':'&#10;&#10;','literal_crlf':'\r\n'}.get(v,'&#10;')) if fx is not None else '')+run(yen,10 if v=='wrong_font' else 11,True)
+    if v=='extra_run': rs+=run('0',11,True)
+    if v=='plain':rs='<t>'+escape(yen if fx is None else '('+fx+')\n'+yen)+'</t>'
+    if v=='wrong_yen':rs=rs.replace(escape(yen)+'</t>',escape(yen)+'00</t>')
+    types=[('workbook.xml','sheet.main'),('worksheets/sheet1.xml','worksheet'),('styles.xml','styles'),('sharedStrings.xml','sharedStrings')]
+    deps=[(1,'worksheet','worksheets/sheet1.xml'),(2,'styles','styles.xml'),(3,'sharedStrings','sharedStrings.xml')]
+    files={'[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'+''.join(f'<Override PartName="/xl/{part}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.{typ}+xml"/>' for part,typ in types)+'</Types>',
+      '_rels/.rels':f'<Relationships xmlns="{pns}"><Relationship Id="r" Type="{rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+      'xl/workbook.xml':f'<workbook xmlns="{ns}" xmlns:r="{rel}"><sheets><sheet name="Synthetic" sheetId="1" r:id="r1"/></sheets></workbook>',
+      'xl/_rels/workbook.xml.rels':f'<Relationships xmlns="{pns}">'+''.join(f'<Relationship Id="r{i}" Type="{rel}/{typ}" Target="{path}"/>' for i,typ,path in deps)+'</Relationships>',
+      'xl/styles.xml':f'<styleSheet xmlns="{ns}"><fonts count="1"><font/></fonts><fills count="1"><fill><patternFill/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf><alignment '+ ' '.join(f'{k}="{val}"' for k,val in al.items())+'/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
+      'xl/sharedStrings.xml':f'<sst xmlns="{ns}" count="1" uniqueCount="1"><si>{rs}</si></sst>',
+      'xl/worksheets/sheet1.xml':f'<worksheet xmlns="{ns}"><sheetData><row r="1"><c r="B1" t="{kind}" s="1">'+(('<is>'+rs+'</is>') if kind=='inlineStr' else '<v>0</v>')+'</c></row></sheetData></worksheet>'}
+    raw=BytesIO()
+    with ZipFile(raw,'w') as z:
+        for k,val in files.items():z.writestr(k,val.encode())
+    raw.seek(0); w=ox.load_workbook(raw,rich_text=True)
+    try:return inspect_amount(w.active['B1'],yen,fx)
+    finally:w.close()
+def main():
+    totals=Counter()
+    for y,x in [('-12,345.01','-8.002'),('0','0'),('—','9.7'),('1,020.001',None),('—',None)]:
+        for store in ['inlineStr','s']:
+            for v in ['correct','top','omitted_vertical','disable_wrap','omit_wrap','wrong_alignment','shrink','extra_run','plain','wrong_font','wrong_yen']+(['upper_bold','cr_entity','double_sep'] if x is not None else []):
+                errors=package(y,x,v,store);want=v=='correct'
+                assert (not errors)==want,(y,x,v,store,errors)
+                totals[(store,'positive' if want else 'negative')]+=1
+    print('openpyxl',ox.__version__,dict(totals),'total',sum(totals.values()))
+    print('Literal physical CRLF is accepted as XML logical LF (not raw-byte verification):',package('8','3','literal_crlf','s'))
+if __name__=='__main__': main()

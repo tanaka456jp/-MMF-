@@ -1,0 +1,493 @@
+{
+  "sqlite": "3.55.0",
+  "compile_stat4": 0,
+  "case_total": 80,
+  "allowed": 32,
+  "held_unchanged": 48,
+  "former_false_holds_resolved": 20,
+  "catalog_tuple_negative_controls": 6,
+  "stats_data_acceptances": 0,
+  "scope": "SQLite exact queries and independent Python oracle, not CLR",
+  "results": [
+    {
+      "journal": "DELETE",
+      "product_tables": 1,
+      "case": "fresh-no-stat",
+      "would_allow": true
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 1,
+      "case": "with-rows-no-stat",
+      "would_allow": true
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 1,
+      "case": "fresh-vacuum",
+      "would_allow": true
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 1,
+      "case": "fresh-full-analysis",
+      "would_allow": true
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 1,
+      "case": "then-insert",
+      "would_allow": true
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 1,
+      "case": "then-multiple",
+      "would_allow": true
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 1,
+      "case": "unknown-alongside",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 1,
+      "case": "broken-index",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 1,
+      "case": "empty-stale-after-remove",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 1,
+      "case": "unverified-retired",
+      "would_allow": true
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 1,
+      "case": "fake-catalog-record",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 1,
+      "case": "empty-single-index",
+      "would_allow": true
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 1,
+      "case": "limited-analysis",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 1,
+      "case": "genuine",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 1,
+      "case": "stale-genuine",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 1,
+      "case": "changed-values",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 1,
+      "case": "null-content",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 1,
+      "case": "null-tuple",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 1,
+      "case": "identifier-lookalike",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 1,
+      "case": "readback-equivalence",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 4,
+      "case": "fresh-no-stat",
+      "would_allow": true
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 4,
+      "case": "with-rows-no-stat",
+      "would_allow": true
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 4,
+      "case": "fresh-vacuum",
+      "would_allow": true
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 4,
+      "case": "fresh-full-analysis",
+      "would_allow": true
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 4,
+      "case": "then-insert",
+      "would_allow": true
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 4,
+      "case": "then-multiple",
+      "would_allow": true
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 4,
+      "case": "unknown-alongside",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 4,
+      "case": "broken-index",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 4,
+      "case": "empty-stale-after-remove",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 4,
+      "case": "unverified-retired",
+      "would_allow": true
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 4,
+      "case": "fake-catalog-record",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 4,
+      "case": "empty-single-index",
+      "would_allow": true
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 4,
+      "case": "limited-analysis",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 4,
+      "case": "genuine",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 4,
+      "case": "stale-genuine",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 4,
+      "case": "changed-values",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 4,
+      "case": "null-content",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 4,
+      "case": "null-tuple",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 4,
+      "case": "identifier-lookalike",
+      "would_allow": false
+    },
+    {
+      "journal": "DELETE",
+      "product_tables": 4,
+      "case": "readback-equivalence",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 1,
+      "case": "fresh-no-stat",
+      "would_allow": true
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 1,
+      "case": "with-rows-no-stat",
+      "would_allow": true
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 1,
+      "case": "fresh-vacuum",
+      "would_allow": true
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 1,
+      "case": "fresh-full-analysis",
+      "would_allow": true
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 1,
+      "case": "then-insert",
+      "would_allow": true
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 1,
+      "case": "then-multiple",
+      "would_allow": true
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 1,
+      "case": "unknown-alongside",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 1,
+      "case": "broken-index",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 1,
+      "case": "empty-stale-after-remove",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 1,
+      "case": "unverified-retired",
+      "would_allow": true
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 1,
+      "case": "fake-catalog-record",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 1,
+      "case": "empty-single-index",
+      "would_allow": true
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 1,
+      "case": "limited-analysis",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 1,
+      "case": "genuine",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 1,
+      "case": "stale-genuine",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 1,
+      "case": "changed-values",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 1,
+      "case": "null-content",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 1,
+      "case": "null-tuple",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 1,
+      "case": "identifier-lookalike",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 1,
+      "case": "readback-equivalence",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 4,
+      "case": "fresh-no-stat",
+      "would_allow": true
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 4,
+      "case": "with-rows-no-stat",
+      "would_allow": true
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 4,
+      "case": "fresh-vacuum",
+      "would_allow": true
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 4,
+      "case": "fresh-full-analysis",
+      "would_allow": true
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 4,
+      "case": "then-insert",
+      "would_allow": true
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 4,
+      "case": "then-multiple",
+      "would_allow": true
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 4,
+      "case": "unknown-alongside",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 4,
+      "case": "broken-index",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 4,
+      "case": "empty-stale-after-remove",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 4,
+      "case": "unverified-retired",
+      "would_allow": true
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 4,
+      "case": "fake-catalog-record",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 4,
+      "case": "empty-single-index",
+      "would_allow": true
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 4,
+      "case": "limited-analysis",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 4,
+      "case": "genuine",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 4,
+      "case": "stale-genuine",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 4,
+      "case": "changed-values",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 4,
+      "case": "null-content",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 4,
+      "case": "null-tuple",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 4,
+      "case": "identifier-lookalike",
+      "would_allow": false
+    },
+    {
+      "journal": "WAL",
+      "product_tables": 4,
+      "case": "readback-equivalence",
+      "would_allow": false
+    }
+  ]
+}

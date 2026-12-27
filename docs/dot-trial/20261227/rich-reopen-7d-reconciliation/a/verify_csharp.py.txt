@@ -1,0 +1,90 @@
+"""Linux source reconciliation plus actual synthetic XLSX with openpyxl, not a ClosedXML runtime trial."""
+from pathlib import Path
+import json, hashlib, re, subprocess, tempfile, shutil, io, zipfile,itertools
+from xml.etree import ElementTree as ET
+from openpyxl import Workbook, load_workbook
+from openpyxl.cell.rich_text import CellRichText,TextBlock
+from openpyxl.cell.text import InlineFont
+p=Path(__file__).resolve().parent
+base=p/'base';out=p/'candidate';prior=p.parent.parent/'mmf-20261227-1105/a/candidate'
+prog='desktop/Mmf.Tests/Program.cs';pub='desktop/Mmf.Core/PublicFxIntegration.cs';audit='desktop/Mmf.Core/OfflineAudit.cs';fixture='desktop/Mmf.Tests/InlineAmountRoundTripRegression.cs'
+def read(d,f):return (d/f).read_bytes().decode('utf8')
+def one(v,x): assert v.count(x)==1,x
+def body(src,start,end):
+ l=src.index(start);r=src.index(end,l)
+ return src[:l],src[l:r],src[r:]
+def blocks(src):
+ return body(src,'            for(int row=0;row<page.Rows.Length;row++)','        diagnostic="PASS";return true;')
+new=read(out,audit);prev=read(prior,audit);official=read(base,audit)
+# Changes confined to data rows within the workbook check.
+assert blocks(new)[::2]==blocks(prev)[::2]==blocks(official)[::2]
+g=blocks(new)[1]
+for predicate in ['cell.HasFormula','!cell.HasRichText','expected!=amount.Text','!alignment.WrapText','alignment.ShrinkToFit',
+'alignment.Horizontal!=ClosedXML.Excel.XLAlignmentHorizontalValues.Right','alignment.Vertical!=ClosedXML.Excel.XLAlignmentVerticalValues.Center',
+'runs.Length!=(amount.Foreign.HasValue?2:1)','upper.Text!=amount.Secondary+Environment.NewLine','upper.FontSize!=8','upper.Bold','lower.Text!=amount.Primary','lower.FontSize!=11','!lower.Bold',
+'amount.Secondary+Environment.NewLine+amount.Primary : amount.Primary']:
+ one(g,predicate);one(prev,predicate)
+assert g.count('cell.GetString()!=expected')==2 and 'else if(cell.GetString()!=expected){diagnostic="DATA_CELL_PLAIN_TEXT";return false;}' in g
+assert 'if(cell.HasFormula){diagnostic="DATA_CELL_FORMULA";return false;}' in g
+assert 'if(expected!=amount.Text){diagnostic="DATA_CELL_STACKED_TEXT";return false;}' in g
+assert not any(x in g for x in ['.Replace(','.Trim(','.Split(','.Normalize(','.Contains('])
+codes=set(re.findall(r'"(?:DATA_CELL[A-Z_]*|EXPORT_OR_REOPEN|PAGE_COUNT|PAGE_SETUP_OR_WARNING|HEADER|PASS)"',new))
+for src in [prev,official]:
+ assert set(re.findall(r'"(?:DATA_CELL[A-Z_]*|EXPORT_OR_REOPEN|PAGE_COUNT|PAGE_SETUP_OR_WARNING|HEADER|PASS)"',src))<=codes
+before,loop,after=body(read(out,prog),'    // Synthetic isolation','    InlineAmountRoundTripRegression.Run();')
+assert before+after==read(prior,prog)
+one(loop,'amountCell.GetString()==amount.Text&&amount.Text==beforeSave')
+one(loop,'reopenedAmount.HasRichText&&reopenedAmount.GetString()==afterReopen')
+one(loop,'upper+"\\n"+lower');one(loop,'upper+Environment.NewLine+lower')
+for x in ['(new(45123m,300m),"(300)","45,123")','(new(0m,0m),"(0)","0")','(new(123.456m,0.123m),"(0.123)","123.456")','(new(null,null),null,"—")','(new(45123m,null),null,"45,123")']:
+ one(loop,x)
+one(after,'OfflineFxAudit.RunDiagnostic(e2ePath,e2eDir,code=>Console.WriteLine("FX_WORKBOOK_DIAGNOSTIC="+code))')
+assert read(out,pub)==read(prior,pub) and read(out,fixture)==read(prior,fixture)
+pre=lambda v:v[:v.index('        if(!WorkStore.VerifyMemoryRoundTrip(snapshot))')]
+assert pre(read(out,pub))==pre(read(base,pub)).removeprefix('using ClosedXML.Excel;\n')
+# The retained 98 fixture requires full run text, plain literals, non-formula and physical OOXML LF.
+for f in ['x+"r"','upper+"\\n"','upper+Environment.NewLine','ws.Cell("B10").GetString()=="=literal\\n (1) "','runs[0].FontSize==8','runs[1].FontSize==11']:
+ assert f in read(out,fixture)
+# Reapply exactly given patch on a fresh copied 7d base; compare every resulting C# blob.
+with tempfile.TemporaryDirectory(dir=p) as t:
+ t=Path(t);shutil.copytree(base,t,dirs_exist_ok=True)
+ r=subprocess.run(['git','apply','--check',str(p/'csharp-only.patch')],cwd=t,capture_output=True,text=True);assert not r.returncode,r.stderr
+ r=subprocess.run(['git','apply',str(p/'csharp-only.patch')],cwd=t,capture_output=True,text=True);assert not r.returncode,r.stderr
+ for f in (prog,pub,audit,fixture):assert (t/f).read_bytes()==(out/f).read_bytes()
+# Actual synthetic openpyxl OOXML roundtrip checks. This is an independent file-format exercise:
+# it does not execute the C# writer or Windows newline conversion.
+examples=[('(300)','45,123'),('(0)','0'),('(0.123)','123.456'),(None,'—'),(None,'45,123')]
+xml='{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
+w=Workbook();ws=w.active
+for j,(u,l) in enumerate(examples,1):
+ runs=([TextBlock(InlineFont(sz=8,b=False),u+'\n')] if u is not None else [])+[TextBlock(InlineFont(sz=11,b=True),l)]
+ ws.cell(j,1).value=CellRichText(*runs)
+ws['A6']='plain\n (1) '
+bio=io.BytesIO();w.save(bio);w.close()
+with zipfile.ZipFile(bio) as z:
+ raw=z.read('xl/worksheets/sheet1.xml');root=ET.fromstring(raw)
+ for j,(u,l) in enumerate(examples,1):
+  cell=root.find(f".//{xml}c[@r='A{j}']")
+  assert cell.find(xml+'f') is None
+  physical=[r.find(xml+'t').text for r in cell.findall(xml+'is/'+xml+'r')]
+  assert physical==(([u+'\n'] if u is not None else [])+[l])
+ assert b'\r' not in raw
+bio.seek(0);w=load_workbook(bio,rich_text=True)
+for j,(u,l) in enumerate(examples,1):
+ val=w.active.cell(j,1).value
+ assert isinstance(val,CellRichText)
+ assert str(val)==((u+'\n') if u is not None else '')+l
+assert w.active['A6'].value=='plain\n (1) ';w.close()
+# Model the one known rich-run LF/CRLF rendering difference, not generic newline folding.
+controls={}
+for nl in ['\n','\r\n']:
+ for i,(u,l) in enumerate(examples,1):
+  expect=(u+nl if u is not None else '')+l
+  mutations={expect:True,' '+expect:False,expect+' ':False,expect+'\n':False}
+  if u is not None:
+   for s in ['\r','','\n\n',('\n' if nl=='\r\n' else '\r\n')]: mutations[u+s+l]=False
+  for actual,ok in mutations.items():
+   assert (actual==expect)==ok
+  controls[f'{"LF" if nl=="\n" else "CRLF"}:{i}']=len(mutations)
+result={'git_apply_check':'PASS','Csharp_outputs_match_patch':4,'source_reconciliation':'PASS: 7d numeric oracle, callback and 5 direct amounts; 98 physical fixture, guards and current E2E coordinates; union of diagnostics','diagnostic_codes':sorted(c.strip('"') for c in codes),'actual_openpyxl_3_1_5_synthetic_XLSX':{'workbooks':1,'rich_cells':5,'ordinary_exact':1,'run_text_nodes_LF':True},'LF_CRLF_representation_model':{'amounts':5,'platforms':2,'exact_accept_reject_comparisons':sum(controls.values())},'candidate_Csharp_ClosedXML_Windows_Excel_PDF':'NOT_RUN','actions_or_runner_restarted':False}
+print(json.dumps(result,ensure_ascii=False,indent=2))

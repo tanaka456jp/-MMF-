@@ -1,0 +1,9 @@
+{
+  "model": "Python/SQLite synthetic, not CLR",
+  "selected_record_correct_when_atomically_read_from_trusted_db": true,
+  "reject_different_supplied_row_id": true,
+  "reject_clear_cross_customer_payload": true,
+  "cannot_bind_same_customer_peer_blobs_to_id_from_arguments": true,
+  "cannot_bind_equivalent_id_to_known_database_from_arguments": true,
+  "saved_selection_dates_do_not_filter_source_holdings": true
+}

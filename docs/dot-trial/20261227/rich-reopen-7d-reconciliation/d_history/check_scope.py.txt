@@ -1,0 +1,43 @@
+"""Independent consistency model for detached call inputs, synthetic data only. No CLR/Windows."""
+import hashlib, json, sqlite3
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from copy import deepcopy
+
+sel="00000000-0000-4000-8000-000000000001","SYN","2026-01-03","2025-01-01","2025-12-31",0
+peer=("00000000-0000-4000-8000-000000000002",*sel[1:])
+def blob(owner,note,day='2025-06-01'):
+    k={'Name':'模型 [X]','Currency':'JPY'}
+    return json.dumps(dict(Version=1,CustomerCode=owner,Start=sel[3],End=sel[4],Keys=[k],Result={'Details':[]},Preview={'IsNativeSubset':True,'NativeEvidence':{'Identities':[{'Key':k,'Code':'X'}],'Source':{'Securities':[{'Code':'X','Name':'模型'}],'Holdings':[dict(Code='X',Date=day,Name='模型',OriginalName='模型',OriginalQuantity='4',Quantity=4,Note=note,Source='架空',Page='1')]}}}),ensure_ascii=False).encode()
+def digest(b):return hashlib.sha256(b).hexdigest().upper()
+def projection(r, dbmeta, b, dg):
+    assert r==dbmeta and r[1]=='SYN' and digest(b)==dg
+    o=json.loads(b)
+    assert (o['Version'],o['CustomerCode'],o['Start'],o['End'],len(o['Result']['Details']))==(1,r[1],*r[3:])
+    ev=o['Preview']['NativeEvidence'];h=[x for x in ev['Source']['Holdings'] if x['Code']=='X'][0]
+    assert o['Preview']['IsNativeSubset'] and [x['Key'] for x in ev['Identities'] if x['Code']=='X']==o['Keys']==[{'Name':'模型 [X]','Currency':'JPY'}]
+    assert ev['Source']['Securities']==[{'Code':'X','Name':'模型'}] and all(x in h for x in ('Code','Date','Name','OriginalName','OriginalQuantity','Quantity','Note','Source','Page'))
+    return (r[0],h['Date'],h['Note'])
+def queries(con,r):
+    return con.execute("select * from work where id=? and owner=?",r[:2]).fetchone()
+with TemporaryDirectory() as tmp:
+    paths=[Path(tmp)/'a.sqlite',Path(tmp)/'b.sqlite']
+    for p,rows in zip(paths,[[(sel,blob('SYN','選択した記録')),(peer,blob('SYN','同一条件の別記録'))],[(sel,blob('SYN','別DBの同一ID'))]]):
+        with sqlite3.connect(p) as con:
+            con.execute('create table work(id text primary key,owner,saved,start,end,trades,payload blob,digest text)')
+            for r,b in rows:con.execute('insert into work values (?,?,?,?,?,?,?,?)',(*r,b,digest(b)))
+    with sqlite3.connect(paths[0].as_uri()+'?mode=ro',uri=True) as a, sqlite3.connect(paths[1].as_uri()+'?mode=ro',uri=True) as b:
+        original=queries(a,sel); other=queries(a,peer); otherdb=queries(b,sel)
+        assert projection(sel,original[:6],*original[6:])[-1]=='選択した記録'
+        assert projection(sel,original[:6],*other[6:])[-1]=='同一条件の別記録'
+        assert projection(sel,otherdb[:6],*otherdb[6:])[-1]=='別DBの同一ID'
+        try: projection(sel,other[:6],*other[6:])
+        except AssertionError: pass
+        else:raise AssertionError('wrong-row identity not stopped')
+        wrong=blob('OTHER','異なる顧客')
+        try: projection(sel,original[:6],wrong,digest(wrong))
+        except AssertionError:pass
+        else:raise AssertionError('cross customer mismatch not stopped')
+        outside=blob('SYN','対象期間外',day='2024-01-15')
+        assert projection(sel,original[:6],outside,digest(outside))[1]=='2024-01-15'
+print(json.dumps({'model':'Python/SQLite synthetic, not CLR','selected_record_correct_when_atomically_read_from_trusted_db':True,'reject_different_supplied_row_id':True,'reject_clear_cross_customer_payload':True,'cannot_bind_same_customer_peer_blobs_to_id_from_arguments':True,'cannot_bind_equivalent_id_to_known_database_from_arguments':True,'saved_selection_dates_do_not_filter_source_holdings':True},ensure_ascii=False,indent=2))
