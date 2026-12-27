@@ -1,0 +1,56 @@
+{
+  "verdict": "LIMITED_REVIEWED",
+  "seven_source_blob_triples": {
+    "Mmf.Core/OfflineAudit.cs": [
+      "0a501893d444151c24ebb2322d13bd7c7ad67c5c",
+      "3e9922b4c05a09d5a32c03dad6770fe4e5db967e",
+      "2d7fdc94c12c2858211dc38e240cc6b59b212616"
+    ],
+    "Mmf.Core/OfflineFxAudit.cs": [
+      "d0a0a773a57341411e3f1b4a3dc22b3b07d90868",
+      "27de76846ec343ae64178fdeca23d2ca85362d5c",
+      "27de76846ec343ae64178fdeca23d2ca85362d5c"
+    ],
+    "Mmf.Core/PublicFxIntegration.cs": [
+      "cfd253b85ed2da756e92c8f818ec077084c17122",
+      "6c1d41a5de56475b1a3357953956b8a2e90dbf3c",
+      "cfd253b85ed2da756e92c8f818ec077084c17122"
+    ],
+    "Mmf.Tests/InlineAmountRoundTripRegression.cs": [
+      "73296b1b92d628367947a8c60c9c5fa5850725fa",
+      "-",
+      "73296b1b92d628367947a8c60c9c5fa5850725fa"
+    ],
+    "Mmf.Tests/Program.cs": [
+      "259f47fcc8fcc585c29a61e8cc00c7e69f44676b",
+      "dbd2ce940587ea9106e3e0f8deabb50fa234f551",
+      "79be7398c1dab99da704ddad165a3ddf404325ac"
+    ],
+    "parity/review_stacked_amount.py": [
+      "fd2b4a58bb8a048eaf681ae6af010a50e6d68b56",
+      "36702b0569c1831dcb72f2ded9b5be92f8e553f9",
+      "fd2b4a58bb8a048eaf681ae6af010a50e6d68b56"
+    ],
+    "parity/test_review_stacked_amount_exact.py": [
+      "8214a8ec6e926e1e667ac60cd8b4b5630f91e086",
+      "-",
+      "8214a8ec6e926e1e667ac60cd8b4b5630f91e086"
+    ]
+  },
+  "unchanged_renderer": "f90a4727e12dc9ffa1b9cd82d98dc1d6294b06bb",
+  "diagnostic_codes": [
+    "DATA_CELL",
+    "EXPORT_OR_REOPEN",
+    "HEADER",
+    "PAGE_COUNT",
+    "PAGE_SETUP_OR_WARNING",
+    "PASS",
+    "REPLAY_OR_EXPORT_EXCEPTION"
+  ],
+  "source_model": {
+    "good": 21,
+    "reject": 252
+  },
+  "native": "NOT_RUN",
+  "unproven": "prior DATA_CELL cause, Windows/E2E/Excel/PDF, not all workbook-level invariants"
+}

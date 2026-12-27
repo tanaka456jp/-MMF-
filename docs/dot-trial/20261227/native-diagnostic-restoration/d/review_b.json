@@ -1,0 +1,19 @@
+{
+  "scope": "actual SQLite engine; not Microsoft.Data.Sqlite or CLR",
+  "independent_db_scenarios": 12,
+  "prior_counts": [
+    0,
+    1,
+    2,
+    5,
+    16,
+    35
+  ],
+  "journal_modes": [
+    "DELETE",
+    "WAL"
+  ],
+  "all_pass": true,
+  "review": "LIMITED_REVIEWED",
+  "native": "NOT_RUN"
+}

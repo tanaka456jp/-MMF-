@@ -1,0 +1,47 @@
+from pathlib import Path
+import sqlite3 as sq, tempfile, itertools, hashlib, json
+r=Path(__file__).resolve().parents[1]; b=r/'b'; pins=json.loads((b/'PINS.json').read_text())
+def blob(path):
+    z=path.read_bytes();return hashlib.sha1(b'blob '+str(len(z)).encode()+b'\0'+z).hexdigest()
+for k,(olda,newb) in pins['blobs'].items():
+    assert blob(b/'candidate'/k)==newb
+    assert (blob(b/'base'/k) if (b/'base'/k).is_file() else None)==olda
+S=(b/'candidate/desktop/Mmf.Core/SpecialAnnualStore.cs').read_text()
+assert S.count('PersistSpecialAnnualBatch(')==2
+public=S[S.index('public SavedSpecialAnnual[] SaveSpecialAnnualBatch'):S.index('static SavedSpecialAnnual[] PersistSpecialAnnualBatch')]
+assert public.index('if(!confirmed)')<public.index('PrepareSpecialAnnualBatch')<public.index('Open()')<public.index('return PersistSpecialAnnualBatch')
+impl=S[S.index('static SavedSpecialAnnual[] PersistSpecialAnnualBatch'):S.index('SpecialSource ReadAnnualSource')]
+base=(b/'base/desktop/Mmf.Core/SpecialAnnualStore.cs').read_text()
+for token in ['using var tx=db.BeginTransaction();','var saved=items.Select(x=>InsertSpecialAnnual(db,tx,customer,x.Pair.Previous,x.Pair.Next,x.Plan)).ToArray();','tx.Commit();return saved;']:
+   assert token in impl and token in base
+F=(b/'candidate/desktop/Mmf.Tests/SpecialAnnualBatchFaultFixture.cs').read_text()
+for token in ['CreateFunction<long,long>', 'CREATE TEMP TRIGGER', 'BEFORE INSERT ON main.special_annual', 'ex.InnerException is SqliteException','SqliteExtendedErrorCode==1811','SqliteErrorCode==19','e.Message.Contains(Marker,StringComparison.Ordinal)','!seen.SequenceEqual','!Rows(writer).SequenceEqual(before)','!Rows(observer).SequenceEqual(before)','Pooling=false']:
+    assert token in F
+S=(b/'candidate/desktop/Mmf.Core/WorkStore.cs').read_text()
+assert S.index('VerifyWorkV1Schema(connection,transaction)')<S.index('CREATE TABLE IF NOT EXISTS external_work')
+Bobs={}; expected=0
+for journal,n in itertools.product(['DELETE','WAL'],[0,1,2,5,16,35]):
+    with tempfile.TemporaryDirectory() as tmp:
+       path=Path(tmp)/'synthetic.db'; writer=sq.connect(path,isolation_level=None)
+       writer.execute(f'PRAGMA journal_mode={journal}');writer.execute('create table special_annual (id TEXT PRIMARY KEY, customer TEXT, saved_at TEXT, end_day TEXT, payload BLOB, digest TEXT)')
+       def row(i):return (str(i),'SYNTH','2001','2002',bytes([i%256]),str(i*11))
+       ins='insert into special_annual values(?,?,?,?,?,?)'
+       q='select id,customer,saved_at,end_day,hex(payload),digest from main.special_annual order by id collate binary'
+       writer.executemany(ins,(row(i) for i in range(n)))
+       obs=sq.connect(f'file:{path}?mode=ro',uri=True,isolation_level=None)
+       before=obs.execute(q).fetchall()
+       ctr=[];writer.create_function('count_attempt',1,lambda val:ctr.append(val) or val)
+       writer.execute(f'''CREATE TEMP TRIGGER synthetic_batch_abort BEFORE INSERT ON main.special_annual BEGIN SELECT count_attempt((SELECT count(*) from main.special_annual)); SELECT CASE WHEN (SELECT count(*) FROM main.special_annual)={n+1} THEN RAISE(ABORT,'second') END; END''')
+       assert not writer.execute("select 1 from main.sqlite_schema where type='trigger'").fetchall()
+       assert not obs.execute("select 1 from temp.sqlite_schema where type='trigger'").fetchall()
+       writer.execute('begin immediate')
+       writer.execute(ins,row(n))
+       assert obs.execute(q).fetchall()==before and len(writer.execute(q).fetchall())==n+1
+       try:writer.execute(ins,row(n+1));raise AssertionError('second did not fail')
+       except sq.IntegrityError as ex: assert ex.sqlite_errorcode==1811 and 'second' in str(ex)
+       assert ctr==[n,n+1] and writer.in_transaction and len(writer.execute(q).fetchall())==n+1
+       writer.rollback();assert writer.execute(q).fetchall()==before
+       writer.close();assert obs.execute(q).fetchall()==before;obs.close()
+       reopened=sq.connect(path);assert not reopened.execute("select 1 from sqlite_schema where type='trigger'").fetchall(); assert not reopened.execute("select 1 from temp.sqlite_schema where type='trigger'").fetchall()
+       reopened.executemany(ins,[row(n),row(n+1)]);reopened.commit();assert len(reopened.execute(q).fetchall())==n+2;reopened.close();expected+=1
+print(json.dumps(dict(scope='actual SQLite engine; not Microsoft.Data.Sqlite or CLR',independent_db_scenarios=expected,prior_counts=[0,1,2,5,16,35],journal_modes=['DELETE','WAL'],all_pass=True,review='LIMITED_REVIEWED',native='NOT_RUN'),indent=2))

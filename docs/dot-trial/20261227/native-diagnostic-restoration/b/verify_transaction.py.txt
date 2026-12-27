@@ -1,0 +1,69 @@
+import hashlib,json,sqlite3,tempfile
+from pathlib import Path
+from schema_guard_matrix_v2 import init
+base=Path(__file__).parent
+def file(rel):return (base/rel).read_text()
+strict=file('candidate/desktop/Mmf.Core/WorkStore.cs'); fx=file('base/desktop/Mmf.Core/ManualFxReviewStore.cs')
+product=file('candidate/desktop/Mmf.Core/SpecialAnnualStore.cs')
+insert='INSERT INTO special_annual(id,customer,saved_at,end_day,payload,digest) VALUES($id,$customer,$saved,$end,$data,$digest)'
+assert insert in product
+def add(db,i):db.execute(insert,dict(id=f'{i:09d}',customer='SYNTHETIC',saved='2000-01-01',end='1999-12-31',data=f'row{i}'.encode(),digest=hashlib.sha256(f'row{i}'.encode()).hexdigest()))
+def contents(db):return db.execute('SELECT id,customer,saved_at,end_day,hex(payload),digest FROM main.special_annual ORDER BY id COLLATE BINARY').fetchall()
+def schema(db):return db.execute("SELECT type,name,tbl_name,sql FROM main.sqlite_schema ORDER BY type,name").fetchall()
+def connect(path):return sqlite3.connect(path,isolation_level=None)
+def setup_trigger(db,n,temp,seen):
+    db.create_function('mmf_fixture_count',1,lambda k:seen.append(k) or k)
+    db.execute("CREATE "+('TEMP ' if temp else '')+"TRIGGER synthetic_batch_abort BEFORE INSERT ON main.special_annual BEGIN SELECT mmf_fixture_count((SELECT COUNT(*) FROM main.special_annual)); SELECT CASE WHEN (SELECT COUNT(*) FROM main.special_annual)="+str(n)+" THEN RAISE(ABORT,'mmf fixture second insert') END; END;")
+def try_write(db,batch,seed,use_tx):
+    if use_tx:db.execute('BEGIN IMMEDIATE')
+    try:
+        for i in range(batch):add(db,5000+i)
+        if use_tx:db.execute('COMMIT')
+        return None
+    except sqlite3.IntegrityError as e:
+        # Models Microsoft.Data.Sqlite transaction.Dispose(); C# NOT executed.
+        if use_tx:db.execute('ROLLBACK')
+        return (e.sqlite_errorcode,str(e))
+def scenario(directory,mode,seed,case):
+    p=Path(directory)/f'{mode}-{seed}-{case}.sqlite'; writer=connect(p);other=connect(p)
+    try:
+        assert writer.execute('pragma journal_mode='+mode).fetchone()[0].lower()==mode
+        init(writer,strict,fx)
+        for i in range(seed):add(writer,i)
+        original=contents(other);clean=schema(other)
+        seen=[]
+        if case=='persistent':
+            setup_trigger(other,seed+1,False,seen);dirty=schema(other)
+            try:init(writer,strict,fx)
+            except ValueError:pass
+            else:raise AssertionError('guard admitted foreign trigger')
+            assert dirty!=clean and schema(other)==dirty and original==contents(other) and not seen
+        else:
+            setup_trigger(other if case=='wrong_connection' else writer,seed+(0 if case=='early_fault' else 1),True,seen)
+            assert schema(other)==clean
+            init(writer,strict,fx)
+            failure=try_write(writer,2,seed,case!='non_atomic')
+            after=contents(other);expected_error=(1811,'mmf fixture second insert')
+            # Exact acceptance predicate, with two negative controls where health might otherwise be misstated.
+            accepted=(failure==expected_error and seen==[seed,seed+1] and original==contents(writer)==after)
+            if case=='expected':
+                assert accepted
+                writer.close();writer=connect(p);init(writer,strict,fx)
+                assert try_write(writer,2,seed,True) is None and len(contents(other))==seed+2
+            elif case=='wrong_connection':
+                assert not accepted and failure is None and not seen and len(after)==seed+2
+            elif case=='early_fault':
+                assert not accepted and failure==expected_error and seen==[seed] and original==after
+            elif case=='non_atomic':
+                assert not accepted and failure==expected_error and seen==[seed,seed+1] and len(after)==seed+1
+            else:raise AssertionError(case)
+            assert schema(other)==clean
+    finally:writer.close();other.close()
+if __name__=='__main__':
+    cases=['expected','wrong_connection','early_fault','non_atomic','persistent']; counts={x:0 for x in cases}
+    with tempfile.TemporaryDirectory() as d:
+        for mode in ('delete','wal'):
+            for seed in (0,1,7,33):
+                for c in cases:
+                    scenario(d,mode,seed,c);counts[c]+=1
+    print(json.dumps({'engine':'CPython sqlite3 '+sqlite3.sqlite_version,'synthetic':True,'journal_modes':['DELETE','WAL'],'preexisting_rows':[0,1,7,33],'correct_outcomes':counts,'total':sum(counts.values()),'csharp':'NOT_RUN','windows_excel':'NOT_RUN'}))

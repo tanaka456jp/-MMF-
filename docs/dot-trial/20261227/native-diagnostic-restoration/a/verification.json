@@ -1,0 +1,35 @@
+{
+  "type": "source-merge-check (no CLR, Excel, PDF, Windows execution)",
+  "base": "39276d5306947278c1a8ba653a2da3e94932a4a8",
+  "prior": "73879bfc6bbb1714c51228b6fd7b7802ce253637",
+  "base_blobs": {
+    "desktop/Mmf.Core/OfflineAudit.cs": "3e9922b4c05a09d5a32c03dad6770fe4e5db967e",
+    "desktop/Mmf.Core/PublicFxIntegration.cs": "6c1d41a5de56475b1a3357953956b8a2e90dbf3c",
+    "desktop/Mmf.Tests/Program.cs": "dbd2ce940587ea9106e3e0f8deabb50fa234f551",
+    "desktop/Mmf.Core/OfflineFxAudit.cs": "27de76846ec343ae64178fdeca23d2ca85362d5c",
+    "desktop/Mmf.Core/ReferenceReports.cs": "f90a4727e12dc9ffa1b9cd82d98dc1d6294b06bb"
+  },
+  "prior_blobs": {
+    "desktop/Mmf.Core/OfflineAudit.cs": "0a501893d444151c24ebb2322d13bd7c7ad67c5c",
+    "desktop/Mmf.Core/PublicFxIntegration.cs": "cfd253b85ed2da756e92c8f818ec077084c17122",
+    "desktop/Mmf.Tests/InlineAmountRoundTripRegression.cs": "73296b1b92d628367947a8c60c9c5fa5850725fa",
+    "desktop/Mmf.Tests/Program.cs": "259f47fcc8fcc585c29a61e8cc00c7e69f44676b",
+    "desktop/Mmf.Core/OfflineFxAudit.cs": "d0a0a773a57341411e3f1b4a3dc22b3b07d90868",
+    "desktop/Mmf.Core/ReferenceReports.cs": "f90a4727e12dc9ffa1b9cd82d98dc1d6294b06bb"
+  },
+  "candidate_blobs": {
+    "desktop/Mmf.Core/OfflineAudit.cs": "2d7fdc94c12c2858211dc38e240cc6b59b212616",
+    "desktop/Mmf.Core/PublicFxIntegration.cs": "cfd253b85ed2da756e92c8f818ec077084c17122",
+    "desktop/Mmf.Tests/InlineAmountRoundTripRegression.cs": "73296b1b92d628367947a8c60c9c5fa5850725fa",
+    "desktop/Mmf.Tests/Program.cs": "79be7398c1dab99da704ddad165a3ddf404325ac"
+  },
+  "accepted_cell_reject_branches_with_fixed_code": 6,
+  "full_validator_byte_equivalence_stripping_only_data_cell_diagnostic_at_each_reject": true,
+  "unchanged_other_categories": true,
+  "fixture_byte_identical": true,
+  "ordinary_string_exact": true,
+  "public_fx_byte_identical_to_passed": true,
+  "program_byte_identical_to_passed_except_retained_RunDiagnostic": true,
+  "repeated_execution_of_previous_or_current_Windows_suite": false,
+  "native_candidate_result": "NOT_RUN"
+}

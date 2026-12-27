@@ -1,0 +1,71 @@
+"""Check a two-way source merge. No native/runtime pass is asserted."""
+from pathlib import Path
+import collections, hashlib, re, json, difflib, subprocess
+P=Path(__file__).resolve().parent
+audit='desktop/Mmf.Core/OfflineAudit.cs'
+fx='desktop/Mmf.Core/OfflineFxAudit.cs'
+public='desktop/Mmf.Core/PublicFxIntegration.cs'
+report='desktop/Mmf.Core/ReferenceReports.cs'
+fixture='desktop/Mmf.Tests/InlineAmountRoundTripRegression.cs'
+program='desktop/Mmf.Tests/Program.cs'
+paths=[audit,public,fixture,program]
+get=lambda d,f:(P/d/f).read_bytes()
+def blob(x):return hashlib.sha1(b'blob '+str(len(x)).encode()+b'\0'+x).hexdigest()
+def one(x,a,b):
+    assert x.count(a)==1,(a,x.count(a))
+    return x.replace(a,b)
+old=get('old',audit); base=get('base',audit); out=get('candidate',audit)
+start=b'                {\n                    var cell=ws.Cell(row+6,c+1);'
+end=b'                    if(cell.GetString()!=expected)return false;\n                }'
+i=old.index(start);j=old.index(end,i)+len(end)
+passedblock=old[i:j]
+diagreject=b'{diagnostic="DATA_CELL";return false;}'
+direct=b'                    if(ws.Cell(row+6,c+1).HasFormula||ws.Cell(row+6,c+1).GetString()!=page.Rows[row][c])'+diagreject
+mergedblock=passedblock.replace(b'return false;',diagreject)
+# Executable data-cell predicates identical to the passed implementation, byte for byte;
+# outside that single block code is identical to current official (including diagnostics).
+assert mergedblock.replace(diagreject,b'return false;')==passedblock
+assert out==one(base,direct,mergedblock)
+assert out.count(b'Environment.NewLine')==old.count(b'Environment.NewLine')==2
+assert {b'EXPORT_OR_REOPEN',b'PAGE_COUNT',b'PAGE_SETUP_OR_WARNING',b'HEADER',b'DATA_CELL',b'PASS'}==set(re.findall(br'diagnostic="([A-Z_]+)"',out))
+assert len(re.findall(br'diagnostic="DATA_CELL"',out))==passedblock.count(b'return false;')
+assert get('old',public)==get('candidate',public)
+assert get('old',report)==get('base',report)
+assert get('old',fixture)==get('candidate',fixture)
+assert not (P/'base'/fixture).exists()
+oldprefix=b'var fxAuditGood=OfflineFxAudit.Run(e2ePath,e2eDir);'
+newprefix=b'var fxAuditGood=OfflineFxAudit.RunDiagnostic(e2ePath,e2eDir,code=>Console.WriteLine("FX_WORKBOOK_DIAGNOSTIC="+code));'
+newprog=get('candidate',program)
+assert newprog==one(get('old',program),oldprefix,newprefix)
+assert newprog.count(b'InlineAmountRoundTripRegression.Run();')==1 and newprog.count(newprefix)==1
+assert get('base',program).count(newprefix)==1
+assert newprog.count(b'e2eSummary.Cell("C10").GetString()=="150"')==1
+assert 'e2eDetail.Cell("D7").GetString().Split(\'\\n\').Contains("指定レート")' in newprog.decode()
+fxbase=get('base',fx)
+assert b'OfflineAudit.CheckExcel(book,out var reportCode)' in fxbase
+assert b'reportDiagnostic?.Invoke(reportCode)' in fxbase
+assert b'reportDiagnostic?.Invoke("REPLAY_OR_EXPORT_EXCEPTION");' in fxbase
+assert not (P/'candidate'/fx).exists()
+patch=[]
+for f in paths:
+    before=(P/'base'/f)
+    av=before.read_bytes() if before.exists() else b''
+    bv=get('candidate',f)
+    patch.extend(difflib.unified_diff(av.decode().splitlines(True),bv.decode().splitlines(True),fromfile='a/'+f if before.exists() else '/dev/null',tofile='b/'+f))
+(P/'audit-recovery.patch').write_text(''.join(patch))
+def pins(d,fs):return {f:blob(get(d,f)) for f in fs if (P/d/f).is_file()}
+print(json.dumps({
+    'type':'source-merge-check (no CLR, Excel, PDF, Windows execution)',
+    'base':'39276d5306947278c1a8ba653a2da3e94932a4a8',
+    'prior':'73879bfc6bbb1714c51228b6fd7b7802ce253637',
+    'base_blobs':pins('base',paths+[fx,report]),
+    'prior_blobs':pins('old',paths+[fx,report]),
+    'candidate_blobs':pins('candidate',paths),
+    'accepted_cell_reject_branches_with_fixed_code':passedblock.count(b'return false;'),
+    'full_validator_byte_equivalence_stripping_only_data_cell_diagnostic_at_each_reject':True,
+    'unchanged_other_categories':True,'fixture_byte_identical':True,'ordinary_string_exact':True,
+    'public_fx_byte_identical_to_passed':True,
+    'program_byte_identical_to_passed_except_retained_RunDiagnostic':True,
+    'repeated_execution_of_previous_or_current_Windows_suite':False,
+    'native_candidate_result':'NOT_RUN'
+},indent=2))

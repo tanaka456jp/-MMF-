@@ -1,0 +1,1 @@
+{"engine": "CPython sqlite3 3.55.0", "synthetic": true, "journal_modes": ["DELETE", "WAL"], "preexisting_rows": [0, 1, 7, 33], "correct_outcomes": {"expected": 8, "wrong_connection": 8, "early_fault": 8, "non_atomic": 8, "persistent": 8}, "total": 40, "csharp": "NOT_RUN", "windows_excel": "NOT_RUN"}

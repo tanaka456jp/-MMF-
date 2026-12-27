@@ -1,0 +1,33 @@
+{
+  "commits": [
+    "73879bfc6bbb1714c51228b6fd7b7802ce253637",
+    "39276d5306947278c1a8ba653a2da3e94932a4a8",
+    "98dce422ed4adecddbd8abb079c552eb8fbc55a4"
+  ],
+  "nontruncated": true,
+  "blob_counts": [
+    495,
+    493,
+    495
+  ],
+  "trees": [
+    "d1a272ede2f194fe5e40aefce6f5123893ff7b93",
+    "8f9ef0ce2c4f53cb13849d5914537eecd79cf5de",
+    "0fe257fc21553ce90e8db8ef10982c961f936513"
+  ],
+  "old_to_candidate": [
+    "desktop/Mmf.Core/OfflineAudit.cs",
+    "desktop/Mmf.Core/OfflineFxAudit.cs",
+    "desktop/Mmf.Tests/Program.cs"
+  ],
+  "failed_to_candidate": [
+    "desktop/Mmf.Core/OfflineAudit.cs",
+    "desktop/Mmf.Core/PublicFxIntegration.cs",
+    "desktop/Mmf.Tests/Program.cs",
+    "desktop/parity/review_stacked_amount.py",
+    "desktop/Mmf.Tests/InlineAmountRoundTripRegression.cs",
+    "desktop/parity/test_review_stacked_amount_exact.py"
+  ],
+  "unchanged_workflows": 6,
+  "compare": "all path,mode,blob SHA (HTTP Git Data API)"
+}
