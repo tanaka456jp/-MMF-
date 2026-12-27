@@ -1864,6 +1864,11 @@ try
         var stopped=OfflineFxAudit.RunPublic(e2ePath,client,cancellationToken:preCancelled.Token);
         Check(handler.Requests.Count==countBefore&&stopped.Steps.Any(x=>x.Check=="FX_DOWNLOAD_COMPLETED"&&x.Status=="BLOCKED"),"public FX pre-cancel makes no request");
     }
+    var separatorProbe=new InlineReportAmount(45123m,300m);
+    Check(separatorProbe.MatchesExcelText("(300)\n45,123")&&separatorProbe.MatchesExcelText("(300)\r\n45,123"),"stacked amount LF and CRLF equivalence");
+    foreach(var invalid in new[]{"(300)\r45,123","(300)\n\n45,123","(300)\r\r\n45,123","(301)\n45,123","(300)\n45,124","45,123\n(300)","300\n45,123","(300)\n45,123 ","(300)45,123"})
+        Check(!separatorProbe.MatchesExcelText(invalid),"stacked amount rejects altered content or separator");
+    Check(!new InlineReportAmount(45123m,null).MatchesExcelText("45,123\r\n"),"yen only rejects added separator");
     // Synthetic isolation of the rich-text writer before the full FX replay.
     foreach(var amount in new InlineReportAmount[]{new(45123m,300m),new(0m,0m),new(123.456m,0.123m),new(null,null),new(45123m,null)})
     {
@@ -1879,7 +1884,7 @@ try
         var reopenedAmount=amountReadBook.Worksheet(1).Cell("A1");
         // These values are exclusively hard-coded synthetic fixtures above.
         // Inspect the serialized XML and exact reopened code units, not customer workbooks.
-        if(reopenedAmount.GetString()!=amount.Text)
+        if(!amount.MatchesExcelText(reopenedAmount.GetString()))
         {
             string Units(string value)=>string.Join(",",value.Select(ch=>((int)ch).ToString("X4")));
             Console.WriteLine("SYNTHETIC_STACK_EXPECTED="+Units(amount.Text));
@@ -1892,7 +1897,7 @@ try
                 Console.WriteLine("SYNTHETIC_STACK_XML="+reader.ReadToEnd());
             }
         }
-        Check(!reopenedAmount.HasFormula&&reopenedAmount.GetString()==amount.Text,"stacked amount exact text after reopen");
+        Check(!reopenedAmount.HasFormula&&amount.MatchesExcelText(reopenedAmount.GetString()),"stacked amount exact text after reopen");
     }
     var fxAuditGood=OfflineFxAudit.RunDiagnostic(e2ePath,e2eDir,code=>Console.WriteLine("FX_WORKBOOK_DIAGNOSTIC="+code));
     Check(fxAuditGood.Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXACT_DAY_DIRECTION_AMOUNT"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXPLICIT_ZERO_OPENING_DRY_RUN"&&x.Status=="PASS"),"offline FX exact day direction and zero-opening calculation");
