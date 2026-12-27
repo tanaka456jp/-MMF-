@@ -223,20 +223,31 @@ public sealed partial class WorkStore
         }
         return result;
     }
+    // SQLite v1 stores non-STRICT columns. Use octet bounds before reading text
+    // into managed memory; allow both UTF-8 and UTF-16 DB encodings for the
+    // canonical ASCII date/digest text. Reject embedded NUL rather than accepting
+    // a prefix through a text API. These checks do not authenticate the DB.
+    static string StoredAsciiText(string column,int length)=>
+        $"CASE WHEN typeof({column})='text' AND octet_length({column}) BETWEEN {length} AND {length*2} AND length({column})={length} AND instr({column},char(0))=0 THEN {column} END";
     WorkSnapshot LoadOne(Guid id,string customer)
     {
         using var db=Open();using var cmd=db.CreateCommand();
-        cmd.CommandText="SELECT customer,start_day,end_day,"+StoredTradeCountSql+",payload,digest FROM work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
+        cmd.CommandText="SELECT customer,"+StoredAsciiText("start_day",10)+","+StoredAsciiText("end_day",10)+","+StoredTradeCountSql+
+            ",CASE WHEN typeof(payload)='blob' AND length(payload) BETWEEN 1 AND $max THEN payload END,"+StoredAsciiText("digest",64)+
+            " FROM work WHERE id=$id AND customer=$customer";
         cmd.Parameters.AddWithValue("$id",id.ToString("D"));cmd.Parameters.AddWithValue("$customer",WorkSnapshot.Customer(customer));cmd.Parameters.AddWithValue("$max",MaxPayload);
         using var reader=cmd.ExecuteReader();
         if(!reader.Read())throw new InvalidDataException("指定された顧客・保存履歴が見つかりません。");
+        if(reader.IsDBNull(1)||reader.IsDBNull(2)||reader.IsDBNull(4)||reader.IsDBNull(5))
+            throw new InvalidDataException("保存履歴の項目形式または容量が不正です。");
+        var count=ReadStoredTradeCount(reader,3);
         var bytes=(byte[])reader.GetValue(4);
         if(Convert.ToHexString(SHA256.HashData(bytes))!=reader.GetString(5))throw new InvalidDataException("保存データのハッシュが一致しません。");
         WorkSnapshot snapshot;
         try{snapshot=JsonSerializer.Deserialize<WorkSnapshot>(bytes)??throw new InvalidDataException("保存データがありません。");}
         catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
         if(snapshot.CustomerCode!=reader.GetString(0) || snapshot.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(1) ||
-            snapshot.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2) || snapshot.Result.Details.Count!=ReadStoredTradeCount(reader,3))
+            snapshot.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2) || snapshot.Result.Details.Count!=count)
             throw new InvalidDataException("保存履歴の情報が一致しません。");
         _=snapshot.Replay();return snapshot;
     }

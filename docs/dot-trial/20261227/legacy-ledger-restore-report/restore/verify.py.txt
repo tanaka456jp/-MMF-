@@ -1,0 +1,80 @@
+"""Actual SQLite 3.55 source-aligned bounded projection tests, no CLR.
+
+All synthetic data. Review-only: ordinary WorkStore.LoadOne, not data origin,
+other store types, List metadata, database paging, or schema acceptance.
+"""
+import hashlib,json,sqlite3,itertools
+from pathlib import Path
+P=Path(__file__).resolve().parent
+def blob(name):
+    b=(P/name).read_bytes();return hashlib.sha1(b"blob "+str(len(b)).encode()+b"\x00"+b).hexdigest()
+old=(P/'WorkStore.before.cs').read_text();new=(P/'WorkStore.cs').read_text()
+assert blob('WorkStore.before.cs')=='29316edfd17ee95fab0124f326e89a3e9eebe746'
+assert "AND length(payload)<=$max" in old
+assert "octet_length({column}) BETWEEN {length} AND {length*2}" in new
+assert "typeof(payload)='blob' AND length(payload) BETWEEN 1 AND $max" in new
+assert 'var count=ReadStoredTradeCount(reader,3)' in new
+import re
+schema=re.search(r'CREATE TABLE work\([^;]+\)',old).group(0)
+def ascii_text(col,n):
+    return f"CASE WHEN typeof({col})='text' AND octet_length({col}) BETWEEN {n} AND {n*2} AND length({col})={n} AND instr({col},char(0))=0 THEN {col} END"
+def checks(db):
+    col=(ascii_text('start_day',10),ascii_text('end_day',10),ascii_text('digest',64))
+    payload="CASE WHEN typeof(payload)='blob' AND length(payload) BETWEEN 1 AND 40000000 THEN payload END"
+    count="CASE WHEN typeof(trade_count)='integer' AND trade_count BETWEEN 0 AND 2147483647 THEN trade_count END"
+    # Query product expressions physically; use SQL length on projected blob
+    # instead of copying the 40 MB boundary payload into this Python model.
+    sql=f"SELECT {col[0]},{col[1]},{count},length({payload}),{col[2]} FROM work WHERE id='fixture' AND customer='synthetic'"
+    old_sql="SELECT typeof(payload),length(payload),octet_length(payload),typeof(start_day),length(start_day),typeof(end_day),length(end_day),typeof(digest),length(digest) FROM work WHERE id='fixture' AND customer='synthetic' AND length(payload)<=40000000"
+    return db.execute(sql).fetchone(),db.execute(old_sql).fetchone(),sql
+def create(enc):
+    c=sqlite3.connect(':memory:')
+    c.execute(f"PRAGMA encoding='{enc}'");c.execute(schema)
+    defaults=('fixture','synthetic','2026-12-27T00:00:00.0000000+00:00','2025-01-01','2025-12-31',0,b'{}','A'*64)
+    c.execute('INSERT INTO work VALUES(?,?,?,?,?,?,?,?)',defaults)
+    return c
+def run():
+    result={'normal':0,'old_material_admissions':0,'new_explicit_hold':0,'old_missing_oversize':0,'new_count_early':0,'unknown_customer_and_id':0,'atomic_readback':0,'encoding':[]}
+    for encoding in ('UTF-8','UTF-16le','UTF-16be'):
+      with create(encoding) as db:
+        result['encoding'].append(db.execute('PRAGMA encoding').fetchone()[0])
+        vals,old_row,sql=checks(db);assert vals==('2025-01-01','2025-12-31',0,2,'A'*64)
+        for wrong in (sql.replace("customer='synthetic'","customer='other'"),sql.replace("id='fixture'","id='other'")):
+            assert db.execute(wrong).fetchone() is None;result['unknown_customer_and_id']+=1
+        result['normal']+=1
+        scenarios=[
+        ('payload','text empty',"' '",3),('payload','text NUL',"'x'||char(0)||hex(zeroblob(1024))",3),
+        ('payload','text unicode',"'合成'",3),('payload','text no NUL',"'payload'",3),
+        ('payload','blob empty',"zeroblob(0)",3),('payload','oversize blob',"zeroblob(40000001)",3),
+        ('digest','blob ascii digest',"CAST('"+'A'*64+"' AS BLOB)",4),
+        ('digest','long text',"hex(zeroblob(4096))",4),
+        ('digest','text NUL',"'"+'A'*64+"'||char(0)||'x'",4),
+        ('digest','short text',"'AB'",4),
+        ('start_day','blob date',"CAST('2025-01-01' AS BLOB)",0),
+        ('start_day','long text',"hex(zeroblob(2048))",0),
+        ('start_day','NUL suffix',"'2025-01-01'||char(0)||'x'",0),
+        ('end_day','blob date',"CAST('2025-12-31' AS BLOB)",1),
+        ('end_day','huge text',"hex(zeroblob(2048))",1),
+        ('end_day','NUL suffix',"'2025-12-31'||char(0)||'x'",1),
+        ('trade_count','real',"2.75",2),('trade_count','negative',"-1",2),('trade_count','overflow',"2147483648",2)]
+        for col,desc,expr,idx in scenarios:
+            orig=db.execute(f'SELECT {col} FROM work').fetchone()[0]
+            db.execute(f'UPDATE work SET {col}={expr}')
+            db.commit()
+            before=hashlib.sha256(db.serialize()).digest()
+            vals,old_row,_=checks(db)
+            assert vals[idx] is None,(encoding,col,desc,vals)
+            assert hashlib.sha256(db.serialize()).digest()==before
+            if col=='trade_count':result['new_count_early']+=1
+            else:
+                result['new_explicit_hold']+=1
+                if old_row is None:result['old_missing_oversize']+=1
+                else:result['old_material_admissions']+=1
+            result['atomic_readback']+=1
+            db.execute(f'UPDATE work SET {col}=?',(orig,));db.commit()
+            assert checks(db)[0]==('2025-01-01','2025-12-31',0,2,'A'*64)
+        for n in (1,40000000):
+            db.execute('UPDATE work SET payload=zeroblob(?)',(n,));db.commit()
+            vals,old_row,_=checks(db);assert vals[3]==n and old_row[1]==n;result['normal']+=1
+    return {'source_base':blob('WorkStore.before.cs'),'product':blob('WorkStore.cs'),'test_base':blob('WorkStoreCaptureFixture.before.cs'),'test':blob('WorkStoreCaptureFixture.cs'),'sqlite':sqlite3.sqlite_version,**result}
+if __name__=='__main__':print(json.dumps(run(),indent=2))

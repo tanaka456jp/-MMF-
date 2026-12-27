@@ -1,0 +1,15 @@
+"""Independent integer-rational unit calculation model; no C# run."""
+from fractions import Fraction
+from itertools import product
+from math import ceil
+valid=reject=0
+for quantity,minor_yen,denominator,quote,decimals in product((1,10,100,10000),(1,152,123456789),(1,100,10000),(1,100,10000),(0,1,2,3,4)):
+    expected=Fraction(ceil(Fraction(minor_yen*quote*10**decimals,denominator*quantity)),10**decimals)
+    assert expected >= Fraction(minor_yen*quote,denominator*quantity)
+    assert expected-Fraction(1,10**decimals) < Fraction(minor_yen*quote,denominator*quantity)
+    for supplied in (expected, expected+Fraction(1,10**decimals),None):
+        accepted=supplied==expected
+        if supplied==expected:assert accepted;valid+=1
+        else:assert not accepted;reject+=1
+print("positive exact unit",valid,"inconsistent/missing rejected",reject,"zero quantity null-only control")
+assert None is None

@@ -56,6 +56,7 @@ static class WorkStoreCaptureFixture
     }
     public static void Ordinary(WorkSnapshot original)
     {
+        ReadStorageClasses(original);
         // Old Replay validates the live rows, then captures an empty ledger;
         // its INSERT produces a digest-good record that Load cannot replay.
         var valid=original.Preview.Trades.ToArray();
@@ -80,6 +81,52 @@ static class WorkStoreCaptureFixture
             Check(reverse.CaptureReads>0&&reverse.LiveReads==0,"ordinary valid capture uses no live reads");
             Check(store.List().Single()==item&&store.Load(item.Id,original.CustomerCode).Result.Details.SequenceEqual(original.Result.Details),"ordinary captured metadata and replay");
             VerifyBytes(path,"work",item.Id,bytes,"ordinary Save");
+        });
+    }
+    static void ReadStorageClasses(WorkSnapshot original)
+    {
+        WithStore(path=>
+        {
+            var store=new WorkStore(path);
+            var item=store.Save(original);
+            var payload=JsonSerializer.SerializeToUtf8Bytes(original);
+            // Read-path validation must retain a damaged row and distinguish it
+            // from a genuinely absent/customer-mismatched record without loading
+            // an invalid unbounded value into the managed reader.
+            using var db=new SqliteConnection(new SqliteConnectionStringBuilder
+                {DataSource=path,Pooling=false}.ToString());db.Open();
+            var cases=new (string Field,object Invalid,object Restore)[]{
+                ("payload","fake\0suffix",payload),
+                ("payload","合成",payload),
+                ("payload",Array.Empty<byte>(),payload),
+                ("payload",new byte[40_000_001],payload),
+                ("digest",System.Text.Encoding.ASCII.GetBytes(Convert.ToHexString(SHA256.HashData(payload))),Convert.ToHexString(SHA256.HashData(payload))),
+                ("digest",new string('A',4096),Convert.ToHexString(SHA256.HashData(payload))),
+                ("digest",new string('A',64)+"\0x",Convert.ToHexString(SHA256.HashData(payload))),
+                ("start_day",System.Text.Encoding.ASCII.GetBytes(item.Start),item.Start),
+                ("end_day",item.End+"\0x",item.End),
+                ("end_day",new string('X',4096),item.End)
+            };
+            void Update(string field,object value)
+            {
+                // The tuple's fixed field names are not user-provided SQL.
+                using var update=db.CreateCommand();update.CommandText=$"UPDATE work SET {field}=$data WHERE id=$id";
+                update.Parameters.AddWithValue("$data",value);update.Parameters.AddWithValue("$id",item.Id.ToString("D"));
+                Check(update.ExecuteNonQuery()==1,"mutated one synthetic stored field");
+            }
+            foreach(var (field,invalid,restore) in cases)
+            {
+                Update(field,invalid);
+                bool held=false;
+                try{_=store.Load(item.Id,original.CustomerCode);}
+                catch(InvalidDataException ex) when(ex.Message.Contains("項目形式または容量",StringComparison.Ordinal)){held=true;}
+                Check(held,"ordinary bounded malformed stored "+field+" explicitly held");
+                Update(field,restore);
+                Check(store.Load(item.Id,original.CustomerCode).Result.Details.SequenceEqual(original.Result.Details),"ordinary valid restored bytes remain readable");
+            }
+            Check(store.List().Single()==item,"ordinary malformed read did not delete or replace history");
+            try{_=store.Load(Guid.NewGuid(),original.CustomerCode);throw new Exception("unknown history accepted");}
+            catch(InvalidDataException ex) when(ex.Message.Contains("見つかりません",StringComparison.Ordinal)){}
         });
     }
     public static void Parent(WorkSnapshot prior,WorkSnapshot valid,WorkSnapshot altered)

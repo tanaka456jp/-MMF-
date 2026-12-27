@@ -1,0 +1,48 @@
+--- a/desktop/Mmf.Core/ReferenceCalculation.cs
++++ b/desktop/Mmf.Core/ReferenceCalculation.cs
+@@ -27,11 +27,24 @@
+ public record ReferenceResult(IReadOnlyList<AccountSummary> Accounts,IReadOnlyList<CalculatedTrade> Details);
+ public static class ReferenceCalculation
+ {
++    // A retained native flag is not proof of an ordinary ledger, and neither
++    // raw/unprepared native input nor two mutually exclusive proofs may be used.
++    // Historic native subsets without stored proof are withheld for explicit
++    // original re-import (not silently converted to ordinary ledger).
++    internal static void RequirePreparedProvenance(Preview preview)
++    {
++        if(preview.Native!=null)
++            throw new InvalidDataException("全銘柄原本は確認済みの計算対象に変換してください。");
++        bool native=preview.NativeEvidence!=null,bond=preview.Bond!=null;
++        if(native&&bond||preview.IsNativeSubset!=(native||bond))
++            throw new InvalidDataException("保存履歴の原本情報が不足または不一致です。原本から対象を再確認してください。");
++    }
+     public static ReferenceResult Run(Preview preview, Selection selection, IReadOnlyDictionary<AccountKey,Opening> openings,
+         FxTable table,IReadOnlyDictionary<(string Source,int Row),FxOverride> overrides)
+     {
+         if(preview.Issues.Count>0 || preview.Native!=null || (preview.RequestId!=null && !preview.RequestVerified))
+             throw new InvalidDataException("取込・依頼照合の要確認事項を解消してください。");
++        RequirePreparedProvenance(preview);
+         BondPreparation.Verify(preview);
+         NativeCalculation.Verify(preview);
+         var verified=Scope.Select(preview,selection.Start,selection.End,selection.Keys);
+--- a/desktop/Mmf.Core/OpeningEvidenceSheet.cs
++++ b/desktop/Mmf.Core/OpeningEvidenceSheet.cs
+@@ -18,6 +18,7 @@
+     {
+         if(preview.Issues.Count!=0||(preview.RequestId!=null&&!preview.RequestVerified)||preview.Bond!=null)
+             throw new InvalidDataException("通常売買の確認済み取込台帳を選択してください。");
++        ReferenceCalculation.RequirePreparedProvenance(preview);
+         NativeCalculation.Verify(preview);
+         var rebuilt=Scope.Select(preview,selection.Start,selection.End,selection.Keys);
+         if(!rebuilt.Trades.SequenceEqual(selection.Trades)||!rebuilt.Keys.SequenceEqual(selection.Keys))
+--- a/desktop/Mmf.Core/AnnualContinuation.cs
++++ b/desktop/Mmf.Core/AnnualContinuation.cs
+@@ -10,6 +10,8 @@
+     // explicit calendar year-end checkpoints, no overlapping transactions.
+     public static AnnualPlan Prepare(WorkSnapshot previous,Preview next)
+     {
++        ReferenceCalculation.RequirePreparedProvenance(previous.Preview);
++        ReferenceCalculation.RequirePreparedProvenance(next);
+         bool native=previous.Preview.IsNativeSubset||next.IsNativeSubset;
+         if(native)
+         {

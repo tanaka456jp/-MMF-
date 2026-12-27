@@ -1,0 +1,2 @@
+synthetic actual XLSX round trips=57; modeled old false complete=49; modeled new false complete=0; valid controls=8
+ClosedXML/native C#/Windows NOT_RUN; model does not prove old library behavior for every textual conversion.

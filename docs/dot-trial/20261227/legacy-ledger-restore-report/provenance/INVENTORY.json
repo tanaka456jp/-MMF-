@@ -1,0 +1,1268 @@
+{
+  "ref": "fb2bb75ae9cdcf33ba34d85af841d525f24fe965",
+  "files_read": 83,
+  "files": [
+    {
+      "path": "desktop/Mmf.App/CurrencyDetailSmoke.cs",
+      "blob": "1df47005182487a570803739a0a503321bef3522"
+    },
+    {
+      "path": "desktop/Mmf.App/DetailGridLayout.cs",
+      "blob": "00996de0e7e9ca0e48799093069948f0f04b39ea"
+    },
+    {
+      "path": "desktop/Mmf.App/DetailGridSmoke.cs",
+      "blob": "99ecc06a94ac84e6dc6ffcb7fa8734868215d667"
+    },
+    {
+      "path": "desktop/Mmf.App/GuidedFxSingleDialog.cs",
+      "blob": "0f41d58ef75a5a2973564d72fc00e2ef0944d0c7"
+    },
+    {
+      "path": "desktop/Mmf.App/GuidedFxSingleSmoke.cs",
+      "blob": "a8f048f8787e4261c76a39c0fbd78aa0aafea5c5"
+    },
+    {
+      "path": "desktop/Mmf.App/ManualForeignTransferDraftDialog.cs",
+      "blob": "418ab2485c460937b06abdb6def2f44ca0947a5c"
+    },
+    {
+      "path": "desktop/Mmf.App/ManualForeignTransferSmoke.cs",
+      "blob": "04b8f584b71adab3300f2734cb7d6ab12dd85f28"
+    },
+    {
+      "path": "desktop/Mmf.App/ManualFxReviewPersistenceDialog.cs",
+      "blob": "e1c565de50f1a7d718af6737d6392e73ce42de80"
+    },
+    {
+      "path": "desktop/Mmf.App/ManualFxReviewPersistenceSmoke.cs",
+      "blob": "d891546eb48df4f801220883a6a6393ffeb3692d"
+    },
+    {
+      "path": "desktop/Mmf.App/ManualTransferDraftDialog.cs",
+      "blob": "5957bae0cd0f9bf80575ceffb16ce77ba4bde57b"
+    },
+    {
+      "path": "desktop/Mmf.App/Program.cs",
+      "blob": "543da4167e35bf966576229efc974962f2552404"
+    },
+    {
+      "path": "desktop/Mmf.App/ReportPrint.cs",
+      "blob": "d4aebc43a9da28ab919abc45241833feaf2aebbe"
+    },
+    {
+      "path": "desktop/Mmf.App/TransferBalanceDialog.cs",
+      "blob": "abddf9bac1e2cc228a3f63e2a43765943dcb239a"
+    },
+    {
+      "path": "desktop/Mmf.Audit/Program.cs",
+      "blob": "f3896a961aea71e365867f3c87a00f2851b833a6"
+    },
+    {
+      "path": "desktop/Mmf.Core/AcceptancePresentation.cs",
+      "blob": "295dc32c827f6775ea8681d60fc98b5092d8a430"
+    },
+    {
+      "path": "desktop/Mmf.Core/AcceptanceReadiness.cs",
+      "blob": "81813aa2a82043b91e8d5e4b94ec48f66aaa9e53"
+    },
+    {
+      "path": "desktop/Mmf.Core/AnnualContinuation.cs",
+      "blob": "eb86eaf03bbc31e7106e9c71411b7ea9a21b43a6"
+    },
+    {
+      "path": "desktop/Mmf.Core/BondPreparation.cs",
+      "blob": "6c1793374c4f11681223ceded28808f3f89c0c3a"
+    },
+    {
+      "path": "desktop/Mmf.Core/CorporateActionReview.cs",
+      "blob": "b89bd7cb1101608c92d9d125eec479193f5315b5"
+    },
+    {
+      "path": "desktop/Mmf.Core/CustomerGeneralUnits.cs",
+      "blob": "31f6955ea19abf6eb04149a0f462cb8c3635eaa7"
+    },
+    {
+      "path": "desktop/Mmf.Core/ExternalHistory.cs",
+      "blob": "52c2503626c75fe6765615988da1d00a5cec9521"
+    },
+    {
+      "path": "desktop/Mmf.Core/ExternalStore.cs",
+      "blob": "174f63b9ef3e92f0bbbe051d74d49cb68ee1a4e0"
+    },
+    {
+      "path": "desktop/Mmf.Core/Fx.cs",
+      "blob": "e660811c96729ea2736bb022e67c8a7147b75332"
+    },
+    {
+      "path": "desktop/Mmf.Core/FxMixedPeriodPreview.cs",
+      "blob": "405218670d59827c2104d3528ca511853a9bd361"
+    },
+    {
+      "path": "desktop/Mmf.Core/FxMixedProductPeriod.cs",
+      "blob": "363ce7f299968640b8e42928b535b36671517915"
+    },
+    {
+      "path": "desktop/Mmf.Core/FxMultipleTransferIntake.cs",
+      "blob": "cf5f6df5fd5f67b8c648d47d9c2570ac8891b863"
+    },
+    {
+      "path": "desktop/Mmf.Core/FxProductPeriodReplay.cs",
+      "blob": "ae98ec8dff90be1fba1ca644fdc2b6833846863d"
+    },
+    {
+      "path": "desktop/Mmf.Core/FxSingleTransferIntake.cs",
+      "blob": "f8ae6169f3f54dab29826f5bf09c58f24498a9ac"
+    },
+    {
+      "path": "desktop/Mmf.Core/FxYearAcquisition.cs",
+      "blob": "26e843f68012b0f1abd0dae9a6629386158a1883"
+    },
+    {
+      "path": "desktop/Mmf.Core/IndependentAverageAudit.cs",
+      "blob": "f4de4c28f5dc473e8cfaa85d8baf78f7ebff4d81"
+    },
+    {
+      "path": "desktop/Mmf.Core/InternalHistory.cs",
+      "blob": "f31c00f75c0c3ad7e0e4a89325a230bd36ece998"
+    },
+    {
+      "path": "desktop/Mmf.Core/InternalStore.cs",
+      "blob": "3753ea6758654ae7e31b8f4b6c0b5c3e09557084"
+    },
+    {
+      "path": "desktop/Mmf.Core/Ledger.cs",
+      "blob": "8659be8e73ea2197b94ec32e79cc089bb2764d55"
+    },
+    {
+      "path": "desktop/Mmf.Core/LedgerExchange.cs",
+      "blob": "9814df4a98f3670984ba1c73c4c06a1f477ef2d9"
+    },
+    {
+      "path": "desktop/Mmf.Core/LocalAcceptance.cs",
+      "blob": "178cba621d7ced6c5f50e3b1795121a995090180"
+    },
+    {
+      "path": "desktop/Mmf.Core/ManualForeignEntrySources.cs",
+      "blob": "fc79607271c33688e47ef70675f627d4f80b279f"
+    },
+    {
+      "path": "desktop/Mmf.Core/ManualFxReferenceReplay.cs",
+      "blob": "ee56812aa0474177fee1870bb063d0ada71a9067"
+    },
+    {
+      "path": "desktop/Mmf.Core/ManualFxReviewStore.cs",
+      "blob": "d11f711701e1d7f859239f2210fc75b5d39d1120"
+    },
+    {
+      "path": "desktop/Mmf.Core/ManualTransferDraft.cs",
+      "blob": "51edf01d84377999390fd51efcbc9e2ca65a5678"
+    },
+    {
+      "path": "desktop/Mmf.Core/NativeCalculation.cs",
+      "blob": "12b5eac7a00cddc250a37e2947070867a59f5c65"
+    },
+    {
+      "path": "desktop/Mmf.Core/NativeLedger.cs",
+      "blob": "0be550c470c5736cc07b641bea7a52f2063889a5"
+    },
+    {
+      "path": "desktop/Mmf.Core/OfflineAudit.cs",
+      "blob": "365ae81f6f6a68e56b53edca2a3cdc132e0ef5d0"
+    },
+    {
+      "path": "desktop/Mmf.Core/OfflineFxAudit.cs",
+      "blob": "d0a0a773a57341411e3f1b4a3dc22b3b07d90868"
+    },
+    {
+      "path": "desktop/Mmf.Core/OpeningEvidenceSheet.cs",
+      "blob": "378a0fad65f176f12b7d090b1f76df9bb7bf4068"
+    },
+    {
+      "path": "desktop/Mmf.Core/OrdinaryAnnualBridge.cs",
+      "blob": "09e9313c508df156fe08d27208eb17c2b2087ab4"
+    },
+    {
+      "path": "desktop/Mmf.Core/PublicFxIntegration.cs",
+      "blob": "6c1d41a5de56475b1a3357953956b8a2e90dbf3c"
+    },
+    {
+      "path": "desktop/Mmf.Core/ReferenceCalculation.cs",
+      "blob": "56a0d99dffe106a9843019f835d5b70809bcb21d"
+    },
+    {
+      "path": "desktop/Mmf.Core/ReferenceReports.cs",
+      "blob": "3f2e9e4a9ed14748f068b78ce3076e06c6cba7d7"
+    },
+    {
+      "path": "desktop/Mmf.Core/RequestReference.cs",
+      "blob": "4220eef92313b481f1a68ca8bb7e2310f8124167"
+    },
+    {
+      "path": "desktop/Mmf.Core/Scope.cs",
+      "blob": "9e7468a8bc96738b9510403a7426691ac9059cc4"
+    },
+    {
+      "path": "desktop/Mmf.Core/SpecialAcceptance.cs",
+      "blob": "a5f92751a9493a3047adc815133e003d104915d5"
+    },
+    {
+      "path": "desktop/Mmf.Core/SpecialAnnualStore.cs",
+      "blob": "329878462c18f0f344e6853615077a0200036bd5"
+    },
+    {
+      "path": "desktop/Mmf.Core/SpecialCalculation.cs",
+      "blob": "365b124b82df2ec754c882149aff51cbaaab1d7b"
+    },
+    {
+      "path": "desktop/Mmf.Core/SpecialGeneralBasis.cs",
+      "blob": "6e58e5942e10a3fef6959ba85bb7d8fb39ed8aa6"
+    },
+    {
+      "path": "desktop/Mmf.Core/SpecialGeneralContinuation.cs",
+      "blob": "5cc1528c0c3219dfad0b4ae917d544f141b82642"
+    },
+    {
+      "path": "desktop/Mmf.Core/SqliteRuntime.cs",
+      "blob": "0d085c4feca6fcf697ff5e917f6ddd60a26a1006"
+    },
+    {
+      "path": "desktop/Mmf.Core/StoredBasis.cs",
+      "blob": "53092df002fb1b974075498de7a7b2194ff94da7"
+    },
+    {
+      "path": "desktop/Mmf.Core/TransferBalanceEvidence.cs",
+      "blob": "dfc2f1f7094577c5c9eb2e13cd8998706db211a7"
+    },
+    {
+      "path": "desktop/Mmf.Core/TransferEvidenceSheet.cs",
+      "blob": "89b5fd7f0a735b1a866b6cf4568a3b6f1aecb42a"
+    },
+    {
+      "path": "desktop/Mmf.Core/TransferReview.cs",
+      "blob": "dec2febefad6ca2fb5c2c481109564d67860ec66"
+    },
+    {
+      "path": "desktop/Mmf.Core/VbaBasis.cs",
+      "blob": "6c11cb21cc0986a225281c55cdbea0e04970d875"
+    },
+    {
+      "path": "desktop/Mmf.Core/WorkStore.cs",
+      "blob": "29316edfd17ee95fab0124f326e89a3e9eebe746"
+    },
+    {
+      "path": "desktop/Mmf.Tests/AuditFixture.cs",
+      "blob": "03fb24d30db783b3045fd469358d0f3eee6b10a6"
+    },
+    {
+      "path": "desktop/Mmf.Tests/ExactUiDecimalRegression.cs",
+      "blob": "6594f8c2faa3f606bd19372446f87939f39e8981"
+    },
+    {
+      "path": "desktop/Mmf.Tests/ExternalUnitReportChecks.cs",
+      "blob": "aea9e7dce7e433877719e0210b6be95d5bf81db1"
+    },
+    {
+      "path": "desktop/Mmf.Tests/FxMixedProductPeriodTests.cs",
+      "blob": "e199cfcfd33821d3bac42682caf98bb80edaa98e"
+    },
+    {
+      "path": "desktop/Mmf.Tests/FxMultipleTransferIntakeTests.cs",
+      "blob": "76cb85aa636cf4e5cc6e633414257628dccc2ca6"
+    },
+    {
+      "path": "desktop/Mmf.Tests/FxProductPeriodTests.cs",
+      "blob": "44a0c0d64bffac5375f011d5e5737ea86e9350a3"
+    },
+    {
+      "path": "desktop/Mmf.Tests/FxSequentialConfirmationPageTests.cs",
+      "blob": "1f296cd450f7e1e32dd9c9d0f96f1b43547b496f"
+    },
+    {
+      "path": "desktop/Mmf.Tests/GeneralUnitDateFixture.cs",
+      "blob": "d3f8c5687f6fff31762ad38e657d34cc067ffef1"
+    },
+    {
+      "path": "desktop/Mmf.Tests/ManualForeignProofTests.cs",
+      "blob": "22de7cbe97dc5d4287c9e64e4bb96f82f59f8451"
+    },
+    {
+      "path": "desktop/Mmf.Tests/ManualFxProbeFixture.cs",
+      "blob": "4a7c36a12bd81285967563a756ed99b14aa941fe"
+    },
+    {
+      "path": "desktop/Mmf.Tests/ManualFxReferenceReplayTests.cs",
+      "blob": "379990e55a629e93914fc5f9282f5e9d5d991bc3"
+    },
+    {
+      "path": "desktop/Mmf.Tests/ManualFxReviewStoreFixture.cs",
+      "blob": "18f7161369197395abc8db5f1318ba422eb334e5"
+    },
+    {
+      "path": "desktop/Mmf.Tests/NativeNumberCellFixture.cs",
+      "blob": "5e2fcb6bfd80b39cfa86d1b7a4ff8ff485b112b7"
+    },
+    {
+      "path": "desktop/Mmf.Tests/PrintFixture.cs",
+      "blob": "bbae14b04c635cf2c36238208ae288bed38c1c50"
+    },
+    {
+      "path": "desktop/Mmf.Tests/Program.cs",
+      "blob": "583db464f47605aad5cf31b5f1d58180ea9dc500"
+    },
+    {
+      "path": "desktop/Mmf.Tests/PublicFxFixtureHandler.cs",
+      "blob": "ac3cbf0bebaaf312d9d834bb9bdb3bd0ddc2a4a2"
+    },
+    {
+      "path": "desktop/Mmf.Tests/RequestReferenceChecks.cs",
+      "blob": "b710b9b2b09726fa0c58f0a5b216abe0a638f74e"
+    },
+    {
+      "path": "desktop/Mmf.Tests/StoredTradeCountFixture.cs",
+      "blob": "0d8ff82ef8171fb84381349e3d655cbc61862137"
+    },
+    {
+      "path": "desktop/Mmf.Tests/VbaParityFixture.cs",
+      "blob": "a44ac43edc3508016219be3b2934c6855938f705"
+    },
+    {
+      "path": "desktop/Mmf.Tests/WorkStoreAnnualBoundTests.cs",
+      "blob": "4be1a48f7052786437d279cae2c004935aacb909"
+    },
+    {
+      "path": "desktop/Mmf.Tests/WorkStoreCaptureFixture.cs",
+      "blob": "99afa6cc9b46c4873e56340a34816b36d8970d37"
+    }
+  ],
+  "source_hits": [
+    {
+      "path": "desktop/Mmf.App/Program.cs",
+      "blob": "543da4167e35bf966576229efc974962f2552404",
+      "matches": [
+        [
+          569,
+          "                var snapshot=await Task.Run(()=>workStore.Load(id,customer));"
+        ],
+        [
+          757,
+          "        var bond=Action(\"選択銘柄の外国債券を確認する\",()=>{if(list.SelectedItem is NativeSecurity s)BondInput(p,s.Code);});bond.IsEnabled=false;"
+        ],
+        [
+          1146,
+          "            var snapshot=InternalSnapshot.Capture(name,p,code,general,specific,bases,quotes,true,overrides,groups,external,corporate);"
+        ],
+        [
+          1365,
+          "                    ?ExternalSnapshot.Capture(customer.Text,p,code,general,specific,bases,confirm.IsChecked==true)"
+        ],
+        [
+          1376,
+          "        var result=snapshot.Replay();"
+        ],
+        [
+          1553,
+          "        if(!demo&&preview?.Bond==null)"
+        ],
+        [
+          1755,
+          "            if(previous.Preview.IsNativeSubset)"
+        ],
+        [
+          1816,
+          "                    var snapshot=await Task.Run(()=>workStore.Load(item.Id,item.CustomerCode));"
+        ],
+        [
+          1817,
+          "                    var result=snapshot.Replay();"
+        ],
+        [
+          1905,
+          "                var snapshot=savedWork??WorkSnapshot.Capture(draft,preview,selection,openings,savedQuotes,fxOverrides).WithOpeningEvidence(openingEvidence);"
+        ],
+        [
+          1908,
+          "                var saved=await Task.Run(()=>workStore.Save(computed));"
+        ],
+        [
+          2005,
+          "        accounts.SelectionChanged+=(_,_)=>compare.IsEnabled=accounts.SelectedItem is AccountSummary a && preview?.Bond==null && (continuationParent==null || savedWork?.BasisComparisons.Any(b=>b.Key==a.Key)==true || savedWork?.CanSetBasis(a.Key)==true);"
+        ],
+        [
+          2023,
+          "        var append=Action(\"翌年の台帳を追加する\",BeginAnnual);append.IsEnabled=savedWorkId!=null && (preview?.IsNativeSubset!=true||preview?.NativeEvidence!=null);"
+        ],
+        [
+          2029,
+          "                var snapshot=savedWork??WorkSnapshot.Capture(codeValue,preview!,selection!,openings,savedQuotes,fxOverrides).WithOpeningEvidence(openingEvidence);"
+        ],
+        [
+          2032,
+          "                var saved=await Task.Run(()=>workStore.Save(snapshot));"
+        ],
+        [
+          2034,
+          "                append.IsEnabled=preview?.IsNativeSubset!=true||preview?.NativeEvidence!=null;verifySaved.IsEnabled=true;generalUnits.IsEnabled=true;"
+        ],
+        [
+          2117,
+          "        preview=new Preview(fixtureTrades,[]){References=[Scope.Reconcile(fixtureKey,fixtureTrades,[new(fixtureKey,new(2025,12,31),10,0,20,10)])]};"
+        ],
+        [
+          2150,
+          "                var synthetic=new Preview([trade],[]){References=[Scope.Reconcile(key,[trade],[new(key,day,1,0,1,0)])]};"
+        ],
+        [
+          2213,
+          "        var compactSnapshot=InternalSnapshot.Capture(\"synthetic-compact\",compactMove,\"X\",new(0,0,0),new(100,12000,12000),"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Core/AnnualContinuation.cs",
+      "blob": "eb86eaf03bbc31e7106e9c71411b7ea9a21b43a6",
+      "matches": [
+        [
+          13,
+          "        bool native=previous.Preview.IsNativeSubset||next.IsNativeSubset;"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Core/BondPreparation.cs",
+      "blob": "6c1793374c4f11681223ceded28808f3f89c0c3a",
+      "matches": [
+        [
+          52,
+          "        return new Preview(trades,[]){References=[new(key,dates[^1],s.Opening.Value)],IsNativeSubset=true,Bond=new(p,code,input)};"
+        ],
+        [
+          58,
+          "        if(!preview.IsNativeSubset || !rebuilt.Trades.SequenceEqual(preview.Trades) || !rebuilt.References.SequenceEqual(preview.References))"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Core/CustomerGeneralUnits.cs",
+      "blob": "31f6955ea19abf6eb04149a0f462cb8c3635eaa7",
+      "matches": [
+        [
+          167,
+          "            var result=snapshot.Replay();"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Core/ExternalStore.cs",
+      "blob": "174f63b9ef3e92f0bbbe051d74d49cb68ee1a4e0",
+      "matches": [
+        [
+          21,
+          "        _=snapshot.Replay();return snapshot;"
+        ],
+        [
+          36,
+          "        _=snapshot.Replay();return snapshot;"
+        ],
+        [
+          61,
+          "        var result=snapshot.Replay();"
+        ],
+        [
+          91,
+          "        var result=snapshot.Replay();"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Core/InternalStore.cs",
+      "blob": "3753ea6758654ae7e31b8f4b6c0b5c3e09557084",
+      "matches": [
+        [
+          17,
+          "        _=snapshot.Replay();return snapshot;"
+        ],
+        [
+          33,
+          "        _=snapshot.Replay();return snapshot;"
+        ],
+        [
+          51,
+          "        var result=snapshot.Replay().History;"
+        ],
+        [
+          80,
+          "        var x=snapshot.Replay().History;"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Core/Ledger.cs",
+      "blob": "8659be8e73ea2197b94ec32e79cc089bb2764d55",
+      "matches": [
+        [
+          61,
+          "    public bool IsNativeSubset { get; init; }"
+        ],
+        [
+          77,
+          "        if(expected!=null) return new Preview([], [\"依頼ZIPの納品台帳に共通規格がありません。再作成してください。\"]);"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Core/LedgerExchange.cs",
+      "blob": "9814df4a98f3670984ba1c73c4c06a1f477ef2d9",
+      "matches": [
+        [
+          104,
+          "        { return new Preview([],[\"共通台帳規格の検証に失敗しました。\"+ex.Message]); }"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Core/LocalAcceptance.cs",
+      "blob": "178cba621d7ced6c5f50e3b1795121a995090180",
+      "matches": [
+        [
+          85,
+          "                    var saved=store.Load(id,customer);"
+        ],
+        [
+          97,
+          "                        if(facts)rebuilt=prior with {NativeEvidence=evidence with {Source=actual.Native!}};"
+        ],
+        [
+          99,
+          "                    else if(!prior.IsNativeSubset)"
+        ],
+        [
+          132,
+          "            _=snapshot.Replay();"
+        ],
+        [
+          178,
+          "                _=snapshot.Replay();Add(\"SAVED_REPLAY\",true);"
+        ],
+        [
+          183,
+          "                var snapshot=store.Load(id,customer);"
+        ],
+        [
+          184,
+          "                var result=snapshot.Replay();Add(\"SAVED_REPLAY\",true);"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Core/NativeCalculation.cs",
+      "blob": "12b5eac7a00cddc250a37e2947070867a59f5c65",
+      "matches": [
+        [
+          40,
+          "        return new Preview(rows,[]){References=references,IsNativeSubset=true,NativeEvidence=new(p,identities)};"
+        ],
+        [
+          105,
+          "        return new Preview(rows,[]){References=refs,IsNativeSubset=true,NativeEvidence=new(p,ids.ToArray()){StandaloneNoTrade=standalone}};"
+        ],
+        [
+          111,
+          "        if(!preview.IsNativeSubset||preview.Bond!=null||"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Core/NativeLedger.cs",
+      "blob": "0be550c470c5736cc07b641bea7a52f2063889a5",
+      "matches": [
+        [
+          36,
+          "        {return new Preview([],[\"全銘柄台帳の検証に失敗しました。\"+ex.Message]);}"
+        ],
+        [
+          159,
+          "        return new Preview([],result.CheckIssues) {Native=result};"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Core/OfflineAudit.cs",
+      "blob": "365ae81f6f6a68e56b53edca2a3cdc132e0ef5d0",
+      "matches": [
+        [
+          70,
+          "            var replayed=restored.Replay();"
+        ],
+        [
+          161,
+          "                                    var snapshot=WorkSnapshot.Capture(\"LOCAL-AUDIT\",preview,selection,openings,[],new Dictionary<(string,int),FxOverride>());"
+        ],
+        [
+          174,
+          "                                        var replayed=restored.Replay();"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Core/OfflineFxAudit.cs",
+      "blob": "d0a0a773a57341411e3f1b4a3dc22b3b07d90868",
+      "matches": [
+        [
+          120,
+          "                                var snapshot=WorkSnapshot.Capture(\"LOCAL-AUDIT\",preview,selection,openings,quotes,new Dictionary<(string,int),FxOverride>());"
+        ],
+        [
+          122,
+          "                                var book=ReferenceReports.Build(snapshot.CustomerCode,snapshot.Start,snapshot.End,snapshot.Replay());"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Core/OrdinaryAnnualBridge.cs",
+      "blob": "09e9313c508df156fe08d27208eb17c2b2087ab4",
+      "matches": [
+        [
+          11,
+          "        var result=snapshot.Replay();"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Core/PublicFxIntegration.cs",
+      "blob": "6c1d41a5de56475b1a3357953956b8a2e90dbf3c",
+      "matches": [
+        [
+          31,
+          "        var preview=new Preview(trades,[]){References=[reference]};"
+        ],
+        [
+          35,
+          "        var snapshot=WorkSnapshot.Capture(\"SYNTHETIC-PUBLIC-FX\",preview,selection,openings,annual,new Dictionary<(string,int),FxOverride>());"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Core/ReferenceReports.cs",
+      "blob": "3f2e9e4a9ed14748f068b78ce3076e06c6cba7d7",
+      "matches": [
+        [
+          204,
+          "        var result=snapshot.Replay();var g=result.Result.General;var s=result.Result.Specific;"
+        ],
+        [
+          251,
+          "        var calculation=snapshot.Replay();var result=calculation.History;"
+        ],
+        [
+          333,
+          "        var history=snapshot.Replay().History;"
+        ],
+        [
+          337,
+          "        =>BuildSpecialGeneral(snapshot.CustomerCode,snapshot.Replay(),SpecialGeneralBasis.Calculate(snapshot,rule));"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Core/SpecialGeneralBasis.cs",
+      "blob": "6e58e5942e10a3fef6959ba85bb7d8fb39ed8aa6",
+      "matches": [
+        [
+          13,
+          "        return CalculateVerified(snapshot,snapshot.Replay(),rule);"
+        ],
+        [
+          22,
+          "        return CalculateVerified(snapshot,snapshot.Replay(),rule);"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Core/StoredBasis.cs",
+      "blob": "53092df002fb1b974075498de7a7b2194ff94da7",
+      "matches": [
+        [
+          80,
+          "        var result=snapshot.Replay();"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Core/WorkStore.cs",
+      "blob": "29316edfd17ee95fab0124f326e89a3e9eebe746",
+      "matches": [
+        [
+          9,
+          "public record WorkSnapshot(int Version,string CustomerCode,Preview Preview,DateOnly Start,DateOnly End,"
+        ],
+        [
+          20,
+          "        _=snapshot.Replay();return snapshot;"
+        ],
+        [
+          126,
+          "        var saved=store.Save(snapshot);"
+        ],
+        [
+          129,
+          "        var restored=store.Load(saved.Id,snapshot.CustomerCode);"
+        ],
+        [
+          130,
+          "        var replayed=restored.Replay();"
+        ],
+        [
+          136,
+          "        try{_=store.Load(saved.Id,wrong);return false;}"
+        ],
+        [
+          193,
+          "        _=snapshot.Replay();"
+        ],
+        [
+          241,
+          "        _=snapshot.Replay();return snapshot;"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Tests/GeneralUnitDateFixture.cs",
+      "blob": "d3f8c5687f6fff31762ad38e657d34cc067ffef1",
+      "matches": [
+        [
+          24,
+          "                var p=new Preview(rows,[]){References=[new(key,D(10),g.Quantity)]};"
+        ],
+        [
+          27,
+          "                var saved=WorkSnapshot.Capture(\"SYN-RECEIPT-DATE\",p,selection,opening,[],new Dictionary<(string,int),FxOverride>());"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Tests/PrintFixture.cs",
+      "blob": "bbae14b04c635cf2c36238208ae288bed38c1c50",
+      "matches": [
+        [
+          14,
+          "        var preview=new Preview(trades,[]){References=[Scope.Reconcile(key,trades,[new(key,new(2025,12,31),250,0,350,100)])]};"
+        ],
+        [
+          17,
+          "        var snapshot=WorkSnapshot.Capture(\"SYNPRINT\",preview,selection,openings,[],new Dictionary<(string,int),FxOverride>())"
+        ],
+        [
+          19,
+          "        var result=snapshot.Replay();"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Tests/Program.cs",
+      "blob": "583db464f47605aad5cf31b5f1d58180ea9dc500",
+      "matches": [
+        [
+          62,
+          "var full=new Preview(trades,[]){References=[reference]};"
+        ],
+        [
+          320,
+          "var refPreview=new Preview(refTrades,[]){References=[Scope.Reconcile(refKey,refTrades,[refPoint])]};"
+        ],
+        [
+          352,
+          "    var snapshot=WorkSnapshot.Capture(\"customer-A\",refPreview,refSelection,refOpen,quotes,refOverrides);"
+        ],
+        [
+          356,
+          "    var first=store.Save(snapshot);"
+        ],
+        [
+          357,
+          "    var second=store.Save(snapshot with {CustomerCode=\"customer-B\"});"
+        ],
+        [
+          358,
+          "    var third=store.Save(snapshot);"
+        ],
+        [
+          366,
+          "    Reject(()=>store.Save(snapshot with {Result=new ReferenceResult([],[])}),\"sqlite inconsistent result rejected before write\");"
+        ],
+        [
+          381,
+          "    var oldSnapshot=WorkSnapshot.Capture(\"customer-A\",oldPreview,oldSelection,refOpen,"
+        ],
+        [
+          385,
+          "    var nextPreview=new Preview(nextTrades,[]){References=[Scope.Reconcile(refKey,nextTrades,[nextPoint])]};"
+        ],
+        [
+          389,
+          "    var parent=carryStore.Save(oldSnapshot);"
+        ],
+        [
+          390,
+          "    var child=WorkSnapshot.Capture(\"customer-A\",nextPreview,plan.Selection,plan.Openings,[],new Dictionary<(string,int),FxOverride>()) with {PreviousWorkId=parent.Id};"
+        ],
+        [
+          392,
+          "    var savedChild=carryStore.Save(child);"
+        ],
+        [
+          393,
+          "    Check(carryStore.Load(savedChild.Id,\"customer-A\").PreviousWorkId==parent.Id && carryStore.List().Count==2,\"carry lineage and original history\");"
+        ],
+        [
+          397,
+          "    Reject(()=>carryStore.Save(child with {CustomerCode=\"customer-B\"}),\"carry different customer rejected\");"
+        ],
+        [
+          400,
+          "    var changed=WorkSnapshot.Capture(\"customer-A\",nextPreview,plan.Selection,altered,[],new Dictionary<(string,int),FxOverride>()) with {PreviousWorkId=parent.Id};"
+        ],
+        [
+          402,
+          "    Reject(()=>carryStore.Save(changed),\"carry opening cost alteration rejected\");"
+        ],
+        [
+          436,
+          "var initialHoldingSnapshot=WorkSnapshot.Capture(\"synthetic-holding\",initialHoldingPreview,initialHoldingSelection,initialHoldingOpenings,[],new Dictionary<(string,int),FxOverride>())"
+        ],
+        [
+          438,
+          "Check(initialHoldingSnapshot.Replay().Details.Count==0&&initialHoldingSnapshot.Result.Accounts[0].Quantity==40&&initialHoldingSnapshot.BasisComparisons.Single().ClosingUnit==200&&WorkStore.VerifyMemoryRoundTrip(initialHoldingSnapshot),\"initial zero-trade holding preserves general basis through SQLite\");"
+        ],
+        [
+          444,
+          "Reject(()=>NativeCalculation.Verify(initialHoldingPreview with {NativeEvidence=initialHoldingPreview.NativeEvidence! with {StandaloneNoTrade=false}}),\"initial zero-trade replay rejects modified mode\");"
+        ],
+        [
+          461,
+          "    Reject(()=>NativeCalculation.Verify(midPreview with {NativeEvidence=midPreview.NativeEvidence! with {Source=bad}}),\"ordinary replay refuses altered raw chain\");"
+        ],
+        [
+          468,
+          "Check(candidate.IsNativeSubset && candidateResult.Accounts[0].Quantity==6 && candidateResult.Accounts[0].YenCost==600 && candidateResult.Accounts[0].Gain==200,\"native JPY reference calculation\");"
+        ],
+        [
+          555,
+          "var splitSnapshot=InternalSnapshot.Capture(\"synthetic-corporate\",historySplit,\"X\",g0,s0,[],[],true,corporateActions:[historyBasis]);"
+        ],
+        [
+          556,
+          "Check(splitSnapshot.Version==6&&splitSnapshot.Replay().History.Result.General==new Opening(50,2500,2500),\"corporate snapshot replays confirmed ratio\");"
+        ],
+        [
+          833,
+          "Check(fxExternalSnapshot.Version==2&&fxExternalSnapshot.Replay().Result.General==new Opening(50,50,5000)&&fxExternalSnapshot.Rates.Length==1,\"external FX version two replay\");"
+        ],
+        [
+          845,
+          "Check(extManualSnapshot.Replay().Result.Details[1].Gain==452.5m,\"external manual gain replay\");"
+        ],
+        [
+          860,
+          "var legacyGeneral=SpecialGeneralBasis.Calculate(ExternalSnapshot.Capture(\"synthetic-legacy\",externalPreview,\"X\",g0,new(0,0,0),externalInputs,true),new BasisRule(BasisProfile.GeneralShares,1,0));"
+        ],
+        [
+          920,
+          "var mixedSnapshot=InternalSnapshot.Capture(\"synthetic-mixed\",mixedNative,\"X\",g0,s0,internalInputs,[],true,external:[mixedBasis]);"
+        ],
+        [
+          921,
+          "Check(mixedSnapshot.Version==4&&mixedSnapshot.ExternalBases.SequenceEqual(new[]{mixedBasis})&&mixedSnapshot.Replay().History.Result.General==mixedResult.History.Result.General,\"mixed version four exact replay\");"
+        ],
+        [
+          932,
+          "var mixedAnnualSnapshot=InternalSnapshot.Capture(\"synthetic-mixed\",mixedAnnualNative,\"X\",g0,s0,internalInputs,[],true,external:[mixedBasis]);"
+        ],
+        [
+          1000,
+          "    Check(fxLoaded.Rates.SequenceEqual(fxExternalSnapshot.Rates)&&fxLoaded.Bases.SequenceEqual(fxExternalSnapshot.Bases)&&fxLoaded.Replay().Result.General==fxExternalSnapshot.Replay().Result.General,\"external FX SQLite roundtrip\");"
+        ],
+        [
+          1068,
+          "    var bridgeWork=WorkSnapshot.Capture(\"synthetic-mixed\",bridgePreview,bridgeSelection,bridgeOpenings,[],new Dictionary<(string,int),FxOverride>());"
+        ],
+        [
+          1069,
+          "    var ordinarySaved=annualStore.Save(bridgeWork);"
+        ],
+        [
+          1082,
+          "    var independentOrdinary=WorkSnapshot.Capture(\"synthetic-mixed\",bridgePreview,bridgeSelection,independentOpenings,[],new Dictionary<(string,int),FxOverride>())"
+        ],
+        [
+          1084,
+          "    var independentOrdinarySaved=annualStore.Save(independentOrdinary);"
+        ],
+        [
+          1107,
+          "    var secondPrior=InternalSnapshot.Capture(\"synthetic-mixed\",RenameBatchSecurity(mixedNative),\"Y\",g0,s0,internalInputs,[],true,external:[mixedBasis]).WithGeneralComparison(mixedRule);"
+        ],
+        [
+          1144,
+          "    var batchHoldingSnapshot=WorkSnapshot.Capture(\"synthetic-batch-holding\",batchHolding,batchHoldingSelection,batchHoldingOpenings,[],new Dictionary<(string,int),FxOverride>());"
+        ],
+        [
+          1148,
+          "    annualStore.Save(batchHoldingSnapshot);"
+        ],
+        [
+          1155,
+          "    var initialHoldingSaved=annualStore.Save(initialHoldingSnapshot);"
+        ],
+        [
+          1203,
+          "    var normalSaved=extStore.Save(WorkSnapshot.Capture(\"customer-A\",refPreview,refSelection,refOpen,[new(new(2025,1,6),\"USD\",150,148,149),new(new(2025,1,7),\"USD\",152,150,151)],refOverrides));"
+        ],
+        [
+          1204,
+          "    var extSnapshot=ExternalSnapshot.Capture(\"customer-A\",externalPreview,\"X\",g0,new(0,0,0),externalInputs,true);"
+        ],
+        [
+          1218,
+          "    var moveSnapshot=InternalSnapshot.Capture(\"customer-A\",missingInternalYen,\"X\",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],"
+        ],
+        [
+          1258,
+          "    var denseSnapshot=InternalSnapshot.Capture(\"synthetic-dense-units\",denseInput,\"X\",new(6,99,13500),new(8,102,13902),"
+        ],
+        [
+          1260,
+          "    var denseHistory=denseSnapshot.Replay().History.Result;"
+        ],
+        [
+          1269,
+          "    var changingSnapshot=InternalSnapshot.Capture(\"synthetic-changing-unit\",internalBuy,\"X\",new(20,20,2000),new(100,100,12000),"
+        ],
+        [
+          1272,
+          "    var changingHistory=changingSnapshot.Replay().History.Result;"
+        ],
+        [
+          1283,
+          "    var escapedProof=InternalSnapshot.Capture(\"synthetic-literal\",missingInternalYen,\"X\",new(20,20,2000),new(100,100,12000),"
+        ],
+        [
+          1302,
+          "    var longMove=InternalSnapshot.Capture(\"customer-A\",missingInternalYen with {Rows=missingInternalYen.Rows.Select(t=>t.Kind==\"売\"?t with {Source=new string('証',125)}:t).ToArray()},"
+        ],
+        [
+          1316,
+          "    var groupSnapshot=InternalSnapshot.Capture(\"customer-G\",groupedNative,\"X\",g0,s0,[],[],true,groups:[groupBasis]);"
+        ],
+        [
+          1325,
+          "    var manualSnapshot=InternalSnapshot.Capture(\"customer-B\",missingInternalYen,\"X\",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],"
+        ],
+        [
+          1335,
+          "    Check(moveSnapshot.Version==1&&moveSnapshot.Overrides.Length==0&&moveSnapshot.Replay().Rates.Single().Yen==1490,\"legacy internal snapshot remains replayable\");"
+        ],
+        [
+          1366,
+          "    var bondSnapshot=WorkSnapshot.Capture(\"customer-bond\",bondPreview,bondSelection,bondOpen,bondQuotes,bondOverrides);"
+        ],
+        [
+          1367,
+          "    var bondStore=new WorkStore(Path.Combine(bondStoreDir,\"fixture.sqlite\"));var bondSaved=bondStore.Save(bondSnapshot);"
+        ],
+        [
+          1368,
+          "    var bondRestored=bondStore.Load(bondSaved.Id,\"customer-bond\");"
+        ],
+        [
+          1369,
+          "    Check(bondRestored.Preview.Bond!.Amounts.SequenceEqual(bondAmounts) && bondRestored.Replay().Accounts[0].Gain==3000,\"bond source and confirmation persisted and replayed\");"
+        ],
+        [
+          1418,
+          "    var closePreview=new Preview(closeTrades,[]){References=[Scope.Reconcile(refKey,closeTrades,[new(refKey,new(2025,1,31),20,20,100,100)])]};"
+        ],
+        [
+          1428,
+          "        var pp=new Preview(ts,[]){References=[Scope.Reconcile(refKey,ts,[new(refKey,baseDay.AddDays(6),6,0,6,0)])]};"
+        ],
+        [
+          1440,
+          "        var previewUnit=new Preview([t],[]){References=[Scope.Reconcile(refKey,[t],[new(refKey,day,qty,0,qty,0)])]};"
+        ],
+        [
+          1539,
+          "    var normal=unified.Save(WorkSnapshot.Capture(\"customer-A\",refPreview,refSelection,refOpen,[new(new(2025,1,6),\"USD\",150,148,149),new(new(2025,1,7),\"USD\",152,150,151)],refOverrides));"
+        ],
+        [
+          1540,
+          "    var externalSnapshot=ExternalSnapshot.Capture(\"customer-B\",externalPreview,\"X\",g0,new(0,0,0),externalInputs,true);"
+        ],
+        [
+          1557,
+          "    var accepted=acceptanceStore.Save(WorkSnapshot.Capture(\"private-marker-customer\",refPreview,refSelection,refOpen,[new(new(2025,1,6),\"USD\",150,148,149),new(new(2025,1,7),\"USD\",152,150,151)],refOverrides));"
+        ],
+        [
+          1564,
+          "    var extAcceptance=acceptanceStore.SaveExternal(ExternalSnapshot.Capture(\"private-external\",externalPreview,\"X\",g0,new(0,0,0),externalInputs,true));"
+        ],
+        [
+          1572,
+          "var basisPersistPreview=new Preview(basisPersistTrades,[]){References=[new(parityKey.Security,new(2025,12,31),0)]};"
+        ],
+        [
+          1575,
+          "var basisPersistSnapshot=WorkSnapshot.Capture(\"basis-customer\",basisPersistPreview,basisPersistSelection,basisPersistOpen,[],new Dictionary<(string,int),FxOverride>());"
+        ],
+        [
+          1586,
+          "    var plain=basisStore.Save(basisPersistSnapshot);"
+        ],
+        [
+          1587,
+          "    var savedBasis=basisStore.Save(basisWithRule);"
+        ],
+        [
+          1588,
+          "    var loadedBasis=basisStore.Load(savedBasis.Id,\"basis-customer\");"
+        ],
+        [
+          1590,
+          "    Check(basisStore.Load(plain.Id,\"basis-customer\").BasisComparisons.Length==0,\"basis prior unrounded history retained\");"
+        ],
+        [
+          1591,
+          "    Reject(()=>basisStore.Load(savedBasis.Id,\"other-customer\"),\"basis customer isolation\");"
+        ],
+        [
+          1596,
+          "var roundedNext=new Preview(roundedNextRows,[]){References=[new(parityKey.Security,new(2026,12,31),200)]};"
+        ],
+        [
+          1603,
+          "    var roundedParent=roundedStore.Save(basisWithRule);"
+        ],
+        [
+          1604,
+          "    var roundedChild=WorkSnapshot.Capture(\"basis-customer\",roundedNext,roundedPlan.Selection,roundedPlan.Openings,[],new Dictionary<(string,int),FxOverride>()).WithCarry(roundedParent.Id,roundedPlan.BasisCarryOpenings);"
+        ],
+        [
+          1606,
+          "    var roundedSaved=roundedStore.Save(roundedChild);"
+        ],
+        [
+          1607,
+          "    Check(roundedStore.Load(roundedSaved.Id,\"basis-customer\").BasisCarryOpenings.Single().YenCost==266.68m,\"rounded carry verified on restore\");"
+        ],
+        [
+          1608,
+          "    Reject(()=>roundedStore.Save(roundedChild with {BasisCarryOpenings=[],BasisComparisons=[]}),\"rounded carry cannot be dropped\");"
+        ],
+        [
+          1639,
+          "        var zstore=new WorkStore(Path.Combine(zdir,\"fixture.sqlite\"));var zparent=zstore.Save(basisWithRule);"
+        ],
+        [
+          1640,
+          "        var child=WorkSnapshot.Capture(\"basis-customer\",zero,zp.Selection,zp.Openings,[],new Dictionary<(string,int),FxOverride>()).WithCarry(zparent.Id,zp.BasisCarryOpenings);"
+        ],
+        [
+          1642,
+          "        var saved=zstore.Save(child);var restored=zstore.Load(saved.Id,\"basis-customer\");"
+        ],
+        [
+          1660,
+          "var addedPreview=new Preview([addedTrade],[]){References=[retainedRef,addedRef]};"
+        ],
+        [
+          1671,
+          "    var addedStore=new WorkStore(Path.Combine(addedDir,\"fixture.sqlite\"));var addedParent=addedStore.Save(basisWithRule);"
+        ],
+        [
+          1672,
+          "    var addedChild=WorkSnapshot.Capture(\"basis-customer\",addedPreview,addedPlan.Selection,addedPlan.Openings,[],new Dictionary<(string,int),FxOverride>()).WithCarry(addedParent.Id,addedPlan.BasisCarryOpenings);"
+        ],
+        [
+          1677,
+          "    var addedSaved=addedStore.Save(addedWithBasis);"
+        ],
+        [
+          1678,
+          "    Check(addedStore.Load(addedSaved.Id,\"basis-customer\").BasisComparisons.Length==2,\"new security replay lineage\");"
+        ],
+        [
+          1680,
+          "    var disposePreview=new Preview([dispose],[]){References=[Scope.Reconcile(addedKey,[dispose],[new(addedKey,new(2027,12,31),0,100,0,100)]),Scope.Reconcile(parityKey.Security,[],[new(parityKey.Security,new(2027,12,31),200,200,0,0)])]};"
+        ],
+        [
+          1682,
+          "    var disposeChild=WorkSnapshot.Capture(\"basis-customer\",disposePreview,disposePlan.Selection,disposePlan.Openings,[],new Dictionary<(string,int),FxOverride>()).WithCarry(addedSaved.Id,disposePlan.BasisCarryOpenings);"
+        ],
+        [
+          1684,
+          "    var disposeSaved=addedStore.Save(disposeChild);"
+        ],
+        [
+          1685,
+          "    Check(addedStore.Load(disposeSaved.Id,\"basis-customer\").Result.Accounts.Single(x=>x.Key==new AccountKey(addedKey,Account.General)).Quantity==0,\"disposed security remains in history\");"
+        ],
+        [
+          1688,
+          "var nativeAnnualPrior=WorkSnapshot.Capture(\"native-annual\",candidate,candidateSelection,candidateOpening,[],new Dictionary<(string,int),FxOverride>());"
+        ],
+        [
+          1702,
+          "Reject(()=>AnnualContinuation.Prepare(nativeAnnualPrior,nativeAnnualNext with {NativeEvidence=null}),\"native annual old provenance blocked\");"
+        ],
+        [
+          1709,
+          "    var naStore=new WorkStore(Path.Combine(naDir,\"fixture.sqlite\"));var naParent=naStore.Save(nativeAnnualPrior);"
+        ],
+        [
+          1710,
+          "    var naChild=WorkSnapshot.Capture(\"native-annual\",nativeAnnualNext,nativeAnnualPlan.Selection,nativeAnnualPlan.Openings,[],new Dictionary<(string,int),FxOverride>()).WithCarry(naParent.Id,nativeAnnualPlan.BasisCarryOpenings);"
+        ],
+        [
+          1712,
+          "    var naSaved=naStore.Save(naChild);var naRestored=naStore.Load(naSaved.Id,\"native-annual\");"
+        ],
+        [
+          1719,
+          "    var zeroNativeChild=WorkSnapshot.Capture(\"native-annual\",zeroNativeNext,zeroNativePlan.Selection,zeroNativePlan.Openings,[],new Dictionary<(string,int),FxOverride>()).WithCarry(naSaved.Id,zeroNativePlan.BasisCarryOpenings);"
+        ],
+        [
+          1721,
+          "    var zeroNativeSaved=naStore.Save(zeroNativeChild);"
+        ],
+        [
+          1722,
+          "    Check(naStore.Load(zeroNativeSaved.Id,\"native-annual\").Result.Accounts[0].Quantity==4,\"native annual inactive replay\");"
+        ],
+        [
+          1819,
+          "    Reject(()=>AcceptanceReadiness.Build(new Preview([],[\"invalid\"])),\"readiness refuses unresolved source\");"
+        ],
+        [
+          2022,
+          "    var snapshotE2e=WorkSnapshot.Capture(\"synthetic-e2e\",prepared,selectedE2e,openE2e,quotesE2e,overridesE2e).WithOpeningEvidence(completed);"
+        ],
+        [
+          2032,
+          "    var storeE2e=new WorkStore(Path.Combine(e2eDir,\"synthetic.sqlite\"));var savedE2e=storeE2e.Save(basisE2e);"
+        ],
+        [
+          2044,
+          "    var nativeEvidence=restoredE2e.Preview.NativeEvidence!;"
+        ],
+        [
+          2097,
+          "        var forged=restoredE2e with {Preview=prepared with {NativeEvidence=nativeEvidence with {Source=source}}};"
+        ],
+        [
+          2114,
+          "        var work=WorkSnapshot.Capture(customer,preview,Scope.Select(preview,selectedE2e.Start,selectedE2e.End,selectedE2e.Keys),openE2e,quotesE2e,overridesE2e)"
+        ],
+        [
+          2116,
+          "        storeE2e.Save(work);"
+        ],
+        [
+          2132,
+          "    var bookE2e=ReferenceReports.Build(restoredE2e.CustomerCode,restoredE2e.Start,restoredE2e.End,restoredE2e.Replay());"
+        ],
+        [
+          2171,
+          "var roundingPreview=new Preview([roundingTrade],[]){References=[Scope.Reconcile(roundingKey.Security,[roundingTrade],[new(roundingKey.Security,new(2025,12,31),100,0,100,0)])]};"
+        ],
+        [
+          2174,
+          "var roundingSnapshot=WorkSnapshot.Capture(\"synthetic-rounding\",roundingPreview,roundingSelection,roundingOpen,[],new Dictionary<(string,int),FxOverride>{{(\"rounding\",1),new(FxType.TTS,150)}}).WithBasis(roundingKey,nearestRule,true);"
+        ],
+        [
+          2179,
+          "    var roundingStore=new WorkStore(Path.Combine(roundingDir,\"fixture.sqlite\"));var saved=roundingStore.Save(roundingSnapshot);"
+        ],
+        [
+          2180,
+          "    var restored=roundingStore.Load(saved.Id,\"synthetic-rounding\");"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Tests/WorkStoreAnnualBoundTests.cs",
+      "blob": "4be1a48f7052786437d279cae2c004935aacb909",
+      "matches": [
+        [
+          15,
+          "        var preview=new Preview([],[]){References=[new QuantityReference(key,new(year,12,31),0){NoTradeYear=year,ExplicitOpeningQuantity=true}]};"
+        ],
+        [
+          19,
+          "        return WorkSnapshot.Capture(Customer,preview,selection,openings,[],new Dictionary<(string Source,int Row),FxOverride>())"
+        ],
+        [
+          30,
+          "            var first=store.Save(Year(1900,null));"
+        ],
+        [
+          37,
+          "                    var snapshot=Year(year,cursor);_=snapshot.Replay();"
+        ],
+        [
+          53,
+          "            check(store.Load(cursor,Customer).End==new DateOnly(1998,12,31),\"annual-bound valid 99 parent chain\");"
+        ],
+        [
+          54,
+          "            var hundred=store.Save(Year(1999,cursor));"
+        ],
+        [
+          55,
+          "            check(store.List().Count==100&&store.Load(hundred.Id,Customer).PreviousWorkId==cursor,\"annual-bound 100 child persists and replays\");"
+        ],
+        [
+          58,
+          "            try{_=store.Save(Year(2000,hundred.Id));}"
+        ],
+        [
+          61,
+          "            check(store.List().SequenceEqual(before)&&store.Load(hundred.Id,Customer).End==new DateOnly(1999,12,31),"
+        ]
+      ]
+    },
+    {
+      "path": "desktop/Mmf.Tests/WorkStoreCaptureFixture.cs",
+      "blob": "99afa6cc9b46c4873e56340a34816b36d8970d37",
+      "matches": [
+        [
+          79,
+          "            var item=store.Save(capturedDraft);"
+        ],
+        [
+          81,
+          "            Check(store.List().Single()==item&&store.Load(item.Id,original.CustomerCode).Result.Details.SequenceEqual(original.Result.Details),\"ordinary captured metadata and replay\");"
+        ],
+        [
+          90,
+          "            var parent=store.Save(prior);"
+        ],
+        [
+          112,
+          "            try{_=store.Save(Draft());throw new Exception(\"annual Save accepted captured opening basis inconsistent with parent\");}"
+        ],
+        [
+          114,
+          "            Check(store.List().Single()==parent&&store.Load(parent.Id,prior.CustomerCode).Result.Details.SequenceEqual(prior.Result.Details),\"annual captured parent mismatch does not change existing history\");"
+        ],
+        [
+          115,
+          "            var saved=store.Save(valid with {PreviousWorkId=parent.Id});"
+        ],
+        [
+          116,
+          "            Check(store.Load(saved.Id,prior.CustomerCode).PreviousWorkId==parent.Id&&store.List().Count==2,\"annual valid parent and child still roundtrip\");"
+        ]
+      ]
+    }
+  ]
+}

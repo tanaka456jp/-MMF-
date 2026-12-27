@@ -145,12 +145,36 @@ public static class ReferenceReports
         var key=account.Key.Security;var rule=result.Rule;
         if(carry!=null&&(carry.Key!=account.Key||carry.Rule!=rule||carry.Quantity!=account.Opening.Quantity))throw new InvalidDataException("商品別帳票の引継ぎ情報が一致しません。");
         var openingYen=carry?.YenCost??account.Opening.YenCost;
+        // A rounded comparison must still describe this same source account.
+        // Freeze one row sequence for validation, summary, and every detail page.
+        rule.Validate(account.Key.Account);
+        var rows=result.Rows.ToArray();
+        var seen=new HashSet<(string,int)>();
+        var quantity=account.Opening.Quantity;
+        DateOnly? prior=null;
+        foreach(var x in rows)
+        {
+            var t=x.Trade;
+            if(t.Security!=key.Name||t.Currency!=key.Currency||t.Account!=account.Key.Account||
+                t.Date<start||t.Date>end||(prior.HasValue&&t.Date<prior.Value)||
+                !Enum.IsDefined(t.Kind)||t.Quantity<=0||t.Row<=0||string.IsNullOrWhiteSpace(t.Source)||
+                !seen.Add((t.Source,t.Row)))
+                throw new InvalidDataException("商品別比較明細の銘柄・口座・対象期間・原本行が一致しません。");
+            quantity+=t.Kind==Kind.Sell?-t.Quantity:t.Quantity;
+            if(quantity<0||x.Quantity!=quantity)throw new InvalidDataException("商品別比較明細の数量推移が一致しません。");
+            prior=t.Date;
+        }
+        if(quantity!=account.Quantity||quantity!=result.Quantity||
+            (rows.Length==0?result.YenCost!=openingYen:rows[^1].YenCost!=result.YenCost))
+            throw new InvalidDataException("商品別比較の期首・期末数量または円貨簿価が一致しません。");
+        if(result.ClosingUnit!=VbaBasis.ClosingUnit(result.Quantity,result.YenCost,rule))
+            throw new InvalidDataException("商品別比較の期末参考単価が計算条件と一致しません。");
         var scope=account.AccountName+" / "+ProfileLabel(rule.Profile)+" / 基準数量 "+rule.Quote+" / 小数 "+rule.Decimals+" 桁 / "+rule.ConversionLabel+(rule.RequireVbaEvidence?" / VBA入力条件指定":" / 比較条件");
         var pages=new List<ReportPage>{
             new("商品別取得費・比較表",key.Name,key.Currency,scope,["項目",rule.RequireVbaEvidence?"VBA入力条件指定の参考値":"選択条件での参考値"],[
                 ["期首数量",N(account.Opening.Quantity)],["期首円貨取得費",N(openingYen)],["期末数量",N(result.Quantity)],
                 ["期末円貨取得費",N(result.YenCost)],["基準数量あたり参考単価（円）",N(result.ClosingUnit)],
-                ["期間内売却取得費（円）",N(result.Rows.Sum(x=>x.SaleCost??0))],["期間内参考損益（円）",N(result.Rows.Sum(x=>x.Gain??0))]])};
+                ["期間内売却取得費（円）",N(rows.Sum(x=>x.SaleCost??0))],["期間内参考損益（円）",N(rows.Sum(x=>x.Gain??0))]])};
         // Preserve each transaction, including its exact evidence, on one worksheet
         // row. A fixed group of five may overflow Excel's page-height guard even
         // when each member fits on its own; measure before admitting another row.
@@ -159,7 +183,7 @@ public static class ReferenceReports
         // The rounding choice describes arithmetic, not whether the VBA input-evidence gate ran.
         const string mode="商品別丸め比較・通常参考計算とは別";
         var period=Period(start,end);
-        if(result.Rows.Count==0)return Book(customer,period,mode,pages);
+        if(rows.Length==0)return Book(customer,period,mode,pages);
         customer=WorkSnapshot.Customer(customer);
         var widths=ColumnWidths(headers.Length);var width=widths.Sum();
         // Match the existing PopulateExcel hard limit exactly, rather than
@@ -176,7 +200,7 @@ public static class ReferenceReports
             pages.Add(new(heading,key.Name,key.Currency,scope,headers,pending.ToArray()));
             pending.Clear();used=0;
         }
-        foreach(var x in result.Rows)
+        foreach(var x in rows)
         {
             string[] row=[Day(x.Date)+"\n受渡 "+Day(x.Receipt),x.Kind+"\n数量 "+N(x.Trade.Quantity)+"\n円貨 "+N(x.YenAmount)+(x.BeforeYenRounding.HasValue?"\n換算前 "+N(x.BeforeYenRounding):""),
                 "単価 "+N(x.SaleUnit)+"\n売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain)+"\n残高 "+N(x.Quantity)+"\n円簿価 "+N(x.YenCost),

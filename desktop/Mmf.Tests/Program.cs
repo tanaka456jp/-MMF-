@@ -19,6 +19,8 @@ if(args.Length==3 && args[0]=="--verify-exchange-fixture")
 }
 
 ExactUiDecimalRegression.Run(Check);
+LegacyLedgerCellFixture.Run(Check);
+ComparisonReportBindingFixture.Run(Check,Reject);
 Check(ReferenceReports.N(1234567.123456789m)=="1,234,567.123456789","report grouping retains decimal precision");
 Check(ReferenceReports.N(-12345.67m)=="-12,345.67","report grouping retains negative sign");
 Check(ReferenceReports.N(0m)=="0"&&ReferenceReports.N(null)=="—"&&ReferenceReports.N(0.0000000000000000000000000001m)=="0.0000000000000000000000000001","report grouping retains zero null and tiny values");

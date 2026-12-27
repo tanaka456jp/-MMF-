@@ -1,4 +1,5 @@
 using ClosedXML.Excel;
+using System.Globalization;
 namespace Mmf.Core;
 public enum Account { General, Specific }
 public enum Kind { Buy, Reinvest, Sell }
@@ -66,6 +67,41 @@ public static class LedgerReader
 {
     static readonly string[] Headers = ["約定日","取引区分","買付数量","買付単価","売付数量","外貨約定額","円貨約定額","受渡日","原本の金額欄","備考","出典PDF","PDF頁"];
     static readonly HashSet<string> Skip = ["取引一覧（統合）","分配金（参考）","残高照合","資料収録状況","原本検証","集計・注記"];
+    // The ordinary legacy reader must not let ClosedXML's generic conversion
+    // reinterpret Boolean/date/time cells or percentage/fraction text as quantities.
+    static decimal? LegacyNumber(IXLCell cell)
+    {
+        if(cell.HasFormula)throw new InvalidDataException();
+        if(cell.IsEmpty())return null;
+        if(cell.DataType==XLDataType.Number)
+        {
+            if(!cell.TryGetValue<double>(out var raw)||!double.IsFinite(raw)||
+                !cell.TryGetValue<decimal>(out var n)||(raw!=0d&&n==0m))throw new InvalidDataException();
+            return n;
+        }
+        if(cell.DataType!=XLDataType.Text)throw new InvalidDataException();
+        var text=cell.GetText().Trim();
+        if(text.Contains(','))
+        {
+            if(!System.Text.RegularExpressions.Regex.IsMatch(text,@"\A[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?\z"))
+                throw new InvalidDataException();
+            text=text.Replace(",","",StringComparison.Ordinal);
+        }
+        return AcceptancePresentation.ParseExact(text);
+    }
+    static DateOnly LegacyDay(IXLCell cell)
+    {
+        if(cell.HasFormula||cell.IsEmpty())throw new InvalidDataException();
+        if(cell.DataType==XLDataType.DateTime&&cell.TryGetValue<DateTime>(out var dt)&&dt.TimeOfDay==TimeSpan.Zero)
+            return DateOnly.FromDateTime(dt);
+        if(cell.DataType==XLDataType.Number&&cell.TryGetValue<double>(out var serial)&&
+            serial>=61&&serial<=80000&&Math.Truncate(serial)==serial)
+            return DateOnly.FromDateTime(DateTime.FromOADate(serial));
+        if(cell.DataType==XLDataType.Text&&DateOnly.TryParseExact(cell.GetText(),
+            ["yyyy-MM-dd","yyyy/MM/dd","yyyy/M/d"],CultureInfo.InvariantCulture,DateTimeStyles.None,out var day))
+            return day;
+        throw new InvalidDataException();
+    }
     public static Preview Read(string path,RequestReference? expected=null)
     {
         if (!string.Equals(Path.GetExtension(path), ".xlsx", StringComparison.OrdinalIgnoreCase))
@@ -76,6 +112,7 @@ public static class LedgerReader
         if(LedgerExchange.HasReservedSheets(wb)) return LedgerExchange.Read(wb,expected);
         if(expected!=null) return new Preview([], ["依頼ZIPの納品台帳に共通規格がありません。再作成してください。"]);
         if(NativeLedger.Recognizes(wb)) return NativeLedger.Read(wb);
+        if(wb.Use1904DateSystem)return new Preview([],["1904日付方式の原本は未対応です。"]);
         var trades = new List<Trade>(); var issues = new List<string>(); var catalog=new HashSet<SecurityKey>();
         foreach(var ws in wb.Worksheets)
         {
@@ -95,12 +132,11 @@ public static class LedgerReader
                 {
                     if (Enumerable.Range(1,12).Any(c=>ws.Cell(r,c).HasFormula)) throw new InvalidDataException();
                     if (Enumerable.Range(1,12).All(c=>ws.Cell(r,c).IsEmpty())) continue;
-                    var dateCell = ws.Cell(r,1);
-                    DateOnly day = dateCell.TryGetValue<DateTime>(out var dt) ? DateOnly.FromDateTime(dt) : throw new InvalidDataException();
+                    DateOnly day=LegacyDay(ws.Cell(r,1));
                     var kind = ws.Cell(r,2).GetString() switch {
                         "買" or "買付" => Kind.Buy, "累投" or "再投資" => Kind.Reinvest,
                         "売" or "売付" or "売却" => Kind.Sell, _ => throw new InvalidDataException() };
-                    decimal Num(int c) => ws.Cell(r,c).IsEmpty() ? 0 : ws.Cell(r,c).TryGetValue<decimal>(out var n) ? n : throw new InvalidDataException();
+                    decimal Num(int c) => LegacyNumber(ws.Cell(r,c))??0;
                     var buy=Num(3); var sell=Num(5); var amount=Num(6); var yen=Num(7);
                     if (buy<0 || sell<0 || amount<=0 || yen<0 || (kind==Kind.Sell ? sell<=0 || buy!=0 : buy<=0 || sell!=0)) throw new InvalidDataException();
                     var note=ws.Cell(r,10).GetString();
@@ -111,8 +147,7 @@ public static class LedgerReader
                     DateOnly? receipt=null;
                     if(!ws.Cell(r,8).IsEmpty())
                     {
-                        if(!ws.Cell(r,8).TryGetValue<DateTime>(out var received))throw new InvalidDataException();
-                        receipt=DateOnly.FromDateTime(received);
+                        receipt=LegacyDay(ws.Cell(r,8));
                         if(receipt<day)throw new InvalidDataException();
                     }
                     trades.Add(new(ws.Name,meta[1].Trim(),account,day,kind,kind==Kind.Sell?sell:buy,amount,yen==0?null:yen,null,ws.Name,r){Receipt=receipt});
@@ -135,20 +170,19 @@ public static class LedgerReader
                 for(int row=6;row<=last;row++)
                 {
                     if(Enumerable.Range(1,7).All(c=>balance.Cell(row,c).IsEmpty())) continue;
-                    if(Enumerable.Range(1,7).Any(c=>balance.Cell(row,c).HasFormula) ||
-                        !balance.Cell(row,1).TryGetValue<DateTime>(out var day) ||
-                        !balance.Cell(row,4).TryGetValue<decimal>(out var closing) ||
-                        !balance.Cell(row,6).TryGetValue<decimal>(out var buys) ||
-                        !balance.Cell(row,7).TryGetValue<decimal>(out var sells))
-                    { issues.Add("残高照合表 "+row+"行：原本の数値を確認してください。"); continue; }
-                    var key = new SecurityKey(balance.Cell(row,2).GetString(),balance.Cell(row,3).GetString());
-                    decimal? prior = null;
-                    if(!balance.Cell(row,5).IsEmpty())
+                    try
                     {
-                        if(!balance.Cell(row,5).TryGetValue<decimal>(out var n)) { issues.Add("残高照合表 "+row+"行：前期残高を確認してください。"); continue; }
-                        prior=n;
+                        if(Enumerable.Range(1,7).Any(c=>balance.Cell(row,c).HasFormula))throw new InvalidDataException();
+                        var day=LegacyDay(balance.Cell(row,1));
+                        var closing=LegacyNumber(balance.Cell(row,4))??throw new InvalidDataException();
+                        var buys=LegacyNumber(balance.Cell(row,6))??throw new InvalidDataException();
+                        var sells=LegacyNumber(balance.Cell(row,7))??throw new InvalidDataException();
+                        var key=new SecurityKey(balance.Cell(row,2).GetString(),balance.Cell(row,3).GetString());
+                        var prior=LegacyNumber(balance.Cell(row,5));
+                        checkpoints.Add(new(key,day,closing,prior,buys,sells));
                     }
-                    checkpoints.Add(new(key,DateOnly.FromDateTime(day),closing,prior,buys,sells));
+                    catch(Exception ex) when(ex is InvalidDataException or FormatException or OverflowException or InvalidCastException)
+                    {issues.Add("残高照合表 "+row+"行：原本の日付・数値を確認してください。");}
                 }
                 if(issues.Count==0)
                     foreach(var key in catalog)
