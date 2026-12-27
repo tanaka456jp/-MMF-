@@ -1877,6 +1877,21 @@ try
         using var amountReadStream=new MemoryStream(amountStream.ToArray());
         using var amountReadBook=new ClosedXML.Excel.XLWorkbook(amountReadStream);
         var reopenedAmount=amountReadBook.Worksheet(1).Cell("A1");
+        // These values are exclusively hard-coded synthetic fixtures above.
+        // Inspect the serialized XML and exact reopened code units, not customer workbooks.
+        if(reopenedAmount.GetString()!=amount.Text)
+        {
+            string Units(string value)=>string.Join(",",value.Select(ch=>((int)ch).ToString("X4")));
+            Console.WriteLine("SYNTHETIC_STACK_EXPECTED="+Units(amount.Text));
+            Console.WriteLine("SYNTHETIC_STACK_REOPENED="+Units(reopenedAmount.GetString()));
+            using var zipStream=new MemoryStream(amountStream.ToArray());
+            using var zip=new System.IO.Compression.ZipArchive(zipStream,System.IO.Compression.ZipArchiveMode.Read);
+            foreach(var entry in zip.Entries.Where(e=>e.FullName=="xl/sharedStrings.xml"||e.FullName=="xl/worksheets/sheet1.xml"))
+            {
+                using var reader=new StreamReader(entry.Open());
+                Console.WriteLine("SYNTHETIC_STACK_XML="+reader.ReadToEnd());
+            }
+        }
         Check(!reopenedAmount.HasFormula&&reopenedAmount.GetString()==amount.Text,"stacked amount exact text after reopen");
     }
     var fxAuditGood=OfflineFxAudit.RunDiagnostic(e2ePath,e2eDir,code=>Console.WriteLine("FX_WORKBOOK_DIAGNOSTIC="+code));
