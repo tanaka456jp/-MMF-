@@ -9,6 +9,11 @@ public sealed record InlineReportAmount(decimal? Yen, decimal? Foreign)
     public string Primary => ReferenceReports.N(Yen);
     public string Secondary => Foreign.HasValue ? "(" + ReferenceReports.N(Foreign) + ")" : "";
     public string Text => Secondary.Length == 0 ? Primary : Secondary + "\n" + Primary;
+    // ClosedXML on Windows can reopen a rich-text LF as CRLF.
+    // Accept only the exact canonical text or the single intended separator variant.
+    public bool MatchesExcelText(string actual) =>
+        string.Equals(actual,Text,StringComparison.Ordinal) ||
+        (Secondary.Length!=0 && string.Equals(actual,Secondary+"\r\n"+Primary,StringComparison.Ordinal));
     public const double PrimaryPoints = 11;
     public const double SecondaryPoints = 8;
     public void WriteExcel(IXLCell cell)
