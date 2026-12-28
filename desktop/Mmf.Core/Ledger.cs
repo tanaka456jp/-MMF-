@@ -67,6 +67,52 @@ public static class LedgerReader
 {
     static readonly string[] Headers = ["約定日","取引区分","買付数量","買付単価","売付数量","外貨約定額","円貨約定額","受渡日","原本の金額欄","備考","出典PDF","PDF頁"];
     static readonly HashSet<string> Skip = ["取引一覧（統合）","分配金（参考）","残高照合","資料収録状況","原本検証","集計・注記"];
+    // Percent and fraction are distinct numeric display meanings: a stored
+    // 1.0 displayed as 100% is not documented evidence of one unit/currency.
+    // ClosedXML 0.105 returns an empty Format for predefined formats, so
+    // check the stable built-in IDs as well as semantic custom tokens.
+    static bool LegacyAmbiguousNumericStyle(IXLCell cell)
+    {
+        var format=cell.Style.NumberFormat;
+        // 67-70 are the localized Thai percentage/fraction IDs in OOXML.
+        if(format.NumberFormatId is 9 or 10 or 12 or 13 or 67 or 68 or 69 or 70)return true;
+        var code=format.Format;
+        if(string.IsNullOrEmpty(code))return false;
+        if(code.Length>2048)return true;
+        var tokens=new System.Text.StringBuilder(code.Length);
+        int section=0;
+        for(int i=0;i<code.Length;i++)
+        {
+            char ch=code[i];
+            if(ch is '"' or '[')
+            {
+                char end=ch=='"'?'"':']';
+                while(++i<code.Length&&code[i]!=end){}
+                if(i==code.Length)return true;
+                tokens.Append('|'); // a literal/condition cannot connect format tokens
+                continue;
+            }
+            if(ch is '\\' or '_' or '*')
+            {
+                if(++i==code.Length)return true;
+                tokens.Append('|');
+                continue;
+            }
+            if(ch==';')
+            {
+                // Validate section structure through the text-only fourth
+                // section, but ignore its numeric display semantics.
+                if(++section>=4)return true;
+                tokens.Append('|');
+                continue;
+            }
+            if(section==3)continue;
+            if(ch=='%')return true;
+            tokens.Append(ch);
+        }
+        return System.Text.RegularExpressions.Regex.IsMatch(tokens.ToString(),
+            @"[0#?] */ *[0-9#?]");
+    }
     // The ordinary legacy reader must not let ClosedXML's generic conversion
     // reinterpret Boolean/date/time cells or percentage/fraction text as quantities.
     static decimal? LegacyNumber(IXLCell cell)
@@ -75,6 +121,7 @@ public static class LedgerReader
         if(cell.IsEmpty())return null;
         if(cell.DataType==XLDataType.Number)
         {
+            if(LegacyAmbiguousNumericStyle(cell))throw new InvalidDataException();
             if(!cell.TryGetValue<double>(out var raw)||!double.IsFinite(raw)||
                 !cell.TryGetValue<decimal>(out var n)||(raw!=0d&&n==0m))throw new InvalidDataException();
             return n;
@@ -92,6 +139,8 @@ public static class LedgerReader
     static DateOnly LegacyDay(IXLCell cell)
     {
         if(cell.HasFormula||cell.IsEmpty())throw new InvalidDataException();
+        if(cell.DataType is XLDataType.Number or XLDataType.DateTime)
+            if(LegacyAmbiguousNumericStyle(cell))throw new InvalidDataException();
         if(cell.DataType==XLDataType.DateTime&&cell.TryGetValue<DateTime>(out var dt)&&dt.TimeOfDay==TimeSpan.Zero)
             return DateOnly.FromDateTime(dt);
         if(cell.DataType==XLDataType.Number&&cell.TryGetValue<double>(out var serial)&&

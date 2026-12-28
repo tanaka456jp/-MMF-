@@ -1,0 +1,28 @@
+1 9 '' HOLD 11 numeric raw nodes: 11
+2 10 '' HOLD 11 numeric raw nodes: 11
+3 12 '' HOLD 11 numeric raw nodes: 11
+4 13 '' HOLD 11 numeric raw nodes: 11
+5 164 '0.000%' HOLD 11 numeric raw nodes: 11
+6 165 '[Red]0%;0.0' HOLD 11 numeric raw nodes: 11
+7 166 '0;[Red]0.0%' HOLD 11 numeric raw nodes: 11
+8 167 '0;0;0%' HOLD 11 numeric raw nodes: 11
+9 13 '' HOLD 11 numeric raw nodes: 11
+10 168 '# ??/8' HOLD 11 numeric raw nodes: 11
+11 169 '0/16' HOLD 11 numeric raw nodes: 11
+12 170 '[Blue]# ?/?' HOLD 11 numeric raw nodes: 11
+13 171 '[>=100]0.00%;0.00' HOLD 11 numeric raw nodes: 11
+14 172 '0.0% "USD"' HOLD 11 numeric raw nodes: 11
+15 173 '# ? / 32' HOLD 11 numeric raw nodes: 11
+16 0 '' RETAIN 11 numeric raw nodes: 11
+17 174 '#,##0.0000' RETAIN 11 numeric raw nodes: 11
+18 175 '0.00 "USD/JPY"' RETAIN 11 numeric raw nodes: 11
+19 176 '0.00 \\%' RETAIN 11 numeric raw nodes: 11
+20 177 '0.00 "%"' RETAIN 11 numeric raw nodes: 11
+21 178 '0.0;[Red](0.0);0.0;@"%"' RETAIN 11 numeric raw nodes: 11
+22 11 '' RETAIN 11 numeric raw nodes: 11
+23 179 '0.00;[Red](0.00);0.00' RETAIN 11 numeric raw nodes: 11
+24 180 '0.00*%' RETAIN 11 numeric raw nodes: 11
+25 181 '0.00_%' RETAIN 11 numeric raw nodes: 11
+actual synthetic raw XLSX 275 numeric styled cells; 165 HOLD model, 110 normal style model
+eight malformed/overlong lexical conditions HOLD
+localized OOXML built-in 67-70: 44 actual raw numeric nodes; model HOLD, CLR not executed

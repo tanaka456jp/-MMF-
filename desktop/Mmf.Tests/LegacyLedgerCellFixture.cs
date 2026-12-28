@@ -63,6 +63,27 @@ internal static class LegacyLedgerCellFixture
                 foreach(var (label,set) in targets)
                     check(Held(Read((_,s,b)=>set((balance?b:s).Cell(6,column)))),"legacy rejects "+label+" at "+(balance?"balance":"trade")+" column "+column);
             }
+            foreach(var (balance,column) in new[]{(false,3),(false,5),(false,6),(false,7),(true,4),(true,5),(true,6),(true,7)})
+            {
+                foreach(var formatId in new[]{9,10,12,13,67,68,69,70})
+                    check(Held(Read((_,s,b)=>(balance?b:s).Cell(6,column).Style.NumberFormat.NumberFormatId=formatId)),
+                        "legacy numeric percentage/fraction style HOLD at "+column+" built-in "+formatId);
+                foreach(var code in new[]{"0.000%","[Red]0%;0.0","0;[Red]0.0%","0;0;0%","# ??/??","# ??/8","0/16","[Blue]# ?/?"})
+                    check(Held(Read((_,s,b)=>(balance?b:s).Cell(6,column).Style.NumberFormat.Format=code)),
+                        "legacy numeric custom percentage/fraction style HOLD at "+column+" "+code);
+            }
+            foreach(var code in new[]{"#,##0.0000","0.00 \"USD/JPY\"","0.00 \\%","0.00 \"%\"","0.0;[Red](0.0);0.0;@\"%\"","0.00E+00"})
+                check(Exact(Read((_,s,b)=>{
+                    foreach(var (balance,column) in new[]{(false,3),(false,6),(false,7),(true,4),(true,5),(true,6),(true,7)})
+                        (balance?b:s).Cell(6,column).Style.NumberFormat.Format=code;
+                })),"legacy numeric ordinary/literal format preserved "+code);
+            foreach(var (balance,column,day) in new[]{(false,1,new DateTime(2026,1,6)),(false,8,new DateTime(2026,1,8)),(true,1,new DateTime(2026,12,31))})
+            {
+                foreach(var code in new[]{"0%","# ?/?"})
+                    check(Held(Read((_,s,b)=>{
+                        var c=(balance?b:s).Cell(6,column);c.Value=day.ToOADate();c.Style.NumberFormat.Format=code;
+                    })),"legacy date serial with percentage/fraction style HOLD "+column+" "+code);
+            }
             foreach(var (balance,column,day) in new[]{(false,1,new DateTime(2026,1,6)),(false,8,new DateTime(2026,1,8)),(true,1,new DateTime(2026,12,31))})
             {
                 check(Held(Read((_,s,b)=>(balance?b:s).Cell(6,column).Value=day.AddHours(12))),"legacy rejects typed date-time at "+column);
