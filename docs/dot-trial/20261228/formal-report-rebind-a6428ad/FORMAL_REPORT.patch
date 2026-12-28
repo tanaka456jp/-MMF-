@@ -1,0 +1,60 @@
+--- a/desktop/Mmf.Tests/Program.cs
++++ b/desktop/Mmf.Tests/Program.cs
+@@ -2135,8 +2135,35 @@
+     using(var wb=new XLWorkbook(xlsxE2e))
+     {
+         Check(wb.Worksheets.Count==5&&wb.Worksheets.All(w=>w.PageSetup.PageOrientation==XLPageOrientation.Portrait&&w.PageSetup.PaperSize==XLPaperSize.A4Paper),"E2E A4 workbook pages");
+-        Check(wb.Worksheet("P001").Cell("B10").GetString()=="150"&&wb.Worksheet("P001").Cell("C12").GetString()=="150","E2E general specific unit cost cells");
+-        Check(wb.Worksheet("P002").Cell("D7").GetString().Contains("原本行 8")&&wb.Worksheet("P002").Cell("B7").GetString().Contains("指定レート"),"E2E exported source and override");
++        // Ordinary stacked-amount layout: the two per-unit values share one labeled row.
++        // Keep the independently calculated account quantities, closing costs and sale gain
++        // bound to their explicit headings and cells, rather than relaxing the failed check.
++        var summary=wb.Worksheet("P001");var detail=wb.Worksheet("P002");
++        bool ExactText(IXLCell cell,string expected)=>!cell.HasFormula&&cell.GetString()==expected;
++        bool ExactStack(IXLCell cell,string foreign,string yen)=>!cell.HasFormula&&
++            (cell.GetString()==foreign+"\n"+yen||cell.GetString()==foreign+"\r\n"+yen);
++        // These two newly strengthened multiline assertions used Contains before;
++        // allow the same complete literal with uniform CRLF, never trim or reorder.
++        bool ExactDetail(IXLCell cell,string expected)=>!cell.HasFormula&&
++            (cell.GetString()==expected||cell.GetString()==expected.Replace("\n","\r\n",StringComparison.Ordinal));
++        Check(ExactText(summary.Cell("A3"),"Synthetic USD MMF [A] / USD")&&
++            ExactText(summary.Cell("B5"),"一般口座")&&ExactText(summary.Cell("C5"),"特定口座")&&
++            ExactText(summary.Cell("A8"),"期末数量")&&ExactText(summary.Cell("B8"),"200")&&ExactText(summary.Cell("C8"),"50")&&
++            ExactText(summary.Cell("A9"),"期末取得費（円・外貨）")&&ExactStack(summary.Cell("B9"),"(200)","30,000")&&
++            ExactStack(summary.Cell("C9"),"(50)","7,500")&&
++            ExactText(summary.Cell("A10"),"1数量単位あたり参考単価（円）")&&
++            ExactText(summary.Cell("B10"),"150")&&ExactText(summary.Cell("C10"),"150")&&
++            ExactText(summary.Cell("A11"),"期間内売却取得費（円）")&&ExactText(summary.Cell("B11"),"15,000")&&ExactText(summary.Cell("C11"),"0")&&
++            ExactText(summary.Cell("A12"),"期間内参考損益（円）")&&ExactText(summary.Cell("B12"),"300")&&ExactText(summary.Cell("C12"),"0"),
++            "E2E general specific unit cost cells and account-bound amounts");
++        Check(ExactText(detail.Cell("A3"),"Synthetic USD MMF [A] / USD")&&
++            ExactText(detail.Cell("A4"),"丸め前参考計算 / 一般口座・参考単価は1数量単位あたりの円額（商品別丸め前・申告不可）")&&
++            ExactText(detail.Cell("A5"),"約定日・取引")&&ExactText(detail.Cell("B5"),"約定額（円・外貨）")&&
++            ExactText(detail.Cell("C5"),"残高簿価（円・外貨）")&&ExactText(detail.Cell("D5"),"残高数量・単価・損益・為替・出典")&&
++            ExactDetail(detail.Cell("A7"),"2025-01-09\n売付\n数量 100\n受渡 2025-01-13")&&
++            ExactStack(detail.Cell("B7"),"(100)","15,300")&&ExactStack(detail.Cell("C7"),"(200)","30,000")&&
++            ExactDetail(detail.Cell("D7"),"残高 200\n参考単価 150\n売却取得費 15,000\n損益 300\nTTM 153\n指定レート\n取引一覧（統合） / synthetic.pdf / p.2\n原本行 8"),
++            "E2E exported source and override on same detail row");
+     }
+     Check(LocalAcceptance.Inspect(e2ePath).Steps.Any(x=>x.Check=="QUANTITY_CHECK"&&x.Status=="PASS")&&LocalAcceptance.VerifySaved(storeE2e,savedE2e.Id,"synthetic-e2e",false).Steps.Any(x=>x.Check=="PRODUCT_BASIS_REPLAY"&&x.Status=="PASS"),"E2E privacy diagnostic");
+     var originalAudit=LocalAcceptance.VerifyOriginal(storeE2e,savedE2e.Id,"synthetic-e2e",false,e2ePath);
+--- a/desktop/Mmf.Core/PublicFxIntegration.cs
++++ b/desktop/Mmf.Core/PublicFxIntegration.cs
+@@ -80,7 +80,16 @@
+                 if(sheet.PageSetup.PaperSize!=XLPaperSize.A4Paper||sheet.PageSetup.PageOrientation!=XLPageOrientation.Portrait)return false;
+                 for(int row=0;row<page.Rows.Length;row++)
+                     for(int col=0;col<page.Headers.Length;col++)
+-                        if(sheet.Cell(row+6,col+1).HasFormula||sheet.Cell(row+6,col+1).GetString()!=page.Rows[row][col])return false;
++                    {
++                        var cell=sheet.Cell(row+6,col+1);
++                        if(cell.HasFormula)return false;
++                        var actual=cell.GetString();
++                        if(page.Amounts is not null&&page.Amounts.TryGetValue((row,col),out var amount))
++                        {
++                            if(page.Rows[row][col]!=amount.Text||!amount.MatchesExcelText(actual))return false;
++                        }
++                        else if(actual!=page.Rows[row][col])return false;
++                    }
+             }
+             return true;
+         }

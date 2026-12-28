@@ -1,0 +1,27 @@
+2026-12-28T03:02:35.5194357Z PASS stacked amount LF and CRLF equivalence
+2026-12-28T03:02:35.5194813Z PASS stacked amount rejects altered content or separator
+2026-12-28T03:02:35.5195207Z PASS stacked amount rejects altered content or separator
+2026-12-28T03:02:35.5195714Z PASS stacked amount rejects altered content or separator
+2026-12-28T03:02:35.5196041Z PASS stacked amount rejects altered content or separator
+2026-12-28T03:02:35.5196379Z PASS stacked amount rejects altered content or separator
+2026-12-28T03:02:35.5196703Z PASS stacked amount rejects altered content or separator
+2026-12-28T03:02:35.5197020Z PASS stacked amount rejects altered content or separator
+2026-12-28T03:02:35.5197342Z PASS stacked amount rejects altered content or separator
+2026-12-28T03:02:35.5197667Z PASS stacked amount rejects altered content or separator
+2026-12-28T03:02:35.5200711Z PASS stacked amount exact text before save
+2026-12-28T03:02:35.5285801Z PASS stacked amount exact text after reopen
+2026-12-28T03:02:35.5290942Z PASS stacked amount exact text before save
+2026-12-28T03:02:35.5376648Z PASS stacked amount exact text after reopen
+2026-12-28T03:02:35.5383056Z PASS stacked amount exact text before save
+2026-12-28T03:02:35.5468303Z PASS stacked amount exact text after reopen
+2026-12-28T03:02:35.5473443Z PASS stacked amount exact text before save
+2026-12-28T03:02:35.5555367Z PASS stacked amount exact text after reopen
+2026-12-28T03:02:35.5559641Z PASS stacked amount exact text before save
+2026-12-28T03:02:35.5642063Z PASS stacked amount exact text after reopen
+2026-12-28T03:02:35.6219127Z FX_WORKBOOK_DIAGNOSTIC=PASS
+2026-12-28T03:02:36.3387996Z PASS E2E independent USD expected values
+2026-12-28T03:02:36.3388399Z PASS E2E independent JPY expected values
+2026-12-28T03:02:36.4875160Z PASS E2E A4 workbook pages
+2026-12-28T03:02:36.5882114Z Unhandled exception. System.Exception: E2E general specific unit cost cells
+2026-12-28T03:02:36.5883895Z    at Program.<Main>$(String[] args) in D:\a\-MMF-\-MMF-\desktop\Mmf.Tests\Program.cs:line 2138
+2026-12-28T03:02:36.7609744Z ##[error]Process completed with exit code 1.
