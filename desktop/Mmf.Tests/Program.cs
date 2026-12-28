@@ -2136,7 +2136,7 @@ try
     {
         Check(wb.Worksheets.Count==5&&wb.Worksheets.All(w=>w.PageSetup.PageOrientation==XLPageOrientation.Portrait&&w.PageSetup.PaperSize==XLPaperSize.A4Paper),"E2E A4 workbook pages");
         Check(wb.Worksheet("P001").Cell("A10").GetString()=="1数量単位あたり参考単価（円）"&&wb.Worksheet("P001").Cell("B5").GetString()=="一般口座"&&wb.Worksheet("P001").Cell("C5").GetString()=="特定口座"&&wb.Worksheet("P001").Cell("B10").GetString()=="150"&&wb.Worksheet("P001").Cell("C10").GetString()=="150","E2E general specific unit cost cells");
-        Check(wb.Worksheet("P002").Cell("D7").GetString().Contains("原本行 8")&&wb.Worksheet("P002").Cell("B7").GetString().Contains("指定レート"),"E2E exported source and override");
+        Check(wb.Worksheet("P002").Cell("D7").GetString().Contains("原本行 8")&&wb.Worksheet("P002").Cell("D7").GetString().Contains("指定レート"),"E2E exported source and override");
     }
     Check(LocalAcceptance.Inspect(e2ePath).Steps.Any(x=>x.Check=="QUANTITY_CHECK"&&x.Status=="PASS")&&LocalAcceptance.VerifySaved(storeE2e,savedE2e.Id,"synthetic-e2e",false).Steps.Any(x=>x.Check=="PRODUCT_BASIS_REPLAY"&&x.Status=="PASS"),"E2E privacy diagnostic");
     var originalAudit=LocalAcceptance.VerifyOriginal(storeE2e,savedE2e.Id,"synthetic-e2e",false,e2ePath);
