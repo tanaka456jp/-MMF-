@@ -71,7 +71,7 @@ public static class LedgerReader
     // 1.0 displayed as 100% is not documented evidence of one unit/currency.
     // ClosedXML 0.105 returns an empty Format for predefined formats, so
     // check the stable built-in IDs as well as semantic custom tokens.
-    static bool LegacyAmbiguousNumericStyle(IXLCell cell)
+    internal static bool LegacyAmbiguousNumericStyle(IXLCell cell)
     {
         var format=cell.Style.NumberFormat;
         // 67-70 are the localized Thai percentage/fraction IDs in OOXML.
@@ -115,7 +115,7 @@ public static class LedgerReader
     }
     // The ordinary legacy reader must not let ClosedXML's generic conversion
     // reinterpret Boolean/date/time cells or percentage/fraction text as quantities.
-    static decimal? LegacyNumber(IXLCell cell)
+    internal static decimal? LegacyNumber(IXLCell cell)
     {
         if(cell.HasFormula)throw new InvalidDataException();
         if(cell.IsEmpty())return null;

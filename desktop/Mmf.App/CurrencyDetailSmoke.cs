@@ -48,6 +48,46 @@ internal static class CurrencyDetailSmoke
             throw new InvalidOperationException("Yen emphasis on actual result grid");
     }
 
+    internal static void Raw(DataGrid grid,string yenLabel,string foreignLabel,double size)
+    {
+        var currency=Column(grid,"通貨","Currency");
+        var yen=Column(grid,yenLabel,"YenAmount");var foreign=Column(grid,foreignLabel,"ForeignAmount");
+        DataGridTextColumn Find(Binding b)=>grid.Columns.OfType<DataGridTextColumn>().Single(c=>ReferenceEquals(c.Binding,b));
+        var y=Find(yen);var f=Find(foreign);
+        if(grid.Columns.IndexOf(Find(currency))>=grid.Columns.IndexOf(y)||grid.Columns.IndexOf(y)+1!=grid.Columns.IndexOf(f)||
+            !grid.IsReadOnly||grid.HorizontalScrollBarVisibility!=ScrollBarVisibility.Auto||
+            new[]{y,f}.Any(c=>!c.CanUserResize||!c.CanUserSort||c.MinWidth<152||c.SortMemberPath!=((Binding)c.Binding).Path.Path))
+            throw new InvalidOperationException("Native amount order, width, sort or scroll");
+        var template=grid.ItemsSource.Cast<NativeTrade>().First();
+        // The actual screen's columns, styles and bindings are reused. Inherited baseline is
+        // intentionally distinct from either opt-in style; restoring data must restore the baseline.
+        TextBlock Cell(DataGridTextColumn col)
+        {
+            var text=new TextBlock{Style=col.ElementStyle};
+            text.SetBinding(TextBlock.TextProperty,col.Binding);
+            return text;
+        }
+        var a=Cell(y);var b=Cell(f);
+        var host=new StackPanel();
+        host.SetValue(TextBlock.FontSizeProperty,19d);host.SetValue(TextBlock.FontWeightProperty,FontWeights.Medium);
+        host.Children.Add(a);host.Children.Add(b);
+        foreach(var (code,ya,fa,ey,ef,pair) in new (string,decimal?,decimal?,string,string,bool)[]{
+            ("USD",1234567.010200m,-1234.00000001m,"1,234,567.010200","-1,234.00000001",true),
+            ("USD",null,1234.500m,"","1,234.500",false),("AUD",0m,0.000m,"0","0.000",true),
+            ("JPY",1500m,null,"1,500","",false),("JPY",1400m,700m,"1,400","700",false),
+            ("",null,null,"","",false),("UNKNOWN",1234m,10m,"1,234","10",false)})
+        {
+            var row=template with {Currency=code,YenAmount=ya,ForeignAmount=fa};host.DataContext=row;
+            host.Dispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.DataBind);
+            if(Shown(currency,row)!=code||a.Text!=ey||b.Text!=ef||a.ToolTip?.ToString()!=ey||b.ToolTip?.ToString()!=ef||
+                a.TextAlignment!=TextAlignment.Right||b.TextAlignment!=TextAlignment.Right||
+                a.TextWrapping!=TextWrapping.Wrap||b.TextWrapping!=TextWrapping.Wrap||
+                a.FontSize!=(pair?size:19d)||b.FontSize!=(pair?Math.Min(size,Math.Max(12d,size-2d)):19d)||
+                a.FontWeight!=(pair?FontWeights.SemiBold:FontWeights.Medium)||b.FontWeight!=(pair?FontWeights.Normal:FontWeights.Medium))
+                throw new InvalidOperationException("Native amount binding, tooltip or row priority: "+code);
+        }
+    }
+
     internal static void Ordinary(StackPanel page,CalculatedTrade row)
     {
         var accounts=page.Children.OfType<DataGrid>().Single(g=>g.Columns.Any(c=>Equals(c.Header,"外貨簿価")));

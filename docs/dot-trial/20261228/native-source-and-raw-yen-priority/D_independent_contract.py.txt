@@ -1,0 +1,90 @@
+from pathlib import Path
+from decimal import Decimal as D,ROUND_HALF_EVEN
+from fractions import Fraction
+from itertools import product
+from collections import Counter
+from xml.etree import ElementTree as E
+from zipfile import ZipFile
+from tempfile import TemporaryDirectory
+import re,hashlib,xlsxwriter
+P=Path(__file__).resolve().parent
+A=P.parent/'mmf-28-1405-native-a';B=P.parent/'mmf-28-1405-ui-b'
+def blob(f): b=f.read_bytes();return hashlib.sha1(f'blob {len(b)}\0'.encode()+b).hexdigest()
+def load(d,f): return (d/f).read_text()
+files={'desktop/Mmf.Core/Ledger.cs':'2efcef9f4e3efc3516393a9c491e2b4613f16c10','desktop/Mmf.Core/NativeLedger.cs':'add67213358e278f874162a4e41efad5a493690e','desktop/Mmf.Tests/NativeNumberCellFixture.cs':'d611a26f5810a5839b51bc4ed43832483f39ea3c'}
+assert all(blob(A/f)==sha for f,sha in files.items())
+ls=load(A,'desktop/Mmf.Core/Ledger.cs');native=load(A,'desktop/Mmf.Core/NativeLedger.cs')
+assert ls.replace('internal static bool LegacyAmbiguous','static bool LegacyAmbiguous').replace('internal static decimal? LegacyNumber','static decimal? LegacyNumber')==load(A,'base/desktop/Mmf.Core/Ledger.cs')
+assert 'LedgerReader.LegacyNumber(Cell(label))' in native and 'cell.DataType==XLDataType.Text && DateOnly.TryParseExact(cell.GetText()' in native and 'Math.Truncate(serial)==serial' in native
+assert 'raw!=0d&&n==0m' in ls and 'head.Map.Values.Any(c=>ws.Cell(r,c).HasFormula)' in native and 'Need(!wb.Use1904DateSystem' in native
+# Write raw number vs text cells in pairs to check that 'numeric formatting' evidence and
+# source type cannot interchange when the visible digits appear equal. Independently chosen
+# five positive/zero/negative quantity values; normal and conditional nested number sections.
+formats={'[>=2]0%;[Blue]0.0;0':True,'# ??/100;[Red](# ??/100);0':True,
+         '0" / 100"':False,'0;[Red](0);0;@"%"':False, '0.0000000;[Red](0.0000000);"-"':False}
+ns={'x':'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+from os import path
+with TemporaryDirectory() as d:
+    f=Path(d)/'pairs.xlsx';wb=xlsxwriter.Workbook(f);ws=wb.add_worksheet()
+    oracle={}
+    for ri,((fmt,special),(val,typ)) in enumerate(product(formats.items(),product((0,2,-3),(0,1)))):
+        sty=wb.add_format({'num_format':fmt})
+        (ws.write_string if typ else ws.write_number)(ri,0,str(val) if typ else val,sty)
+        oracle[f'A{ri+1}']=(typ!=0,val,fmt,special)
+    wb.close()
+    with ZipFile(f) as z:
+        strings=[x.findtext('x:t',namespaces=ns) for x in E.fromstring(z.read('xl/sharedStrings.xml'))]
+        sheet=E.fromstring(z.read('xl/worksheets/sheet1.xml'));styles=E.fromstring(z.read('xl/styles.xml'))
+        xfs=styles.find('x:cellXfs',ns);fmts={x.get('numFmtId'):x.get('formatCode') for x in styles.find('x:numFmts',ns)}
+        counts=Counter()
+        for c in sheet.findall('.//x:c',ns):
+            istext,val,fmt,special=oracle[c.get('r')];s=c.get('s');stored=c.findtext('x:v',namespaces=ns);isstr=c.get('t')=='s'
+            assert istext==isstr and int(strings[int(stored)] if isstr else stored)==val
+            code=fmts[xfs[int(s)].get('numFmtId')]
+            no_literal=re.sub(r'"[^"]*"|\[[^]]*\]|\\.','',code)
+            numeric=';'.join(no_literal.split(';')[:3])
+            has_semantic=('%' in numeric) or bool(re.search(r'[0#?] */ *[0-9#?]',numeric))
+            assert has_semantic==special
+            counts['exact-text' if isstr else ('ambiguous-direct-HOLD' if has_semantic else 'ordinary-raw')]+=1
+        assert counts=={'exact-text':15,'ambiguous-direct-HOLD':6,'ordinary-raw':9}
+    print('serialized cell kind and direct-format crossover:',dict(counts))
+# Explicit rational oracle for extreme small binary64 values; use exact decimal midpoint rule
+# plus raw double non-zero predicate, not a claim that ClosedXML produced these values.
+for exp in (-32,-31,-30,-29,-28):
+    xs=[Fraction.from_float(float(f'{s}{n}e{exp}')) for s in ('','-') for n in (1,2,4,6,8)]
+    h=sum(round(x*10**28)==0 for x in xs)
+    print('source-model minimum decimal unit, exponent',exp,'zero-boundary HOLD',h,'/',len(xs))
+program=load(B,'Program.cs');oldprog=load(B,'Program.cs.base');lay=load(B,'DetailGridLayout.cs');oldlay=load(B,'DetailGridLayout.cs.base')
+def lines(s):return [l.strip() for l in s.splitlines() if '("'.replace(' ','') in l and '"ForeignAmount")' in l and '"YenAmount")' in l]
+old,new=lines(oldprog),lines(program)
+assert len(old)==len(new)==3
+for idx,(o,n) in enumerate(zip(old,new)):
+    prop=lambda l:re.findall(r'\("([^"]+)","([^"]+)"\)',l)
+    oc,nc=prop(o),prop(n)
+    assert len(set(nc))==len(nc)
+    assert set(oc)==set(nc)-({('通貨','Currency')} if idx==2 else set())
+    keep=lambda cs:[x for x in cs if x[1] not in ('Currency','YenAmount','ForeignAmount')]
+    assert keep(oc)==keep(nc)
+    fields=[x[1] for x in nc]
+    assert fields.index('Currency')<fields.index('YenAmount')==fields.index('ForeignAmount')-1
+    assert o.split('Grid(')[1].split(',')[0]==n.split('Grid(')[1].split(',')[0]
+assert 'new Binding(path){Mode=BindingMode.OneWay,Converter=formatter,ConverterParameter=spec.GroupValue}' in lay
+assert oldlay.split('private sealed class DisplayValue')[1].split('private sealed class AvailableWidth')[0].strip() in lay
+assert 'row.Currency!="JPY"' in lay and 'MurcAnnual.SupportedCurrencies.Contains(row.Currency)' in lay and 'YenAmount:not null,ForeignAmount:not null' in lay
+# Deliberately distinguish zero, negative/positive and exact precision in each role. Numeric ordering is
+# still by the source field and tooltip reuses Text, not the display-ranking/string converter.
+c=Counter()
+amounts=[None,D('0.0000000'),D('-981.00003'),D('45000.000000000000000000007'),D('11.001'),D('-0.01007')]
+for currency,y,f in product(('JPY','USD','AUD','UNKNOWN',''),amounts,amounts):
+    emphasis=currency in ('USD','AUD') and y is not None and f is not None
+    classif=('pair' if emphasis else ('JPY' if currency=='JPY' else ('unrecognized' if currency in ('','UNKNOWN') else 'missing-side')))
+    c[classif]+=1
+    def shown(x): return '' if x is None else format(x,',f')
+    for v in (y,f):
+        if v is None: assert shown(v)==''
+        else:
+            rebuilt=D(shown(v).replace(',',''))
+            assert rebuilt.as_tuple()==v.as_tuple()
+assert c=={'JPY':36,'pair':50,'missing-side':22,'unrecognized':72}
+print('3 paired screens: currency kept/added, remaining columns, raw rows and numeric bindings preserved;',dict(c), '180 cases, 360 source-side format reconstructions')
+print('Native/Windows/Excel/WPF NOT_RUN; differential/cell-format sample rendering handled separately')

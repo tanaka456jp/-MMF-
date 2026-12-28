@@ -708,7 +708,7 @@ public sealed class MainWindow : Window
         list.SelectionMode=DataGridSelectionMode.Single;
         panel.Children.Add(new TextBlock{Text="銘柄を選択すると明細を絞り込めます。",Margin=new Thickness(0,0,0,6)});
         panel.Children.Add(list);
-        var tx=Grid(p.Rows,("銘柄コード","Code"),("約定日","TradeDate"),("受渡日","SettlementDate"),("口座","Account"),("取引","Kind"),("通貨","Currency"),("買付数量","Buy"),("売付数量","Sell"),("外貨金額","ForeignAmount"),("円貨金額","YenAmount"),("備考","Note"),("出典","Source"),("頁","Page"));
+        var tx=YenPriorityGrid(p.Rows,("銘柄コード","Code"),("約定日","TradeDate"),("受渡日","SettlementDate"),("口座","Account"),("取引","Kind"),("通貨","Currency"),("買付数量","Buy"),("売付数量","Sell"),("円貨金額","YenAmount"),("外貨金額","ForeignAmount"),("備考","Note"),("出典","Source"),("頁","Page"));
         var balances=Grid(p.Holdings,("銘柄コード","Code"),("基準日","Date"),("原本数量","OriginalQuantity"),("保有数量","Quantity"),("出典","Source"),("頁","Page"));
         var checks=Grid(p.Checks,("銘柄コード","Code"),("基準日","Date"),("前期残高","Prior"),("増減","Delta"),("原本残高","Closing"),("差異","Difference"),("判定","Status"));
         var transferReview=TransferReviewService.Assess(p);
@@ -808,7 +808,7 @@ public sealed class MainWindow : Window
         Frame(3,"外国債券の取得・償還金額を確認する",s.Name+" ["+code+"]。額面数量と実際の支払・受取額は別です。利金・経過利息等を区分し、取得費に含める金額・売却償還対価を根拠資料で確認してください。申告用税務判定は未完成です。");
         var panel=new StackPanel();content.Content=panel;
         var rows=p.Rows.Where(t=>t.Code==code).ToArray();
-        panel.Children.Add(Grid(rows,("行","Row"),("約定日","TradeDate"),("受渡日","SettlementDate"),("取引","Kind"),("口座","Account"),("通貨","Currency"),("買付額面","Buy"),("売付額面","Sell"),("原本外貨額","ForeignAmount"),("原本円貨額","YenAmount"),("出典","Source"),("頁","Page")));
+        panel.Children.Add(YenPriorityGrid(rows,("行","Row"),("約定日","TradeDate"),("受渡日","SettlementDate"),("取引","Kind"),("口座","Account"),("通貨","Currency"),("買付額面","Buy"),("売付額面","Sell"),("原本円貨額","YenAmount"),("原本外貨額","ForeignAmount"),("出典","Source"),("頁","Page")));
         TextBox Field(string label,string value="")
         {
             panel.Children.Add(new TextBlock{Text=label,Margin=new Thickness(0,6,0,2),TextWrapping=TextWrapping.Wrap});
@@ -901,7 +901,7 @@ public sealed class MainWindow : Window
         Frame(4,corporateMode?"株式分割・併合を確認する":"内部移管の取得費を確認する",security.Name+" / 全収録期間・参考計算。移管元と移管先の同一所有者・引継ぎの適否を資料で確認してください。外貨売買は原本円貨額を優先し、空欄の場合は確認済みの当日公表為替を使用します。移管取得費は自動算定しません。");
         var panel=new StackPanel();content.Content=panel;
         panel.Children.Add(Grid(pairs,("移管日候補","Settlement"),("移管元","From"),("移管先","To"),("数量","Quantity"),("出庫行","OutRow"),("入庫行","InRow")));
-        panel.Children.Add(Grid(rows,("原本行","Row"),("約定日","TradeDate"),("受渡日","SettlementDate"),("区分","Kind"),("口座","Account"),("外貨額","ForeignAmount"),("円貨額","YenAmount"),("出典","Source"),("頁","Page")));
+        panel.Children.Add(YenPriorityGrid(rows,("原本行","Row"),("約定日","TradeDate"),("受渡日","SettlementDate"),("区分","Kind"),("口座","Account"),("通貨","Currency"),("円貨額","YenAmount"),("外貨額","ForeignAmount"),("出典","Source"),("頁","Page")));
         TextBox Field(StackPanel parent,string label,string value="")
         {
             var col=new StackPanel{Margin=new Thickness(0,4,10,4)};
@@ -2222,8 +2222,16 @@ public sealed class MainWindow : Window
             if(page==null||Math.Abs(page.Width-793.7008)>1||Math.Abs(page.Height-1122.5197)>1)
                 throw new InvalidOperationException("internal compact A4 dimensions");
         }
+        var bondSource=nativeMove with {Rows=nativeMove.Rows.Select(t=>t with {Currency="USD"}).ToArray()};
+        NativeStep(bondSource);
+        ((StackPanel)content.Content).Children.OfType<DataGrid>().First().SelectedItem=bondSource.Securities[0];
+        ClickLabel("選択銘柄の外国債券を確認する");
+        if(step!=3)throw new InvalidOperationException("Source amount display: bond input navigation");
+        CurrencyDetailSmoke.Raw(((StackPanel)content.Content).Children.OfType<DataGrid>().Single(),"原本円貨額","原本外貨額",FontSize);
         NativeStep(nativeMove);
         var nativePanel=(StackPanel)content.Content;
+        var rawTab=nativePanel.Children.OfType<TabControl>().Single().Items.OfType<TabItem>().Single(t=>Equals(t.Header,"統合取引明細"));
+        CurrencyDetailSmoke.Raw((DataGrid)rawTab.Content,"円貨金額","外貨金額",FontSize);
         var moveButton=actions.Children.OfType<Button>().Single(x=>x.Content.ToString()=="選択銘柄の内部移管を確認する");
         if(moveButton.IsEnabled)throw new InvalidOperationException("internal transfer selection gate");
         nativePanel.Children.OfType<DataGrid>().First().SelectedItem=nativeMove.Securities[0];
@@ -2284,6 +2292,7 @@ public sealed class MainWindow : Window
         var publicQuotes=new FxQuote[]{new(moveDay.AddDays(1),"USD",151,149,150)};
         InternalInput(foreignMove,"X",new(0,0,0),new(100,100,12000),foreignBasis,publicQuotes);
         var fxPanel=(StackPanel)content.Content;
+        CurrencyDetailSmoke.Raw(fxPanel.Children.OfType<DataGrid>().Single(g=>g.Columns.Any(c=>Equals(c.Header,"円貨額"))),"円貨額","外貨額",FontSize);
         var editor=(StackPanel)fxPanel.Children.OfType<Expander>().Single().Content;
         var selector=editor.Children.OfType<StackPanel>().SelectMany(x=>x.Children.OfType<ComboBox>()).Single();
         var rateInputs=Fields(editor).ToArray();

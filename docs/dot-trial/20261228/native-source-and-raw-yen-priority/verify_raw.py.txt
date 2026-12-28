@@ -1,0 +1,60 @@
+from pathlib import Path
+from itertools import product
+from decimal import Decimal,localcontext
+import re,hashlib
+p=Path(__file__).parent
+def get(n):return (p/n).read_text()
+def blob(n):
+ b=(p/n).read_bytes();return hashlib.sha1(b"blob "+str(len(b)).encode()+b"\0"+b).hexdigest()
+names=["Program.cs","DetailGridLayout.cs","CurrencyDetailSmoke.cs"]
+assert [blob(n+".base") for n in names]==["543da4167e35bf966576229efc974962f2552404","00996de0e7e9ca0e48799093069948f0f04b39ea","1df47005182487a570803739a0a503321bef3522"]
+def grids(src):
+ return [line for line in src.splitlines() if 'Grid(' in line and '"ForeignAmount"' in line]
+old,new=map(grids,[get("Program.cs.base"),get("Program.cs")])
+assert len(old)==len(new)
+paired=0
+for base,after in zip(old,new,strict=True):
+ if '"YenAmount"' not in base:
+  assert base==after
+  continue
+ paired+=1
+ col=lambda s: re.findall(r'\("([^"]+)","([^"]+)"\)',s)
+ cols,updated=map(col,[base,after]); yen=next(i for i,c in enumerate(cols) if c[1]=="YenAmount")
+ assert yen>=1 and cols[yen-1][1]=="ForeignAmount" and "YenPriorityGrid(" not in base
+ cols[yen-1],cols[yen]=cols[yen],cols[yen-1]
+ if not any(c[1]=="Currency" for c in cols):
+  account=next(i for i,c in enumerate(cols) if c[1]=="Account")
+  cols.insert(account+1,("通貨","Currency"))
+ assert cols==updated and "YenPriorityGrid(" in after
+assert paired==3
+a=get("DetailGridLayout.cs"); b=get("DetailGridLayout.cs.base")
+assert a[a.index('else if(yenPriority&&path=="ForeignCost")')+5:]==b[b.index('if(yenPriority&&path=="ForeignCost")'):]
+assert b[b.index("    private sealed class DisplayValue"):b.index("    private sealed class AvailableWidth")].rstrip() in a
+for token in ['YenAmount:not null,ForeignAmount:not null','!string.IsNullOrWhiteSpace(row.Currency)','row.Currency!="JPY"','SupportedCurrencies.Contains(row.Currency)','cell.Triggers.Add(pair)','yen?size:Math.Min(size,Math.Max(12d,size-2d))','yen?FontWeights.SemiBold:FontWeights.Normal']:
+ assert token in a
+assert get("Program.cs").count("CurrencyDetailSmoke.Raw(")==3
+assert get("Program.cs").count("DetailGridSmoke.CheckYenPriority(")==1
+assert get("Program.cs").count("CurrencyDetailSmoke.Transfer(")==2
+assert get("CurrencyDetailSmoke.cs.base").split('    internal static void Ordinary(')[1]==get("CurrencyDetailSmoke.cs").split('    internal static void Ordinary(')[1]
+# Independent model (not WPF): validate raw column projections/scale and the row presentation fallback matrix.
+codes=['USD','AUD','JPY','UNKNOWN','',' ']
+vals=[None,Decimal('0'),Decimal('0.000'),Decimal('1234567.010200'),Decimal('-1234.00000001'),Decimal('0.0000000000000000000000000001')]
+def display(d):
+ if d is None:return ''
+ return f'{d:,.{-d.as_tuple().exponent}f}'
+with localcontext() as c:
+ c.prec=50;count=emph=0
+ for i,code,y,f,size in product(range(3),codes,vals,vals,[10,12,13,16,20]):
+  cond=(code in {'USD','AUD'} and y is not None and f is not None)
+  primary,secondary=(size,min(size,max(12,size-2))) if cond else (size,size)
+  ys,fs=display(y),display(f)
+  for orig,out in [(y,ys),(f,fs)]:
+   if orig is None: assert out==''
+   else: assert Decimal(out.replace(',','')).as_tuple()==orig.as_tuple()
+  assert secondary<=primary and (not cond or size<12 or secondary>=12)
+  assert cond or (primary==secondary)
+  count+=1;emph+=int(cond)
+print('Bases verified:', *(blob(n+".base") for n in names)); print('Candidate blobs:', *(blob(n) for n in names))
+print('Actual source: 3 paired callsites (labels, relative order, correspondence, untouched rest); non-paired input sites unchanged:',len(old)-paired)
+print('Synthetic presentation model cases:',count,'highlighted:',emph,'neutral:',count-emph)
+print('New C# --smoke source: 3 actual screen entry points × 7 row variants. C#/WPF/Windows NOT_RUN; 1366x768/150% visual/physical acceptance NOT_RUN.')

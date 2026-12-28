@@ -54,5 +54,50 @@ static class NativeNumberCellFixture
             check(NativeLedger.Read(book).Native?.Rows[0].ForeignAmount==null,"native blank amount remains absent");
         }
         finally{amount.Value=previous;amount.Style.NumberFormat.Format=previousFormat;}
+
+        // Each probe starts from the same synthetic reconciled workbook. Check
+        // both the typed in-memory cell and its actual serialized XLSX form.
+        using var baseline=new MemoryStream();book.SaveAs(baseline);
+        void Probe(string name,string sheet,int row,int col,Action<IXLCell> set,Func<Preview,bool> expected)
+        {
+            using var src=new MemoryStream(baseline.ToArray());
+            using var changed=new XLWorkbook(src);
+            set(changed.Worksheet(sheet).Cell(row,col));
+            check(expected(NativeLedger.Read(changed)),"native typed display semantics: "+name);
+            using var output=new MemoryStream();changed.SaveAs(output);output.Position=0;
+            using var reopened=new XLWorkbook(output);
+            check(expected(NativeLedger.Read(reopened)),"native XLSX display semantics: "+name);
+        }
+        Func<Preview,bool> Rejects(string sheet,int row,string tail)=>p=>p.Native==null&&
+            p.Issues.Any(x=>x.Contains(sheet+" "+row+"行："+tail,StringComparison.Ordinal));
+        bool Complete(Preview p)=>p.Issues.Count==0&&p.Native?.CheckComplete==true;
+        var invalidBuy=Rejects(NativeLedger.Integrated,5," 買付数量 の数値が不正です。");
+        var invalidAmount=Rejects(NativeLedger.Integrated,5," 外貨約定額 の数値が不正です。");
+        var invalidDate=Rejects(NativeLedger.Integrated,5,"日付が不正です。");
+        foreach(int id in new[]{9,10,12,13,67,68,69,70})
+            Probe("buy / built-in "+id,NativeLedger.Integrated,5,7,c=>{c.Value=2d;c.Style.NumberFormat.NumberFormatId=id;},invalidBuy);
+        foreach(string code in new[]{"0.000%","0;[Red]0%","0;0;0%","# ??/8","[Blue]0/16"})
+            Probe("buy / custom "+code,NativeLedger.Integrated,5,7,c=>{c.Value=2d;c.Style.NumberFormat.Format=code;},invalidBuy);
+        foreach(double tiny in new[]{1e-40d,-1e-40d})
+            Probe("nonzero amount / "+tiny,NativeLedger.Integrated,5,10,c=>c.Value=tiny,invalidAmount);
+        foreach(string code in new[]{"#,##0.0000","0.00 \\%","0.00 \"USD/JPY\"","0;0;0;@\"%\""})
+            Probe("literal/ordinary buy format "+code,NativeLedger.Integrated,5,7,c=>{c.Value=2d;c.Style.NumberFormat.Format=code;},
+                p=>Complete(p)&&p.Native!.Rows[0].Buy==2m);
+        Probe("raw zero amount",NativeLedger.Integrated,5,10,c=>c.Value=0d,p=>Complete(p)&&p.Native!.Rows[0].ForeignAmount==0m);
+        var day=new DateTime(2025,1,6);double serial=day.ToOADate();
+        foreach(string code in new[]{"0.0%","# ??/16"})
+        {
+            Probe("serial date / "+code,NativeLedger.Integrated,5,5,c=>{c.Value=serial;c.Style.NumberFormat.Format=code;},invalidDate);
+            Probe("typed date / "+code,NativeLedger.Integrated,5,5,c=>{c.Value=day;c.Style.NumberFormat.Format=code;},invalidDate);
+        }
+        Probe("Boolean date",NativeLedger.Integrated,5,5,c=>c.Value=true,invalidDate);
+        Probe("time-only date",NativeLedger.Integrated,5,5,c=>c.Value=TimeSpan.FromHours(12),invalidDate);
+        foreach(string dateText in new[]{"2025-01-06","2025/01/06","2025/1/6"})
+            Probe("exact date text "+dateText,NativeLedger.Integrated,5,5,c=>c.Value=dateText,
+                p=>Complete(p)&&p.Native!.Rows[0].TradeDate==DateOnly.FromDateTime(day));
+        Probe("plain date serial",NativeLedger.Integrated,5,5,c=>{c.Value=serial;c.Style.NumberFormat.Format="General";},
+            p=>Complete(p)&&p.Native!.Rows[0].TradeDate==DateOnly.FromDateTime(day));
+        Probe("typed date midnight",NativeLedger.Integrated,5,5,c=>{c.Value=day;c.Style.NumberFormat.Format="yyyy-mm-dd";},
+            p=>Complete(p)&&p.Native!.Rows[0].TradeDate==DateOnly.FromDateTime(day));
     }
 }

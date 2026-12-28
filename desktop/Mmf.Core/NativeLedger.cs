@@ -81,30 +81,16 @@ public static class NativeLedger
         public string Required(string label){var s=Text(label);Need(s!="",Sheet.Name+" "+Number+"行： "+label+" が空です。");return s;}
         public decimal? Num(string label)
         {
-            var cell=Cell(label);if(cell.IsEmpty())return null;
-            var message=Sheet.Name+" "+Number+"行： "+label+" の数値が不正です。";
-            // ClosedXML's generic numeric conversion also coerces Boolean,
-            // date/time and percentage/fraction/date text to a double.
-            // A ledger amount or quantity must not acquire that meaning.
-            if(cell.DataType==XLDataType.Text)
-            {
-                var text=cell.GetText().Trim();
-                if(text.Contains(','))
-                {
-                    Need(System.Text.RegularExpressions.Regex.IsMatch(text,
-                        @"^[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?$"),message);
-                    text=text.Replace(",","",StringComparison.Ordinal);
-                }
-                try{return AcceptancePresentation.ParseExact(text);}
-                catch(InvalidDataException){throw new InvalidDataException(message);}
-            }
-            Need(cell.DataType==XLDataType.Number,message);
-            Need(cell.TryGetValue<decimal>(out var n),message);
-            return n;
+            // Native and legacy source cells must not impart different meanings
+            // to the same raw number, display format or exact numeric text.
+            try{return LedgerReader.LegacyNumber(Cell(label));}
+            catch(InvalidDataException){throw new InvalidDataException(Sheet.Name+" "+Number+"行： "+label+" の数値が不正です。");}
         }
         public DateOnly? Day(string label)
         {
             var cell=Cell(label);if(cell.IsEmpty())return null;
+            if(cell.DataType is XLDataType.Number or XLDataType.DateTime)
+                Need(!LedgerReader.LegacyAmbiguousNumericStyle(cell),Sheet.Name+" "+Number+"行：日付が不正です。");
             if(cell.DataType==XLDataType.DateTime && cell.TryGetValue<DateTime>(out var dt))
             {
                 // All of these source columns are date-only. Excel's date
@@ -115,7 +101,7 @@ public static class NativeLedger
             }
             if(cell.DataType==XLDataType.Number && cell.TryGetValue<double>(out var serial) && serial>=61 && serial<=80000 && Math.Truncate(serial)==serial)
                 return DateOnly.FromDateTime(DateTime.FromOADate(serial));
-            if(DateOnly.TryParseExact(cell.GetString(),["yyyy-MM-dd","yyyy/MM/dd","yyyy/M/d"],CultureInfo.InvariantCulture,DateTimeStyles.None,out var day))return day;
+            if(cell.DataType==XLDataType.Text && DateOnly.TryParseExact(cell.GetText(),["yyyy-MM-dd","yyyy/MM/dd","yyyy/M/d"],CultureInfo.InvariantCulture,DateTimeStyles.None,out var day))return day;
             throw new InvalidDataException(Sheet.Name+" "+Number+"行：日付が不正です。");
         }
     }

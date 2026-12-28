@@ -41,6 +41,18 @@ internal static class DetailGridLayout
         public object ConvertBack(object value,Type targetType,object parameter,CultureInfo culture) => Binding.DoNothing;
     }
 
+    // Source amount emphasis is per immutable raw trade; never infer a missing side or
+    // de-emphasize the only available amount. Unrecognized currencies use ordinary typography.
+    private sealed class HasSourcePair : IValueConverter
+    {
+        public object Convert(object value,Type targetType,object parameter,CultureInfo culture)
+            => value is Mmf.Core.NativeTrade {YenAmount:not null,ForeignAmount:not null} row
+                && !string.IsNullOrWhiteSpace(row.Currency) && row.Currency!="JPY"
+                && Mmf.Core.MurcAnnual.SupportedCurrencies.Contains(row.Currency);
+        public object ConvertBack(object value,Type targetType,object parameter,CultureInfo culture) => Binding.DoNothing;
+    }
+    static readonly HasSourcePair sourcePair=new();
+
     private sealed class AvailableWidth : IValueConverter
     {
         public object Convert(object value,Type targetType,object parameter,CultureInfo culture)
@@ -97,7 +109,16 @@ internal static class DetailGridLayout
             var cell=new Style(typeof(TextBlock),DataGridTextColumn.DefaultElementStyle);
             cell.Setters.Add(new Setter(TextBlock.TextAlignmentProperty,spec.Numeric?TextAlignment.Right:TextAlignment.Left));
             cell.Setters.Add(new Setter(TextBlock.TextWrappingProperty,TextWrapping.Wrap));
-            if(yenPriority&&path=="ForeignCost")
+            if(yenPriority&&(path is "YenAmount" or "ForeignAmount"))
+            {
+                // General accounts, currencies and amounts stay bound to their original fields.
+                var pair=new DataTrigger{Binding=new Binding {Mode=BindingMode.OneWay,Converter=sourcePair},Value=true};
+                bool yen=path=="YenAmount";
+                pair.Setters.Add(new Setter(TextBlock.FontSizeProperty,yen?size:Math.Min(size,Math.Max(12d,size-2d))));
+                pair.Setters.Add(new Setter(TextBlock.FontWeightProperty,yen?FontWeights.SemiBold:FontWeights.Normal));
+                cell.Triggers.Add(pair);
+            }
+            else if(yenPriority&&path=="ForeignCost")
             {
                 // Keep the source value, full formatter, Tooltip and width;
                 // only secondary typography changes. Never shrink an already small font.
