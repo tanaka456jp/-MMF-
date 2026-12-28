@@ -101,6 +101,21 @@ internal static class LegacyLedgerCellFixture
                 s.Cell("G6").AddConditionalFormat().WhenIsTrue("1=1").Fill.BackgroundColor=XLColor.Yellow;
                 b.Cell("A2").AddConditionalFormat().WhenIsTrue("1=1").NumberFormat.Format="0%";
             })),"legacy harmless conditional highlight and unrelated percent do not block evidence");
+            foreach(var (balance,column) in new[]{(false,1),(false,3),(false,6),(false,8),(true,1),(true,4),(true,5)})
+                foreach(var code in new[]{"0,","0.0,,\"M\"","#,##0,.00","0;[Red](0,);0","0;0;0,"})
+                {
+                    check(Held(Read((_,s,b)=>{
+                        (balance?b:s).Cell(6,column).Style.NumberFormat.Format=code;
+                    })),"legacy direct scaling HOLD "+balance+" "+column+" "+code);
+                    check(Held(Read((_,s,b)=>{
+                        (balance?b:s).Cell(6,column).AddConditionalFormat().WhenIsTrue("1=1").NumberFormat.Format=code;
+                    })),"legacy conditional scaling HOLD "+balance+" "+column+" "+code);
+                }
+            foreach(string code in new[]{"#,##0.00","0.00\",\"","0.00\\,","0;0;0;@\"0,\"","0.00_,"})
+                check(Exact(Read((_,s,b)=>{
+                    s.Cell("F6").Style.NumberFormat.Format=code;
+                    b.Cell("D6").AddConditionalFormat().WhenIsTrue("1=1").NumberFormat.Format=code;
+                })),"legacy ordinary/literal comma preserved "+code);
             check(Held(Read((w,_,_)=>w.Use1904DateSystem=true)),"legacy 1904 epoch HOLD");
             var blank=Read((_,s,b)=>{s.Cell(6,7).Clear(XLClearOptions.Contents);s.Cell(6,8).Clear(XLClearOptions.Contents);b.Cell(6,5).Clear(XLClearOptions.Contents);});
             check(blank.Issues.Count==0&&blank.Trades.Count==1&&blank.Trades[0].Yen==null&&blank.Trades[0].Receipt==null&&

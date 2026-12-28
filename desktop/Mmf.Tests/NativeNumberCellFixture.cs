@@ -109,6 +109,27 @@ static class NativeNumberCellFixture
         Probe("conditional literal percent",NativeLedger.Integrated,5,10,c=>{
             c.Value=2d;c.AddConditionalFormat().WhenIsTrue("1=1").NumberFormat.Format="0.00 \\%";},
             p=>Complete(p)&&p.Native!.Rows[0].ForeignAmount==2m);
+        foreach(string code in new[]{"#,","0,","0.0,,\"M\"","#,##0,.00","0;[Red](0,);0","0;0;0,","[>=1000]0,;0"})
+        {
+            Probe("scaled direct amount / "+code,NativeLedger.Integrated,5,10,c=>{
+                c.Value=1234000d;c.Style.NumberFormat.Format=code;},invalidAmount);
+            Probe("scaled conditional amount / "+code,NativeLedger.Integrated,5,10,c=>{
+                c.Value=1234000d;c.AddConditionalFormat().WhenIsTrue("1=0").NumberFormat.Format=code;},invalidAmount);
+        }
+        foreach(var (code,value) in new[]{("#,##0.00",1234.56d),("#,##0;[Red](#,##0)",-1234d),
+            ("0.00\",\"",1234.56d),("0.00\\,",1234.56d),("0;0;0;@\"0,\"",-1234d),("0.00_,",0d)})
+        {
+            Probe("ordinary/literal comma direct / "+code,NativeLedger.Integrated,5,10,c=>{
+                c.Value=value;c.Style.NumberFormat.Format=code;},
+                p=>Complete(p)&&p.Native!.Rows[0].ForeignAmount==(decimal)value);
+            Probe("ordinary/literal comma differential / "+code,NativeLedger.Integrated,5,10,c=>{
+                c.Value=value;c.AddConditionalFormat().WhenIsTrue("1=1").NumberFormat.Format=code;},
+                p=>Complete(p)&&p.Native!.Rows[0].ForeignAmount==(decimal)value);
+        }
+        Probe("scale on typed date",NativeLedger.Integrated,5,5,c=>{
+            c.Value=day;c.Style.NumberFormat.Format="0,";},invalidDate);
+        Probe("scale on conditional date",NativeLedger.Integrated,5,5,c=>{
+            c.Value=serial;c.AddConditionalFormat().WhenIsTrue("1=1").NumberFormat.Format="0,";},invalidDate);
         Probe("Boolean date",NativeLedger.Integrated,5,5,c=>c.Value=true,invalidDate);
         Probe("time-only date",NativeLedger.Integrated,5,5,c=>c.Value=TimeSpan.FromHours(12),invalidDate);
         foreach(string dateText in new[]{"2025-01-06","2025/01/06","2025/1/6"})

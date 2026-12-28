@@ -1,0 +1,30 @@
+ScaleK                                                                     12200 0,
+ScaleM                                                                     12.2M 0.0,,"M"
+Grouped                                                            12,200,000 #,##0
+GroupedDec                                                    12,200,000.00 #,##0.00
+ScaleBeforeDecimal                                                   12200000 #,##0,.0
+ScaleFormatted                                                         12,200.0 #,##0.0,
+QuotedComma                                                         12200000, 0","
+EscapedComma                                                        12200000, 0\,
+Fill                        12200000,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,, 0*,
+SpaceComma                                                          12200000 0_,
+CurrencyGroup                                               $12,200,000.00 [$$-409]#,##0.00
+ConditionScaled                                                            12.2M [>=1000000]0.0,,"M";#,##0
+DateStyle                                                                   #FMT yyyy,mm,dd
+ConsecutiveMiddle                                                    12200000 #,##0,,.00
+QuotedGap                                                         12200000x, 0"x",
+SpacedGap                                                          12200000 , 0 ,
+GroupedDate                                                        12,200,000 0000,00,00
+PunctGrouping                                                      12,200,000 0,00
+CommaBeforeDigit                                                   12,200,000 0,0
+TrailingGroupAfterDecimal                                            12,200.00 #,##0.00,
+BracketLiteral                                                     12,200,000 [Red]#,##0
+TextFourth                                                           12200000 0;0;0;@","
+QuotedThenMore                                                          12200K, 0,"K,"
+Unknown                                                                  12200x 0,\x
+Scientific                                                              1.2E+07 0.0E+00
+ExponentialComma                                                        1.2E+07 0.0E+00,
+ScaleWithSpace                                                          12200 k 0, "k"
+DigitsSeparatedSpace                                                 12200000 0, 0
+TrailingTextComma                                            12200000 usd, 0 "usd",
+

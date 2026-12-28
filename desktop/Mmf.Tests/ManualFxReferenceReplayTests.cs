@@ -34,6 +34,45 @@ internal static class ManualFxReferenceReplayTests
                     {ForeignProof=new(fx,origin,unit){CustodianKey=custodian,ContinuitySource="terms "+index,NoFeesOrAdjustments=true,TaxableInternalTransfer=true,HistoricalCarryConfirmed=true}});
         }
         var e1=Ev(0,2,2,22,2640);var e2=Ev(2,10,1,12,1590);
+        string[] transferAliases=["SYN-BUY / p.1 / row 9",NativeLedger.Integrated+" / SYN-BUY / p.1 / row 9",
+            "ＳＹＮ－ＢＵＹ　／　ｐ．１　／　ｒｏｗ　９","SYN-BUY / p.1","SYN-BUY","1",
+            NativeLedger.Integrated+" / SYN-BUY / p.1","SYN-BUY / 1 / 9"];
+        ManualTransferEvidence Role(ManualTransferEvidence e,int role,string source)=>role switch
+        {
+            0=>e with {Basis=e.Basis with {Source=source}},
+            1=>e with {Debit=e.Debit with {Source=source}},
+            2=>e with {Credit=e.Credit with {Source=source}},
+            3=>e with {Basis=e.Basis with {ForeignProof=e.Basis.ForeignProof! with {ContinuitySource=source}}},
+            _=>throw new ArgumentOutOfRangeException(nameof(role))
+        };
+        ManualTransferEvidence CutRole(ManualTransferEvidence e,int role,string source)=>role switch
+        {
+            0=>e with {Begin=e.Begin with {Evidence=source}},
+            1=>e with {End=e.End with {Evidence=source}},
+            _=>throw new ArgumentOutOfRangeException(nameof(role))
+        };
+        ManualFxReferenceCut[] MatchingCutInputs(ManualTransferEvidence e)=>cuts.Select(c=>
+            c.Cut.Date==e.Begin.Date?c with {Cut=e.Begin}:c.Cut.Date==e.End.Date?c with {Cut=e.End}:c).ToArray();
+        // Seed only synthetic, format-compatible historical records whose original write
+        // predates the checked role. This fixture is not a production migration/writer.
+        FxReviewCursor SeedLegacy(string dbPath,NativePreview original,FxReviewRequest request)
+        {
+            var next=WorkStore.PreviewFxReviewCursor(owner,code,original,request,true);
+            using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=dbPath,Mode=SqliteOpenMode.ReadWrite,Pooling=false}.ToString());
+            db.Open();using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;
+            c.Parameters.AddWithValue("$u",owner);c.Parameters.AddWithValue("$c",code);
+            c.CommandText="SELECT ledger FROM fx_review_head_v1 WHERE customer=$u AND code=$c";
+            var ledgerKey=(string)c.ExecuteScalar()!;
+            var body=JsonSerializer.SerializeToUtf8Bytes(new{Version=1,Owner=owner,Code=code,Ledger=ledgerKey,Request=request});
+            c.Parameters.AddWithValue("$r",next.Revision);c.Parameters.AddWithValue("$d",next.Digest);
+            c.Parameters.AddWithValue("$o",request.OperationId.ToString("D"));c.Parameters.AddWithValue("$b",body);
+            c.CommandText="INSERT INTO fx_review_log_v1(customer,code,revision,operation,body,digest) VALUES($u,$c,$r,$o,$b,$d)";
+            check(c.ExecuteNonQuery()==1,"synthetic historical transfer revision seeded");
+            c.CommandText="UPDATE fx_review_head_v1 SET revision=$r,digest=$d WHERE customer=$u AND code=$c AND revision=$pr AND digest=$pd";
+            c.Parameters.AddWithValue("$pr",request.Previous.Revision);c.Parameters.AddWithValue("$pd",request.Previous.Digest);
+            check(c.ExecuteNonQuery()==1,"synthetic historical head advanced only from expected parent");
+            tx.Commit();return next;
+        }
         foreach(bool reverseOrder in new[]{false,true})
         {
         var directory=Directory.CreateTempSubdirectory("MMF-replay-test-");var file=Path.Combine(directory.FullName,"synthetic.sqlite");
@@ -43,7 +82,26 @@ internal static class ManualFxReferenceReplayTests
             var id1=Guid.NewGuid();var id2=Guid.NewGuid();
             FxReviewCursor Write(FxReviewCursor prev,Guid id,FxReviewChange change,ManualTransferEvidence? e)=>
                 store.AppendFxReview(owner,code,ledger,new(Guid.NewGuid(),id,prev,change,e,"synthetic source recheck"),true,true).Current;
+
+            foreach(int role in Enumerable.Range(0,4))foreach(var alias in transferAliases)
+            {
+                reject(()=>Write(FxReviewCursor.Empty,id1,FxReviewChange.Register,Role(e1,role,alias)),
+                    "copied transfer document rejected at register itself");
+            }
+            foreach(int role in Enumerable.Range(0,2))foreach(var alias in transferAliases)
+            {
+                reject(()=>Write(FxReviewCursor.Empty,id1,FxReviewChange.Register,CutRole(e1,role,alias)),
+                    "copied cutoff document rejected at register itself");
+            }
+            // The first rejected operation must not create even a partial extension schema.
+            using(var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=file,Mode=SqliteOpenMode.ReadOnly,Pooling=false}.ToString()))
+            {
+                db.Open();using var q=db.CreateCommand();
+                q.CommandText="SELECT count(*) FROM sqlite_schema WHERE name IN ('fx_review_head_v1','fx_review_log_v1')";
+                check(Convert.ToInt32(q.ExecuteScalar())==0,"rejected copied transfer registers did not initialize the journal");
+            }
             var h1=Write(FxReviewCursor.Empty,reverseOrder?id2:id1,FxReviewChange.Register,reverseOrder?e2:e1);
+            check(h1.Revision==1,"ordinary first register after copied transfer refusals remains revision one");
             var h2=Write(h1,reverseOrder?id1:id2,FxReviewChange.Register,reverseOrder?e1:e2);
             ManualFxReferenceResult Go(FxReviewCursor h,ManualFxReferenceCut[] inputs,ManualFxReferenceScope? s=null,bool confirmed=true)=>
                 ManualFxReferenceReplay.ReplayCurrent(new WorkStore(file),ledger,s??scope,h,inputs,confirmed);
@@ -67,11 +125,68 @@ internal static class ManualFxReferenceReplayTests
                 reject(()=>Go(h2,[cuts[0] with {GeneralCostSource=alias},..cuts.Skip(1)]),"ordinary row cannot serve as an independent cutoff original");
             foreach(var bad in new[]{"\u200B","cut\u200BG 0","cutG\uFE0F 0","cut\u2800G 0"})
                 reject(()=>Go(h2,[cuts[0] with {GeneralCostSource=bad},..cuts.Skip(1)]),"invisible-only or inserted invisible citation");
-            var badE=e1 with {Debit=e1.Debit with {Source=NativeLedger.Integrated+" / SYN-BUY / p.1 / row 9"}};
-            FxReviewCursor? h3=null;
-            reject(()=>{h3=Write(h2,id1,FxReviewChange.Correct,badE);_=Go(h3,cuts);},"ordinary row cannot supply the separate evidence for a transfer leg");
-            var h4=h3==null?h2:Write(h3,id1,FxReviewChange.Correct,e1);
-            check(Go(h4,cuts).General==x.General,"restored evidence recalculates exactly from originals");
+            // Both a correction against a populated head and an entirely new
+            // admission are independently tested before calling Replay.
+            foreach(int role in Enumerable.Range(0,4))foreach(var alias in transferAliases)
+            {
+                reject(()=>Write(h2,id1,FxReviewChange.Correct,Role(e1,role,alias)),
+                    "copied transfer document rejected at correct itself");
+                var kept=store.RestoreFxReview(owner,code,ledger,true,h2);
+                check(kept.Active.Count==2&&kept.Active[id1]==e1&&kept.Active[id2]==e2,
+                    "copied transfer correction leaves fixed records and head unchanged");
+            }
+            var h4=h2;
+            foreach(int role in Enumerable.Range(0,4))
+            {
+                // Similar-looking but distinct original citation still needs all
+                // other validation, and is not rejected solely by a shared prefix.
+                var distinct=Role(e1,role,"SYN-BUY / p.1 / row 90 / signed original");
+                var accepted=Write(h4,id1,FxReviewChange.Correct,distinct);
+                check(Go(accepted,cuts).General==x.General&&Go(accepted,cuts).Specific==x.Specific,
+                    "a distinct citation preserves reconciled totals");
+                h4=Write(accepted,id1,FxReviewChange.Correct,e1);
+                var badTransfer=new FxReviewRequest(Guid.NewGuid(),id1,h4,FxReviewChange.Correct,Role(e1,role,transferAliases[1]),
+                    "synthetic historical transfer citation");
+                var historical=SeedLegacy(file,ledger,badTransfer);
+                var replayed=store.AppendFxReview(owner,code,ledger,badTransfer,true,true);
+                check(replayed.AlreadyRecorded&&replayed.Operation==historical&&replayed.Current==historical,
+                    "re-delivery of historical copied transfer records is not a new approval");
+                reject(()=>Go(historical,cuts),"historical copied transfer evidence still cannot replay");
+                h4=Write(historical,id1,FxReviewChange.Correct,e1);
+                var repairedTransfer=Go(h4,cuts);
+                check(repairedTransfer.General==x.General&&repairedTransfer.Specific==x.Specific,
+                    "explicit repair of each historical role restores both account balances");
+            }
+            foreach(int role in Enumerable.Range(0,2))foreach(var alias in transferAliases)
+            {
+                reject(()=>Write(h4,id1,FxReviewChange.Correct,CutRole(e1,role,alias)),
+                    "copied cutoff document rejected at correct itself");
+                var kept=store.RestoreFxReview(owner,code,ledger,true,h4);
+                check(kept.Active.Count==2&&kept.Active[id1]==e1&&kept.Active[id2]==e2,
+                    "copied cutoff correction leaves fixed records and head unchanged");
+            }
+            foreach(int role in Enumerable.Range(0,2))
+            {
+                var distinct=CutRole(e1,role,"SYN-BUY / p.1 / row 91 / independently signed cutoff");
+                var accepted=Write(h4,id1,FxReviewChange.Correct,distinct);
+                reject(()=>Go(accepted,cuts),"distinct cutoff evidence cannot be substituted by the former source even at identical dates and balances");
+                var distinctResult=Go(accepted,MatchingCutInputs(distinct));
+                check(distinctResult.General==x.General&&distinctResult.Specific==x.Specific,
+                    "distinct cutoff source with its exact independent inputs preserves the reconciled totals");
+                h4=Write(accepted,id1,FxReviewChange.Correct,e1);
+                var badCut=CutRole(e1,role,transferAliases[1]);
+                var badRequest=new FxReviewRequest(Guid.NewGuid(),id1,h4,FxReviewChange.Correct,badCut,"synthetic old cutoff");
+                var historicalCut=SeedLegacy(file,ledger,badRequest);
+                var repeated=store.AppendFxReview(owner,code,ledger,badRequest,true,true);
+                check(repeated.AlreadyRecorded&&repeated.Operation==historicalCut&&repeated.Current==historicalCut,
+                    "historical copied cutoff re-delivery is not a new approval");
+                reject(()=>Go(historicalCut,MatchingCutInputs(badCut)),
+                    "even exactly matching historical copied cutoff cannot be a replay original");
+                h4=Write(historicalCut,id1,FxReviewChange.Correct,e1);
+                var repairedCut=Go(h4,cuts);
+                check(repairedCut.General==x.General&&repairedCut.Specific==x.Specific,
+                    "explicit cutoff repair restores both account balances");
+            }
             // Same actual buys/transfers, adjacent transfer windows. The buy has its own independent source.
             var adjacentCuts=new[]{cuts[0],cuts[2],cuts[3]};
             var adjacentLedger=ledger with {Holdings=ledger.Holdings.Where(h=>h.Date!=D(4)).ToArray(),
@@ -146,13 +261,27 @@ internal static class ManualFxReferenceReplayTests
                 var recovered=ManualFxReferenceReplay.ReplayCurrent(store2,adjacentLedger,scope,repaired,adjacentCuts,true);
                 check(recovered.General==actual.General&&recovered.Specific==actual.Specific,"explicit repair restores both independently bound account balances");
             }
-            var h5=Write(h4,id1,FxReviewChange.Cancel,null);
+            var withdrawnTransfer=new FxReviewRequest(Guid.NewGuid(),id1,h4,FxReviewChange.Correct,
+                Role(e1,reverseOrder?2:3,transferAliases[0]),"synthetic unsupported transfer citation");
+            var withdrawalHead=SeedLegacy(file,ledger,withdrawnTransfer);
+            reject(()=>Go(withdrawalHead,cuts),"historical unsupported role remains blocked before cancellation");
+            var h5=Write(withdrawalHead,id1,FxReviewChange.Cancel,null);
+            check(store.RestoreFxReview(owner,code,ledger,true,h5).Active.Keys.SequenceEqual(new[]{id2}),
+                "historical copied transfer evidence may be explicitly canceled, even while replay is blocked");
             reject(()=>Go(h5,cuts),"canceled transfer still required by account movement blocks output");
             reject(()=>Go(h4,cuts),"stale returned journal head never restores canceled result");
             var h6=Write(h5,id2,FxReviewChange.Cancel,null);
             reject(()=>Go(h6,cuts),"all canceled means no current reference");
+            var isolatedCutPath=Path.Combine(directory.FullName,"cut-withdrawal.sqlite");
+            var isolatedCutStore=new WorkStore(isolatedCutPath);_=isolatedCutStore.List();
+            var firstCut=isolatedCutStore.AppendFxReview(owner,code,ledger,new(Guid.NewGuid(),id1,FxReviewCursor.Empty,FxReviewChange.Register,e1,"signed first cutoff"),true,true).Current;
+            var copiedCut=CutRole(e1,reverseOrder?1:0,transferAliases[1]);
+            var oldCopiedCut=SeedLegacy(isolatedCutPath,ledger,new(Guid.NewGuid(),id1,firstCut,FxReviewChange.Correct,copiedCut,"synthetic unsupported old cutoff"));
+            var noCut=isolatedCutStore.AppendFxReview(owner,code,ledger,new(Guid.NewGuid(),id1,oldCopiedCut,FxReviewChange.Cancel,null,"withdraw unsupported cutoff"),true,true).Current;
+            var noActive=isolatedCutStore.RestoreFxReview(owner,code,ledger,true,noCut);
+            check(noActive.Active.Count==0&&noActive.Head==noCut,"historical copied cutoff may be withdrawn without promoting it to replay");
         }
-        finally{foreach(string owned in new[]{file,Path.Combine(directory.FullName,"adjacent.sqlite")})if(File.Exists(owned))File.Delete(owned);directory.Delete();}
+        finally{foreach(string owned in new[]{file,Path.Combine(directory.FullName,"adjacent.sqlite"),Path.Combine(directory.FullName,"cut-withdrawal.sqlite")})if(File.Exists(owned))File.Delete(owned);directory.Delete();}
         }
     }
 }

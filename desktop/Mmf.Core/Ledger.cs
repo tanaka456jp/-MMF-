@@ -153,8 +153,13 @@ public static class LedgerReader
             if(ch=='%')return true;
             tokens.Append(ch);
         }
+        // An unescaped comma following a digit placeholder can scale by
+        // 1,000 (or its powers). A comma between digit placeholders is
+        // ordinary grouping. Inspect numeric sections only; literal commas
+        // have already become separators in the token buffer.
+        // https://support.microsoft.com/en-us/excel/review-guidelines-for-customizing-a-number-format
         return System.Text.RegularExpressions.Regex.IsMatch(tokens.ToString(),
-            @"[0#?] */ *[0-9#?]");
+            @"[0#?] */ *[0-9#?]|[0#?],(?![0#?])");
     }
     // The ordinary legacy reader must not let ClosedXML's generic conversion
     // reinterpret Boolean/date/time cells or percentage/fraction text as quantities.
