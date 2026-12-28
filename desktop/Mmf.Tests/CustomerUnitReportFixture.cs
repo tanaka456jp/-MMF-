@@ -6,6 +6,7 @@ internal static class CustomerUnitReportFixture
 {
     internal static void Run(Action<bool,string> check,Action<Action,string> reject)
     {
+        CheckOwnedStage(check);
         var day=new DateOnly(2026,12,31);
         var reference=new SpecialHistoryRef(Guid.Parse("01234567-89ab-4cde-8fab-0123456789ab"),SpecialHistoryKind.Ordinary);
         var choice=new CustomerUnitChoice(reference,new SecurityKey("Synthetic","USD"),"SYN-A","fixture",day,true);
@@ -43,5 +44,47 @@ internal static class CustomerUnitReportFixture
         reject(()=>Build(row,row with {Choice=choice with {Key=new SecurityKey("Other","EUR")}}),"duplicate original code cannot repeat report");
         check(Build(row,row with {Choice=choice with {Key=new SecurityKey("Other","EUR"),Code=""}}).Pages.Single().Rows.Length==2,
             "distinct key without code retains reference only");
+    }
+    static void CheckOwnedStage(Action<bool,string> check)
+    {
+        var dir=Path.Combine(Path.GetTempPath(),"mmf-stage-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var book=new ReportBook("SYN","2026","fixture",[
+                new ReportPage("Synthetic","SYN","USD","reference",["項目","参考値"],[["数量","3"]])
+            ]);
+            var method=typeof(ReferenceReports).GetMethod("SaveExcelToOwnedStage",BindingFlags.NonPublic|BindingFlags.Static)
+                ??throw new Exception("missing stage ownership boundary");
+            void Save(ReportBook value,string full,string staging)
+            {
+                try{method.Invoke(null,[value,full,staging]);}
+                catch(TargetInvocationException ex) when(ex.InnerException is Exception error){throw error;}
+            }
+            bool Fails(Action action)
+            {
+                try{action();return false;}
+                catch(Exception error) when(error is IOException||error is InvalidDataException){return true;}
+            }
+            var full=Path.Combine(dir,"report.xlsx");
+            var stage=Path.Combine(dir,"stage.xlsx");
+            File.WriteAllText(stage,"SYN peer original");
+            check(Fails(()=>Save(book,full,stage))&&File.ReadAllText(stage)=="SYN peer original"&&!File.Exists(full),
+                "stage collision must preserve exact peer file");
+            File.Delete(stage);
+            File.WriteAllText(full,"SYN established report");
+            check(Fails(()=>Save(book,full,stage))&&File.ReadAllText(full)=="SYN established report"&&!File.Exists(stage),
+                "existing destination must remain unchanged");
+            File.Delete(full);
+            var malformed=book with {Pages=[book.Pages[0] with {Rows=[["missing column"]]}]};
+            check(Fails(()=>Save(malformed,full,stage))&&!File.Exists(stage)&&!File.Exists(full),
+                "failed generation removes only its own staged file");
+            check(Fails(()=>Save(book,full,full))&&!File.Exists(full),"stage and destination cannot alias by name");
+            Save(book,full,stage);
+            using var zip=System.IO.Compression.ZipFile.OpenRead(full);
+            check(zip.GetEntry("xl/workbook.xml")!=null&&!File.Exists(stage),
+                "ordinary XLSX complete and stage consumed");
+        }
+        finally{Directory.Delete(dir,true);}
     }
 }

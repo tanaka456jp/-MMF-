@@ -462,18 +462,32 @@ public static class ReferenceReports
     public static void SaveExcel(ReportBook book,string path)
     {
         if(!string.Equals(Path.GetExtension(path),".xlsx",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException(".xlsxを指定してください。");
-        if(File.Exists(path))throw new IOException("既存ファイルは上書きしません。");
-        var full=Path.GetFullPath(path);var temp=Path.Combine(Path.GetDirectoryName(full)!,Guid.NewGuid().ToString("N")+".xlsx");
+        var full=Path.GetFullPath(path);
+        var temp=Path.Combine(Path.GetDirectoryName(full)!,Guid.NewGuid().ToString("N")+".xlsx");
+        SaveExcelToOwnedStage(book,full,temp);
+    }
+    // The staged file must be created by this operation. A name collision
+    // must neither overwrite a peer file nor delete it in cleanup.
+    internal static void SaveExcelToOwnedStage(ReportBook book,string full,string temp)
+    {
+        full=Path.GetFullPath(full);temp=Path.GetFullPath(temp);
+        var comparison=OperatingSystem.IsWindows()?StringComparison.OrdinalIgnoreCase:StringComparison.Ordinal;
+        if(string.Equals(full,temp,comparison)||
+            !string.Equals(Path.GetDirectoryName(full),Path.GetDirectoryName(temp),comparison))
+            throw new InvalidDataException("帳票の一時ファイルは出力先と同じフォルダの別名にしてください。");
+        if(File.Exists(full))throw new IOException("既存ファイルは上書きしません。");
+        var ownsStage=false;
         try
         {
-            using(var wb=new XLWorkbook())
+            using(var stage=new FileStream(temp,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None))
             {
-                PopulateExcel(book,wb);
-                wb.SaveAs(temp);
+                ownsStage=true;
+                WriteExcel(book,stage);
             }
             File.Move(temp,full,false);
+            ownsStage=false;
         }
-        finally{if(File.Exists(temp))File.Delete(temp);}
+        finally{if(ownsStage&&File.Exists(temp))File.Delete(temp);}
     }
     // Same worksheet population as the file export; no temporary customer file.
     public static void WriteExcel(ReportBook book,Stream destination)
