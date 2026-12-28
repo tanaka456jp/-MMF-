@@ -50,6 +50,32 @@ internal static class ComparisonReportBindingFixture
         check(Book(doubleAccount,twice).Pages.Skip(1).Sum(p=>p.Rows.Length)==2,"comparison report accepts distinct source rows");
         reject(()=>Book(doubleAccount,twice with {Rows=[twice.Rows[0],twice.Rows[1] with {Trade=twice.Rows[1].Trade with {Row=1}}]}),
             "comparison report rejects duplicate source row identity");
+        var bought=Fill(key);
+        var sold=new FxTable([]).Resolve(bought.Trade with {Kind=Kind.Sell,Quantity=33,ForeignAmount=2m,Row=2},specified:100m);
+        var traded=VbaBasis.Run(key,opening,rule,[bought,sold]);
+        var remaining=account with {Quantity=67};
+        var buy=traded.Rows[0];var sale=traded.Rows[1];
+        check(Book(remaining,traded).Pages.Count==2&&sale.SaleCost==50.16m&&sale.Gain==149.84m,
+            "comparison accepts rounded partial sale");
+        foreach(var invalid in new[]{sale with {SaleUnit=null},sale with {SaleCost=null},sale with {Gain=null},
+            sale with {SaleUnit=sale.SaleUnit+0.01m},sale with {SaleCost=sale.SaleCost+1m},sale with {Gain=sale.Gain-1m},
+            sale with {YenAmount=sale.YenAmount+1m}})
+            reject(()=>Book(remaining,traded with {Rows=[buy,invalid]}),"comparison rejects inconsistent sale arithmetic");
+        foreach(var invalid in new[]{buy with {SaleUnit=0m},buy with {SaleCost=0m},buy with {Gain=0m},
+            buy with {YenCost=buy.YenCost-1m},buy with {YenAmount=buy.YenAmount+0.1m},buy with {YenAmount=0m},
+            buy with {BeforeYenRounding=99.5m},buy with {BeforeYenRounding=152m},
+            buy with {Trade=buy.Trade with {Yen=153m}}})
+            reject(()=>Book(remaining,traded with {Rows=[invalid,sale]}),"comparison rejects inconsistent buy arithmetic");
+        // 100 yen / 3 shares rounds UP to 34: the two remaining shares carry 68, not 100-34.
+        var jpyKey=new AccountKey(new SecurityKey("Synthetic shares","JPY"),Account.General);
+        var shares=new BasisRule(BasisProfile.GeneralShares,1,0);
+        var lotOpening=new Opening(3,100,100);
+        var shareTrade=new Trade(jpyKey.Security.Name,"JPY",Account.General,day,Kind.Sell,1,30,30,null,"shares.pdf",1);
+        var shareFx=new FxTable([]).Resolve(shareTrade);
+        var partial=VbaBasis.Run(jpyKey,lotOpening,shares,[shareFx]);
+        var shareAccount=new AccountSummary(jpyKey,lotOpening,2,0,0,0,0);
+        check(partial.YenCost==68m&&partial.Rows[0].Gain==-4m&&Book(shareAccount,partial).Pages.Count==2,
+            "comparison accepts VBA rounded residual instead of subtracting sale basis from prior yen");
         var carriedOpening=new Opening(20,20,2000m);
         var carry=new BasisCarry(key,rule,20,2100m);
         var idleAccount=new AccountSummary(key,carriedOpening,20,20,2000m,0,0);

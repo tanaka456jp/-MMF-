@@ -56,6 +56,8 @@ public sealed partial class WorkStore
 {
     public SavedExternal SaveExternal(ExternalSnapshot snapshot)
     {
+        if(WorkSnapshot.Customer(snapshot.CustomerCode)!=snapshot.CustomerCode)
+            throw new InvalidDataException("保存する顧客識別コードが一致しません。");
         var (payload,captured)=CapturePayload(snapshot,"保存容量上限を超えています。");
         snapshot=captured;
         var result=snapshot.Replay();

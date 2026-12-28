@@ -60,8 +60,18 @@ public record WorkSnapshot(int Version,string CustomerCode,Preview Preview,DateO
     }
     public static string Customer(string value)
     {
+        if(value==null)throw new InvalidDataException("顧客識別コードを1～80文字で入力してください。");
         var code=value.Trim();
         if(code.Length is <1 or >80 || code.Any(char.IsControl))throw new InvalidDataException("顧客識別コードを1～80文字で入力してください。");
+        // UTF-16 strings with unpaired surrogates can be replaced during
+        // JSON/SQLite conversion. Do not silently save a different code.
+        for(int i=0;i<code.Length;i++)
+        {
+            if(!char.IsSurrogate(code[i]))continue;
+            if(!char.IsHighSurrogate(code[i])||i+1>=code.Length||!char.IsLowSurrogate(code[i+1]))
+                throw new InvalidDataException("顧客識別コードの文字形式を確認してください。");
+            i++;
+        }
         return code;
     }
     public Selection Selection()=>Scope.Select(Preview,Start,End,Keys);
@@ -191,6 +201,8 @@ public sealed partial class WorkStore
     }
     public SavedWork Save(WorkSnapshot snapshot)
     {
+        if(WorkSnapshot.Customer(snapshot.CustomerCode)!=snapshot.CustomerCode)
+            throw new InvalidDataException("保存する顧客識別コードが一致しません。");
         var (payload,captured)=CapturePayload(snapshot,"保存データが容量上限を超えています。");
         snapshot=captured;
         _=snapshot.Replay();

@@ -54,8 +54,24 @@ static class WorkStoreCaptureFixture
         try{exercise(Path.Combine(dir,"fixture.sqlite"));}
         finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
     }
+    static readonly string[] InvalidCustomerCodes=["A\uD800","\uDC00A","\uD800\uD800",
+        "\uDC00\uD800","A\uDC00B","\uD800","\uDC00"];
+    static void CustomerSyntax()
+    {
+        foreach(var code in InvalidCustomerCodes)
+        {
+            try{_=WorkSnapshot.Customer(code);throw new Exception("unpaired surrogate accepted");}
+            catch(InvalidDataException){}
+        }
+        foreach(var code in new[]{"合成顧客","A\U0001F600B","\uFFFD","e\u0301","Ａ"})
+            Check(WorkSnapshot.Customer(code)==code,"valid Unicode customer code preserves exact spelling");
+        Check(WorkSnapshot.Customer("  合成  ")=="合成","existing customer trim retained");
+    }
     public static void Ordinary(WorkSnapshot original)
     {
+        CustomerSyntax();
+        foreach(var code in InvalidCustomerCodes)
+            WithStore(path=>Reject(()=>new WorkStore(path).Save(original with {CustomerCode=code}),path,"ordinary malformed customer"));
         WithStore(ListHeaderFixture.Run);
         ReadStorageClasses(original);
         // Old Replay validates the live rows, then captures an empty ledger;
@@ -166,6 +182,8 @@ static class WorkStoreCaptureFixture
     }
     public static void External(ExternalSnapshot original)
     {
+        foreach(var code in InvalidCustomerCodes)
+            WithStore(path=>Reject(()=>new WorkStore(path).SaveExternal(original with {CustomerCode=code}),path,"external malformed customer"));
         var valid=original.Preview.Rows.ToArray();
         var split=new SplitView<NativeTrade>(valid,[]);
         var draft=original with {Preview=original.Preview with {Rows=split}};
@@ -190,6 +208,8 @@ static class WorkStoreCaptureFixture
     }
     public static void Internal(InternalSnapshot original)
     {
+        foreach(var code in InvalidCustomerCodes)
+            WithStore(path=>Reject(()=>new WorkStore(path).SaveInternal(original with {CustomerCode=code}),path,"internal malformed customer"));
         var valid=original.Preview.Rows.ToArray();
         var split=new SplitView<NativeTrade>(valid,[]);
         var draft=original with {Preview=original.Preview with {Rows=split}};

@@ -151,6 +151,9 @@ public static class ReferenceReports
         var rows=result.Rows.ToArray();
         var seen=new HashSet<(string,int)>();
         var quantity=account.Opening.Quantity;
+        var yen=openingYen;
+        const decimal maxBasisNumber=999999999999999m; // VbaBasis numeric domain
+        _=VbaBasis.ClosingUnit(quantity,yen,rule);
         DateOnly? prior=null;
         foreach(var x in rows)
         {
@@ -160,8 +163,44 @@ public static class ReferenceReports
                 !Enum.IsDefined(t.Kind)||t.Quantity<=0||t.Row<=0||string.IsNullOrWhiteSpace(t.Source)||
                 !seen.Add((t.Source,t.Row)))
                 throw new InvalidDataException("商品別比較明細の銘柄・口座・対象期間・原本行が一致しません。");
-            quantity+=t.Kind==Kind.Sell?-t.Quantity:t.Quantity;
-            if(quantity<0||x.Quantity!=quantity)throw new InvalidDataException("商品別比較明細の数量推移が一致しません。");
+            if(t.Quantity>maxBasisNumber||decimal.Truncate(t.Quantity)!=t.Quantity||
+                x.YenAmount<=0||x.YenAmount>maxBasisNumber||decimal.Truncate(x.YenAmount)!=x.YenAmount)
+                throw new InvalidDataException("商品別比較明細の数量または円貨額が範囲外です。");
+            // Compare only evidence already present; no lookup/inference of an unavailable FX rate.
+            var explicitYen=t.Yen??(t.Currency=="JPY"?t.ForeignAmount:(decimal?)null);
+            if(explicitYen.HasValue&&explicitYen.Value!=x.YenAmount)
+                throw new InvalidDataException("商品別比較明細の円貨額と原本記載額が一致しません。");
+            if(x.BeforeYenRounding is decimal raw)
+            {
+                if(explicitYen.HasValue||raw<=0||raw>maxBasisNumber||decimal.Truncate(raw)==raw||
+                    rule.ConversionRounding==YenRounding.RequireInteger)
+                    throw new InvalidDataException("商品別比較明細の換算前金額が計算条件と一致しません。");
+                var rounded=rule.ConversionRounding switch {
+                    YenRounding.Truncate=>decimal.Truncate(raw),
+                    YenRounding.NearestAwayFromZero=>decimal.Round(raw,0,MidpointRounding.AwayFromZero),
+                    YenRounding.Ceiling=>decimal.Ceiling(raw),
+                    _=>throw new InvalidDataException("商品別比較明細の換算端数処理が不正です。")};
+                if(rounded!=x.YenAmount)throw new InvalidDataException("商品別比較明細の換算前後の金額が一致しません。");
+            }
+            // Check arithmetic, not source provenance. Replay in the supplied (including Nomura) order.
+            if(t.Kind==Kind.Sell)
+            {
+                if(t.Quantity>quantity||yen<=0)throw new InvalidDataException("商品別比較明細の売却前残高が不足しています。");
+                var unit=VbaBasis.ClosingUnit(quantity,yen,rule)!.Value;
+                var basis=unit*t.Quantity/rule.Quote;
+                quantity-=t.Quantity;
+                yen=unit*quantity/rule.Quote; // VBA reprices the remaining balance at the rounded sale unit.
+                if(basis>maxBasisNumber||x.SaleUnit!=unit||x.SaleCost!=basis||x.Gain!=x.YenAmount-basis)
+                    throw new InvalidDataException("商品別比較明細の売却単価・取得費・損益が一致しません。");
+            }
+            else
+            {
+                if(x.SaleUnit.HasValue||x.SaleCost.HasValue||x.Gain.HasValue)
+                    throw new InvalidDataException("商品別比較明細の買付・再投資に売却情報が含まれています。");
+                quantity+=t.Quantity;yen+=x.YenAmount;
+            }
+            if(quantity>maxBasisNumber||yen>maxBasisNumber||x.Quantity!=quantity||x.YenCost!=yen)
+                throw new InvalidDataException("商品別比較明細の数量または円貨簿価の推移が一致しません。");
             prior=t.Date;
         }
         if(quantity!=account.Quantity||quantity!=result.Quantity||

@@ -1,0 +1,75 @@
+from fractions import Fraction as F
+from itertools import product
+from math import ceil
+from dataclasses import dataclass,replace
+from collections import Counter
+import json
+@dataclass(frozen=True)
+class Row:
+    op:str
+    n:int
+    amount:F
+    q:F
+    y:F
+    unit:object=None
+    basis:object=None
+    gain:object=None
+    explicit:object=None
+    raw:object=None
+
+def rules():
+    yield from [('general-share',1,1),('nomura-share',1,1),('fund',10000,1),('sbi',1,10000)]
+    for profile,(quote,scale) in product(('general-mmf','nomura-mmf'),product((1,100,10000),(1,10,100,1000,10000))):
+        yield profile,quote,scale
+def unit(q,y,quote,scale): return F(ceil(y*quote*scale/q),scale) if q else None
+def make(q,y,quote,scale,seq):
+    rows=[]
+    for op,n,a in seq:
+        n,a=F(n),F(a); u=b=g=None
+        if op=='S':
+            u=unit(q,y,quote,scale); b=u*n/quote; g=a-b; q-=n;y=q*u/quote
+        else: q+=n;y+=a
+        rows.append(Row(op,n,a,q,y,u,b,g))
+    return rows
+def admitted(q,y,quote,scale,rows,closing,new):
+    for r in rows:
+        lastq=q
+        q+=r.n if r.op!='S' else -r.n
+        if q<0 or r.q!=q: return False
+        if not new:continue
+        if not(0<r.amount<=10**15-1 and r.amount==int(r.amount) and 0<r.n<=10**15-1 and r.n==int(r.n)):return False
+        if r.explicit is not None and r.explicit!=r.amount:return False
+        if r.raw is not None and (r.explicit is not None or not 0<r.raw<10**15 or int(r.raw)==r.raw or int(r.raw+F(1,2))!=r.amount):return False
+        if r.op!='S':
+            if (r.unit,r.basis,r.gain)!=(None,)*3:return False
+            y+=r.amount
+        else:
+            if not y or not lastq:return False
+            u=unit(lastq,y,quote,scale);b=u*r.n/quote;y=q*u/quote
+            if (r.unit,r.basis,r.gain)!=(u,b,r.amount-b):return False
+        if y!=r.y:return False
+    terminal=(q,rows[-1].y if rows else y)
+    return terminal==closing
+cnt=Counter()
+for (profile,quote,scale), (q,y) in product(rules(),[(3,100),(77,3301),(808,220012)]):
+    for seq in [[('B',2,3),('S',2,9)],[('R',4,37),('S',q+4,21)],[('S',2,1),('B',3,100)],[('S',q,130),('R',1,8)]]:
+        rows=make(F(q),F(y),quote,scale,seq)
+        closing=(rows[-1].q,rows[-1].y)
+        for i,r in enumerate(rows):
+            oks=[r,replace(r,explicit=r.amount),replace(r,raw=r.amount-F(1,2))]
+            muts=[replace(r,amount=r.amount+1),replace(r,amount=F(1,10)),replace(r,amount=0),
+                  replace(r,raw=r.amount+1),replace(r,raw=r.amount+F(8,10)),replace(r,explicit=r.amount+3)]
+            if i!=len(rows)-1:muts.append(replace(r,y=r.y+F(1,100)))
+            if r.op=='S':
+                for k in ['unit','basis','gain']:
+                    muts.extend([replace(r,**{k:None}),replace(r,**{k:getattr(r,k)-1})])
+            else:
+                muts.extend(replace(r,**{k:0}) for k in ['unit','basis','gain'])
+            for label,cases in [('control',oks),('invalid',muts)]:
+                for trial in cases:
+                    test=rows.copy();test[i]=trial
+                    old=admitted(F(q),F(y),quote,scale,test,closing,False)
+                    new=admitted(F(q),F(y),quote,scale,test,closing,True)
+                    assert old and new==(label=='control'),(profile,trial,label,old,new)
+                    cnt[label]+=1
+print(json.dumps(dict(cnt,profiles_rule_combinations=sum(1 for _ in rules()),stage='exact-rational Python model; C# NOT_RUN'),sort_keys=True))
