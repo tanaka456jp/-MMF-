@@ -92,6 +92,15 @@ internal static class LegacyLedgerCellFixture
                 })),"legacy rejects fractional numeric date at "+column);
                 check(Held(Read((_,s,b)=>(balance?b:s).Cell(6,column).Value=day.ToString("yyyy-MM-dd")+"T12:00:00")),"legacy rejects date-time text at "+column);
             }
+            foreach(var (balance,column) in new[]{(false,1),(false,3),(false,6),(false,8),(true,1),(true,4),(true,5)})
+                foreach(var (formula,fmt) in new[]{("1=1","0%"),("1=0","# ?/?")})
+                    check(Held(Read((_,s,b)=>{
+                        (balance?b:s).Cell(6,column).AddConditionalFormat().WhenIsTrue(formula).NumberFormat.Format=fmt;
+                    })),"legacy differential format HOLD "+balance+" "+column+" "+fmt);
+            check(Exact(Read((_,s,b)=>{
+                s.Cell("G6").AddConditionalFormat().WhenIsTrue("1=1").Fill.BackgroundColor=XLColor.Yellow;
+                b.Cell("A2").AddConditionalFormat().WhenIsTrue("1=1").NumberFormat.Format="0%";
+            })),"legacy harmless conditional highlight and unrelated percent do not block evidence");
             check(Held(Read((w,_,_)=>w.Use1904DateSystem=true)),"legacy 1904 epoch HOLD");
             var blank=Read((_,s,b)=>{s.Cell(6,7).Clear(XLClearOptions.Contents);s.Cell(6,8).Clear(XLClearOptions.Contents);b.Cell(6,5).Clear(XLClearOptions.Contents);});
             check(blank.Issues.Count==0&&blank.Trades.Count==1&&blank.Trades[0].Yen==null&&blank.Trades[0].Receipt==null&&

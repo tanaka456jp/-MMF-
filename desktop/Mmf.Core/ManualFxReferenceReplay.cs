@@ -20,6 +20,17 @@ public static class ManualFxReferenceReplay
         if(!ManualTransferDraftBook.TryForeignIdentityKey(s,out var key))throw new InvalidDataException("資料の識別情報が不足、または不可視文字を含んでいます。");
         return key;
     }
+    // Same native source identifiers at persistence admission and independent replay.
+    // Do not invent extra punctuation aliases or conflate distinct documents by prefix.
+    internal static (string Page,string FullPage,string RelativeRow,string FullRow,string CompactRow)
+        NativeEvidenceLocators(NativeTrade row,string? projectedSource=null)
+    {
+        string page=$"{row.Source} / p.{row.Page}";
+        string full=projectedSource??(NativeLedger.Integrated+" / "+page);
+        return (page,full,FormattableString.Invariant($"{page} / row {row.Row}"),
+            FormattableString.Invariant($"{full} / row {row.Row}"),
+            FormattableString.Invariant($"{row.Source} / {row.Page} / {row.Row}"));
+    }
     static bool Amount(decimal n)=>n>=0&&n<=1000000000000m&&n==decimal.Round(n,12);
     static bool Valid(Opening o)=>o!=null&&Amount(o.Quantity)&&Amount(o.ForeignCost)&&Amount(o.YenCost)&&
         (o.Quantity==0?o.ForeignCost==0&&o.YenCost==0:o.ForeignCost>0&&o.YenCost>0);
@@ -123,11 +134,9 @@ public static class ManualFxReferenceReplay
         foreach(var t in trades)
         {
             var r=rawByNumber[t.Row];
-            string relative=FormattableString.Invariant($"{r.Source} / p.{r.Page} / row {r.Row}");
-            string full=FormattableString.Invariant($"{t.Source} / row {t.Row}");
-            string compact=FormattableString.Invariant($"{r.Source} / {r.Page} / {r.Row}");
-            Need(!proof.Contains(Key(r.Source))&&!proof.Contains(Key(r.Page))&&!proof.Contains(Key($"{r.Source} / p.{r.Page}"))&&!proof.Contains(Key(t.Source))&&
-                proof.Add(Key(relative))&&proof.Add(Key(full))&&proof.Add(Key(compact)),"通常取引と別の処理で同じ原本行が使われています。");
+            var loc=NativeEvidenceLocators(r,t.Source);
+            Need(!proof.Contains(Key(r.Source))&&!proof.Contains(Key(r.Page))&&!proof.Contains(Key(loc.Page))&&!proof.Contains(Key(loc.FullPage))&&
+                proof.Add(Key(loc.RelativeRow))&&proof.Add(Key(loc.FullRow))&&proof.Add(Key(loc.CompactRow)),"通常取引と別の処理で同じ原本行が使われています。");
         }
         var timeline=trades.OrderBy(t=>t.Date).ThenBy(t=>t.Row).ToArray();
         for(int j=1;j<timeline.Length;j++)Need(timeline[j].Date>timeline[j-1].Receipt!.Value,

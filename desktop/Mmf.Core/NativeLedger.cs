@@ -66,15 +66,16 @@ public static class NativeLedger
             selectedIndexHeaders(ws.Cell(head.Row,head.Map[columns[4]]).GetString().Trim(),
                                  ws.Cell(head.Row,head.Map[columns[5]]).GetString().Trim());
         var rows=new List<Row>();
+        var conditional=new LedgerReader.ConditionalNumberStyles(ws);
         for(int r=head.Row+1;r<=last;r++)
         {
             if(Enumerable.Range(1,width).All(c=>ws.Cell(r,c).IsEmpty()))continue;
             Need(!head.Map.Values.Any(c=>ws.Cell(r,c).HasFormula),name+" "+r+"行に数式があります。");
-            rows.Add(new Row(ws,r,head.Map));
+            rows.Add(new Row(ws,r,head.Map,conditional));
         }
         return rows;
     }
-    sealed record Row(IXLWorksheet Sheet,int Number,Dictionary<string,int> Map)
+    sealed record Row(IXLWorksheet Sheet,int Number,Dictionary<string,int> Map,LedgerReader.ConditionalNumberStyles Conditional)
     {
         IXLCell Cell(string label)=>Sheet.Cell(Number,Map[label]);
         public string Text(string label)=>Cell(label).GetString().Trim();
@@ -83,14 +84,14 @@ public static class NativeLedger
         {
             // Native and legacy source cells must not impart different meanings
             // to the same raw number, display format or exact numeric text.
-            try{return LedgerReader.LegacyNumber(Cell(label));}
+            try{return LedgerReader.LegacyNumber(Cell(label),Conditional);}
             catch(InvalidDataException){throw new InvalidDataException(Sheet.Name+" "+Number+"行： "+label+" の数値が不正です。");}
         }
         public DateOnly? Day(string label)
         {
             var cell=Cell(label);if(cell.IsEmpty())return null;
             if(cell.DataType is XLDataType.Number or XLDataType.DateTime)
-                Need(!LedgerReader.LegacyAmbiguousNumericStyle(cell),Sheet.Name+" "+Number+"行：日付が不正です。");
+                Need(!LedgerReader.LegacyAmbiguousNumericStyle(cell,Conditional),Sheet.Name+" "+Number+"行：日付が不正です。");
             if(cell.DataType==XLDataType.DateTime && cell.TryGetValue<DateTime>(out var dt))
             {
                 // All of these source columns are date-only. Excel's date

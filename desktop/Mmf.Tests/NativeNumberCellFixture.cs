@@ -90,6 +90,25 @@ static class NativeNumberCellFixture
             Probe("serial date / "+code,NativeLedger.Integrated,5,5,c=>{c.Value=serial;c.Style.NumberFormat.Format=code;},invalidDate);
             Probe("typed date / "+code,NativeLedger.Integrated,5,5,c=>{c.Value=day;c.Style.NumberFormat.Format=code;},invalidDate);
         }
+        // Standard DXF and sqref only. Even a currently false expression might turn true:
+        // rejecting only the covered numeric/date field is preferable to evaluating workbook formulas.
+        foreach(var formula in new[]{"1=1","1=0"})
+            Probe("conditional percent / "+formula,NativeLedger.Integrated,5,10,c=>{
+                c.Value=.25d;c.AddConditionalFormat().WhenIsTrue(formula).NumberFormat.Format="0%";},invalidAmount);
+        Probe("conditional fraction / date",NativeLedger.Integrated,5,5,c=>{
+            c.Value=day;c.AddConditionalFormat().WhenIsTrue("1=1").NumberFormat.Format="# ?/?";},invalidDate);
+        Probe("conditional fraction second range",NativeLedger.Integrated,5,10,c=>{
+            c.Value=1.5d;var rule=c.Worksheet.Range("A1").AddConditionalFormat();
+            rule.Ranges.Add(c.AsRange());rule.WhenIsTrue("1=1").NumberFormat.Format="# ?/?";},invalidAmount);
+        Probe("neighbor-only conditional percent",NativeLedger.Integrated,5,10,c=>{
+            c.Value=2d;c.Worksheet.Cell("A1").AddConditionalFormat().WhenIsTrue("1=1").NumberFormat.Format="0%";},
+            p=>Complete(p)&&p.Native!.Rows[0].ForeignAmount==2m);
+        Probe("conditional harmless fill",NativeLedger.Integrated,5,10,c=>{
+            c.Value=2d;c.AddConditionalFormat().WhenIsTrue("1=1").Fill.BackgroundColor=XLColor.Yellow;},
+            p=>Complete(p)&&p.Native!.Rows[0].ForeignAmount==2m);
+        Probe("conditional literal percent",NativeLedger.Integrated,5,10,c=>{
+            c.Value=2d;c.AddConditionalFormat().WhenIsTrue("1=1").NumberFormat.Format="0.00 \\%";},
+            p=>Complete(p)&&p.Native!.Rows[0].ForeignAmount==2m);
         Probe("Boolean date",NativeLedger.Integrated,5,5,c=>c.Value=true,invalidDate);
         Probe("time-only date",NativeLedger.Integrated,5,5,c=>c.Value=TimeSpan.FromHours(12),invalidDate);
         foreach(string dateText in new[]{"2025-01-06","2025/01/06","2025/1/6"})

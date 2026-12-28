@@ -152,6 +152,21 @@ public sealed partial class WorkStore
             "同一通貨の有効な移管の変更に限ります。");
         live[r.TransferId]=e!;
     }
+    // A new independent purchase receipt cannot be a recognized locator of an ordinary row.
+    // Check incoming revisions only. Validating old history here would make an already
+    // persisted, replay-ineligible revision impossible to correct or cancel.
+    static void FxCheckNewPurchaseLocator(ManualTransferEvidence? evidence,NativePreview original,string code)
+    {
+        if(evidence?.Basis?.ForeignProof?.PriorSpecificPurchase is not {} buy)return;
+        FxNeed(ManualTransferDraftBook.TryForeignIdentityKey(buy.Source,out var receipt),"介在買付の独立資料が必要です。");
+        foreach(var row in original.Rows.Where(r=>r.Code==code))
+        {
+            var loc=ManualFxReferenceReplay.NativeEvidenceLocators(row);
+            foreach(var locator in new[]{row.Source,row.Page,loc.Page,loc.FullPage,loc.RelativeRow,loc.FullRow,loc.CompactRow})
+                FxNeed(!ManualTransferDraftBook.TryForeignIdentityKey(locator,out var key)||key!=receipt,
+                    "介在買付の独立資料に原本台帳の出典・頁・行を転用できません。履歴は更新していません。");
+        }
+    }
     static void FxValidateActive(Dictionary<Guid,ManualTransferEvidence> live,NativePreview ledger,string code)
     {
         var book=new ManualTransferDraftBook(ledger,code);
@@ -350,6 +365,7 @@ public sealed partial class WorkStore
         using var duplicate=FxCmd(db,tx,"SELECT count(*) FROM fx_review_log_v1 WHERE operation=$o",("$o",op));
         FxNeed(Convert.ToInt32(duplicate.ExecuteScalar())==0,"同じ操作IDが別の台帳ですでに使用されています。");
         FxNeed(request.Previous==s.Head&&s.Head.Revision<FxLimit,"最新の履歴を再読込してください。");
+        FxCheckNewPurchaseLocator(request.Evidence,copy,code);
         FxChange(s.Live,s.Used,s.Windows,s.Rows.FirstOrDefault()?.Request.Evidence?.Basis,request,owner,code);FxValidateActive(s.Live,copy,code);
         var next=new FxReviewCursor(s.Head.Revision+1,digest);
         using var row=FxCmd(db,tx,"INSERT INTO fx_review_log_v1(customer,code,revision,operation,body,digest) VALUES($u,$c,$r,$o,$b,$d)",("$u",owner),("$c",code),("$r",next.Revision),("$o",op),("$b",bytes),("$d",digest));

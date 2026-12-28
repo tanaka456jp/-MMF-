@@ -1,3 +1,5 @@
+using Microsoft.Data.Sqlite;
+using System.Text.Json;
 using Mmf.Core;
 internal static class ManualFxReferenceReplayTests
 {
@@ -88,15 +90,62 @@ internal static class ManualFxReferenceReplayTests
             check(k1.Revision==1&&store2.RestoreFxReview(owner,code,adjacentLedger,true,k1).Active.Count==1,"rejected orphan cannot mutate the account journal");
             reject(()=>ManualFxReferenceReplay.ReplayCurrent(store2,adjacentLedger,scope,k1,adjacentCuts,true),
                 "partial journal cannot explain the later transfer cutoff");
+            string[] aliases=["SYN-BUY / p.1 / row 9",NativeLedger.Integrated+" / SYN-BUY / p.1 / row 9",
+                "ＳＹＮ－ＢＵＹ　／　ｐ．１　／　ｒｏｗ　９","SYN-BUY / p.1","SYN-BUY","1",
+                NativeLedger.Integrated+" / SYN-BUY / p.1","SYN-BUY / 1 / 9"];
+            foreach(var alias in aliases)
+            {
+                reject(()=>Put(k1,id2,FxReviewChange.Register,Join(purchase with {Source=alias})),
+                    "copied purchase locator rejected by register itself, without calling replay");
+                check(store2.RestoreFxReview(owner,code,adjacentLedger,true,k1).Active.Count==1,
+                    "failed register preserves the prior pinned revision and active set");
+            }
             var k2=Put(k1,id2,FxReviewChange.Register,b);
             var actual=ManualFxReferenceReplay.ReplayCurrent(store2,adjacentLedger,scope,k2,adjacentCuts,true);
             check(actual.General==x.General&&actual.Specific==x.Specific&&actual.OriginalTrades==1&&actual.ConfirmedTransfers==2,
                 "adjacent transfers plus separately proven specific repurchase: chronological write after any rejected orphan, no doubled payment");
-            var reused=Join(purchase with {Source="SYN-BUY / p.1 / row 9"});
-            reject(()=>{
-                var k3=Put(k2,id2,FxReviewChange.Correct,reused);
-                _=ManualFxReferenceReplay.ReplayCurrent(store2,adjacentLedger,scope,k3,adjacentCuts,true);
-            },"independent purchase confirmation must not be a copy of the matched ledger row");
+            foreach(var alias in aliases)
+            {
+                reject(()=>Put(k2,id2,FxReviewChange.Correct,Join(purchase with {Source=alias})),
+                    "copied purchase locator rejected by correct itself, without calling replay");
+                var saved=store2.RestoreFxReview(owner,code,adjacentLedger,true,k2);
+                check(saved.Active.Count==2&&saved.Active[id2]==b,"failed correction keeps the independent receipt and head");
+            }
+            // Model a historical committed revision in this isolated synthetic DB. The old
+            // format must remain readable for explicit repair, never promoted to calculation.
+            var legacy=new FxReviewRequest(Guid.NewGuid(),id2,k2,FxReviewChange.Correct,
+                Join(purchase with {Source=aliases[0]}),"synthetic historical receipt");
+            var k3=WorkStore.PreviewFxReviewCursor(owner,code,adjacentLedger,legacy,true);
+            using(var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=Path.Combine(directory.FullName,"adjacent.sqlite"),Mode=SqliteOpenMode.ReadWrite,Pooling=false}.ToString()))
+            {
+                db.Open();using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;
+                c.Parameters.AddWithValue("$u",owner);c.Parameters.AddWithValue("$c",code);
+                c.CommandText="SELECT ledger FROM fx_review_head_v1 WHERE customer=$u AND code=$c";
+                var ledgerKey=(string)c.ExecuteScalar()!;
+                var body=JsonSerializer.SerializeToUtf8Bytes(new{Version=1,Owner=owner,Code=code,Ledger=ledgerKey,Request=legacy});
+                c.Parameters.AddWithValue("$r",k3.Revision);c.Parameters.AddWithValue("$d",k3.Digest);
+                c.Parameters.AddWithValue("$o",legacy.OperationId.ToString("D"));c.Parameters.AddWithValue("$b",body);
+                c.CommandText="INSERT INTO fx_review_log_v1(customer,code,revision,operation,body,digest) VALUES($u,$c,$r,$o,$b,$d)";
+                check(c.ExecuteNonQuery()==1,"one synthetic legacy revision seeded");
+                c.CommandText="UPDATE fx_review_head_v1 SET revision=$r,digest=$d WHERE customer=$u AND code=$c AND revision=$pr AND digest=$pd";
+                c.Parameters.AddWithValue("$pr",k2.Revision);c.Parameters.AddWithValue("$pd",k2.Digest);
+                check(c.ExecuteNonQuery()==1,"only the expected historical head advanced");tx.Commit();
+            }
+            var retry=store2.AppendFxReview(owner,code,adjacentLedger,legacy,true,true);
+            check(retry.AlreadyRecorded&&retry.Operation==k3&&retry.Current==k3,"retry of an existing revision is not a new purchase approval");
+            reject(()=>ManualFxReferenceReplay.ReplayCurrent(store2,adjacentLedger,scope,k3,adjacentCuts,true),
+                "legacy copied locator remains ineligible for calculation");
+            if(reverseOrder)
+            {
+                var cancelled=store2.AppendFxReview(owner,code,adjacentLedger,new(Guid.NewGuid(),id2,k3,FxReviewChange.Cancel,null,"withdraw unsupported purchase"),true,true).Current;
+                check(store2.RestoreFxReview(owner,code,adjacentLedger,true,cancelled).Active.Count==1,"legacy correction can be explicitly canceled");
+            }
+            else
+            {
+                var repaired=Put(k3,id2,FxReviewChange.Correct,Join(purchase with {Source="SYN-BUY independent signed receipt / item 9"}));
+                var recovered=ManualFxReferenceReplay.ReplayCurrent(store2,adjacentLedger,scope,repaired,adjacentCuts,true);
+                check(recovered.General==actual.General&&recovered.Specific==actual.Specific,"explicit repair restores both independently bound account balances");
+            }
             var h5=Write(h4,id1,FxReviewChange.Cancel,null);
             reject(()=>Go(h5,cuts),"canceled transfer still required by account movement blocks output");
             reject(()=>Go(h4,cuts),"stale returned journal head never restores canceled result");
