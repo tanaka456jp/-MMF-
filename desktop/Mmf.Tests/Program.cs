@@ -25,6 +25,7 @@ Check(ReferenceReports.N(1234567.123456789m)=="1,234,567.123456789","report grou
 Check(ReferenceReports.N(-12345.67m)=="-12,345.67","report grouping retains negative sign");
 Check(ReferenceReports.N(0m)=="0"&&ReferenceReports.N(null)=="—"&&ReferenceReports.N(0.0000000000000000000000000001m)=="0.0000000000000000000000000001","report grouping retains zero null and tiny values");
 Check(ReferenceReports.N(decimal.MaxValue)=="79,228,162,514,264,337,593,543,950,335","report grouping retains full decimal range");
+FxReviewScopeAliasFixture.Run(Check,Reject);
 var trades=Demo.Trades();
 var general=Calculator.Calculate(new(0,0,0),trades.Take(3));
 Check(general[0].YenCost==15000 && general[1].YenCost==16510,"buy reinvest");
@@ -168,6 +169,7 @@ try
     var requestReference= RequestReference.Read(packPath);
     Check(requestReference.SourcePaths.SetEquals(["sources/0001.xlsx"]),"local request source verified");
     RequestReferenceChecks.Run(Check);
+    ExchangeReceiptFixture.Run(Check);
     Check(LedgerReader.Read(exchangePath,requestReference).Issues.Count>0,"wrong request id rejected");
     using(var book=LedgerExchange.Template(requestReference.Id))
     {

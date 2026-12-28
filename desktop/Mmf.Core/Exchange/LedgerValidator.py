@@ -249,6 +249,9 @@ def preview_shape_report(data):
         and row["currency"] in ("USD", "AUD")
         and row["account_type"] in ("GENERAL", "SPECIFIC")
         and row["transaction_type"] in ("BUY", "SELL", "REINVEST")
+        # validate_data already checks exact ISO syntax. A reversed supplied
+        # date is retained as source data, but is not a calculation candidate.
+        and (not row["settlement_date"] or row["settlement_date"] >= row["trade_date"])
         and positive(row["quantity"])
         and positive(row["foreign_amount"])
         and (not row["yen_amount"] or positive(row["yen_amount"]))

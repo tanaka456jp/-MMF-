@@ -1,0 +1,111 @@
+"""Read the requested synthetic validator snapshots in an isolated process.
+Never read a real request, source folder, customer workbook or credentials.
+Pass old/new source and schema paths; model uses literal synthetic bytes only.
+"""
+import ast
+from datetime import date,timedelta
+from io import BytesIO
+from itertools import product
+import json
+from pathlib import Path
+import sys
+
+from openpyxl import Workbook
+
+def validator(src,schema):
+    # Execute unchanged function bodies and constants, omitting only import-time
+    # package file reads. Explicitly inject a synthetic request and schema.
+    keep=[]
+    for node in ast.parse(src).body:
+        if isinstance(node,(ast.Import,ast.ImportFrom,ast.FunctionDef)):
+            keep.append(node)
+        elif isinstance(node,ast.Assign):
+            names=[target.id for target in node.targets if isinstance(target,ast.Name)]
+            if names and names[0].isupper() and names[0] not in {"ROOT","SCHEMA","SHEETS"}:
+                keep.append(node)
+    env={"SCHEMA":schema,"SHEETS":schema["sheets"],
+         "REQUEST":{"request_id":"12345678-1234-1234-1234-123456789abc"},
+         "SOURCES":{"sources/0001.pdf"}}
+    exec(compile(ast.Module(body=keep,type_ignores=[]),"<synthetic validator>","exec"),env)
+    return env
+
+def fixtures(schema,day,receipt,kind,account,currency):
+    def row(sheet,values):
+        return dict(zip(schema["sheets"][sheet],values,strict=True))
+    a=row("_MMF_TRANSACTIONS",["t1","s1","Synthetic MMF A","MMF",account,
+        day,receipt,kind,currency,"10","100","","0","0","sources/0001.pdf","1","1",""])
+    b=row("_MMF_TRANSACTIONS",["t2","s2","Synthetic MMF B","MMF","GENERAL",
+        day,day,"BUY","AUD","20","200","","0","0","sources/0001.pdf","1","2",""])
+    at=(date.fromisoformat(day)+timedelta(days=9)).isoformat()
+    c=row("_MMF_BALANCES",["s1",at,"ALL","0" if kind=="SELL" else "10",
+        "10" if kind=="SELL" else "0","0" if kind=="SELL" else "10","10" if kind=="SELL" else "0",
+        "sources/0001.pdf","1","3"])
+    d=row("_MMF_BALANCES",["s2",at,"ALL","20","0","20","0","sources/0001.pdf","1","4"])
+    return dict(request_id="12345678-1234-1234-1234-123456789abc",
+                transactions=[a,b],balances=[c,d],issues=[])
+
+def book(schema,data):
+    # Construct actual minimal SpreadsheetML ZIP entirely in RAM, avoiding
+    # hidden openpyxl temporary files in a read-only execution environment.
+    from zipfile import ZipFile
+    from xml.sax.saxutils import escape
+    from openpyxl.utils import get_column_letter
+    types="http://schemas.openxmlformats.org/package/2006/content-types"
+    pkg="http://schemas.openxmlformats.org/package/2006/relationships"
+    rel="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    main="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    ctype="application/vnd.openxmlformats-officedocument.spreadsheetml."
+    output=BytesIO()
+    sheetnames=list(schema["sheets"])
+    with ZipFile(output,"w") as z:
+        z.writestr("[Content_Types].xml",f'<Types xmlns="{types}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="{ctype}sheet.main+xml"/>'+''.join(f'<Override PartName="/xl/worksheets/sheet{i}.xml" ContentType="{ctype}worksheet+xml"/>' for i in range(1,len(sheetnames)+1))+"</Types>")
+        z.writestr("_rels/.rels",f'<Relationships xmlns="{pkg}"><Relationship Id="rId1" Type="{rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>')
+        z.writestr("xl/workbook.xml",f'<workbook xmlns="{main}" xmlns:r="{rel}"><sheets>'+''.join(f'<sheet name="{escape(n)}" sheetId="{i}" r:id="rId{i}"/>' for i,n in enumerate(sheetnames,1))+"</sheets></workbook>")
+        z.writestr("xl/_rels/workbook.xml.rels",f'<Relationships xmlns="{pkg}">'+''.join(f'<Relationship Id="rId{i}" Type="{rel}/worksheet" Target="worksheets/sheet{i}.xml"/>' for i in range(1,len(sheetnames)+1))+"</Relationships>")
+        for i,(sheet,heads) in enumerate(schema["sheets"].items(),1):
+            if sheet=="_MMF_SCHEMA":
+                rows=[["schema_id",schema["schema_id"]],["schema_version",schema["version"]],["request_id",data["request_id"]]]
+            else:
+                rows=[[row[h] for h in heads] for row in data[{"_MMF_TRANSACTIONS":"transactions","_MMF_BALANCES":"balances","_MMF_ISSUES":"issues"}[sheet]]]
+            rows=[heads]+rows
+            body=[]
+            for j,row in enumerate(rows,1):
+                cells=''.join(f'<c r="{get_column_letter(k)}{j}" t="inlineStr"><is><t>{escape(v)}</t></is></c>' for k,v in enumerate(row,1) if v)
+                body.append(f'<row r="{j}">{cells}</row>')
+            z.writestr(f"xl/worksheets/sheet{i}.xml",f'<worksheet xmlns="{main}"><dimension ref="A1:{get_column_letter(len(heads))}{len(rows)}"/><sheetData>'+''.join(body)+"</sheetData></worksheet>")
+    return output.getvalue()
+
+def run(old,new,schema):
+    prev=validator(old,schema);after=validator(new,schema)
+    cases=controls=prior_false=new_false=xlsx=0
+    for d,off,kind,account,ccy in product(
+        [date(2024,2,29),date(2025,1,1),date(2025,12,31),date(2026,6,15),date(2099,12,31)],
+        list(range(-7,8))+[None],["BUY","SELL","REINVEST"],["GENERAL","SPECIFIC"],["USD","AUD"]):
+        raw=fixtures(schema,d.isoformat(),"" if off is None else (d+timedelta(days=off)).isoformat(),kind,account,ccy)
+        # Independent chronological oracle compares parsed ordinal dates. Blank
+        # means unknown; no replacement, no date inference and no tax assertion.
+        requested=raw["transactions"][0]["settlement_date"]
+        bad=bool(requested) and date.fromisoformat(requested).toordinal()<d.toordinal()
+        expected=1 if bad else 2
+        for v in (prev,after):v["validate_data"](raw)
+        a=prev["preview_shape_report"](raw);b=after["preview_shape_report"](raw)
+        cases+=1;prior_false+=a["eligible_trade_rows"]!=expected
+        new_false+=b["eligible_trade_rows"]!=expected
+        controls+=not bad
+        assert a["eligible_trade_rows"]==2 and b["eligible_trade_rows"]==expected and b["review_trade_rows"]==int(bad)
+        assert b["format"]=="PASS" and b["balance_reconciliation"]=="NOT_RUN" and b["csharp"]=="NOT_RUN" and b["tax"]=="NOT_VERIFIED"
+        # Real XLSX bytes, both fixed prior/new validators, no native CLR.
+        if off in (-1,0,1,None) and account=="GENERAL":
+            payload=book(schema,raw)
+            for v,expected_count in ((prev,2),(after,expected)):
+                restored=v["read_workbook"](BytesIO(payload))
+                assert restored==raw and v["preview_shape_report"](restored)["eligible_trade_rows"]==expected_count
+            xlsx+=1
+    print(json.dumps(dict(cases=cases,control=controls,old_false_admission=prior_false,
+        new_false_admission=new_false,xlsx_roundtrips=xlsx,validator_read_count=xlsx*2,
+        CLR="NOT_RUN",Windows="NOT_RUN",source="synthetic_only"),sort_keys=True))
+    assert new_false==0 and prior_false>0
+
+if __name__=="__main__":
+    old,new,schema=(Path(p).read_text(encoding="utf-8") for p in sys.argv[1:])
+    run(old,new,json.loads(schema))

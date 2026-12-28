@@ -171,6 +171,11 @@ public static class LedgerExchange
             var day=Day(row["trade_date"]); DateOnly? receipt=row["settlement_date"]==""?null:Day(row["settlement_date"]);
             var qty=Number(row["quantity"]); var amount=Number(row["foreign_amount"]); var yen=Number(row["yen_amount"]);
             var ff=Number(row["fee_foreign"]); var fy=Number(row["fee_yen"]);
+            // A supplied settlement date may not precede its contract date.
+            // Keep unknown (blank) settlement dates unknown; never replace
+            // contradictory date evidence with the trade date or infer an amount.
+            if(receipt.HasValue && receipt.Value<day)
+            { issues.Add($"共通取引 {line}行：受渡日が約定日より前です。原本の日付を確認してください。"); continue; }
             if(type!="MMF" || key.Currency is not ("USD" or "AUD") || account is not ("GENERAL" or "SPECIFIC") ||
                kind is not ("BUY" or "SELL" or "REINVEST") || qty is null or <=0 || amount is null or <=0 || yen is <=0 || ff!=0 || fy!=0)
             { issues.Add($"共通取引 {line}行：未対応商品・特殊取引・口座・数量・手数料等を確認してください。"); continue; }

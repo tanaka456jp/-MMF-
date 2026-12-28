@@ -193,9 +193,15 @@ public sealed partial class WorkStore
         // SQLite's non-STRICT v1 tables can contain REAL 2.1 in an INTEGER column.
         // Read the DB storage classes before any GetInt32/provider conversion. Include
         // BLOB aliases of the exact caller keys, without listing other owners or codes.
-        const string scope="customer IN ($u,CAST($u AS BLOB)) AND code IN ($c,CAST($c AS BLOB))";
+        // CAST(... AS BLOB) reflects the DB encoding; a malformed byte key may
+        // have been imported in another encoding. It must not hide a scope from
+        // inspection, create-only registration or idempotent replay. Bind both
+        // original strings and their three exact, BOM-free byte representations.
+        const string scope="customer IN ($u,CAST($u AS BLOB),$u8,$ule,$ube) AND code IN ($c,CAST($c AS BLOB),$c8,$cle,$cbe)";
         const string common="typeof(customer)<>'text' OR typeof(code)<>'text' OR typeof(revision)<>'integer' OR revision NOT BETWEEN 1 AND 128 OR typeof(digest)<>'text'";
-        using var types=FxCmd(db,tx,"SELECT EXISTS(SELECT 1 FROM fx_review_head_v1 WHERE "+scope+" AND ("+common+" OR typeof(ledger)<>'text')) OR EXISTS(SELECT 1 FROM fx_review_log_v1 WHERE "+scope+" AND ("+common+" OR typeof(operation)<>'text' OR typeof(body)<>'blob'))",("$u",owner),("$c",code));
+        using var types=FxCmd(db,tx,"SELECT EXISTS(SELECT 1 FROM fx_review_head_v1 WHERE "+scope+" AND ("+common+" OR typeof(ledger)<>'text')) OR EXISTS(SELECT 1 FROM fx_review_log_v1 WHERE "+scope+" AND ("+common+" OR typeof(operation)<>'text' OR typeof(body)<>'blob'))",("$u",owner),("$c",code),
+            ("$u8",Encoding.UTF8.GetBytes(owner)),("$ule",Encoding.Unicode.GetBytes(owner)),("$ube",Encoding.BigEndianUnicode.GetBytes(owner)),
+            ("$c8",Encoding.UTF8.GetBytes(code)),("$cle",Encoding.Unicode.GetBytes(code)),("$cbe",Encoding.BigEndianUnicode.GetBytes(code)));
         FxNeed(Convert.ToInt32(types.ExecuteScalar())==0,"移管履歴の保存型または連番が不正です。");
         var head=FxReviewCursor.Empty;bool hasHead=false;
         using(var c=FxCmd(db,tx,"SELECT ledger,revision,digest FROM fx_review_head_v1 WHERE customer=$u AND code=$c",("$u",owner),("$c",code)))
