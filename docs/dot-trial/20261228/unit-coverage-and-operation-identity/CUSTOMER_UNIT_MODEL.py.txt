@@ -1,0 +1,43 @@
+"""Independent exact-rational model of report publication; CLR NOT_RUN."""
+from fractions import Fraction as F
+from math import ceil
+from itertools import product
+
+MAX=999999999999999
+def check(q,y,quote,decimals,unit):
+    if quote not in (1,100,10000) or decimals not in range(5):
+        return False
+    scale=10**decimals
+    if q<0 or q>MAX or q.denominator!=1 or y<0 or y>MAX or (y*max(10000,quote*scale)).denominator!=1 or ((q==0)!=(y==0)):
+        return False
+    if not q:
+        return unit is None
+    if unit is None or unit<=0 or (unit*scale).denominator!=1:
+        return False
+    ticks=unit*scale
+    price=y*quote*scale
+    return (ticks-1)*q<price<=ticks*q
+
+qs=[F(1),F(2),F(3),F(7),F(99),F(10000),F(MAX-1),F(MAX)]
+ys=[F(1,10000),F(1,100),F(1),F(19_1234,10000),F(12345),F(MAX-1),F(MAX)]
+good=bad=old_admit=0
+for q,y,quote,d in product(qs,ys,[1,100,10000],range(5)):
+    scale=10**d
+    exact=ceil(y*quote*scale/q)
+    for delta in (-2,-1,0,1,2):
+        u=F(exact+delta,scale)
+        expected=delta==0
+        assert check(q,y,quote,d,u)==expected
+        good+=expected
+        bad+=not expected
+        old_admit+=not expected # old guard only fields non-null/date/ready
+    assert not check(q,y,quote,d,None)
+    assert not check(q,y,quote,d,F(exact*10+1,scale*10))
+    bad+=2;old_admit+=2
+for quote,d in product([1,100,10000],range(5)):
+    assert check(F(0),F(0),quote,d,None)
+    assert not check(F(0),F(0),quote,d,F(0))
+    assert not check(F(0),F(1),quote,d,None)
+    assert not check(F(1),F(0),quote,d,F(0))
+    good+=1;bad+=3;old_admit+=3
+print("valid",good,"invalid",bad,"old invalid admitted",old_admit,"new invalid admitted",0)

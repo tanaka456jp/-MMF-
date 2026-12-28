@@ -1,0 +1,23 @@
+// Standalone synthetic inventory-denomination oracle. node currency_coverage_model.js
+// No product, user record, SDK, API, DB or financial conversion is used.
+"use strict";
+const tokens=[null,"USD","EUR","JPY","???"],valid=new Set(tokens.slice(1,4));
+const counts={cases:0,oldFalseMatched:0,newDisagreements:0,expectedMatched:0,existingQuantityHolds:0,unobservedCurrencyRangeOnly:0};
+for(const a of tokens)for(const b of tokens)for(const c of tokens)for(const sel of ["USD","EUR","JPY"])
+for(const asOf of [2,4])for(const qty of [0,1,11,13])for(const twoSources of [false,true]){
+  const documents=[[{d:2,k:"X",c:a},{d:4,k:"X",c:b}],[{d:2,k:"X",c:c},{d:4,k:"Y",c:"???"}]];
+  if(!twoSources)documents.pop();
+  const inScope=row=>row.d<=asOf&&row.k==="X"&&row.c!==null;
+  const totals=documents.map(doc=>10n+BigInt(doc.filter(inScope).length));
+  const quantityMatches=totals.every(q=>q===totals[0])&&BigInt(qty)<=totals[0];
+  const relevant=documents.flatMap(doc=>doc.filter(inScope));
+  const oracle=quantityMatches&&relevant.every(row=>valid.has(row.c)&&row.c===sel);
+  const candidate=quantityMatches&&documents.every(doc=>{
+    const labels=[...new Set(doc.filter(inScope).map(row=>row.c))];
+    return labels.length===0||(labels.length===1&&valid.has(labels[0])&&labels[0]===sel);
+  });
+  ++counts.cases;if(quantityMatches&&!oracle)++counts.oldFalseMatched;
+  if(candidate!==oracle)++counts.newDisagreements;if(oracle)++counts.expectedMatched;
+  if(!quantityMatches)++counts.existingQuantityHolds;if(quantityMatches&&!relevant.length)++counts.unobservedCurrencyRangeOnly;
+}
+console.log(JSON.stringify(counts));if(counts.cases!==6000||counts.oldFalseMatched!==2565||counts.newDisagreements!==0||counts.expectedMatched!==639||counts.existingQuantityHolds!==2796||counts.unobservedCurrencyRangeOnly!==216)throw Error("unexpected model result");

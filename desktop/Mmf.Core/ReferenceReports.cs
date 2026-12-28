@@ -57,10 +57,39 @@ public static class ReferenceReports
         if(pages.Count is <1 or >500)throw new InvalidDataException("帳票は1～500ページの範囲で銘柄を選択してください。");
         return new(WorkSnapshot.Customer(customer),period,mode,pages);
     }
+    // The customer list is a publication boundary, not another calculation
+    // or evidence source. Verify the displayed per-quote unit independently
+    // by the exact ceiling interval; do not infer a missing amount or rule.
+    static bool ConsistentCustomerUnitRow(CustomerUnitRow row,DateOnly asOf)
+    {
+        try
+        {
+            if(row==null||row.Choice==null||row.AsOf!=asOf||!row.Choice.Ready||
+                row.YenCost is not decimal yen||row.Quote is not int quote||
+                row.Decimals is not int decimals||quote is not (1 or 100 or 10000)||
+                decimals is <0 or >4)return false;
+            const decimal max=999999999999999m;
+            var q=row.Quantity;
+            var scale=decimals switch{0=>1,1=>10,2=>100,3=>1000,_=>10000};
+            var costScale=Math.Max(10000,quote*scale);
+            if(q<0||q>max||decimal.Truncate(q)!=q||yen<0||yen>max||
+                decimal.Truncate(yen*costScale)!=yen*costScale||(q==0)!=(yen==0))
+                return false;
+            if(q==0)return row.Unit==null;
+            if(row.Unit is not decimal unit||unit<=0)return false;
+            var ticks=unit*scale;
+            if(decimal.Truncate(ticks)!=ticks)return false;
+            var price=yen*quote*scale;
+            return (ticks-1)*q<price&&price<=ticks*q;
+        }
+        catch(OverflowException){return false;}
+    }
     internal static ReportBook BuildCustomerGeneralUnits(string customer,DateOnly asOf,CustomerUnitRow[] rows,CustomerUnitInventoryRow[] inventory)
     {
-        if(rows.Length is <1 or >100||rows.Any(x=>x.AsOf!=asOf||!x.Choice.Ready||x.YenCost==null||x.Quote==null||x.Decimals==null))
-            throw new InvalidDataException("基準日の確認済み一般口座比較を選択してください。");
+        if(rows.Length is <1 or >100||rows.Any(x=>!ConsistentCustomerUnitRow(x,asOf))||
+            rows.Select(x=>x.Choice.Key).Distinct().Count()!=rows.Length||
+            rows.Where(x=>!string.IsNullOrEmpty(x.Choice.Code)).GroupBy(x=>x.Choice.Code,StringComparer.Ordinal).Any(g=>g.Count()!=1))
+            throw new InvalidDataException("基準日・数量・円貨取得費・参考単価が整合する一般口座比較を重複なく選択してください。");
         var matched=inventory.Count(x=>x.Status is "選択済・全口座数量範囲内" or "一般口座数量ゼロ・選択済");
         var coverage=inventory.Length==0?"原本残高照合対象なし・別途確認":
             $"原本残高照合：対象{inventory.Length}件・範囲確認{matched}件・要確認{inventory.Length-matched}件";

@@ -372,12 +372,19 @@ public sealed partial class WorkStore
         using var db=FxOpen(true);using var tx=db.BeginTransaction(deferred:false);FxSchema(db,tx,request.Previous==FxReviewCursor.Empty);
         var s=FxScan(db,tx,owner,code,hash,copy);
         var prior=s.Rows.FirstOrDefault(x=>x.Request.OperationId==request.OperationId);
+        // TEXT and BLOB are distinct even under a UNIQUE constraint in SQLite.
+        // Refuse the exact persisted D-format operation ID also when a peer scope
+        // retained its bytes (UTF-8/UTF-16 without BOM). Probe only the UNIQUE
+        // operation index: no other customer's body, amounts or sources are read.
+        // Perform this check even on a replay; two physical aliases cannot yield
+        // an unambiguous receipt. Do not rewrite or normalize any previous row.
+        using var duplicate=FxCmd(db,tx,"SELECT count(*) FROM fx_review_log_v1 WHERE operation IN ($o,$u8,$le,$be)",
+            ("$o",op),("$u8",Encoding.UTF8.GetBytes(op)),("$le",Encoding.Unicode.GetBytes(op)),("$be",Encoding.BigEndianUnicode.GetBytes(op)));
+        FxNeed(Convert.ToInt32(duplicate.ExecuteScalar())==(prior==null?0:1),"同じ操作IDが別の台帳または保存型ですでに使用されています。");
         if(prior!=null){
             FxNeed(prior.Cursor.Digest==digest,"同じ操作IDで別内容を上書きできません。");
             commitEntered=true;tx.Commit();return new(prior.Cursor,s.Head,true);
         }
-        using var duplicate=FxCmd(db,tx,"SELECT count(*) FROM fx_review_log_v1 WHERE operation=$o",("$o",op));
-        FxNeed(Convert.ToInt32(duplicate.ExecuteScalar())==0,"同じ操作IDが別の台帳ですでに使用されています。");
         FxNeed(request.Previous==s.Head&&s.Head.Revision<FxLimit,"最新の履歴を再読込してください。");
         FxCheckNewEvidenceLocators(request.Evidence,copy,code);
         FxChange(s.Live,s.Used,s.Windows,s.Rows.FirstOrDefault()?.Request.Evidence?.Basis,request,owner,code);FxValidateActive(s.Live,copy,code);

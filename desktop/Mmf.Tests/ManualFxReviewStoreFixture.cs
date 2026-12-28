@@ -50,7 +50,31 @@ internal static class ManualFxReviewStoreFixture
             reject(()=>Append(edit with {Evidence=corrected with {Basis=corrected.Basis with {Yen=corrected.Basis.Yen+1}}}),"FX store failed correction is atomic");
             check(Read(first.Current).Active[id]==valid,"FX store failed revisions preserve prior source");
             reject(()=>Append(edit with {Reason="\u200B"}),"FX correction invisible-only reason rejected");
-            var second=Append(edit);
+            // A distinct synthetic peer has no relation to this customer's ledger.
+            // Its malformed operation metadata must nevertheless not duplicate this
+            // exact canonical operation ID or make a replay receipt look unambiguous.
+            void PeerOperation(byte[] key,bool insert)
+            {
+                using var peer=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=path,Mode=SqliteOpenMode.ReadWrite,Pooling=false}.ToString());
+                peer.Open();using var c=peer.CreateCommand();
+                c.CommandText=insert?"INSERT INTO fx_review_log_v1(customer,code,revision,operation,body,digest) VALUES($u,$c,1,$k,X'00','synthetic')":
+                    "DELETE FROM fx_review_log_v1 WHERE customer=$u AND code=$c AND operation=$k";
+                c.Parameters.AddWithValue("$u","SYN-PEER");c.Parameters.AddWithValue("$c","SYN-PEER-CODE");c.Parameters.AddWithValue("$k",key);
+                if(c.ExecuteNonQuery()!=1)throw new InvalidDataException("Synthetic peer fixture lost.");
+            }
+            foreach(var enc in new[]{System.Text.Encoding.UTF8,System.Text.Encoding.Unicode,System.Text.Encoding.BigEndianUnicode})
+            foreach(var q in new[]{edit,create})
+            {
+                var key=enc.GetBytes(q.OperationId.ToString("D"));PeerOperation(key,true);
+                try{
+                    reject(()=>Append(q),"FX exact byte-operation alias in peer blocks append or replay");
+                    check(Read(first.Current).Active[id]==valid,"FX alias refusal preserves local active evidence and pin");
+                }finally{PeerOperation(key,false);}
+            }
+            var unrelated=System.Text.Encoding.UTF8.GetBytes(Guid.NewGuid().ToString("D"));
+            PeerOperation(unrelated,true);
+            FxReviewReceipt second;
+            try{second=Append(edit);}finally{PeerOperation(unrelated,false);}
             check(Read(second.Current).Active[id]==corrected&&second.Current.Revision==2,"FX store correction appends a revision and replaces only active projection");
             var late=Append(create);check(late.AlreadyRecorded&&late.Operation==first.Current&&late.Current==second.Current,
                 "FX store replay of pre-correction command returns prior receipt without restoring stale state");

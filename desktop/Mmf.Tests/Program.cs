@@ -605,6 +605,7 @@ Check(confirmedResult.General==new Opening(60,6800,6800) && confirmedResult.Spec
 
 ManualForeignProofTests.Run(Check,Reject);
 ManualFxReferenceReplayTests.Run(Check,Reject);
+CustomerUnitReportFixture.Run(Check,Reject);
 
 // Account snapshot deltas never become confirmed transfers or tax basis.
 var bal0=new DateOnly(2025,1,31);var bal1=new DateOnly(2025,2,28);

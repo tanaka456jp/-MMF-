@@ -67,7 +67,7 @@ public sealed partial class WorkStore
         }
         catch(OverflowException){return false;}
     }
-    static IEnumerable<(NativeHolding Holding,bool Checked,string? IdentityName)> InventoryObservations(NativePreview p,DateOnly asOf)
+    static IEnumerable<(NativeHolding Holding,bool Checked,string? IdentityName,string? ObservedCurrency,bool AmbiguousCurrency)> InventoryObservations(NativePreview p,DateOnly asOf)
     {
         bool valid;
         try{valid=p.CheckComplete&&p.CheckIssues.Count==0&&p.Checks.Count!=0&&p.Checks.All(c=>c.Matches);}
@@ -81,13 +81,20 @@ public sealed partial class WorkStore
         {
             var code=group.Key;
             var indexed=securities[code].ToArray();
-            bool ok=valid&&InventoryChain(indexed,trades[code].ToArray(),
+            var raw=trades[code].ToArray();
+            bool ok=valid&&InventoryChain(indexed,raw,
                 holdings[code].ToArray(),checks[code].ToArray(),dates);
             // NativeCalculation and Internal/ExternalHistory use index final
             // name plus [code] for SecurityKey. A historical holding name is
             // raw display text, not that compound calculation identity.
             string? identity=indexed.Length==1?indexed[0].Name+" ["+code+"]":null;
-            foreach(var holding in group)yield return (holding,ok,identity);
+            // Only contemporaneous settled rows can contradict the selected history's
+            // currency. A rowless holding supplies no currency and remains range-only.
+            var observed=raw.Where(t=>t.SettlementDate is DateOnly day&&day<=asOf)
+                .Select(t=>t.Currency).Distinct(StringComparer.Ordinal).Take(2).ToArray();
+            bool ambiguous=observed.Length>1||(observed.Length==1&&observed[0]!="JPY"&&
+                !MurcAnnual.SupportedCurrencies.Contains(observed[0]));
+            foreach(var holding in group)yield return (holding,ok,identity,observed.FirstOrDefault(),ambiguous);
         }
     }
     public static CustomerUnitInventoryRow[] AuditCustomerUnitInventory(IEnumerable<NativePreview> sources,DateOnly asOf,IEnumerable<CustomerUnitRow> verified)
@@ -108,6 +115,8 @@ public sealed partial class WorkStore
                 else if(rows.Length==0)status="未照合（未計算・未選択を含む）";
                 else if(rows.Length!=1||rows[0].Quantity<0||rows[0].Quantity>total)status="選択履歴・数量要確認";
                 else if(!string.Equals(rows[0].Security,identities[0],StringComparison.Ordinal))status="選択履歴・銘柄名要確認";
+                else if(g.Any(x=>x.AmbiguousCurrency||(x.ObservedCurrency!=null&&
+                    !string.Equals(x.ObservedCurrency,rows[0].Currency,StringComparison.Ordinal))))status="選択履歴・取引通貨要確認";
                 else status=rows[0].Quantity==0?"一般口座数量ゼロ・選択済":"選択済・全口座数量範囲内";
                 return new CustomerUnitInventoryRow(g.Key,names[0],total,status);
             }).ToList();

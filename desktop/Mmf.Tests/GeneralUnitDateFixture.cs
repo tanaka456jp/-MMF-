@@ -7,6 +7,7 @@ internal static class GeneralUnitDateFixture
 {
     internal static void Run(Action<bool,string> check,Action<Action,string> reject)
     {
+        CheckInventoryCurrency(check);
         var day0=new DateOnly(2025,12,30);
         DateOnly D(int day)=>day0.AddDays(day);
         DateOnly? RD(int? day)=>day.HasValue?D(day.Value):null;
@@ -70,5 +71,55 @@ internal static class GeneralUnitDateFixture
             var unsaved=GeneralUnitList.Build(Snapshot([TradeRow(0,0,2)],basis:false)).Single();
             check(unsaved.AsOf==null&&unsaved.Unit==null&&unsaved.YenCost==null&&unsaved.Status=="商品別規則未保存","missing basis never substituted "+profile);
         }
+    }
+
+    // A matching code, indexed name and account quantity do not establish the
+    // denomination of an independently selected historical cost comparison.
+    static void CheckInventoryCurrency(Action<bool,string> check)
+    {
+        var start=new DateOnly(2026,1,1);var asOf=start.AddDays(2);var later=asOf.AddDays(3);
+        const string code="SYN-XQ",name="Synthetic listed security";
+        NativePreview Source(string? currency,string? laterCurrency=null,string selectedCode=code)
+        {
+            var rows=new List<NativeTrade>();var holdings=new List<NativeHolding>();var checks=new List<NativeCheck>();
+            decimal balance=9;var first=new NativeHolding(start,selectedCode,name,balance,"9 株",name,"","SYN ledger","1");holdings.Add(first);
+            void Period(DateOnly end,string? cc,int n)
+            {
+                decimal prior=balance;
+                if(cc!=null)
+                {
+                    rows.Add(new(selectedCode,name,"特定口座",cc,end.AddDays(-1),end,"買付",1,10,null,10,1000,"","","SYN fill",n.ToString(),n));
+                    balance+=1;
+                }
+                holdings.Add(first with {Date=end,Quantity=balance,OriginalQuantity=balance.ToString(CultureInfo.InvariantCulture)+" 株",Page=n.ToString()});
+                checks.Add(new(end,selectedCode,prior,balance-prior,balance,prior,balance-prior,balance));
+            }
+            Period(asOf,currency,2);if(laterCurrency!=null)Period(later,laterCurrency,3);
+            return new([new(selectedCode,name,"SYN",rows.Count,9,balance)],rows,holdings){CheckComplete=true,Checks=checks};
+        }
+        CustomerUnitRow Selected(string cc,DateOnly day,decimal qty)=>new(new(new(Guid.Parse("53994dd3-447f-42ec-b612-4e57940b199c"),SpecialHistoryKind.Ordinary),
+            new(name+" ["+code+"]",cc),code,"SYN",day,true),qty,100m*qty,1,0,qty==0m?null:100m,"SYN");
+        void Case(string tag,NativePreview[] originals,string cc,DateOnly day,decimal qty,string expected)
+        {
+            var row=Selected(cc,day,qty);
+            var observed=WorkStore.AuditCustomerUnitInventory(originals,day,[row]).Single(x=>x.Code==code);
+            check(observed.Status==expected,tag+" inventory currency");
+            if(qty>0)
+            {
+                var report=ReferenceReports.BuildCustomerGeneralUnits("SYN",day,[row],[observed]);
+                var counts=expected.Contains("要確認",StringComparison.Ordinal)?"範囲確認0件・要確認1件":"範囲確認1件・要確認0件";
+                check(report.Pages.All(p=>p.Scope.Contains(counts,StringComparison.Ordinal)),tag+" reference report coverage");
+            }
+        }
+        const string ok="選択済・全口座数量範囲内",mismatch="選択履歴・取引通貨要確認";
+        Case("USD trade vs EUR selection",[Source("USD")],"EUR",asOf,5,mismatch);
+        Case("positive original even when selected zero",[Source("USD")],"EUR",asOf,0,mismatch);
+        Case("same currency",[Source("USD")],"USD",asOf,5,ok);
+        Case("rowless source does not infer a currency",[Source(null)],"EUR",asOf,5,ok);
+        Case("separate histories disagree",[Source("USD"),Source("EUR")],"USD",asOf,5,mismatch);
+        Case("same source observed changing currency",[Source("USD","EUR")],"EUR",later,5,mismatch);
+        Case("unrecognized original currency",[Source("???")],"USD",asOf,5,mismatch);
+        Case("future trade cannot supply earlier denomination",[Source(null,"EUR")],"USD",asOf,5,ok);
+        Case("unrelated code does not contaminate selected code",[Source("USD"),Source("EUR",selectedCode:"OTHER")],"USD",asOf,5,ok);
     }
 }
