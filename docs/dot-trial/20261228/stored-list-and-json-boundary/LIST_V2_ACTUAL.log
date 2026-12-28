@@ -1,0 +1,2 @@
+{"sqlite": "3.55.0", "counts": {"positive": 48, "hold": 237, "invalid_encoding_hold": 12, "ascii_invalid_encoding_hold": 45}, "total": 342, "native_csharp": "NOT_RUN", "encodings": ["UTF-8", "UTF-16le", "UTF-16be"]}
+92dd7403c9594baaa592a5595752e522e0c8a408

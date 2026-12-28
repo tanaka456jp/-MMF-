@@ -126,10 +126,14 @@ public sealed partial class WorkStore
         =>ReadSpecialSource(link.Next,customer) with {Comparison=link.Plan.Comparison};
     public IReadOnlyList<SavedSpecialAnnual> ListSpecialAnnual()
     {
-        using var db=Open();using var cmd=db.CreateCommand();
-        cmd.CommandText="SELECT id,customer,saved_at,end_day FROM special_annual ORDER BY saved_at DESC,id";
+        using var db=Open();var encoding=HeaderEncoding(db);using var cmd=db.CreateCommand();
+        cmd.CommandText="SELECT "+ListPrefix+","+StoredListBytes("end_day",20)+" FROM special_annual ORDER BY 3 DESC,1";
         using var reader=cmd.ExecuteReader();var list=new List<SavedSpecialAnnual>();
-        while(reader.Read())list.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3)));
+        while(reader.Read())
+        {
+            var h=ReadListPrefix(reader,encoding);
+            list.Add(new(h.Id,h.Customer,h.SavedAt,ReadListDay(reader,3,encoding)));
+        }
         return list;
     }
     public SpecialAnnualLink LoadSpecialAnnual(Guid id,string customer)=>LoadSpecialAnnual(id,customer,100);
@@ -199,7 +203,7 @@ public sealed partial class WorkStore
         var bytes=(byte[])reader.GetValue(1);
         if(Convert.ToHexString(SHA256.HashData(bytes))!=reader.GetString(2))throw new InvalidDataException("年度引継ぎ履歴が破損しています。");
         SpecialAnnualLink link;
-        try{link=JsonSerializer.Deserialize<SpecialAnnualLink>(bytes)??throw new InvalidDataException("年度引継ぎ履歴がありません。");}
+        try{link=JsonSerializer.Deserialize<SpecialAnnualLink>(bytes,StoredJsonOptions)??throw new InvalidDataException("年度引継ぎ履歴がありません。");}
         catch(JsonException ex){throw new InvalidDataException("年度引継ぎ履歴を復元できません。",ex);}
         if(link.Version!=1||link.CustomerCode!=customer||link.Plan?.Comparison?.Checkpoints is not {Length:>0} checkpoints||
             checkpoints[^1].AsOf.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(0))

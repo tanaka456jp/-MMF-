@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Globalization;
+using System.Text;
 namespace Mmf.Core;
 
 public record StoredOpening(AccountKey Key,Opening Value);
@@ -104,6 +105,8 @@ public sealed partial class WorkStore
         if(reader.IsDBNull(ordinal))throw new InvalidDataException("保存履歴の取引件数が正しい非負整数ではありません。原本は変更していません。");
         return reader.GetInt32(ordinal);
     }
+    // A matching transport digest does not resolve duplicate mapped JSON assignments.
+    static readonly JsonSerializerOptions StoredJsonOptions=new(){AllowDuplicateProperties=false};
     const int MaxPayload=40_000_000;
     readonly string path;
     readonly string? memoryConnectionString;
@@ -181,7 +184,7 @@ public sealed partial class WorkStore
         if(payload.Length>MaxPayload)throw new InvalidDataException(capacityMessage);
         try
         {
-            var captured=JsonSerializer.Deserialize<T>(payload)??throw new InvalidDataException("保存データがありません。");
+            var captured=JsonSerializer.Deserialize<T>(payload,StoredJsonOptions)??throw new InvalidDataException("保存データがありません。");
             return (payload,captured);
         }
         catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
@@ -203,12 +206,61 @@ public sealed partial class WorkStore
         cmd.Parameters.Add("$data",SqliteType.Blob).Value=payload;cmd.Parameters.AddWithValue("$digest",Convert.ToHexString(SHA256.HashData(payload)));
         cmd.ExecuteNonQuery();tx.Commit();return item;
     }
+    // Non-STRICT V1: return NULL, not an omitted row, on invalid storage. Use
+    // ordinal sort keys so SQLite does not sort on an unbounded original value.
+    // Customer codes are <=80 UTF-16 code units (<=240 UTF-8 bytes). Security
+    // names have no separate V1 character limit: the JSON payload ceiling bounds
+    // their UTF-8 bytes, or at most twice that in a UTF-16 database.
+    static string StoredListBytes(string column,int maxBytes)=>
+        $"CASE WHEN typeof({column})='text' AND octet_length({column})<={maxBytes} THEN CAST({column} AS BLOB) END";
+    static string ListPrefix=>StoredListBytes("id",72)+","+StoredListBytes("customer",240)+","+StoredListBytes("saved_at",66);
+    static string WorkListProjection=>ListPrefix+","+StoredListBytes("start_day",20)+","+StoredListBytes("end_day",20)+","+StoredTradeCountSql;
+    static Encoding HeaderEncoding(SqliteConnection db)
+    {
+        using var cmd=db.CreateCommand();cmd.CommandText="PRAGMA encoding";
+        return (cmd.ExecuteScalar() as string) switch
+        {
+            "UTF-8"=>new UTF8Encoding(false,true),
+            "UTF-16le"=>new UnicodeEncoding(false,false,true),
+            "UTF-16be"=>new UnicodeEncoding(true,false,true),
+            _=>throw InvalidHeader()
+        };
+    }
+    static InvalidDataException InvalidHeader()=>new("保存履歴一覧の項目形式が不正です。元の保存履歴を確認してください。");
+    static string ListedUnicode(SqliteDataReader r,int column,Encoding encoding)
+    {
+        if(r.IsDBNull(column))throw InvalidHeader();
+        try{return encoding.GetString((byte[])r.GetValue(column));}
+        catch(DecoderFallbackException ex){throw new InvalidDataException("保存履歴一覧の文字コードが不正です。",ex);}
+    }
+    static (Guid Id,string Customer,string SavedAt) ReadListPrefix(SqliteDataReader r,Encoding encoding)
+    {
+        var raw=ListedUnicode(r,0,encoding);var code=ListedUnicode(r,1,encoding);var saved=ListedUnicode(r,2,encoding);
+        if(!Guid.TryParseExact(raw,"D",out var id)||id==Guid.Empty||id.ToString("D")!=raw||
+            WorkSnapshot.Customer(code)!=code||
+            !DateTimeOffset.TryParseExact(saved,"O",CultureInfo.InvariantCulture,DateTimeStyles.None,out var timestamp)||
+            timestamp.Offset!=TimeSpan.Zero||timestamp.ToString("O",CultureInfo.InvariantCulture)!=saved)throw InvalidHeader();
+        return(id,code,saved);
+    }
+    static string ReadListDay(SqliteDataReader r,int column,Encoding encoding)
+    {
+        var raw=ListedUnicode(r,column,encoding);
+        if(!DateOnly.TryParseExact(raw,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var day)||
+            day.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=raw)throw InvalidHeader();
+        return raw;
+    }
+    static SavedWork ReadListWork(SqliteDataReader r,Encoding encoding)
+    {
+        var h=ReadListPrefix(r,encoding);var start=ReadListDay(r,3,encoding);var end=ReadListDay(r,4,encoding);
+        if(string.CompareOrdinal(start,end)>0)throw InvalidHeader();
+        return new(h.Id,h.Customer,h.SavedAt,start,end,ReadStoredTradeCount(r,5));
+    }
     public IReadOnlyList<SavedWork> List()
     {
-        using var db=Open();using var cmd=db.CreateCommand();
-        cmd.CommandText="SELECT id,customer,saved_at,start_day,end_day,"+StoredTradeCountSql+" FROM work ORDER BY saved_at DESC,id";
+        using var db=Open();var encoding=HeaderEncoding(db);using var cmd=db.CreateCommand();
+        cmd.CommandText="SELECT "+WorkListProjection+" FROM work ORDER BY 3 DESC,1";
         using var reader=cmd.ExecuteReader();var items=new List<SavedWork>();
-        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),ReadStoredTradeCount(reader,5)));
+        while(reader.Read())items.Add(ReadListWork(reader,encoding));
         return items;
     }
     const int MaxAnnualChain=100;
@@ -232,7 +284,7 @@ public sealed partial class WorkStore
     WorkSnapshot LoadOne(Guid id,string customer)
     {
         using var db=Open();using var cmd=db.CreateCommand();
-        cmd.CommandText="SELECT customer,"+StoredAsciiText("start_day",10)+","+StoredAsciiText("end_day",10)+","+StoredTradeCountSql+
+        cmd.CommandText="SELECT customer,"+StoredListBytes("start_day",20)+","+StoredListBytes("end_day",20)+","+StoredTradeCountSql+
             ",CASE WHEN typeof(payload)='blob' AND length(payload) BETWEEN 1 AND $max THEN payload END,"+StoredAsciiText("digest",64)+
             " FROM work WHERE id=$id AND customer=$customer";
         cmd.Parameters.AddWithValue("$id",id.ToString("D"));cmd.Parameters.AddWithValue("$customer",WorkSnapshot.Customer(customer));cmd.Parameters.AddWithValue("$max",MaxPayload);
@@ -244,7 +296,7 @@ public sealed partial class WorkStore
         var bytes=(byte[])reader.GetValue(4);
         if(Convert.ToHexString(SHA256.HashData(bytes))!=reader.GetString(5))throw new InvalidDataException("保存データのハッシュが一致しません。");
         WorkSnapshot snapshot;
-        try{snapshot=JsonSerializer.Deserialize<WorkSnapshot>(bytes)??throw new InvalidDataException("保存データがありません。");}
+        try{snapshot=JsonSerializer.Deserialize<WorkSnapshot>(bytes,StoredJsonOptions)??throw new InvalidDataException("保存データがありません。");}
         catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
         if(snapshot.CustomerCode!=reader.GetString(0) || snapshot.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(1) ||
             snapshot.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2) || snapshot.Result.Details.Count!=count)

@@ -360,6 +360,7 @@ try
     var third=store.Save(snapshot);
     var reopened=new WorkStore(storePath);
     Check(reopened.List().Count==3 && first.Id!=third.Id,"sqlite append only history");
+    StoredPayloadDuplicateFixture.Run(storePath,"work",first.Id,"Preview","Trades",()=>reopened.Load(first.Id,"customer-A"));
     var loaded=reopened.Load(first.Id,"customer-A");
     Check(loaded.Replay().Accounts.SequenceEqual(snapshot.Result.Accounts) && loaded.Replay().Details.SequenceEqual(snapshot.Result.Details),"sqlite exact decimal and calculation replay");
     Check(loaded.Overrides.Single().Value.Specified==155 && loaded.Openings.Length==2 && loaded.Preview.Trades.SequenceEqual(refTrades),"sqlite restore input and override");
@@ -998,6 +999,7 @@ try
 {
     var fxStore=new WorkStore(Path.Combine(externalStoreDir,"fx-fixture.sqlite"));
     var fxSaved=fxStore.SaveExternal(fxExternalSnapshot);
+    StoredPayloadDuplicateFixture.Run(Path.Combine(externalStoreDir,"fx-fixture.sqlite"),"external_work",fxSaved.Id,"Preview","Securities",()=>fxStore.LoadExternal(fxSaved.Id,"synthetic-FX"));
     var fxLoaded=new WorkStore(Path.Combine(externalStoreDir,"fx-fixture.sqlite")).LoadExternal(fxSaved.Id,"synthetic-FX");
     Check(fxLoaded.Rates.SequenceEqual(fxExternalSnapshot.Rates)&&fxLoaded.Bases.SequenceEqual(fxExternalSnapshot.Bases)&&fxLoaded.Replay().Result.General==fxExternalSnapshot.Replay().Result.General,"external FX SQLite roundtrip");
     var extManualSaved=fxStore.SaveExternal(extManualSnapshot);
@@ -1005,6 +1007,7 @@ try
     Check(extManualLoaded.Overrides.SequenceEqual(extManualSnapshot.Overrides)&&extManualLoaded.Rates.SequenceEqual(extManualSnapshot.Rates)&&extManualLoaded.Replay().Result.Details[1].Gain==452.5m,"external manual SQLite replay");
     var mixedStore=new WorkStore(Path.Combine(externalStoreDir,"mixed-fixture.sqlite"));
     var corporateSaved=mixedStore.SaveInternal(splitCompared);
+    StoredPayloadDuplicateFixture.Run(Path.Combine(externalStoreDir,"mixed-fixture.sqlite"),"internal_work",corporateSaved.Id,"Preview","Securities",()=>mixedStore.LoadInternal(corporateSaved.Id,"synthetic-corporate"));
     var corporateLoaded=mixedStore.LoadInternal(corporateSaved.Id,"synthetic-corporate");
     Check(corporateLoaded.Version==7&&corporateLoaded.CorporateActions.Single().Rows.SequenceEqual(historyBasis.Rows)&&corporateLoaded.GeneralComparison!.ClosingUnit==50&&corporateLoaded.Replay().History.Result.General.YenCost==2500,"corporate SQLite round trip and verified basis");
     Reject(()=>mixedStore.LoadInternal(corporateSaved.Id,"other-customer"),"corporate SQLite customer isolation");
@@ -1020,6 +1023,7 @@ try
     Check(previewAnnual.Comparison.YenCost==9100&&mixedStore.ListSpecialAnnual().Count==0,"special annual preview does not save");
     var annualSaved=mixedStore.SaveSpecialAnnual("synthetic-mixed",priorRef,nextRef);
     var annualStore=new WorkStore(Path.Combine(externalStoreDir,"mixed-fixture.sqlite"));
+    StoredPayloadDuplicateFixture.Run(Path.Combine(externalStoreDir,"mixed-fixture.sqlite"),"special_annual",annualSaved.Id,"Previous","Id",()=>annualStore.LoadSpecialAnnual(annualSaved.Id,"synthetic-mixed"));
     var annualLoaded=annualStore.LoadSpecialAnnual(annualSaved.Id,"synthetic-mixed");
     Check(annualLoaded.Previous==priorRef&&annualLoaded.Next==nextRef&&annualLoaded.Plan.GeneralComparisonOpeningYen==7900&&annualLoaded.Plan.Comparison.YenCost==9100&&annualLoaded.Plan.Comparison.ClosingUnit==114,"special annual linked SQLite replay");
     Reject(()=>annualStore.LoadSpecialAnnual(annualSaved.Id,"different"),"special annual wrong customer");

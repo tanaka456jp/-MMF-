@@ -1,0 +1,64 @@
+"""Linux native SQLite synthetic test. Source-fixed SQL templates; Python semantic oracle is not .NET."""
+import datetime as dt, json, re, sqlite3, uuid
+from pathlib import Path
+from collections import Counter
+p=Path(__file__).parent/'desktop'/'Mmf.Core'
+source=(p/'WorkStore.cs').read_text()
+def csharp_template(name):
+    return re.search(r'static string '+name+r'\([^\n]*\)=>\s*\$"([^"]+)"',source)[1]
+template_ascii=csharp_template('StoredAsciiText');template_bytes=csharp_template('StoredListBytes')
+count_sql=re.search('StoredTradeCountSql="([^"]+)"',source)[1]
+def a(c,l):return template_ascii.replace('{column}',c).replace('{length*2}',str(l*2)).replace('{length}',str(l))
+def b(c,l):return template_bytes.replace('{column}',c).replace('{maxBytes}',str(l))
+base=[b('id',72),b('customer',240),b('saved_at',66)];dd=dt.date.fromisoformat
+def ok(r,enc,tab):
+    if any(x is None for x in r):return False
+    try:
+        id=r[0].decode(enc);assert str(uuid.UUID(id))==id and uuid.UUID(id).int
+        u=r[1].decode(enc);assert 1<=len(u.encode('utf-16le'))//2<=80 and u==u.strip() and not any(ord(c)<32 or 127<=ord(c)<=159 for c in u)
+        ts=r[2].decode(enc);assert re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{7}\+00:00',ts) and dt.datetime.fromisoformat(ts)
+        start=r[3].decode(enc);assert dd(start).isoformat()==start
+        if tab!='special_annual':assert dd(r[4].decode(enc)).isoformat()==r[4].decode(enc) and start<=r[4].decode(enc) and isinstance(r[5],int)
+        if tab=='external_work':assert '\0' not in r[6].decode(enc)
+        return True
+    except (AssertionError,TypeError,UnicodeError,ValueError):return False
+RES=Counter()
+for enc in ['utf-8','utf-16le','utf-16be']:
+ db=sqlite3.connect(':memory:');db.execute('pragma encoding="'+enc+'"')
+ for tab,fn in [('work','WorkStore'),('internal_work','InternalStore'),('external_work','ExternalStore'),('special_annual','SpecialAnnualStore')]:
+    assert ' FROM '+tab+' ORDER BY 3 DESC,1' in (p/(fn+'.cs')).read_text()
+    period=tab!='special_annual';ext=tab=='external_work'
+    cols=['id','customer','saved_at','end_day']+(['start_day','trade_count'] if period else [])+(['security'] if ext else [])
+    sqlcols=','.join(c+(' integer' if c=='trade_count' else ' text') for c in cols)
+    db.execute(f'create table {tab}({sqlcols})')
+    proj=base+([b('start_day',20),b('end_day',20),count_sql] if period else [b('end_day',20)])+([b('security',80000000)] if ext else [])
+    query='SELECT '+','.join(proj)+f' FROM {tab} ORDER BY 3 DESC,1'
+    ref=dict(id='b47e5ba9-ce2f-47bb-9d85-6abb8d111111',customer='合成🙂',saved_at='2024-02-29T23:59:59.9999999+00:00',end_day='2024-02-29',start_day='2024-01-01',trade_count=0,security='銘柄🙂')
+    ins='insert into '+tab+' values('+','.join('?'*len(cols))+')'
+    db.execute(ins,tuple(ref[c] for c in cols))
+    other=ref|{'id':'a47e5ba9-ce2f-47bb-9d85-6abb8d111111'}
+    db.execute(ins,tuple(other[c] for c in cols))
+    assert db.execute(query).fetchall()[0][0].decode(enc)==other['id']
+    cases=[('customer','あ'*80,1),('customer','🙂'*40,1),('customer','A'*80,1),('customer','🙂'*41,0),('customer','あ'*81,0),('customer','a\0b',0),('customer',' a',0),('customer','a\nb',0),('customer',b'ABC',0),('customer','A'*262144,0),('id',ref['id'].upper(),0),('id','0'*8+'-0000-0000-0000-'+'0'*12,0),('id','f'*36,0),('id','X'*262144,0),('saved_at',ref['saved_at'].replace('02-29','02-30'),0),('saved_at',ref['saved_at'].replace('+00:00','+09:00'),0),('saved_at','X'*262144,0),('end_day','2023-02-29',0),('end_day',b'2024-02-29',0),('end_day','2024-02-29\0X',0)]
+    if period:cases += [('start_day','2024-03-01',0),('trade_count',0.5,0),('trade_count',-1,0),('trade_count',2147483647,1)]
+    if ext:cases += [('security','長'*65536,1),('security',b'Name',0),('security','名称\0名前',0)]
+    for col,val,expected in cases:
+        db.execute(f'update {tab} set {col}=? where rowid=1',(val,));before=db.total_changes
+        rows=db.execute(query).fetchall()
+        assert len(rows)==2 and sum(ok(r,enc,tab) for r in rows)==1+expected and db.total_changes==before,(enc,tab,col)
+        db.execute(f'update {tab} set {col}=? where rowid=1',(ref[col],));RES['positive' if expected else 'hold']+=1
+    raw={'utf-8':'FF','utf-16le':'00D8','utf-16be':'D800'}[enc]
+    db.execute(f"update {tab} set customer=cast(x'{raw}' as text) where rowid=1")
+    assert sum(ok(r,enc,tab) for r in db.execute(query))==1;RES['invalid_encoding_hold']+=1
+    db.execute(f'update {tab} set customer=? where rowid=1',(ref['customer'],))
+    for col in ['id','saved_at','end_day']+(['start_day'] if period else []):
+        normal=ref[col].encode(enc)
+        broken=bytes.fromhex(raw)+normal
+        db.execute(f"update {tab} set {col}=cast(x'{broken.hex()}' as text) where rowid=1")
+        rows=db.execute(query).fetchall()
+        assert len(rows)==2 and sum(ok(r,enc,tab) for r in rows)==1,(enc,tab,col)
+        # original invalid extra bytes must be represented as a raw BLOB or SQL NULL, never a decoded string
+        assert any(not ok(r,enc,tab) for r in rows)
+        db.execute(f'update {tab} set {col}=? where rowid=1',(ref[col],));RES['ascii_invalid_encoding_hold']+=1
+    db.execute(f'drop table {tab}')
+print(json.dumps(dict(sqlite=sqlite3.sqlite_version,counts=RES,total=sum(RES.values()),native_csharp='NOT_RUN',encodings=['UTF-8','UTF-16le','UTF-16be'])))

@@ -70,10 +70,15 @@ public sealed partial class WorkStore
     }
     public IReadOnlyList<SavedExternal> ListExternal()
     {
-        using var db=Open();using var cmd=db.CreateCommand();
-        cmd.CommandText="SELECT id,customer,security,saved_at,start_day,end_day,"+StoredTradeCountSql+" FROM external_work ORDER BY saved_at DESC,id";
+        using var db=Open();var encoding=HeaderEncoding(db);using var cmd=db.CreateCommand();
+        cmd.CommandText="SELECT "+WorkListProjection+","+StoredListBytes("security",2*MaxPayload)+" FROM external_work ORDER BY 3 DESC,1";
         using var reader=cmd.ExecuteReader();var items=new List<SavedExternal>();
-        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),reader.GetString(5),ReadStoredTradeCount(reader,6)));
+        while(reader.Read())
+        {
+            var h=ReadListWork(reader,encoding);var security=ListedUnicode(reader,6,encoding);
+            if(security.Contains('\0'))throw InvalidHeader();
+            items.Add(new(h.Id,h.CustomerCode,security,h.SavedAt,h.Start,h.End,h.Trades));
+        }
         return items;
     }
     public ExternalSnapshot LoadExternal(Guid id,string customer)
@@ -86,7 +91,7 @@ public sealed partial class WorkStore
         var bytes=(byte[])reader.GetValue(4);
         if(Convert.ToHexString(SHA256.HashData(bytes))!=reader.GetString(5))throw new InvalidDataException("特殊取引保存データが破損しています。");
         ExternalSnapshot snapshot;
-        try{snapshot=JsonSerializer.Deserialize<ExternalSnapshot>(bytes)??throw new InvalidDataException("保存データがありません。");}
+        try{snapshot=JsonSerializer.Deserialize<ExternalSnapshot>(bytes,StoredJsonOptions)??throw new InvalidDataException("保存データがありません。");}
         catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
         var result=snapshot.Replay();
         if(snapshot.CustomerCode!=WorkSnapshot.Customer(customer) || result.Key.Name!=reader.GetString(0) ||

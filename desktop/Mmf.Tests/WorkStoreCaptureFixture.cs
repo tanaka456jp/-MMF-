@@ -56,6 +56,7 @@ static class WorkStoreCaptureFixture
     }
     public static void Ordinary(WorkSnapshot original)
     {
+        WithStore(ListHeaderFixture.Run);
         ReadStorageClasses(original);
         // Old Replay validates the live rows, then captures an empty ledger;
         // its INSERT produces a digest-good record that Load cannot replay.

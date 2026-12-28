@@ -59,10 +59,10 @@ public sealed partial class WorkStore
     }
     public IReadOnlyList<SavedWork> ListInternal()
     {
-        using var db=Open();using var cmd=db.CreateCommand();
-        cmd.CommandText="SELECT id,customer,saved_at,start_day,end_day,"+StoredTradeCountSql+" FROM internal_work ORDER BY saved_at DESC,id";
+        using var db=Open();var encoding=HeaderEncoding(db);using var cmd=db.CreateCommand();
+        cmd.CommandText="SELECT "+WorkListProjection+" FROM internal_work ORDER BY 3 DESC,1";
         using var reader=cmd.ExecuteReader();var items=new List<SavedWork>();
-        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),ReadStoredTradeCount(reader,5)));
+        while(reader.Read())items.Add(ReadListWork(reader,encoding));
         return items;
     }
     public InternalSnapshot LoadInternal(Guid id,string customer)
@@ -75,7 +75,7 @@ public sealed partial class WorkStore
         var bytes=(byte[])reader.GetValue(4);
         if(Convert.ToHexString(SHA256.HashData(bytes))!=reader.GetString(5))throw new InvalidDataException("保存データのハッシュが一致しません。");
         InternalSnapshot snapshot;
-        try{snapshot=JsonSerializer.Deserialize<InternalSnapshot>(bytes)??throw new InvalidDataException("保存データがありません。");}
+        try{snapshot=JsonSerializer.Deserialize<InternalSnapshot>(bytes,StoredJsonOptions)??throw new InvalidDataException("保存データがありません。");}
         catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
         var x=snapshot.Replay().History;
         if(snapshot.CustomerCode!=reader.GetString(0)||x.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(1)||
