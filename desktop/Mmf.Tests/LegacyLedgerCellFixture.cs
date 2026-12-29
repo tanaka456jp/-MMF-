@@ -36,7 +36,16 @@ internal static class LegacyLedgerCellFixture
                 p.Trades[0].Date==new DateOnly(2026,1,6)&&p.Trades[0].Receipt==new DateOnly(2026,1,8)&&
                 p.References[0].BeforeFirstTrade==0;
             bool Held(Preview p)=>p.Issues.Count>0&&p.References.Count==0;
+            // The inactive sell leg on a BUY is optional. A style without a value is not a numeric cell.
+            Preview StyledNumber(bool balance,int column,Action<IXLCell> style) => Read((_,s,b)=>{
+                var cell=(balance?b:s).Cell(6,column);
+                if(!balance&&column==5)cell.Value=0d;
+                style(cell);
+            });
             check(Exact(Read()),"legacy native typed dates and amounts retained");
+            check(Exact(Read((_,s,_)=>s.Cell(6,5).Value=0d)),"legacy plain numeric zero sell leg retained");
+            check(Exact(Read((_,s,_)=>s.Cell(6,5).Style.NumberFormat.NumberFormatId=9)),"legacy empty sell leg with percent style remains absent");
+            check(Exact(Read((_,s,_)=>s.Cell(6,5).Style.NumberFormat.Format="# ?/?")),"legacy empty sell leg with fraction style remains absent");
             check(Exact(Read((_,s,b)=>{
                 s.Cell(6,3).Value="1,000";s.Cell(6,6).Value="123.4500";s.Cell(6,7).Value="18,517.500";
                 b.Cell(6,4).Value="1,000";b.Cell(6,5).Value="0";b.Cell(6,6).Value="1000.0";b.Cell(6,7).Value="0";
@@ -66,10 +75,10 @@ internal static class LegacyLedgerCellFixture
             foreach(var (balance,column) in new[]{(false,3),(false,5),(false,6),(false,7),(true,4),(true,5),(true,6),(true,7)})
             {
                 foreach(var formatId in new[]{9,10,12,13,67,68,69,70})
-                    check(Held(Read((_,s,b)=>(balance?b:s).Cell(6,column).Style.NumberFormat.NumberFormatId=formatId)),
+                    check(Held(StyledNumber(balance,column,c=>c.Style.NumberFormat.NumberFormatId=formatId)),
                         "legacy numeric percentage/fraction style HOLD at "+column+" built-in "+formatId);
                 foreach(var code in new[]{"0.000%","[Red]0%;0.0","0;[Red]0.0%","0;0;0%","# ??/??","# ??/8","0/16","[Blue]# ?/?"})
-                    check(Held(Read((_,s,b)=>(balance?b:s).Cell(6,column).Style.NumberFormat.Format=code)),
+                    check(Held(StyledNumber(balance,column,c=>c.Style.NumberFormat.Format=code)),
                         "legacy numeric custom percentage/fraction style HOLD at "+column+" "+code);
             }
             foreach(var code in new[]{"#,##0.0000","0.00 \"USD/JPY\"","0.00 \\%","0.00 \"%\"","0.0;[Red](0.0);0.0;@\"%\"","0.00E+00"})
