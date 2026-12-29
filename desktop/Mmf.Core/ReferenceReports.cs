@@ -219,12 +219,16 @@ public static class ReferenceReports
         string[] Line(string label,decimal? a,decimal? b)=>[label,N(a),N(b)];
         decimal Gain(Account account)=>result.Result.Details.Where(x=>x.Event is OrdinaryEvent e&&e.Trade.Account==account).Sum(x=>x.Gain??0);
         decimal Sold(Account account)=>result.Result.Details.Where(x=>x.Event is OrdinaryEvent e&&e.Trade.Account==account).Sum(x=>x.SaleCost??0);
-        var pages=new List<ReportPage>{new("外部入出庫・口座別まとめ表",result.Key.Name,result.Key.Currency,"確認済み外部移管を含む参考値",
+        var openingG=new InlineReportAmount(snapshot.General.YenCost,result.Key.Currency=="JPY"?null:snapshot.General.ForeignCost);
+        var openingS=new InlineReportAmount(snapshot.Specific.YenCost,result.Key.Currency=="JPY"?null:snapshot.Specific.ForeignCost);
+        var closingG=new InlineReportAmount(g.YenCost,result.Key.Currency=="JPY"?null:g.ForeignCost);
+        var closingS=new InlineReportAmount(s.YenCost,result.Key.Currency=="JPY"?null:s.ForeignCost);
+        var pages=new List<ReportPage>{new ReportPage("外部入出庫・口座別まとめ表",result.Key.Name,result.Key.Currency,"確認済み外部移管を含む参考値",
             ["項目","一般口座","特定口座"],[
-                Line("期首数量",snapshot.General.Quantity,snapshot.Specific.Quantity),Line("期首外貨取得費",snapshot.General.ForeignCost,snapshot.Specific.ForeignCost),Line("期首円貨取得費",snapshot.General.YenCost,snapshot.Specific.YenCost),
-                Line("期末数量",g.Quantity,s.Quantity),Line("期末外貨取得費",g.ForeignCost,s.ForeignCost),Line("期末円貨取得費",g.YenCost,s.YenCost),
+                Line("期首数量",snapshot.General.Quantity,snapshot.Specific.Quantity),["期首取得費（円・外貨）",openingG.Text,openingS.Text],
+                Line("期末数量",g.Quantity,s.Quantity),["期末取得費（円・外貨）",closingG.Text,closingS.Text],
                 ["1数量単位あたり参考単価（円）",PerQuantityYen(g),PerQuantityYen(s)],
-                Line("期間内売却取得費（円）",Sold(Account.General),Sold(Account.Specific)),Line("期間内参考損益（円）",Gain(Account.General),Gain(Account.Specific))])};
+                Line("期間内売却取得費（円）",Sold(Account.General),Sold(Account.Specific)),Line("期間内参考損益（円）",Gain(Account.General),Gain(Account.Specific))]) { Amounts=new Dictionary<(int Row,int Column),InlineReportAmount> { [(1,1)]=openingG,[(1,2)]=openingS,[(3,1)]=closingG,[(3,2)]=closingS } }};
         const string heading="外部入出庫・取引明細", mode="外部入出庫を含む丸め前参考計算 / 円単価は表示精度内の近似を含む";
         const string scope="取引後の口座別参考単価：1数量単位あたりの円額（商品別丸め前・申告不可）";
         string[] headers=["取引日・口座","取引数量・金額","残高・参考損益","原本・確認根拠"];
@@ -269,16 +273,18 @@ public static class ReferenceReports
         string[] Line(string label,decimal? a,decimal? b)=>[label,N(a),N(b)];
         decimal Gain(Account account)=>result.Result.Details.Where(x=>x.Event is OrdinaryEvent e&&e.Trade.Account==account).Sum(x=>x.Gain??0);
         decimal Sold(Account account)=>result.Result.Details.Where(x=>x.Event is OrdinaryEvent e&&e.Trade.Account==account).Sum(x=>x.SaleCost??0);
-        var pages=new List<ReportPage>{new(corporate?"分割・併合を含む口座別まとめ表":mixed?"内部・外部移管・口座別まとめ表":"内部移管・口座別まとめ表",result.Key.Name,result.Key.Currency,"確認済み簿価引継ぎ・口座合算単価なし",
+        var openingG=new InlineReportAmount(snapshot.General.YenCost,result.Key.Currency=="JPY"?null:snapshot.General.ForeignCost);
+        var openingS=new InlineReportAmount(snapshot.Specific.YenCost,result.Key.Currency=="JPY"?null:snapshot.Specific.ForeignCost);
+        var closingG=new InlineReportAmount(g.YenCost,result.Key.Currency=="JPY"?null:g.ForeignCost);
+        var closingS=new InlineReportAmount(s.YenCost,result.Key.Currency=="JPY"?null:s.ForeignCost);
+        var pages=new List<ReportPage>{new ReportPage(corporate?"分割・併合を含む口座別まとめ表":mixed?"内部・外部移管・口座別まとめ表":"内部移管・口座別まとめ表",result.Key.Name,result.Key.Currency,"確認済み簿価引継ぎ・口座合算単価なし",
             ["項目","一般口座","特定口座"],[
                 Line("期首数量",snapshot.General.Quantity,snapshot.Specific.Quantity),
-                Line("期首外貨取得費",snapshot.General.ForeignCost,snapshot.Specific.ForeignCost),
-                Line("期首円貨取得費",snapshot.General.YenCost,snapshot.Specific.YenCost),
-                Line("期末数量",g.Quantity,s.Quantity),Line("期末外貨取得費",g.ForeignCost,s.ForeignCost),
-                Line("期末円貨取得費",g.YenCost,s.YenCost),
+                ["期首取得費（円・外貨）",openingG.Text,openingS.Text],
+                Line("期末数量",g.Quantity,s.Quantity),["期末取得費（円・外貨）",closingG.Text,closingS.Text],
                 ["1数量単位あたり参考単価（円）",PerQuantityYen(g),PerQuantityYen(s)],
                 Line("期間内売却取得費（円）",Sold(Account.General),Sold(Account.Specific)),
-                Line("期間内参考損益（円）",Gain(Account.General),Gain(Account.Specific))])};
+                Line("期間内参考損益（円）",Gain(Account.General),Gain(Account.Specific))]) { Amounts=new Dictionary<(int Row,int Column),InlineReportAmount> { [(1,1)]=openingG,[(1,2)]=openingS,[(3,1)]=closingG,[(3,2)]=closingS } }};
         // Keep the original residual/gain cell at eight lines: two very long
         // decimal ratios there could exceed the established A4 per-cell limit.
         // Dates, labels and sequence numbers in the first column are bounded.
