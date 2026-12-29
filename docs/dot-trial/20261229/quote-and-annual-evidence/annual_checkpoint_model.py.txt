@@ -1,0 +1,75 @@
+"""Synthetic control-flow regression model. Not a C#/ClosedXML/real-file test.
+Run: python3 test_native_no_trade_checkpoint.py OLD.cs NEW.cs
+The two source files must be the pinned Git blobs. No original ledgers or network.
+"""
+import itertools, json, sys, hashlib
+from collections import Counter
+from pathlib import Path
+from fractions import Fraction as F
+
+def check_blob(filename, expected):
+    b=Path(filename).read_bytes()
+    assert hashlib.sha1(b"blob "+str(len(b)).encode()+b"\0"+b).hexdigest()==expected
+    return b.decode()
+old=check_blob(sys.argv[1], "12b5eac7a00cddc250a37e2947070867a59f5c65")
+new=check_blob(sys.argv[2], "79dbbe75e8b054e77ff2029308094d21f9fe29dc")
+assert "p.Checks.Where(c=>c.Code==s.Code&&c.Date==day)" in old
+assert "selectedChecks.Select(c=>c.Date).SequenceEqual(dates.Skip(1))" in new
+assert "string.IsNullOrWhiteSpace(holdings[0].Source)" in new
+assert "string.IsNullOrWhiteSpace(holdings[0].Page)" in new
+
+# holding: code, ordinal, quantity, source, page
+# check: code, ordinal, prior, delta, ending (our reflected reported values agree)
+def gate(hold, checks, q, revised):
+    days=sorted({h[1] for h in hold})
+    if len(days)<2 or any(a+b!=c for _,_,a,b,c in checks):return False
+    for d in days:
+        a=[h for h in hold if h[:2]==('X',d)]
+        if len(a)!=1 or a[0][2]!=q:return False
+        if revised and not all(v and not v.isspace() for v in a[0][3:5]):return False
+    subset=[r for r in checks if r[0]=='X']
+    if revised:
+        return sorted(r[1] for r in subset)==days[1:] and all((p,b,e)==(q,0,q) for _,_,p,b,e in subset)
+    for d in days[1:]:
+        a=[r for r in subset if r[1]==d]
+        if len(a)!=1 or a[0][2:]!=(q,0,q):return False
+    return True
+
+# Separate evidence oracle, using multisets over full records rather than
+# date-by-date product branches. Requires a document locator at *every* checkpoint.
+def oracle(hold, checks, q):
+    days=sorted({h[1] for h in hold})
+    if len(days)<2 or any(p+b!=c for _,_,p,b,c in checks):return False
+    actual=Counter((h[1],h[2],bool(h[3] and h[3].strip()) and bool(h[4] and h[4].strip())) for h in hold if h[0]=='X')
+    matches=Counter(r[1:] for r in checks if r[0]=='X')
+    return actual==Counter((d,q,True) for d in days) and matches==Counter((d,q,F(0),q) for d in days[1:])
+
+counts=Counter()
+def case(group,hold,checks,q):
+    o,n,t=gate(hold,checks,q,False),gate(hold,checks,q,True),oracle(hold,checks,q)
+    assert n==t,(group,hold,checks)
+    counts[(group,('new_hold' if o and not n else 'preserved_pass' if o and n else 'preserved_hold' if not o and not n else 'new_admit'))]+=1
+for q,num,peer,reverse in itertools.product(map(F,['0','4','1/8','1234567/100']),[2,3,4],[False,True],[False,True]):
+    D=list(range(0,num*100,100))
+    H=[('X',d,q,'synthetic.pdf','p.1') for d in D]
+    C=[('X',d,q,F(0),q) for d in D[1:]]
+    if peer:
+        H += [('Y',d,F(3),'other.pdf','p.2') for d in D]
+        C += [('Y',d,F(3),F(0),F(3)) for d in D[1:]]
+    if reverse:H.reverse();C.reverse()
+    case('normal',H,C,q)
+    for i,h in enumerate(H):
+        if h[0]!='X':continue
+        for col,v in itertools.product([3,4],[None,'',' ','\t','\u3000']):
+            alt=list(h);alt[col]=v; case('missing_locator',H[:i]+[tuple(alt)]+H[i+1:],C,q)
+        for delta in [F(-1),F(1)]:
+            alt=list(h);alt[2]+=delta;case('wrong_holding',H[:i]+[tuple(alt)]+H[i+1:],C,q)
+    for d,delta in itertools.product([-1,0,1,D[-1]+1],[F(0),F(3)]):
+        extra=('X',d,q,delta,q+delta)
+        case('extra_date',H,C+[extra],q)
+    for i,r in enumerate(C):
+        if r[0]!='X':continue
+        case('missing_check',H,C[:i]+C[i+1:],q);case('duplicate_check',H,C+[r],q)
+        case('bad_check',H,C[:i]+[('X',r[1],q,2,q+1)]+C[i+1:],q)
+print(json.dumps({g:{k:c for (group,k),c in counts.items() if group==g} for g,k in counts},sort_keys=True))
+print('total',sum(counts.values()),'old_false_admissions',sum(c for (_,k),c in counts.items() if k=='new_hold'))
