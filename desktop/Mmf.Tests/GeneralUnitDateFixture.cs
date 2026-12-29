@@ -99,6 +99,13 @@ internal static class GeneralUnitDateFixture
         }
         CustomerUnitRow Selected(string cc,DateOnly day,decimal qty)=>new(new(new(Guid.Parse("53994dd3-447f-42ec-b612-4e57940b199c"),SpecialHistoryKind.Ordinary),
             new(name+" ["+code+"]",cc),code,"SYN",day,true),qty,100m*qty,1,0,qty==0m?null:100m,"SYN");
+        // The renderer is deliberately internal: product callers must use WorkStore's
+        // evidence-bound report route. Bind only this exact signature for this fixture.
+        var renderMethod=typeof(ReferenceReports).GetMethod("BuildCustomerGeneralUnits",
+            System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic,
+            binder:null,types:[typeof(string),typeof(DateOnly),typeof(CustomerUnitRow[]),typeof(CustomerUnitInventoryRow[])],modifiers:null)
+            ??throw new MissingMethodException(typeof(ReferenceReports).FullName,"BuildCustomerGeneralUnits");
+        var render=renderMethod.CreateDelegate<Func<string,DateOnly,CustomerUnitRow[],CustomerUnitInventoryRow[],ReportBook>>();
         void Case(string tag,NativePreview[] originals,string cc,DateOnly day,decimal qty,string expected)
         {
             var row=Selected(cc,day,qty);
@@ -106,7 +113,7 @@ internal static class GeneralUnitDateFixture
             check(observed.Status==expected,tag+" inventory currency");
             if(qty>0)
             {
-                var report=ReferenceReports.BuildCustomerGeneralUnits("SYN",day,[row],[observed]);
+                var report=render("SYN",day,[row],[observed]);
                 var counts=expected.Contains("要確認",StringComparison.Ordinal)?"範囲確認0件・要確認1件":"範囲確認1件・要確認0件";
                 check(report.Pages.All(p=>p.Scope.Contains(counts,StringComparison.Ordinal)),tag+" reference report coverage");
             }
