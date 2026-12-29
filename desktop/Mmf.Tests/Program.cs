@@ -1210,6 +1210,25 @@ try
         moveBook.Pages[1].Rows[0][2].Split('\n').Length==8&&moveBook.Pages[1].Rows[0][3].Split('\n').Last()=="取得費：confirmed internal basis"&&
         moveBook.Pages[1].Rows[1][1].Split('\n').Contains("TTB 149"),"internal report field separators are actual newlines before pagination");
     var moveHistory=moveLoaded.Replay().History.Result;
+    // Independent literal opening and closing specific-account amounts, not derived from report metadata.
+    Check(moveBook.Pages[0].Rows[1][1]=="(20)\n2,000" &&
+        moveBook.Pages[0].Rows[1][2]=="(100)\n12,000" &&
+        moveBook.Pages[0].Rows[3][2]=="(60)\n7,200" &&
+        moveBook.Pages[0].Amounts?.Count==4,"internal stacked summary preserves exact opening and closing amounts");
+    using(var moveSummaryStream=new MemoryStream())
+    {
+        ReferenceReports.WriteExcel(moveBook,moveSummaryStream);
+        using var moveSummaryRead=new MemoryStream(moveSummaryStream.ToArray());
+        using var moveSummaryWorkbook=new XLWorkbook(moveSummaryRead);
+        var summarySheet=moveSummaryWorkbook.Worksheet("P001");
+        foreach(var (address,expected) in new[]{("B7","(20)\n2,000"),("C7","(100)\n12,000"),("C9","(60)\n7,200")})
+        {
+            var cell=summarySheet.Cell(address);
+            Check(!cell.HasFormula && (cell.GetString()==expected || cell.GetString()==expected.Replace("\n","\r\n")),
+                "internal stacked summary literal Excel roundtrip "+address);
+        }
+    }
+
     var moveDetails=moveBook.Pages.Skip(1).SelectMany(page=>page.Rows).ToArray();
     string ExpectedUnit(Opening balance)=>balance.Quantity==0?"—":
         decimal.Divide(balance.YenCost,balance.Quantity).ToString("#,##0.############################",System.Globalization.CultureInfo.InvariantCulture);
