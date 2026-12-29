@@ -4,8 +4,15 @@ using Mmf.Core;
 // Synthetic native workbook only; typed cell contents never come from a customer.
 static class NativeNumberCellFixture
 {
-    public static void Run(XLWorkbook book,Action<bool,string> check)
+    public static void Run(XLWorkbook book,MemoryStream liveBacking,Action<bool,string> check)
     {
+        // ClosedXML retains the most recent SaveAs target as its next input.
+        // The caller owns this expandable stream until after book.Dispose().
+        byte[] Snapshot()
+        {
+            book.SaveAs(liveBacking);
+            return liveBacking.ToArray();
+        }
         var tx=book.Worksheet(NativeLedger.Integrated);
         var index=book.Worksheet(NativeLedger.Index);
         var holdings=book.Worksheet(NativeLedger.Holdings);
@@ -42,7 +49,7 @@ static class NativeNumberCellFixture
                 var actual=NativeLedger.Read(book);
                 check(actual.Issues.Count==0&&actual.Native?.Rows[0].ForeignAmount==expected,
                     "native source explicit exact text: "+literal);
-                using var stream=new MemoryStream();book.SaveAs(stream);stream.Position=0;
+                using var stream=new MemoryStream(Snapshot(),writable:false);
                 using var replay=new XLWorkbook(stream);
                 var readback=NativeLedger.Read(replay);
                 check(readback.Issues.Count==0&&readback.Native?.Rows[0].ForeignAmount==expected,
@@ -57,15 +64,17 @@ static class NativeNumberCellFixture
 
         // Each probe starts from the same synthetic reconciled workbook. Check
         // both the typed in-memory cell and its actual serialized XLSX form.
-        using var baseline=new MemoryStream();book.SaveAs(baseline);
+        var baseline=Snapshot();
         void Probe(string name,string sheet,int row,int col,Action<IXLCell> set,Func<Preview,bool> expected)
         {
-            using var src=new MemoryStream(baseline.ToArray());
+            using var src=new MemoryStream(baseline,writable:false);
+            using var output=new MemoryStream();
             using var changed=new XLWorkbook(src);
             set(changed.Worksheet(sheet).Cell(row,col));
             check(expected(NativeLedger.Read(changed)),"native typed display semantics: "+name);
-            using var output=new MemoryStream();changed.SaveAs(output);output.Position=0;
-            using var reopened=new XLWorkbook(output);
+            changed.SaveAs(output);
+            using var snapshot=new MemoryStream(output.ToArray(),writable:false);
+            using var reopened=new XLWorkbook(snapshot);
             check(expected(NativeLedger.Read(reopened)),"native XLSX display semantics: "+name);
         }
         Func<Preview,bool> Rejects(string sheet,int row,string tail)=>p=>p.Native==null&&

@@ -80,7 +80,17 @@ public static class PublicFxIntegration
                 if(sheet.PageSetup.PaperSize!=XLPaperSize.A4Paper||sheet.PageSetup.PageOrientation!=XLPageOrientation.Portrait)return false;
                 for(int row=0;row<page.Rows.Length;row++)
                     for(int col=0;col<page.Headers.Length;col++)
-                        if(sheet.Cell(row+6,col+1).HasFormula||sheet.Cell(row+6,col+1).GetString()!=page.Rows[row][col])return false;
+                        {
+                            var cell=sheet.Cell(row+6,col+1);
+                            var expected=page.Rows[row][col];
+                            var actual=cell.GetString();
+                            if(cell.HasFormula)return false;
+                            if(page.Amounts is not null && page.Amounts.TryGetValue((row,col),out var amount))
+                            {
+                                if(amount.Text!=expected||!amount.MatchesExcelText(actual))return false;
+                            }
+                            else if(actual!=expected)return false;
+                        }
             }
             return true;
         }

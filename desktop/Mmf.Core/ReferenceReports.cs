@@ -2,7 +2,11 @@ using System.Globalization;
 using ClosedXML.Excel;
 namespace Mmf.Core;
 
-public record ReportPage(string Heading,string Security,string Currency,string Scope,string[] Headers,string[][] Rows);
+public record ReportPage(string Heading,string Security,string Currency,string Scope,string[] Headers,string[][] Rows)
+{
+    // Optional presentation metadata, indexed by zero-based data row and column.
+    public IReadOnlyDictionary<(int Row,int Column),InlineReportAmount>? Amounts { get; init; }
+}
 public record ReportBook(string Customer,string Period,string Mode,IReadOnlyList<ReportPage> Pages)
 {
     public const string Warning="検証用・申告不可";
@@ -118,24 +122,30 @@ public static class ReferenceReports
             var s=group.Single(a=>a.Key.Account==Account.Specific);
             var key=group.Key;
             string[] Line(string label,decimal? left,decimal? right)=>[label,N(left),N(right)];
-            pages.Add(new("銘柄別・口座別まとめ表",key.Name,key.Currency,"口座合算単価は表示しません。",
+            var openingG=new InlineReportAmount(g.Opening.YenCost,key.Currency=="JPY"?null:g.Opening.ForeignCost);
+            var openingS=new InlineReportAmount(s.Opening.YenCost,key.Currency=="JPY"?null:s.Opening.ForeignCost);
+            var closingG=new InlineReportAmount(g.YenCost,key.Currency=="JPY"?null:g.ForeignCost);
+            var closingS=new InlineReportAmount(s.YenCost,key.Currency=="JPY"?null:s.ForeignCost);
+            pages.Add(new ReportPage("銘柄別・口座別まとめ表",key.Name,key.Currency,"口座合算単価は表示しません。",
                 ["項目","一般口座","特定口座"],[
                     Line("期首数量",g.Opening.Quantity,s.Opening.Quantity),
-                    Line("期首外貨取得費",g.Opening.ForeignCost,s.Opening.ForeignCost),
-                    Line("期首円貨取得費",g.Opening.YenCost,s.Opening.YenCost),
+                    ["期首取得費（円・外貨）",openingG.Text,openingS.Text],
                     Line("期末数量",g.Quantity,s.Quantity),
-                    Line("期末外貨取得費",g.ForeignCost,s.ForeignCost),
-                    Line("期末円貨取得費",g.YenCost,s.YenCost),
+                    ["期末取得費（円・外貨）",closingG.Text,closingS.Text],
                     ["1数量単位あたり参考単価（円）",PerQuantityYen(new(g.Quantity,g.ForeignCost,g.YenCost)),PerQuantityYen(new(s.Quantity,s.ForeignCost,s.YenCost))],
                     Line("期間内売却取得費（円）",g.SaleCost,s.SaleCost),
-                    Line("期間内参考損益（円）",g.Gain,s.Gain)]));
+                    Line("期間内参考損益（円）",g.Gain,s.Gain)]) {
+                    Amounts=new Dictionary<(int Row,int Column),InlineReportAmount> {
+                        [(1,1)]=openingG,[(1,2)]=openingS,[(3,1)]=closingG,[(3,2)]=closingS
+                    }
+                });
             foreach(var account in group)
             {
                 var rows=result.Details.Where(x=>x.Security==key.Name&&x.Currency==key.Currency&&x.Fx.Trade.Account==account.Key.Account).ToArray();
                 if(rows.Length==0)continue;
                 const string heading="取引明細";
                 var scope=account.AccountName+"・参考単価は1数量単位あたりの円額（商品別丸め前・申告不可）";
-                string[] headers=["約定日・取引","約定額・為替","残高・取得費（円）","原本出典"];
+                string[] headers=["約定日・取引","約定額（円・外貨）","残高簿価（円・外貨）","残高数量・単価・損益・為替・出典"];
                 var widths=ColumnWidths(headers.Length);
                 var chrome=TextHeight(ReportBook.Warning+" | "+heading,widths.Sum(),15,30)
                     +TextHeight("顧客："+customer+" / "+Period(start,end),widths.Sum(),11,34)
@@ -144,24 +154,29 @@ public static class ReferenceReports
                     +headers.Select((v,i)=>TextHeight(v,widths[i],11,25)).Max()+28;
                 var budget=700-chrome;
                 var pending=new List<string[]>();double used=0;
+                var amounts=new Dictionary<(int Row,int Column),InlineReportAmount>();
                 void Flush()
                 {
                     if(pending.Count==0)return;
-                    pages.Add(new(heading,key.Name,key.Currency,scope,headers,pending.ToArray()));
-                    pending.Clear();used=0;
+                    pages.Add(new ReportPage(heading,key.Name,key.Currency,scope,headers,pending.ToArray()) { Amounts=new Dictionary<(int Row,int Column),InlineReportAmount>(amounts) });
+                    pending.Clear();amounts.Clear();used=0;
                 }
                 foreach(var x in rows)
                 {
+                    var amount=new InlineReportAmount(x.Yen,key.Currency=="JPY"?null:x.Fx.Trade.ForeignAmount);
+                    var balanceAmount=new InlineReportAmount(x.YenCost,key.Currency=="JPY"?null:x.Balance.ForeignCost);
                     string[] row=[
                         Day(x.Date)+"\n"+x.KindName+"\n数量 "+N(x.Fx.Trade.Quantity)+"\n受渡 "+Day(x.Fx.Trade.Receipt),
-                        "外貨 "+N(x.Fx.Trade.ForeignAmount)+"\n円貨 "+N(x.Yen)+"\n"+x.Fx.Type+" "+N(x.Rate)+"\n"+x.FxSource,
-                        "残高 "+N(x.Quantity)+"\n円簿価 "+N(x.YenCost)+"\n参考単価 "+PerQuantityYen(new(x.Quantity,x.Balance.ForeignCost,x.YenCost))+"\n売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain),
-                        x.Fx.Trade.Source+"\n原本行 "+x.Fx.Trade.Row];
+                        amount.Text,
+                        balanceAmount.Text,
+                        "残高 "+N(x.Quantity)+"\n参考単価 "+PerQuantityYen(new(x.Quantity,x.Balance.ForeignCost,x.YenCost))+"\n売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain)+"\n"+x.Fx.Type+" "+N(x.Rate)+"\n"+x.FxSource+"\n"+x.Fx.Trade.Source+"\n原本行 "+x.Fx.Trade.Row];
                     // Use the same width/height model as XLSX and the existing transfer report.
                     // Refuse an oversized row; never crop its source, round its unit, or emit a partial book.
                     var height=row.Select((v,i)=>TextHeight(v,widths[i],11,76)).Max();
                     if(height>budget)throw new InvalidDataException("通常取引明細の1行がA4に収まりません。原本出典と数値を確認してください。");
                     if(pending.Count>=5||used+height>budget)Flush();
+                    amounts.Add((pending.Count,1),amount);
+                    amounts.Add((pending.Count,2),balanceAmount);
                     pending.Add(row);used+=height;
                 }
                 Flush();
@@ -539,6 +554,16 @@ public static class ReferenceReports
             int last=5+page.Rows.Length;
             var data=ws.Range(1,1,last,cols);data.Style.Font.FontName="Yu Gothic UI";data.Style.Font.FontSize=font;
             data.Style.Alignment.WrapText=true;data.Style.Alignment.Vertical=XLAlignmentVerticalValues.Center;
+            // Apply rich text after the common range font and wrap settings.
+            if(page.Amounts is not null)
+                foreach(var entry in page.Amounts)
+                {
+                    var (r,c)=entry.Key;
+                    if(r<0||r>=page.Rows.Length||c<0||c>=cols||
+                       page.Rows[r][c]!=entry.Value.Text)
+                        throw new InvalidDataException("帳票金額の表示情報が一致しません。");
+                    entry.Value.WriteExcel(ws.Cell(r+6,c+1));
+                }
             ws.Range(1,1,1,cols).Style.Font.Bold=true;ws.Range(1,1,1,cols).Style.Font.FontSize=15;
             ws.Range(6,1,last,cols).Style.Border.InsideBorder=XLBorderStyleValues.Thin;
             ws.Range(6,1,last,cols).Style.Border.OutsideBorder=XLBorderStyleValues.Thin;

@@ -7,6 +7,9 @@ public static class OfflineFxAudit
 {
     public static AcceptanceResult Run(string path,string directory,string? requestZip=null,string? diskDirectory=null)=>
         RunCore(path,requestZip,year=>MurcAnnual.ReadFile(directory,year),diskDirectory:diskDirectory);
+    // Explicit diagnostic callback; only fixed category codes, never ledger values.
+    public static AcceptanceResult RunDiagnostic(string path,string directory,Action<string> diagnostic)=>
+        RunCore(path,null,year=>MurcAnnual.ReadFile(directory,year),reportDiagnostic:diagnostic);
     // Call on a background thread. Only a public annual URL is requested;
     // no ledger identifier, date within a year, quantity or amount is transmitted.
     public static AcceptanceResult RunPublic(string path,HttpClient client,string? requestZip=null,CancellationToken cancellationToken=default)
@@ -22,7 +25,7 @@ public static class OfflineFxAudit
         },budget.Token,true);
     }
     static AcceptanceResult RunCore(string path,string? requestZip,Func<int,IReadOnlyList<FxQuote>> load,
-        CancellationToken cancellationToken=default,bool online=false,string? diskDirectory=null)
+        CancellationToken cancellationToken=default,bool online=false,string? diskDirectory=null,Action<string>? reportDiagnostic=null)
     {
         var steps=new List<AcceptanceStep>();
         void Add(string check,string status)=>steps.Add(new(check,status));
@@ -120,10 +123,11 @@ public static class OfflineFxAudit
                                 var snapshot=WorkSnapshot.Capture("LOCAL-AUDIT",preview,selection,openings,quotes,new Dictionary<(string,int),FxOverride>());
                                 if(WorkStore.VerifyMemoryRoundTrip(snapshot))sqlitePassed++;
                                 var book=ReferenceReports.Build(snapshot.CustomerCode,snapshot.Start,snapshot.End,snapshot.Replay());
-                                if(OfflineAudit.CheckExcel(book))reportPassed++;
+                                if(OfflineAudit.CheckExcel(book,out var reportCode))reportPassed++;
+                                reportDiagnostic?.Invoke(reportCode);
                                 if(diskDirectory!=null&&OfflineAudit.VerifyDiskRoundTrip(snapshot,diskDirectory))diskPassed++;
                             }
-                            catch(Exception ex) when(ex is Microsoft.Data.Sqlite.SqliteException or InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or InvalidOperationException or OverflowException or System.Text.Json.JsonException){}
+                            catch(Exception ex) when(ex is Microsoft.Data.Sqlite.SqliteException or InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or InvalidOperationException or OverflowException or System.Text.Json.JsonException){reportDiagnostic?.Invoke("REPLAY_OR_EXPORT_EXCEPTION");}
                         }
                     }
                     catch(Exception ex) when(ex is InvalidDataException or ArgumentException or InvalidOperationException or OverflowException){}

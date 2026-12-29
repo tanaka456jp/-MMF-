@@ -200,6 +200,8 @@ finally { File.Delete(exchangePath); File.Delete(packPath); }
 var nativePath=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xlsx");
 try
 {
+    // Keep the save target alive until ClosedXML disposes the workbook.
+    using var dateStream=new MemoryStream();
     using var book=new XLWorkbook();
     void Row(IXLWorksheet sheet,int row,params string[] cells){for(int i=0;i<cells.Length;i++)sheet.Cell(row,i+1).Value=cells[i];}
     var index=book.AddWorksheet(NativeLedger.Index);
@@ -264,10 +266,12 @@ try
             var invalid=NativeLedger.Read(book);
             Check(invalid.Native==null&&invalid.Issues.Any(x=>x.Contains(label+" に時刻")),
                 "native rejects typed timestamp even with date-only display: "+label);
-            using(var dateStream=new MemoryStream())
+            // Reuse the live backing stream across all four round trips.
+            
             {
-                book.SaveAs(dateStream);dateStream.Position=0;
-                using var reopenedDate=new XLWorkbook(dateStream);
+                book.SaveAs(dateStream);
+                using var readStream=new MemoryStream(dateStream.ToArray());
+                using var reopenedDate=new XLWorkbook(readStream);
                 var disk=NativeLedger.Read(reopenedDate);
                 Check(disk.Native==null&&disk.Issues.Count>0,"native rejects timestamp saved/reopened: "+label);
             }
@@ -278,7 +282,7 @@ try
         }
         finally{cell.Value=oldValue;cell.Style.NumberFormat.Format=oldFormat;}
     }
-    NativeNumberCellFixture.Run(book,Check);
+    NativeNumberCellFixture.Run(book,dateStream,Check);
     tx.Cell(5,10).Value=123.44999999999999d;
     Check(decimal.Round(NativeLedger.Read(book).Native!.Rows[0].ForeignAmount!.Value,2)==123.45m,"native Excel numeric representation preserves cents");
     tx.Cell(5,10).Value=123.46d;
@@ -1419,16 +1423,16 @@ try
     Check(reportBook.Pages.Count==2 && reportBook.Pages[0].Headers.SequenceEqual(new[]{"項目","一般口座","特定口座"}),"report summary separates general and specific");
     Check(reportBook.Pages[0].Rows.Single(x=>x[0]=="1数量単位あたり参考単価（円）").SequenceEqual(new[]{"1数量単位あたり参考単価（円）","150","140"}),"report separate unit costs");
     Check(reportBook.Pages[1].Rows.Length==2 && reportBook.Pages[1].Rows[0][3].Contains("原本行 1"),"report trade source preserved");
-    Check(reportBook.Pages[1].Scope.Contains("一般口座")&&reportBook.Pages[1].Scope.Contains("1数量単位")&&reportBook.Pages[1].Rows.All(r=>r[2].Split('\n').Contains("参考単価 150")),"report uses post-trade general yen unit not sale proceeds or specific basis");
+    Check(reportBook.Pages[1].Scope.Contains("一般口座")&&reportBook.Pages[1].Scope.Contains("1数量単位")&&reportBook.Pages[1].Rows.All(r=>r[3].Split('\n').Contains("参考単価 150")),"report uses post-trade general yen unit not sale proceeds or specific basis");
     var mixedDisplay=PrintFixture.Build().Pages.Where(p=>p.Heading=="取引明細").ToArray();
-    Check(mixedDisplay.Length==2&&mixedDisplay.Single(p=>p.Scope.StartsWith("一般口座")).Rows.All(r=>r[2].Split('\n').Contains("参考単価 150.41"))&&
-        mixedDisplay.Single(p=>p.Scope.StartsWith("特定口座")).Rows.Single()[2].Split('\n').Contains("参考単価 157.82"),"ordinary unit stays account-specific through partial sale");
+    Check(mixedDisplay.Length==2&&mixedDisplay.Single(p=>p.Scope.StartsWith("一般口座")).Rows.All(r=>r[3].Split('\n').Contains("参考単価 150.41"))&&
+        mixedDisplay.Single(p=>p.Scope.StartsWith("特定口座")).Rows.Single()[3].Split('\n').Contains("参考単価 157.82"),"ordinary unit stays account-specific through partial sale");
     var closeTrades=new[]{refTrades[0],refTrades[1] with {Quantity=100,ForeignAmount=100}};
     var closePreview=new Preview(closeTrades,[]){References=[Scope.Reconcile(refKey,closeTrades,[new(refKey,new(2025,1,31),20,20,100,100)])]};
     var closeSelection=Scope.Select(closePreview,refSelection.Start,refSelection.End,[refKey]);
     var closeResult=ReferenceCalculation.Run(closePreview,closeSelection,refOpen,refFx,new Dictionary<(string,int),FxOverride>());
     var displayOnly=ReferenceReports.Build("synthetic-display",refSelection.Start,refSelection.End,closeResult);
-    Check(displayOnly.Pages[1].Rows.Last()[2].Split('\n').Contains("参考単価 —"),"zero holding detail does not show a zero or a prior unit");
+    Check(displayOnly.Pages[1].Rows.Last()[3].Split('\n').Contains("参考単価 —"),"zero holding detail does not show a zero or a prior unit");
     ReportBook OrdinaryLongUnitRows(string source)
     {
         var baseDay=new DateOnly(2025,2,1);
@@ -1453,7 +1457,7 @@ try
         var b=ReferenceReports.Build("synthetic-unit",day,day,rr);
         var summary=b.Pages[0].Rows.Single(r=>r[0]=="1数量単位あたり参考単価（円）");
         int i=acct==Account.General?1:2;
-        Check(summary[i]==expectedText&&summary[3-i]=="—"&&b.Pages[1].Rows.Single()[2].Split('\n').Contains("参考単価 "+expectedText)
+        Check(summary[i]==expectedText&&summary[3-i]=="—"&&b.Pages[1].Rows.Single()[3].Split('\n').Contains("参考単価 "+expectedText)
             &&rr.Details.Single().YenCost==yen&&rr.Details.Single().Quantity==qty,"ordinary unit boundary: "+acct+" / "+expectedText);
     }
     foreach(var acct in new[]{Account.General,Account.Specific})
@@ -1465,16 +1469,16 @@ try
     var longSource=new string('根',100);
     var pagedDetails=OrdinaryLongUnitRows(longSource).Pages.Skip(1).ToArray();
     var outputRows=pagedDetails.SelectMany(p=>p.Rows).ToArray();
-    Check(pagedDetails.Length>1&&outputRows.Length==6&&outputRows.Select(r=>r[3]).SequenceEqual(Enumerable.Range(1,6).Select(i=>longSource+"\n原本行 "+i))&&
-        outputRows.All(r=>r[2].Split('\n').Contains("参考単価 1.2345678901234567890123456789")),"long source and decimal preserved once on ordinary detail pages");
+    Check(pagedDetails.Length>1&&outputRows.Length==6&&outputRows.Select(r=>string.Join("\n",r[3].Split('\n').TakeLast(2))).SequenceEqual(Enumerable.Range(1,6).Select(i=>longSource+"\n原本行 "+i))&&
+        outputRows.All(r=>r[3].Split('\n').Contains("参考単価 1.2345678901234567890123456789")),"long source and decimal preserved once on ordinary detail pages");
     Reject(()=>OrdinaryLongUnitRows(new string('根',1000)),"oversized source held instead of shortening original evidence");
     var reportFile=Path.Combine(reportDir,"report.xlsx");ReferenceReports.SaveExcel(reportBook,reportFile);
     using(var wb=new XLWorkbook(reportFile))
     {
-        Check(wb.Worksheet("P002").Cell("C7").GetString().Split('\n').Contains("参考単価 150")&&!wb.Worksheet("P002").Cell("C7").HasFormula&&wb.Worksheet("P002").Cell("D7").GetString().Contains("原本行 2"),"ordinary Excel unit and source preserved on same detail row");
+        Check(wb.Worksheet("P002").Cell("D7").GetString().Split('\n').Contains("参考単価 150")&&!wb.Worksheet("P002").Cell("D7").HasFormula&&wb.Worksheet("P002").Cell("D7").GetString().Contains("原本行 2"),"ordinary Excel unit and source preserved on same detail row");
         Check(wb.Worksheets.Count==2 && wb.Worksheet("P001").Cell("A1").GetString().Contains("申告不可"),"report workbook warning every page");
         Check(wb.Worksheet("P001").PageSetup.PaperSize==XLPaperSize.A4Paper && wb.Worksheet("P001").PageSetup.PageOrientation==XLPageOrientation.Portrait,"report workbook A4 portrait");
-        Check(wb.Worksheet("P001").Cell("B12").GetString()=="150" && !wb.Worksheet("P001").Cell("B12").HasFormula,"report literal exact decimal");
+        Check(wb.Worksheet("P001").Cell("B10").GetString()=="150" && !wb.Worksheet("P001").Cell("B10").HasFormula,"report literal exact decimal");
     }
     bool reportExistsRejected=false;
     try{ReferenceReports.SaveExcel(reportBook,reportFile);}catch(IOException){reportExistsRejected=true;}
@@ -1907,7 +1911,42 @@ try
         var stopped=OfflineFxAudit.RunPublic(e2ePath,client,cancellationToken:preCancelled.Token);
         Check(handler.Requests.Count==countBefore&&stopped.Steps.Any(x=>x.Check=="FX_DOWNLOAD_COMPLETED"&&x.Status=="BLOCKED"),"public FX pre-cancel makes no request");
     }
-    var fxAuditGood=OfflineFxAudit.Run(e2ePath,e2eDir);
+    var separatorProbe=new InlineReportAmount(45123m,300m);
+    Check(separatorProbe.MatchesExcelText("(300)\n45,123")&&separatorProbe.MatchesExcelText("(300)\r\n45,123"),"stacked amount LF and CRLF equivalence");
+    foreach(var invalid in new[]{"(300)\r45,123","(300)\n\n45,123","(300)\r\r\n45,123","(301)\n45,123","(300)\n45,124","45,123\n(300)","300\n45,123","(300)\n45,123 ","(300)45,123"})
+        Check(!separatorProbe.MatchesExcelText(invalid),"stacked amount rejects altered content or separator");
+    Check(!new InlineReportAmount(45123m,null).MatchesExcelText("45,123\r\n"),"yen only rejects added separator");
+    // Synthetic isolation of the rich-text writer before the full FX replay.
+    foreach(var amount in new InlineReportAmount[]{new(45123m,300m),new(0m,0m),new(123.456m,0.123m),new(null,null),new(45123m,null)})
+    {
+        using var amountStream=new MemoryStream();
+        using var amountBook=new ClosedXML.Excel.XLWorkbook();
+        var amountCell=amountBook.AddWorksheet("Synthetic").Cell("A1");
+        amountCell.Value=amount.Text;
+        amount.WriteExcel(amountCell);
+        Check(amountCell.GetString()==amount.Text,"stacked amount exact text before save");
+        amountBook.SaveAs(amountStream);
+        using var amountReadStream=new MemoryStream(amountStream.ToArray());
+        using var amountReadBook=new ClosedXML.Excel.XLWorkbook(amountReadStream);
+        var reopenedAmount=amountReadBook.Worksheet(1).Cell("A1");
+        // These values are exclusively hard-coded synthetic fixtures above.
+        // Inspect the serialized XML and exact reopened code units, not customer workbooks.
+        if(!amount.MatchesExcelText(reopenedAmount.GetString()))
+        {
+            string Units(string value)=>string.Join(",",value.Select(ch=>((int)ch).ToString("X4")));
+            Console.WriteLine("SYNTHETIC_STACK_EXPECTED="+Units(amount.Text));
+            Console.WriteLine("SYNTHETIC_STACK_REOPENED="+Units(reopenedAmount.GetString()));
+            using var zipStream=new MemoryStream(amountStream.ToArray());
+            using var zip=new System.IO.Compression.ZipArchive(zipStream,System.IO.Compression.ZipArchiveMode.Read);
+            foreach(var entry in zip.Entries.Where(e=>e.FullName=="xl/sharedStrings.xml"||e.FullName=="xl/worksheets/sheet1.xml"))
+            {
+                using var reader=new StreamReader(entry.Open());
+                Console.WriteLine("SYNTHETIC_STACK_XML="+reader.ReadToEnd());
+            }
+        }
+        Check(!reopenedAmount.HasFormula&&amount.MatchesExcelText(reopenedAmount.GetString()),"stacked amount exact text after reopen");
+    }
+    var fxAuditGood=OfflineFxAudit.RunDiagnostic(e2ePath,e2eDir,code=>Console.WriteLine("FX_WORKBOOK_DIAGNOSTIC="+code));
     Check(fxAuditGood.Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXACT_DAY_DIRECTION_AMOUNT"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXPLICIT_ZERO_OPENING_DRY_RUN"&&x.Status=="PASS"),"offline FX exact day direction and zero-opening calculation");
     Check(fxAuditGood.Steps.Any(s=>s.Check=="FX_INDEPENDENT_AVERAGE_ROWS"&&s.Status=="PASS"),"offline FX alternate calculation checked");
     Check(fxAuditGood.Steps.Any(s=>s.Check=="FX_SQLITE_MEMORY_ROUND_TRIP"&&s.Status=="PASS"),"offline FX actual SQLite in memory");
@@ -2143,8 +2182,8 @@ try
     using(var wb=new XLWorkbook(xlsxE2e))
     {
         Check(wb.Worksheets.Count==5&&wb.Worksheets.All(w=>w.PageSetup.PageOrientation==XLPageOrientation.Portrait&&w.PageSetup.PaperSize==XLPaperSize.A4Paper),"E2E A4 workbook pages");
-        Check(wb.Worksheet("P001").Cell("B12").GetString()=="150"&&wb.Worksheet("P001").Cell("C12").GetString()=="150","E2E general specific unit cost cells");
-        Check(wb.Worksheet("P002").Cell("D7").GetString().Contains("原本行 8")&&wb.Worksheet("P002").Cell("B7").GetString().Contains("指定レート"),"E2E exported source and override");
+        Check(wb.Worksheet("P001").Cell("A10").GetString()=="1数量単位あたり参考単価（円）"&&wb.Worksheet("P001").Cell("B5").GetString()=="一般口座"&&wb.Worksheet("P001").Cell("C5").GetString()=="特定口座"&&wb.Worksheet("P001").Cell("B10").GetString()=="150"&&wb.Worksheet("P001").Cell("C10").GetString()=="150","E2E general specific unit cost cells");
+        Check(wb.Worksheet("P002").Cell("D7").GetString().Contains("原本行 8")&&wb.Worksheet("P002").Cell("D7").GetString().Contains("指定レート"),"E2E exported source and override");
     }
     Check(LocalAcceptance.Inspect(e2ePath).Steps.Any(x=>x.Check=="QUANTITY_CHECK"&&x.Status=="PASS")&&LocalAcceptance.VerifySaved(storeE2e,savedE2e.Id,"synthetic-e2e",false).Steps.Any(x=>x.Check=="PRODUCT_BASIS_REPLAY"&&x.Status=="PASS"),"E2E privacy diagnostic");
     var originalAudit=LocalAcceptance.VerifyOriginal(storeE2e,savedE2e.Id,"synthetic-e2e",false,e2ePath);
