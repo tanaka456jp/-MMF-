@@ -802,6 +802,20 @@ Check(fxExternalSnapshot.Version==2&&fxExternalSnapshot.Replay().Result.General=
 Reject(()=> (fxExternalSnapshot with {Rates=[]}).Replay(),"external FX missing rate evidence rejected");
 var fxExternalBook=ReferenceReports.BuildExternal(fxExternalSnapshot);
 ExternalUnitReportChecks.Run(fxExternalSnapshot,Check);
+Check(fxExternalBook.Pages[0].Rows[3][1]=="(50)\n5,000"&&fxExternalBook.Pages[0].Amounts?.Count==4,"external stacked summary exact closing balance and four amount cells");
+using(var summaryStream=new MemoryStream())
+{
+    ReferenceReports.WriteExcel(fxExternalBook,summaryStream);
+    using var summaryRead=new MemoryStream(summaryStream.ToArray());
+    using var summaryWorkbook=new XLWorkbook(summaryRead);
+    var summary=fxExternalBook.Pages[0];
+    foreach(var pair in summary.Amounts!)
+    {
+        var cell=summaryWorkbook.Worksheet("P001").Cell(pair.Key.Row+6,pair.Key.Column+1);
+        Check(!cell.HasFormula&&pair.Value.MatchesExcelText(cell.GetString()),"external stacked summary exact Excel roundtrip");
+    }
+}
+
 Check(fxExternalBook.Pages.All(x=>x.Currency=="USD")&&fxExternalBook.Pages[1].Rows[0][1].Contains("為替再換算なし")&&fxExternalBook.Pages[2].Rows[0][1].Contains("TTB 149"),"external FX report provenance");
 using(var fxStream=new MemoryStream()){ReferenceReports.WriteExcel(fxExternalBook,fxStream);Check(fxStream.Length>0,"external FX report Excel export");}
 var extTtm=new ExternalRateOverride(102,FxType.TTM,null,"synthetic external TTM");
@@ -1190,7 +1204,7 @@ try
     var moveLoaded=extReopen.LoadInternal(moveSaved.Id,"customer-A");
     Check(moveLoaded.Bases.SequenceEqual(moveSnapshot.Bases)&&moveLoaded.Rates.SequenceEqual(moveSnapshot.Rates)&&moveLoaded.Details.SequenceEqual(moveSnapshot.Details)&&moveLoaded.Replay().History.Result.Specific==new Opening(60,60,7200),"internal exact persisted FX and transfer replay");
     var moveBook=ReferenceReports.BuildInternal(moveLoaded);
-    Check(moveBook.Pages.Count==2&&moveBook.Pages[1].Rows.Length==2&&moveBook.Pages[0].Rows.Single(x=>x[0]=="期末円貨取得費")[2]=="7,200"&&moveBook.Pages[0].Headers.SequenceEqual(new[]{"項目","一般口座","特定口座"}),"internal report account separated summary");
+    Check(moveBook.Pages.Count==2&&moveBook.Pages[1].Rows.Length==2&&moveBook.Pages[0].Rows.Single(x=>x[0]=="期末取得費（円・外貨）")[2]=="(60)\n7,200"&&moveBook.Pages[0].Headers.SequenceEqual(new[]{"項目","一般口座","特定口座"}),"internal report account separated summary");
     Check(moveBook.Pages[1].Rows[0][1].Contains("為替再換算なし")&&moveBook.Pages[1].Rows[0][2].Contains("損益 —")&&moveBook.Pages[1].Rows[0][3].Contains("confirmed internal basis"),"internal report transfer provenance no realized gain");
     Check(moveBook.Pages[1].Rows[0][0].Split('\n').Length==5&&moveBook.Pages[1].Rows[0][1].Split('\n').Last()=="為替再換算なし"&&
         moveBook.Pages[1].Rows[0][2].Split('\n').Length==8&&moveBook.Pages[1].Rows[0][3].Split('\n').Last()=="取得費：confirmed internal basis"&&
@@ -1509,7 +1523,7 @@ try
     Check(history.Count==2&&history.Single(x=>x.Id==normal.Id).Special==false&&history.Single(x=>x.Id==externalSaved.Id).Special,"unified history typed identity");
     Check(history.Single(x=>x.Special).CustomerCode=="customer-B"&&history.Single(x=>!x.Special).CustomerCode=="customer-A","unified customer isolation");
     var externalBook=ReferenceReports.BuildExternal(externalSnapshot);
-    Check(externalBook.Pages.Count==2&&externalBook.Pages[0].Rows.Single(x=>x[0]=="期末円貨取得費")[1]=="5,000","external report balances");
+    Check(externalBook.Pages.Count==2&&externalBook.Pages[0].Rows.Single(x=>x[0]=="期末取得費（円・外貨）")[1]=="5,000","external report balances");
     Check(externalBook.Pages[1].Rows[0][3].Contains("confirmed external record")&&externalBook.Pages[1].Rows[0][2].Contains("損益 —"),"external report evidence and no transfer gain");
     var externalFile=Path.Combine(unifiedDir,"external.xlsx");ReferenceReports.SaveExcel(externalBook,externalFile);
     using var externalWb=new XLWorkbook(externalFile);
