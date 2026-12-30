@@ -298,34 +298,34 @@ public static class ReferenceReports
             +TextHeight(mode+" / "+scope,widths.Sum(),11,40)
             +headers.Select((v,i)=>TextHeight(v,widths[i],11,25)).Max()+28;
         var budget=700-chrome;
-        var pending=new List<string[]>();double used=0;
+        var pending=new List<string[]>();var amounts=new Dictionary<(int Row,int Column),InlineReportAmount>();double used=0;
         void Flush()
         {
             if(pending.Count==0)return;
-            pages.Add(new(heading,result.Key.Name,result.Key.Currency,scope,headers,pending.ToArray()));
-            pending.Clear();used=0;
+            pages.Add(new ReportPage(heading,result.Key.Name,result.Key.Currency,scope,headers,pending.ToArray()){Amounts=new Dictionary<(int Row,int Column),InlineReportAmount>(amounts)});
+            pending.Clear();amounts.Clear();used=0;
         }
         foreach(var x in result.Result.Details)
         {
-            var e=x.Event;string label,amount,evidence;
+            var e=x.Event;string label,amount,evidence;InlineReportAmount? display=null;
             if(e is TransferEvent t)
             {
                 label=AccountName(t.From)+" → "+AccountName(t.To)+" / 内部移管";
-                amount="数量 "+N(t.Quantity)+"\n引継外貨 "+N(t.ForeignCost)+"\n引継円貨 "+N(t.YenCost)+"\n為替再換算なし";
-                evidence="出庫："+t.OutEvidence+"\n入庫："+t.InEvidence+"\n取得費："+t.Evidence;
+                display=new InlineReportAmount(t.YenCost,result.Key.Currency=="JPY"?null:t.ForeignCost);amount=display.Text;label+="\n数量 "+N(t.Quantity);
+                evidence="引継簿価・為替再換算なし\n出庫："+t.OutEvidence+"\n入庫："+t.InEvidence+"\n取得費："+t.Evidence;
             }
             else if(e is ExternalTransferEvent tExternal)
             {
                 label=(tExternal.Incoming?"外部入庫":"外部出庫")+" / "+AccountName(tExternal.Account);
-                amount="数量 "+N(tExternal.Quantity)+"\n引継外貨 "+N(tExternal.ForeignCost)+"\n引継円貨 "+N(tExternal.YenCost)+"\n為替再換算なし";
-                evidence="原本："+tExternal.LegEvidence+"\n取得費："+tExternal.Evidence+"\n相手側："+tExternal.CounterpartyEvidence;
+                display=new InlineReportAmount(tExternal.YenCost,result.Key.Currency=="JPY"?null:tExternal.ForeignCost);amount=display.Text;label+="\n数量 "+N(tExternal.Quantity);
+                evidence="引継簿価・為替再換算なし\n原本："+tExternal.LegEvidence+"\n取得費："+tExternal.Evidence+"\n相手側："+tExternal.CounterpartyEvidence;
             }
             else if(e is OrdinaryEvent o)
             {
                 var fx=calculation.Rates.Single(q=>q.Trade.Row==o.Trade.Row&&q.Trade.Source==o.Trade.Source);
                 label=o.Trade.KindName+" / "+o.Trade.AccountName;
-                amount="数量 "+N(o.Trade.Quantity)+"\n外貨 "+N(o.Trade.ForeignAmount)+"\n円貨 "+N(fx.Yen)+"\n"+fx.Type+" "+N(fx.Rate)+"\n"+fx.Source;
-                evidence=o.Evidence;
+                display=new InlineReportAmount(fx.Yen,result.Key.Currency=="JPY"?null:o.Trade.ForeignAmount);amount=display.Text;label+="\n数量 "+N(o.Trade.Quantity);
+                evidence=o.Evidence+"\n"+fx.Type+" "+N(fx.Rate)+"\n"+fx.Source;
             }
             else if(e is SplitEvent split)
             {
@@ -342,7 +342,7 @@ public static class ReferenceReports
             var height=row.Select((v,i)=>TextHeight(v,widths[i],11,76)).Max();
             if(height>budget)throw new InvalidDataException("内部移管明細がA4の判読可能範囲を超えています。根拠資料名の長さを確認してください。");
             if(pending.Count>=3||used+height>budget)Flush();
-            pending.Add(row);used+=height;
+            if(display!=null)amounts.Add((pending.Count,1),display);pending.Add(row);used+=height;
         }
         Flush();
         return Book(snapshot.CustomerCode,Period(result.Start,result.End),mode,pages);
