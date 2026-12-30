@@ -833,7 +833,7 @@ Reject(()=>ExternalHistory.RequiredYears(fxExternalPreview,"X",[extManual,extTtm
 Reject(()=>ExternalHistory.RunWithFx(fxExternalPreview,"X",fxExternalOpening,new(0,0,0),[fxExternalBasis],true,new FxTable([]),[extTtm]),"external TTM exact date mandatory");
 Reject(()=>(extManualSnapshot with {Version=2}).Replay(),"external old version cannot contain overrides");
 Reject(()=>(extManualSnapshot with {Overrides=[]}).Replay(),"external removed override rejected");
-Check(ReferenceReports.BuildExternal(extManualSnapshot).Pages.Skip(1).SelectMany(x=>x.Rows).Any(x=>x[1].Contains("145.25")&&x[1].Contains(extManual.Evidence)),"external manual report provenance");
+Check(ReferenceReports.BuildExternal(extManualSnapshot).Pages.Skip(1).SelectMany(x=>x.Rows).Any(x=>x[3].Contains("145.25")&&x[3].Contains(extManual.Evidence)),"external manual report provenance");
 var extGeneralRule=new BasisRule(BasisProfile.GeneralMmf,1,0){RequireVbaEvidence=true,ConversionRounding=YenRounding.NearestAwayFromZero};
 var extGeneral=SpecialGeneralBasis.Calculate(extManualSnapshot,extGeneralRule);
 Check(extGeneral.Quantity==50&&extGeneral.YenCost==5000&&extGeneral.ClosingUnit==100&&extGeneral.Rows[1].Gain==453&&extGeneral.Rows[1].SaleCost==1000,"external general explicit FX evidence and VBA yen rounding");
@@ -1208,7 +1208,7 @@ try
     Check(moveBook.Pages[1].Rows[0][3].Contains("為替再換算なし")&&moveBook.Pages[1].Rows[0][2].Contains("損益 —")&&moveBook.Pages[1].Rows[0][3].Contains("confirmed internal basis"),"internal report transfer provenance no realized gain");
     Check(moveBook.Pages[1].Rows[0][0].Split('\n').Length==6&&moveBook.Pages[1].Rows[0][3].Split('\n').First()=="引継簿価・為替再換算なし"&&moveBook.Pages[1].Rows[0][1]=="(40)\n4,800"&&
         moveBook.Pages[1].Rows[0][2].Split('\n').Length==8&&moveBook.Pages[1].Rows[0][3].Split('\n').Last()=="取得費：confirmed internal basis"&&
-        moveBook.Pages[1].Rows[1][1].Split('\n').Contains("TTB 149"),"internal report field separators are actual newlines before pagination");
+        moveBook.Pages[1].Rows[1][3].Split('\n').Contains("TTB 149"),"internal report field separators are actual newlines before pagination");
     var moveHistory=moveLoaded.Replay().History.Result;
     // Independent literal opening and closing specific-account amounts, not derived from report metadata.
     Check(moveBook.Pages[0].Rows[1][1]=="(20)\n2,000" &&
@@ -1283,7 +1283,7 @@ try
         [internalInputs[0] with {ForeignCost=40,BasisEvidence=preservedPath}],[new(internalFxDay,"USD",151,149,150)],true);
     var escapedCell=ReferenceReports.BuildInternal(escapedProof).Pages.Skip(1).SelectMany(p=>p.Rows).First()[3];
     Check(escapedCell.Split('\n').Last()=="取得費："+preservedPath,"internal report keeps original backslash-n in evidence data");
-    Check(moveBook.Pages[1].Rows[1][1].Contains("TTB 149")&&moveBook.Pages[1].Rows[1][1].Contains("円貨 1,490")&&moveBook.Pages[1].Rows[1][1].Contains("MURC年次公表値"),"internal report exact public FX evidence");
+    Check(moveBook.Pages[1].Rows[1][3].Contains("TTB 149")&&moveBook.Pages[1].Rows[1][1]=="(10)\n1,490"&&moveBook.Pages[1].Rows[1][3].Contains("MURC年次公表値"),"internal report exact public FX evidence");
     using(var stream=new MemoryStream())
     {
         ReferenceReports.WriteExcel(moveBook,stream);stream.Position=0;
@@ -1328,7 +1328,7 @@ try
     var manualLoaded=extReopen.LoadInternal(manualSaved.Id,"customer-B");
     Check(manualLoaded.Overrides.SequenceEqual(manualSnapshot.Overrides)&&manualLoaded.Replay().Rates.Single().Yen==1452.5m,"internal manual exact SQLite replay");
     var manualBook=ReferenceReports.BuildInternal(manualLoaded);
-    Check(manualBook.Pages.Skip(1).SelectMany(x=>x.Rows).Any(row=>row[1].Contains("145.25")&&row[1].Contains(manualChoice.Evidence)),"internal manual report evidence");
+    Check(manualBook.Pages.Skip(1).SelectMany(x=>x.Rows).Any(row=>row[3].Contains("145.25")&&row[3].Contains(manualChoice.Evidence)),"internal manual report evidence");
     Reject(()=>extStore.SaveInternal(manualSnapshot with {Overrides=[]}),"internal removed manual evidence rejected");
     Reject(()=>extStore.SaveInternal(manualSnapshot with {Version=1}),"legacy version cannot contain overrides");
     Check(moveSnapshot.Version==1&&moveSnapshot.Overrides.Length==0&&moveSnapshot.Replay().Rates.Single().Yen==1490,"legacy internal snapshot remains replayable");
