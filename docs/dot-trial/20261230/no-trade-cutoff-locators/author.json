@@ -1,0 +1,11 @@
+{
+  "scope": "Linux synthetic SQLite restored JSON/digest; projected guard, not actual WorkStore/C#/Windows",
+  "counts": {
+    "missing": 24,
+    "normal": 12,
+    "blank_code": 3,
+    "prior_hold": 6,
+    "unselected": 3
+  },
+  "total": 48
+}

@@ -1,0 +1,84 @@
+"""Independent *synthetic* SQL BLOB roundtrip followed by semantic projection.
+Not the C# serializer, WorkStore, ReferenceCalculation or a Windows execution.
+"""
+import copy,json,sqlite3,itertools,hashlib
+from pathlib import Path
+from collections import Counter
+from difflib import SequenceMatcher
+root=Path(__file__).parent
+parent=root.parent/'mmf-30-1405-nontrade-provenance-root'
+pr1=root.parent/'mmf-30-1405-fx-b2'
+def blob(p):
+ b=p.read_bytes();return hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()
+actual={p.name:blob(p) for p in (parent/'new'/'desktop').glob('*/*.cs')}
+assert actual=={'NativeCalculation.cs':'99199b85a2c936c45d6611a086d9d49d18f5aea2','NoTradeCutoffNameFixture.cs':'8a33711e3ccf11cf992d1e3961f1f107740f438c'}
+old=parent/'old'/'desktop'/'Mmf.Core'/'NativeCalculation.cs';new=parent/'new'/'desktop'/'Mmf.Core'/'NativeCalculation.cs'
+assert blob(old)=='ce8c71001d25510bc755d21b786a8b929a9614fb'
+assert blob(parent/'old'/'desktop'/'Mmf.Tests'/'NoTradeCutoffNameFixture.cs')=='157c135196891ee848713a10ee5f67ebc085b057'
+ops=[o for o in SequenceMatcher(a=old.read_text().splitlines(),b=new.read_text().splitlines(),autojunk=False).get_opcodes() if o[0]!='equal']
+assert len(ops)==1 and ops[0][0]=='insert'
+_,p,_,q,r=ops[0];block=new.read_text().splitlines()[q:r]
+assert len(block)==4 and 'IsNullOrWhiteSpace(s.Code)' in block[2] and 'IsNullOrWhiteSpace(holdings[0].Source)' in block[2] and 'IsNullOrWhiteSpace(holdings[0].Page)' in block[2] and 'throw new InvalidDataException' in block[3]
+assert 's.TradeCount==0' in old.read_text().split('foreach(var day in dates)')[0]
+assert 'string.Equals(holdings[0].Name,s.Name,StringComparison.Ordinal)' in old.read_text()
+read=(pr1/'NativeLedger.cs').read_text();assert 'row.Required("出典PDF"),row.Required("PDF頁")' in read
+assert 'row.Required("銘柄コード")' in read and 'return cell.GetString().Trim();' in read
+assert 'if(holdings.Length!=1||holdings[0].Quantity!=s.Opening)' in old.read_text()
+ws=(pr1/'WorkStore.cs').read_text(); assert 'JsonSerializer.Deserialize<WorkSnapshot>(bytes,StoredJsonOptions)' in ws and '_=snapshot.Replay();return snapshot' in ws
+sql=sqlite3.connect(':memory:')
+sql.execute('CREATE TABLE work(id TEXT PRIMARY KEY,customer TEXT NOT NULL COLLATE BINARY,saved_at TEXT NOT NULL,start_day TEXT NOT NULL,end_day TEXT NOT NULL,trade_count INTEGER NOT NULL,payload BLOB NOT NULL,digest TEXT NOT NULL)')
+days=['2025-12-31','2026-04-30','2026-08-31','2026-12-31']
+code='A';name='Fictional MMF';other='B'
+base={'CustomerCode':'SYN-D','Start':'2026-01-01','End':'2026-12-31','Result':{'Details':[],'Accounts':[{'quantity':7,'foreign':14,'yen':1400},{'quantity':4,'foreign':15,'yen':2235}]},'Preview':{'NativeEvidence':{'Source':{'Securities':[{'Code':c,'Name':n,'TradeCount':0,'Opening':quan,'Closing':quan} for c,n,quan in [(code,name,11),(other,'SYN OTHER',21)]],'Holdings':[{'Date':d,'Code':c,'Name':n,'Quantity':quan,'Source':f'synth-{c}.pdf','Page':str(i+1),'OriginalName':''} for i,d in enumerate(days) for c,n,quan in [(code,name,11),(other,'SYN OTHER',21)]],'Rows':[],'Checks':[{'Date':d,'Code':c,'Prior':quan,'Delta':0,'Closing':quan} for d in days[1:] for c,quan in [(code,11),(other,21)]],'CheckComplete':True},'Identities':[{'Code':code,'Key':{'Name':name+' ['+code+']','Currency':'USD'}}]},'IsNativeSubset':True}}
+def blank(x):
+ # These synthetic Unicode characters all have the expected C# whitespace
+ # categories; no Python-only control separators included.
+ return x is None or not x.strip()
+def assess(p,criterion):
+ e=p['Preview']['NativeEvidence'];s=e['Source'];i=e['Identities'][0];c=i['Code'];t=[sec for sec in s['Securities'] if sec['Code']==c]
+ if len(t)!=1:return False
+ t=t[0];hs=s['Holdings'];ds={h['Date'] for h in hs};matches=[h for h in hs if h['Code']==c]
+ if i['Key']['Name']!=t['Name']+' ['+(c or '')+']':return False
+ if len(ds)!=4 or len(matches)!=4 or {h['Date'] for h in matches}!=ds:return False
+ if t['TradeCount']!=0 or t['Opening']!=t['Closing'] or any(h['Name']!=t['Name'] or h['Quantity']!=t['Opening'] for h in matches):return False
+ if criterion=='new' and any(blank(x) for x in itertools.chain([c],(h.get(f) for h in matches for f in ('Source','Page')))):return False
+ return True
+cases=Counter(); testid=0
+def observe(data,exp,grp,side):
+ global testid
+ testid+=1
+ raw=json.dumps(data,ensure_ascii=False,separators=(',',':')).encode();digest=hashlib.sha256(raw).hexdigest().upper()
+ sql.execute('INSERT INTO work VALUES (?,?,?,?,?,?,?,?)',(str(testid),data['CustomerCode'],'2026-12-30T14:00:00',data['Start'],data['End'],0,raw,digest))
+ retrieved=sql.execute('SELECT payload,digest FROM work WHERE id=? AND customer=?',(str(testid),'SYN-D')).fetchone()
+ assert retrieved[0]==raw and hashlib.sha256(retrieved[0]).hexdigest().upper()==retrieved[1]
+ roundtripped=json.loads(retrieved[0]); assert roundtripped==data
+ ep,ec=assess(roundtripped,'old'),assess(roundtripped,'new')
+ assert (ep,ec)==exp,(grp,side,(ep,ec),exp)
+ assert roundtripped['Result']['Accounts']==base['Result']['Accounts'] # unchanged by admission code
+ cases[(grp,ep,ec)]+=1
+markers=[None,'',' ', '\t\n','\u3000','\u00a0','\u2003','OMIT']
+for j,field,val,currency in itertools.product(range(4),('Source','Page'),markers,('USD','JPY')):
+ for selected in (True,False):
+  d=copy.deepcopy(base);e=d['Preview']['NativeEvidence'];e['Identities'][0]['Key']['Currency']=currency
+  row=e['Source']['Holdings'][2*j+(not selected)]
+  if val=='OMIT':del row[field]
+  else:row[field]=val
+  observe(d,(True,not selected),'selected_missing' if selected else 'unselected_missing',(j,field,val,currency))
+for value,currency in itertools.product(['',' ','\t\n','\u3000','\u00a0','\u2003'],('USD','JPY')):
+ d=copy.deepcopy(base);e=d['Preview']['NativeEvidence'];e['Identities'][0]={'Code':value,'Key':{'Name':name+' ['+value+']','Currency':currency}}
+ for row in e['Source']['Securities']+e['Source']['Holdings']+e['Source']['Checks']:
+  if row['Code']==code:row['Code']=value
+ observe(d,(True,False),'selected_blank_code',(value,currency))
+for j,field,val in itertools.product(range(4),('Source','Page'),('file B.pdf','第7頁','  genuine label  ','#N/A')):
+ d=copy.deepcopy(base);d['Preview']['NativeEvidence']['Source']['Holdings'][2*j][field]=val
+ observe(d,(True,True),'locator_present',(j,field,val))
+for j,mode in itertools.product(range(4),('name_wrong','quantity_wrong','missing','duplicate')):
+ d=copy.deepcopy(base);h=d['Preview']['NativeEvidence']['Source']['Holdings'];k=2*j
+ if mode=='name_wrong':h[k]['Name']='OTHER'
+ if mode=='quantity_wrong':h[k]['Quantity']=12
+ if mode=='missing':del h[k]
+ if mode=='duplicate':h.append(copy.deepcopy(h[k]))
+ observe(d,(False,False),'other_existing_guard',(j,mode))
+assert sql.execute('SELECT count(*) FROM work').fetchone()[0]==testid
+result={'scope':'independently generated Linux SQLite in-memory synthetic record BLOBs; no product runtime','hashes':actual,'rows':testid,'groups':[{ 'category':g,'parent_admit':a,'candidate_admit':b,'count':c} for (g,a,b),c in sorted(cases.items())],'interpretation':'locators are nonblank required text only; no validation of origin, page content, authenticity or actual C#/Windows/SQLite WorkStore'}
+print(json.dumps(result,ensure_ascii=False,indent=2))

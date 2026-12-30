@@ -1,0 +1,41 @@
+{
+  "scope": "independently generated Linux SQLite in-memory synthetic record BLOBs; no product runtime",
+  "hashes": {
+    "NativeCalculation.cs": "99199b85a2c936c45d6611a086d9d49d18f5aea2",
+    "NoTradeCutoffNameFixture.cs": "8a33711e3ccf11cf992d1e3961f1f107740f438c"
+  },
+  "rows": 316,
+  "groups": [
+    {
+      "category": "locator_present",
+      "parent_admit": true,
+      "candidate_admit": true,
+      "count": 32
+    },
+    {
+      "category": "other_existing_guard",
+      "parent_admit": false,
+      "candidate_admit": false,
+      "count": 16
+    },
+    {
+      "category": "selected_blank_code",
+      "parent_admit": true,
+      "candidate_admit": false,
+      "count": 12
+    },
+    {
+      "category": "selected_missing",
+      "parent_admit": true,
+      "candidate_admit": false,
+      "count": 128
+    },
+    {
+      "category": "unselected_missing",
+      "parent_admit": true,
+      "candidate_admit": true,
+      "count": 128
+    }
+  ],
+  "interpretation": "locators are nonblank required text only; no validation of origin, page content, authenticity or actual C#/Windows/SQLite WorkStore"
+}
