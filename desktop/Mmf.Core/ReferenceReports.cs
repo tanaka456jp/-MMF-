@@ -170,7 +170,7 @@ public static class ReferenceReports
         // row. A fixed group of five may overflow Excel's page-height guard even
         // when each member fits on its own; measure before admitting another row.
         const string heading="商品別取得費・比較明細";
-        string[] headers=["約定・受渡日","取引・円貨額","参考取得費・損益","原本出典"];
+        string[] headers=["約定・受渡日・取引","約定額（円・外貨）","参考取得費・損益","原本出典・換算前円額"];
         var mode=rule.ConversionRounding==YenRounding.RequireInteger?"既存VBA商品別丸め比較・通常参考計算とは別":"選択式円貨換算端数処理・商品別参考比較";
         var period=Period(start,end);
         if(result.Rows.Count==0)return Book(customer,period,mode,pages);
@@ -183,22 +183,23 @@ public static class ReferenceReports
             -TextHeight("顧客："+customer+" / "+period,width,11,34)-TextHeight(key.Name+" / "+key.Currency,width,11,40)
             -TextHeight(mode+" / "+scope,width,11,40)-headers.Select((v,i)=>TextHeight(v,widths[i],11,25)).Max()
             -TextHeight("検証用・申告不可 / 数値は精度保持の文字列 / 500 / 500",width,11,28);
-        var pending=new List<string[]>();double used=0;
+        var pending=new List<string[]>();var amounts=new Dictionary<(int Row,int Column),InlineReportAmount>();double used=0;
         void Flush()
         {
             if(pending.Count==0)return;
-            pages.Add(new(heading,key.Name,key.Currency,scope,headers,pending.ToArray()));
-            pending.Clear();used=0;
+            pages.Add(new ReportPage(heading,key.Name,key.Currency,scope,headers,pending.ToArray()){Amounts=new Dictionary<(int Row,int Column),InlineReportAmount>(amounts)});
+            pending.Clear();amounts.Clear();used=0;
         }
         foreach(var x in result.Rows)
         {
-            string[] row=[Day(x.Date)+"\n受渡 "+Day(x.Receipt),x.Kind+"\n数量 "+N(x.Trade.Quantity)+"\n円貨 "+N(x.YenAmount)+(x.BeforeYenRounding.HasValue?"\n換算前 "+N(x.BeforeYenRounding):""),
+            var display=new InlineReportAmount(x.YenAmount,key.Currency=="JPY"?null:x.Trade.ForeignAmount);
+            string[] row=[Day(x.Date)+"\n受渡 "+Day(x.Receipt)+"\n"+x.Kind+"\n数量 "+N(x.Trade.Quantity),display.Text,
                 "単価 "+N(x.SaleUnit)+"\n売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain)+"\n残高 "+N(x.Quantity)+"\n円簿価 "+N(x.YenCost),
-                x.Trade.Source+"\n原本行 "+x.Trade.Row];
+                x.Trade.Source+"\n原本行 "+x.Trade.Row+(x.BeforeYenRounding.HasValue?"\n換算前 "+N(x.BeforeYenRounding):"")];
             var height=row.Select((v,i)=>TextHeight(v,widths[i],11,76)).Max();
             if(height>budget)throw new InvalidDataException("商品別比較明細の1行がA4に収まりません。原本出典と数値を確認してください。");
             if(pending.Count>=5||used+height>budget)Flush();
-            pending.Add(row);used+=height;
+            amounts.Add((pending.Count,1),display);pending.Add(row);used+=height;
         }
         Flush();
         return Book(customer,period,mode,pages);
