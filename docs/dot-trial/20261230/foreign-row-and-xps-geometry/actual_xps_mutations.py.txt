@@ -1,0 +1,48 @@
+import io, pathlib, tempfile, warnings
+import xml.etree.ElementTree as E
+from zipfile import ZipFile
+from contextlib import redirect_stdout
+from review_stacked_xps_geometry import verify,PAGE,NS
+from check_stacked_xps import verify as old
+p=pathlib.Path(__file__).with_name("actual.xps")
+with ZipFile(p) as z: members=[(i.filename,z.read(i)) for i in z.infolist()]
+raw=dict(members)[PAGE]
+def mutate(root,kind):
+    a=next(x for x in root.iter(NS+"Glyphs") if x.get("UnicodeString","").startswith("("))
+    parents={c:p for p in root.iter() for c in p}
+    pa=parents[a];b=pa[1]
+    if kind=="nonfinite_y":a.set("OriginY","-inf")
+    elif kind=="nonfinite_x":a.set("OriginX","NaN")
+    elif kind=="overlap":b.set("OriginY",str(float(a.get("OriginY"))+.1))
+    elif kind=="wrong_right":b.set("OriginX",str(float(b.get("OriginX"))+2))
+    elif kind=="off_page_origin":a.set("OriginX","1000")
+    elif kind=="off_page_ancestor":pa.set("RenderTransform","1,0,0,1,2000,120")
+    elif kind=="hidden":a.set("Fill","#00000000")
+    elif kind=="opacity":pa.set("Opacity","0")
+    elif kind=="clip":pa.set("Clip","0,0 1,1")
+    elif kind=="direction":a.set("BidiLevel","1")
+    elif kind=="missing_font":a.set("FontUri","/Resources/missing.ODTTF")
+    elif kind=="indices":a.set("Indices",",1")
+    elif kind=="font_size":a.set("FontRenderingEmSize","14.666666666")
+    elif kind=="landscape":root.set("Width","1122.5197");root.set("Height","793.7008")
+    elif kind=="orphan":pa.remove(b)
+kinds=["nonfinite_y","nonfinite_x","overlap","wrong_right","off_page_origin","off_page_ancestor","hidden","opacity","clip","direction","missing_font","indices","font_size","landscape","orphan","duplicate_page"]
+counts=[0,0]
+with tempfile.TemporaryDirectory() as tmp:
+ for kind in kinds:
+    root=E.fromstring(raw);mutate(root,kind)
+    path=pathlib.Path(tmp)/"m.xps"
+    with ZipFile(path,"w") as z:
+      for name,data in members:
+        z.writestr(name,E.tostring(root) if name==PAGE else data)
+      if kind=="duplicate_page":
+        with warnings.catch_warnings():
+          warnings.simplefilter("ignore",UserWarning);z.writestr(PAGE,raw)
+    vals=[]
+    for fn in (old,verify):
+      try:
+        with redirect_stdout(io.StringIO()):fn(path)
+        vals.append(True)
+      except (ValueError,AssertionError,KeyError):vals.append(False)
+    print(kind,"old",vals[0],"new",vals[1]);counts=[a+int(q) for a,q in zip(counts,vals)]
+print("old accepted",counts[0],"new accepted",counts[1],"mutations",len(kinds))

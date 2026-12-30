@@ -1,0 +1,64 @@
+from collections import Counter, defaultdict
+from fractions import Fraction as F
+from itertools import product
+import json
+
+# Independent integral-valued synthetic accounts (quantity, foreign book, JPY book);
+# deliberate equal target account outcomes whether the other product's row overlaps or not.
+def replay(events,k):
+    bal={'G':[F(0)]*3,'S':[F(10*k),F(100),F(1000)]}
+    for kind,q,fx,jpy in events:
+        if kind=='T':
+            x=[F(q*k),F(fx),F(jpy)]
+            for i,val in enumerate(x): bal['S'][i]-=val; bal['G'][i]+=val
+        elif kind in ('B','I'):
+            acc='G' if kind=='I' else 'S'
+            for i,val in enumerate([q*k,fx,jpy]):bal[acc][i]+=val
+        elif kind=='S':
+            proportion=F(q*k)/bal['G'][0]
+            for i in range(3):bal['G'][i]*=(1-proportion)
+        else:raise AssertionError
+        assert min(v for a in bal.values() for v in a)>=0
+    return tuple(tuple(bal[a]) for a in ('G','S'))
+
+T1=('T',2,20,200);T2SEQ=('T',3,30,300);T2MIX=('T',3,45,500)
+BUY=('B',4,100,1200);SELL=('S',2,36,432);REINVEST=('I',1,8,95)
+def old(ledger): # target-local one-to-one (relevant previous condition)
+    got=[r[0] for r in ledger if r[1]=='SYN']
+    return len(set(got))==len(got)
+def proposed(ledger):
+    sel={r[0] for r in ledger if r[1]=='SYN'}
+    return old(ledger) and not any(r[1]!='SYN' and r[0] in sel for r in ledger)
+def oracle(ledger):
+    owners=defaultdict(list)
+    for row,code,doc in ledger: owners[row].append(code)
+    return all(len(o)==1 for o in owners.values() if 'SYN' in o)
+def main():
+    n=Counter();balances={}
+    for kind,path in product(('shares','bond'),('sequential','mixed')):
+        k=1 if kind=='shares' else 100
+        evs=([T1,T2SEQ,BUY,SELL]+([REINVEST] if kind=='shares' else [])) if path=='sequential' else [T1,BUY,T2MIX,SELL]
+        nums=[101+i for i,e in enumerate(evs) if e[0]!='T']
+        closing=replay(evs,k);balances[kind+'/'+path]=[[str(v) for v in a] for a in closing]
+        assert closing[1]==tuple(map(F,[(9*k),150 if path=='sequential' else 135,1700 if path=='sequential' else 1500]))
+        q=4 if kind=='shares' and path=='sequential' else 3
+        assert closing[0][0]==q*k
+        assert closing[0][1:]==tuple(map(F,(38,395) if q==4 else (30,300) if path=='sequential' else (39,420)))
+        base=[(x,'SYN','ledger') for x in nums]
+        assert old(base) and proposed(base) and oracle(base)
+        for idx,first,same_source,clash in product(range(len(nums)),(False,True),(False,True),(False,True)):
+            x=nums[idx] if clash else 801+idx
+            addition=(x,'OTHER','ledger' if same_source else 'elsewhere')
+            ledger=[addition]+base if first else base+[addition]
+            # Compare actual projected events/same account bases independently of row ownership.
+            assert [r[0] for r in ledger if r[1]=='SYN']==nums and replay(evs,k)==closing
+            # Independent grouping oracle tags the collision regardless of security-local quantity concordance.
+            assert proposed(ledger)==oracle(ledger)==(not clash) and old(ledger)
+            n['collisions_old_admits_new_holds' if clash else 'distinct_row_controls_preserved']+=1
+        untouched=[*base,(900,'OTHER1','x'),(900,'OTHER2','x')]
+        assert proposed(untouched) # unrelated-only collision is outside selected scope
+        assert not proposed(base+[base[0]]) # previous within-selected duplicate is still stopped
+        n['scope_controls']+=2
+    return {'synthetic_only':True,'asserted_cases':dict(n),'target_closing_quantity_foreign_yen_by_account':balances,
+        'csharp_windows_real_data':'NOT_RUN','scope':'reference only, not source authenticity, tax filing or UI certification'}
+if __name__=='__main__': print(json.dumps(main(),ensure_ascii=False,indent=2))
