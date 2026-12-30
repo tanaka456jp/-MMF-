@@ -1289,7 +1289,7 @@ try
         ReferenceReports.WriteExcel(moveBook,stream);stream.Position=0;
         using var wb=new XLWorkbook(stream);
         Check(wb.Worksheets.Count==2&&wb.Worksheets.All(ws=>ws.PageSetup.PaperSize==XLPaperSize.A4Paper&&ws.PageSetup.PageOrientation==XLPageOrientation.Portrait),"internal report A4 Excel all pages");
-        Check(wb.Worksheets.SelectMany(ws=>ws.CellsUsed()).All(c=>!c.HasFormula)&&wb.Worksheet("P002").Cell("B7").GetString()==moveBook.Pages[1].Rows[1][1],"internal Excel exact literal data");
+        Check(wb.Worksheets.SelectMany(ws=>ws.CellsUsed()).All(c=>!c.HasFormula)&&moveBook.Pages[1].Rows[1][1]=="(10)\n1,490"&&moveBook.Pages[1].Amounts![(1,1)].Text==moveBook.Pages[1].Rows[1][1]&&moveBook.Pages[1].Amounts![(1,1)].MatchesExcelText(wb.Worksheet("P002").Cell("B7").GetString()),"internal Excel exact literal data");
         Check(wb.Worksheet("P002").Cell("A6").GetString()==moveDetails[0][0]&&
             wb.Worksheet("P002").Cell("A7").GetString()==moveDetails[1][0]&&
             wb.Worksheet("P002").Cell("C6").GetString()==moveDetails[0][2]&&
