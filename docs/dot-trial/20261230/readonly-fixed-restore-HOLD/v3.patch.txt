@@ -1,0 +1,254 @@
+--- a/desktop/Mmf.Core/WorkStore.cs
++++ b/desktop/Mmf.Core/WorkStore.cs
+@@ -184,6 +184,100 @@
+         }
+         catch {connection.Dispose();throw;}
+     }
++    // Restoring a known ID is not initialization: never create the directory, a
++    // replacement database, or optional v1 tables. A rollback-journal SQLite
++    // reader does not need a writer reservation. Do not use immutable=1: locks
++    // and recovery errors must remain visible. The editable List/Save paths
++    // retain their historical initialization behavior.
++    // Check the literal namespace, not just the bytes read through a path. A
++    // link can otherwise leave the true DB's -journal/-wal next to a different name.
++    // This is not file-identity authentication: hardlinks, 8.3 aliases and a racing
++    // namespace or journal-mode change remain outside this fixed-ID guard.
++    void CheckRestoreFileLocation()
++    {
++        if(OperatingSystem.IsWindows())
++        {
++            if(path.StartsWith(@"\\",StringComparison.Ordinal))
++                throw new InvalidDataException("復元元はローカル固定ドライブの通常ファイルに限定します。");
++            var root=Path.GetPathRoot(path);
++            if(string.IsNullOrEmpty(root)||root.Length!=3||root[1]!=':'||new DriveInfo(root).DriveType!=DriveType.Fixed||
++                path[root.Length..].Split('\\').Any(x=>x.Length==0||x.Contains(':')||x.EndsWith('.')||x.EndsWith(' ')))
++                throw new InvalidDataException("復元元はローカル固定ドライブの通常ファイルに限定します。");
++        }
++        var parents=new Stack<DirectoryInfo>();
++        for(var d=new FileInfo(path).Directory;d!=null;d=d.Parent)parents.Push(d);
++        foreach(var directory in parents)
++        {
++            if(!FxTryAttributes(directory.FullName,out var at)||(at&FileAttributes.ReparsePoint)!=0||(at&FileAttributes.Directory)==0)
++                throw new InvalidDataException("復元元の親フォルダーが存在しないか通常フォルダーではありません。");
++        }
++        if(!FxTryAttributes(path,out var attributes)||(attributes&(FileAttributes.ReparsePoint|FileAttributes.Directory))!=0)
++            throw new InvalidDataException("復元元が存在しないか通常ファイルではありません。");
++        foreach(var tail in new[]{"-wal","-shm","-journal"})
++            if(FxTryAttributes(path+tail,out _))
++                throw new InvalidDataException("復元元には使用中または復旧待ちの補助ファイルがあります。原本は変更していません。");
++    }
++    FileStream? GuardRestoreFile()
++    {
++        if(memoryConnectionString!=null)return null; // named-memory fixture; no file or sidecars
++        FileStream? guard=null;
++        try
++        {
++            // SQLite mode=ro can create -wal/-shm in a writable directory. Open only
++            // the main file first. Keep the handle until the SQLite reader closes.
++            // Permit idle read/write handles; deny delete sharing on Windows. Header and
++            // sidecar checks cannot detect a concurrent journal-mode transition.
++            // Leave possible recovery files to separately authorized recovery.
++            CheckRestoreFileLocation();
++            guard=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite,128);
++            Span<byte> header=stackalloc byte[100];guard.ReadExactly(header);
++            if(!header[..16].SequenceEqual("SQLite format 3\0"u8)||header[18]!=1||header[19]!=1)
++                throw new InvalidDataException("復元元は通常のロールバック方式の保存済みSQLiteではありません。原本は変更していません。");
++            CheckRestoreFileLocation();
++            return guard;
++        }
++        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
++        {guard?.Dispose();throw new InvalidDataException("復元元を固定できません。保存先・使用状況と読取権限を確認してください。",ex);}
++        catch{guard?.Dispose();throw;}
++    }
++    SqliteConnection OpenForRestore()
++    {
++        // FxOpen(false) uses Mode=ReadOnly for existing disk files and retains the
++        // already-open named-memory fixture; it never creates a parent directory.
++        try{return FxOpen(false);}
++        catch(SqliteException ex) when(ex.SqliteErrorCode==14)
++        {throw new InvalidDataException("復元元を読み取り専用で開けません。保存先と読取権限を確認してください。",ex);}
++    }
++    static void CheckRestoreSchema(SqliteConnection db,SqliteTransaction tx,string required)
++    {
++        using var c=db.CreateCommand();c.Transaction=tx;
++        c.CommandText="PRAGMA main.user_version";
++        if(Convert.ToInt64(c.ExecuteScalar(),CultureInfo.InvariantCulture)!=1)
++            throw new InvalidDataException("復元元の作業DB規格が一致しません。");
++        // A valid legacy v1 store may not yet have the optional groups. Validate
++        // every present product table (including core), and require the requested
++        // one; never backfill it as a side effect of reading the old database.
++        var expected=new Dictionary<string,string>(StringComparer.Ordinal)
++        {
++            ["work"]="CREATE TABLE work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL)",
++            ["external_work"]="CREATE TABLE external_work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, security TEXT NOT NULL, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL)",
++            ["internal_work"]="CREATE TABLE internal_work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL)",
++            ["special_annual"]="CREATE TABLE special_annual(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, end_day TEXT NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL)",
++        };
++        c.CommandText="SELECT type,name,sql FROM main.sqlite_schema WHERE name COLLATE NOCASE IN ('work','internal_work','external_work','special_annual','work_customer','internal_work_customer','external_work_customer','special_annual_customer')";
++        var tables=new HashSet<string>(StringComparer.Ordinal);var indexes=new HashSet<string>(StringComparer.Ordinal);
++        using(var r=c.ExecuteReader())while(r.Read())
++        {
++            var type=r.GetString(0);var name=r.GetString(1);
++            if(type=="table"&&expected.TryGetValue(name,out var ddl)&&!r.IsDBNull(2)&&r.GetString(2)==ddl&&tables.Add(name))continue;
++            const string suffix="_customer";
++            if(type=="index"&&name.EndsWith(suffix,StringComparison.Ordinal)&&expected.ContainsKey(name[..^suffix.Length])&&
++                !r.IsDBNull(2)&&r.GetString(2)=="CREATE INDEX "+name+" ON "+name[..^suffix.Length]+"(customer,saved_at)"&&indexes.Add(name[..^suffix.Length]))continue;
++            throw new InvalidDataException("復元元の作業DB構成が一致しません。");
++        }
++        if(!tables.Contains("work")||!tables.Contains(required)||!tables.SetEquals(indexes))
++            throw new InvalidDataException("復元元の履歴テーブルまたは索引がありません。元の作業DBを確認してください。");
++    }
+     // Capture the caller once; every subsequent validation, persisted metadata and
+     // digest must describe the deserialized form of these exact bytes. Callers may
+     // own mutable collections even in records. This does not authenticate the
+@@ -227,9 +321,9 @@
+         $"CASE WHEN typeof({column})='text' AND octet_length({column})<={maxBytes} THEN CAST({column} AS BLOB) END";
+     static string ListPrefix=>StoredListBytes("id",72)+","+StoredListBytes("customer",240)+","+StoredListBytes("saved_at",66);
+     static string WorkListProjection=>ListPrefix+","+StoredListBytes("start_day",20)+","+StoredListBytes("end_day",20)+","+StoredTradeCountSql;
+-    static Encoding HeaderEncoding(SqliteConnection db)
+-    {
+-        using var cmd=db.CreateCommand();cmd.CommandText="PRAGMA encoding";
++    static Encoding HeaderEncoding(SqliteConnection db,SqliteTransaction? tx=null)
++    {
++        using var cmd=db.CreateCommand();cmd.Transaction=tx;cmd.CommandText="PRAGMA encoding";
+         return (cmd.ExecuteScalar() as string) switch
+         {
+             "UTF-8"=>new UTF8Encoding(false,true),
+@@ -295,7 +389,8 @@
+         $"CASE WHEN typeof({column})='text' AND octet_length({column}) BETWEEN {length} AND {length*2} AND length({column})={length} AND instr({column},char(0))=0 THEN {column} END";
+     WorkSnapshot LoadOne(Guid id,string customer)
+     {
+-        using var db=Open();using var cmd=db.CreateCommand();
++        using var guard=GuardRestoreFile();using var db=OpenForRestore();using var tx=db.BeginTransaction(deferred:true);CheckRestoreSchema(db,tx,"work");
++        using var cmd=db.CreateCommand();cmd.Transaction=tx;
+         cmd.CommandText="SELECT customer,"+StoredAsciiText("start_day",10)+","+StoredAsciiText("end_day",10)+","+StoredTradeCountSql+
+             ",CASE WHEN typeof(payload)='blob' AND length(payload) BETWEEN 1 AND $max THEN payload END,"+StoredAsciiText("digest",64)+
+             " FROM work WHERE id=$id AND customer=$customer";
+--- a/desktop/Mmf.Core/InternalStore.cs
++++ b/desktop/Mmf.Core/InternalStore.cs
+@@ -69,7 +69,8 @@
+     }
+     public InternalSnapshot LoadInternal(Guid id,string customer)
+     {
+-        using var db=Open();using var cmd=db.CreateCommand();
++        using var guard=GuardRestoreFile();using var db=OpenForRestore();using var tx=db.BeginTransaction(deferred:true);CheckRestoreSchema(db,tx,"internal_work");
++        using var cmd=db.CreateCommand();cmd.Transaction=tx;
+         cmd.CommandText="SELECT customer,"+StoredAsciiText("start_day",10)+","+StoredAsciiText("end_day",10)+","+StoredTradeCountSql+
+             ",CASE WHEN typeof(payload)='blob' AND length(payload) BETWEEN 1 AND $max THEN payload END,"+StoredAsciiText("digest",64)+
+             " FROM internal_work WHERE id=$id AND customer=$customer";
+--- a/desktop/Mmf.Core/ExternalStore.cs
++++ b/desktop/Mmf.Core/ExternalStore.cs
+@@ -85,7 +85,8 @@
+     }
+     public ExternalSnapshot LoadExternal(Guid id,string customer)
+     {
+-        using var db=Open();var encoding=HeaderEncoding(db);using var cmd=db.CreateCommand();
++        using var guard=GuardRestoreFile();using var db=OpenForRestore();using var tx=db.BeginTransaction(deferred:true);CheckRestoreSchema(db,tx,"external_work");
++        var encoding=HeaderEncoding(db,tx);using var cmd=db.CreateCommand();cmd.Transaction=tx;
+         cmd.CommandText="SELECT "+StoredListBytes("security",2*MaxPayload)+","+StoredAsciiText("start_day",10)+","+StoredAsciiText("end_day",10)+","+StoredTradeCountSql+
+             ",CASE WHEN typeof(payload)='blob' AND length(payload) BETWEEN 1 AND $max THEN payload END,"+StoredAsciiText("digest",64)+
+             " FROM external_work WHERE id=$id AND customer=$customer";
+--- a/desktop/Mmf.Core/SpecialAnnualStore.cs
++++ b/desktop/Mmf.Core/SpecialAnnualStore.cs
+@@ -195,7 +195,8 @@
+     }
+     SpecialAnnualLink ReadSpecialAnnualOne(Guid id,string customer)
+     {
+-        using var db=Open();using var cmd=db.CreateCommand();
++        using var guard=GuardRestoreFile();using var db=OpenForRestore();using var tx=db.BeginTransaction(deferred:true);CheckRestoreSchema(db,tx,"special_annual");
++        using var cmd=db.CreateCommand();cmd.Transaction=tx;
+         cmd.CommandText="SELECT "+StoredAsciiText("end_day",10)+
+             ",CASE WHEN typeof(payload)='blob' AND length(payload) BETWEEN 1 AND $max THEN payload END,"+StoredAsciiText("digest",64)+
+             " FROM special_annual WHERE id=$id AND customer=$customer";
+--- a/desktop/Mmf.Tests/WorkStoreCaptureFixture.cs
++++ b/desktop/Mmf.Tests/WorkStoreCaptureFixture.cs
+@@ -67,9 +67,88 @@
+             Check(WorkSnapshot.Customer(code)==code,"valid Unicode customer code preserves exact spelling");
+         Check(WorkSnapshot.Customer("  合成  ")=="合成","existing customer trim retained");
+     }
++    static void ReadOnlyRestore(WorkSnapshot original)
++    {
++        var id=Guid.NewGuid();var owner=original.CustomerCode;
++        static void Hold(Action read)
++        {try{read();throw new Exception("unknown restore unexpectedly succeeded");}catch(InvalidDataException){}}
++        Action[] Reads(WorkStore s)=>[()=>s.Load(id,owner),()=>s.LoadInternal(id,owner),
++            ()=>s.LoadExternal(id,owner),()=>s.LoadSpecialAnnual(id,owner)];
++        WithStore(path=>
++        {
++            var parent=Path.GetDirectoryName(path)!;
++            foreach(var read in Reads(new WorkStore(path)))
++            {
++                Hold(read);
++                Check(!Directory.Exists(parent)&&!File.Exists(path),"missing fixed-ID source and parent not created");
++            }
++            Directory.CreateDirectory(parent);
++            foreach(var read in Reads(new WorkStore(path)))
++            {
++                Hold(read);
++                Check(!File.Exists(path),"fixed-ID restore never creates a replacement SQLite file");
++            }
++        });
++        // Symbolic file / ancestor fixtures are Linux-only here: do not require
++        // Windows Developer Mode, privileges or any environment changes in product CI.
++        // The Windows reparse-path checks still need their own approved test.
++        if(OperatingSystem.IsLinux())WithStore(path=>
++        {
++            var target=Path.Combine(Path.GetDirectoryName(path)!,"original");
++            var actual=Path.Combine(target,"work.sqlite");
++            var s=new WorkStore(actual);var saved=s.Save(original);
++            File.CreateSymbolicLink(path,actual);
++            var parentAlias=Path.Combine(Path.GetDirectoryName(path)!,"alias");
++            Directory.CreateSymbolicLink(parentAlias,target);
++            var viaParent=Path.Combine(parentAlias,"work.sqlite");
++            var before=File.ReadAllBytes(actual);
++            var marker=new byte[]{4,5,6};File.WriteAllBytes(actual+"-journal",marker);
++            foreach(var alias in new[]{path,viaParent})
++                Hold(()=>new WorkStore(alias).Load(saved.Id,owner));
++            Check(before.AsSpan().SequenceEqual(File.ReadAllBytes(actual))&&
++                File.ReadAllBytes(actual+"-journal").AsSpan().SequenceEqual(marker),
++                "fixed-ID restore rejects direct and ancestor links; actual source and marker unchanged");
++            File.Delete(actual+"-journal");
++            Hold(()=>new WorkStore(path).Load(saved.Id,owner));
++            Hold(()=>new WorkStore(viaParent).Load(saved.Id,owner));
++            Check(s.Load(saved.Id,owner).Result.Details.SequenceEqual(original.Result.Details),
++                "canonical synthetic source remains readable after alias refusal");
++        });
++        WithStore(path=>
++        {
++            var s=new WorkStore(path);var saved=s.Save(original);
++            using(var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=path,Pooling=false}.ToString()))
++            {
++                db.Open();using var cmd=db.CreateCommand();
++                cmd.CommandText="DROP TABLE internal_work; DROP TABLE external_work; DROP TABLE special_annual;";
++                cmd.ExecuteNonQuery();
++            }
++            foreach(var suffix in new[]{"-wal","-shm","-journal"})
++            {
++                var marker=new byte[]{1,2,3};File.WriteAllBytes(path+suffix,marker);
++                var pinned=File.ReadAllBytes(path);Hold(()=>s.Load(saved.Id,owner));
++                Check(File.ReadAllBytes(path).AsSpan().SequenceEqual(pinned)&&File.ReadAllBytes(path+suffix).AsSpan().SequenceEqual(marker),
++                    "restore refuses sidecar without changing main or sidecar");
++                File.Delete(path+suffix);
++            }
++            var before=File.ReadAllBytes(path);
++            Check(s.Load(saved.Id,owner).Result.Details.SequenceEqual(original.Result.Details),"legacy core-only v1 fixed-ID restore succeeds");
++            foreach(var read in Reads(s))Hold(read);
++            Check(before.AsSpan().SequenceEqual(File.ReadAllBytes(path))&&!File.Exists(path+"-journal"),
++                "fixed-ID restore of legacy file does not backfill optional tables or change original bytes");
++            using(var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=path,Pooling=false}.ToString()))
++            {
++                db.Open();using var cmd=db.CreateCommand();cmd.CommandText="PRAGMA journal_mode=WAL";
++                Check(string.Equals((string?)cmd.ExecuteScalar(),"wal",StringComparison.OrdinalIgnoreCase),"synthetic source uses WAL header");
++            }
++            var walMain=File.ReadAllBytes(path);Hold(()=>s.Load(saved.Id,owner));
++            Check(walMain.AsSpan().SequenceEqual(File.ReadAllBytes(path))&&!File.Exists(path+"-wal")&&!File.Exists(path+"-shm"),
++                "read-only restore refuses WAL before SQLite can create sidecars");
++        });
++    }
+     public static void Ordinary(WorkSnapshot original)
+     {
+-        CustomerSyntax();
++        CustomerSyntax();ReadOnlyRestore(original);
+         foreach(var code in InvalidCustomerCodes)
+             WithStore(path=>Reject(()=>new WorkStore(path).Save(original with {CustomerCode=code}),path,"ordinary malformed customer"));
+         WithStore(ListHeaderFixture.Run);
