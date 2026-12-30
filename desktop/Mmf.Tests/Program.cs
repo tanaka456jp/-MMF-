@@ -1492,7 +1492,8 @@ try
     {
         var actual=wb.Worksheets.Skip(1).SelectMany(w=>Enumerable.Range(6,w.LastRowUsed()!.RowNumber()-6)
             .Select(r=>(w.Cell(r,2).GetString(),w.Cell(r,3).GetString(),w.Cell(r,4).GetString()))).ToArray();
-        Check(actual.SequenceEqual(comparisonPages.SelectMany(p=>p.Rows).Select(r=>(r[1],r[2],r[3])))&&actual.Length==5,
+        var expected=comparisonPages.SelectMany(p=>p.Rows.Select((r,i)=>(Amount:p.Amounts![(i,1)],Text:r[1],Balance:r[2],Evidence:r[3]))).ToArray();
+        Check(actual.Length==5&&expected.Length==actual.Length&&actual.Zip(expected).All(pair=>pair.Second.Amount.Text==pair.Second.Text&&pair.Second.Amount.MatchesExcelText(pair.First.Item1)&&pair.First.Item2==pair.Second.Balance&&pair.First.Item3==pair.Second.Evidence),
             "actual comparison workbook preserves yen and source cells once without cutting rows");
     }
     // A long but valid normalized customer/security/one-row combination
@@ -2214,7 +2215,7 @@ try
     var restored=roundingStore.Load(saved.Id,"synthetic-rounding");
     Check(restored.BasisComparisons[0].Rule.ConversionRounding==YenRounding.NearestAwayFromZero&&restored.BasisComparisons[0].Rows[0].BeforeYenRounding==151.5m,"rounding rule and audit replay");
     var report=ReferenceReports.BuildComparison(restored.CustomerCode,restored.Start,restored.End,restored.Result.Accounts[0],restored.BasisComparisons[0].Result());
-    Check(report.Pages[0].Scope.Contains("四捨五入")&&report.Pages[1].Rows[0][1].Contains("換算前 151.5"),"rounding report discloses mode and original");
+    Check(report.Pages[0].Scope.Contains("四捨五入")&&report.Pages[1].Rows[0][3].Contains("換算前 151.5")&&report.Pages[1].Amounts![(0,1)].Primary=="152"&&report.Pages[1].Rows[0][1]==report.Pages[1].Amounts![(0,1)].Text,"rounding report discloses mode and original");
 }finally{if(Directory.Exists(roundingDir))Directory.Delete(roundingDir,true);}
 
 var strictGeneral=nearestRule with {RequireVbaEvidence=true};
