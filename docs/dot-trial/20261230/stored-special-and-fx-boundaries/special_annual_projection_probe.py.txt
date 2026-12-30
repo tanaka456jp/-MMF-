@@ -1,0 +1,51 @@
+import sqlite3,hashlib,re,pathlib,sys,json
+def run(base,new,work):
+    old=re.search(r'cmd.CommandText="(SELECT end_day,payload,digest FROM special_annual[^"]+)";',base).group(1)
+    guard=re.search(r'static string StoredAsciiText\(string column,int length\)=>\s*\$"([^"]+)";',work).group(1)
+    op=re.search(r'cmd.CommandText=("SELECT "\+StoredAsciiText\("end_day",10\).*?);',new,re.S).group(1)
+    parts=re.findall(r'StoredAsciiText\("(\w+)",(\d+)\)|"([^"]*)"',op)
+    sql=''.join(s if not col else guard.replace('{column}',col).replace('{length*2}',str(2*int(n))).replace('{length}',n) for col,n,s in parts)
+    schema=re.search(r'"(CREATE TABLE IF NOT EXISTS special_annual\([^"]+?\));',work).group(1)
+    bound=int(re.search(r'const int MaxPayload=([\d_]+);',work).group(1).replace('_',''))
+    assert 'WHERE id=$id AND customer=$customer' in sql and 'length(payload) BETWEEN 1 AND $max' in sql and bound==40000000
+    def query(db,statement,id='p',owner='s',maximum=bound):
+        return db.execute('SELECT typeof(a),typeof(b),typeof(c),octet_length(a),octet_length(b),octet_length(c) FROM ('+
+            'WITH r(a,b,c) AS ('+statement+') SELECT * FROM r)',{'id':id,'customer':owner,'max':maximum}).fetchone()
+    summary={}
+    for enc in ['UTF-8','UTF-16le','UTF-16be']:
+        db=sqlite3.connect(':memory:');db.execute("pragma encoding='"+enc+"'")
+        assert db.execute('pragma encoding').fetchone()[0].lower()==enc.lower()
+        db.execute(schema)
+        total={'bad_cell':0,'old_raw_exposure':0,'old_filtered':0,'canonical':0,'semantic_deferred':0,'absent_or_other_owner':0}
+        day='2026-12-31';payload=b'{"synthetic":true}';dg=hashlib.sha256(payload).hexdigest().upper()
+        db.execute('INSERT INTO special_annual VALUES(?,?,?,?,?,?)',('p','s','t',day,payload,dg))
+        def restore():
+            db.execute('UPDATE special_annual SET end_day=?,payload=?,digest=?',(day,payload,dg))
+        # each column changed alone; in malformed cases no read of raw byte[]/text is permitted by product.
+        for col,v,idx in [('end_day',x,0) for x in [b'2026-12-31',day+'\0',day+'\0'+' Z'*5000,day+' ',day[:-1],'',day+'漢'*4000]]+[
+            ('digest',x,2) for x in [dg.encode(),dg+'\0',dg+'\0'+' Z'*5000,dg+' ',dg[:-1],'',dg+'漢'*4000]]+[
+            ('payload',x,1) for x in ['',payload.decode(),'\0'*64,42,1.25,b'']]:
+            restore();db.execute('UPDATE special_annual SET '+col+'=?',(v,))
+            a=query(db,old);b=query(db,sql);assert b and b[idx]=='null',(enc,col,b);total['bad_cell']+=1
+            assert a is not None and a[idx]!='null',(enc,col,a)
+            total['old_raw_exposure']+=1
+        restore()
+        for expr,n,want in [('zeroblob(1)',1,True),('zeroblob(17)',17,True),('zeroblob(18)',17,False),('zeroblob(40000000)',bound,True),('zeroblob(40000001)',bound,False)]:
+            db.execute('UPDATE special_annual SET payload='+expr)
+            a=query(db,old,maximum=n);b=query(db,sql,maximum=n)
+            if want: assert a==b and b[1]=='blob';total['canonical']+=1
+            else: assert a is None and b and b[1]=='null';total['old_filtered']+=1;total['bad_cell']+=1
+        restore()
+        for v in [day,'2025-01-01','2000-02-29']:
+            db.execute('UPDATE special_annual SET end_day=?',(v,))
+            a=query(db,old);b=query(db,sql);assert a==b and b[:3]==('text','blob','text');total['canonical']+=1
+        # Properly sized but semantically bad date/hash are still passed to the existing comparisons.
+        for col,v in [('end_day','0000-00-00'),('end_day','invalid-xx'),('digest','X'*64),('digest',dg.lower())]:
+            restore();db.execute('UPDATE special_annual SET '+col+'=?',(v,))
+            assert query(db,old)==query(db,sql) and 'null' not in query(db,sql)[:3];total['semantic_deferred']+=1
+        for i,owner in [('p','unknown'),('not-present','s')]:
+            assert query(db,old,i,owner)==query(db,sql,i,owner)==None;total['absent_or_other_owner']+=1
+        db.close();summary[enc]=total
+    print(json.dumps({'sqlite':sqlite3.sqlite_version,'database_encodings':summary},sort_keys=True))
+if __name__=='__main__':
+    run(*(pathlib.Path(p).read_text() for p in sys.argv[1:]))

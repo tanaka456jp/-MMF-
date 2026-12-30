@@ -1,0 +1,55 @@
+import sqlite3,hashlib
+from collections import Counter
+def asc(x,n):return f"CASE WHEN typeof({x})='text' AND octet_length({x}) BETWEEN {n} AND {n*2} AND length({x})={n} AND instr({x},char(0))=0 THEN {x} END"
+p="CASE WHEN typeof(payload)='blob' AND length(payload) BETWEEN 1 AND :max THEN payload END"
+ct="CASE WHEN typeof(trade_count)='integer' AND trade_count BETWEEN 0 AND 2147483647 THEN trade_count END"
+sec="CASE WHEN typeof(security)='text' AND octet_length(security)<=80000000 THEN CAST(security AS BLOB) END"
+stats=Counter(); by={}
+for enc in ('UTF-8','UTF-16le','UTF-16be'):
+ d=sqlite3.connect(':memory:');d.execute("PRAGMA encoding='%s'"%enc);d.execute("CREATE TABLE t(id TEXT PRIMARY KEY, customer TEXT NOT NULL, security TEXT, start_day TEXT,end_day TEXT,trade_count INTEGER,payload BLOB,digest TEXT)"); assert d.execute('PRAGMA encoding').fetchone()[0]==enc
+ name='試験銘柄𠮷Ω';blob=b'{"synthetic":true}';h=hashlib.sha256(blob).hexdigest().upper()
+ init=('ID','owner',name,'2024-02-29','2025-01-01',0,blob,h)
+ d.executemany('insert into t values(?,?,?,?,?,?,?,?)',[init, ('other',)+init[1:]])
+ now=Counter()
+ for route in ('Internal','External','Annual'):
+  sel={'end_day':asc('end_day',10),'payload':p,'digest':asc('digest',64)}
+  if route!='Annual':sel.update(start_day=asc('start_day',10),trade_count=ct)
+  if route=='External':sel.update(security=sec)
+  def fetch(field,id='ID',owner='owner',wrapped=None):
+   exp=sel[field] if not wrapped else wrapped.format(sel[field]);return d.execute('select '+exp+' from t where id=:id and customer=:owner',dict(id=id,owner=owner,max=40000000)).fetchone()
+  def test(field,value,check,wrapper=None,kind='wrong'):
+   d.execute('SAVEPOINT v');d.execute('update t set '+field+'='+value+" where id='ID'")
+   try:
+    assert check(fetch(field,wrapped=wrapper)[0]),(enc,route,field,value)
+    now[kind]+=1
+   finally:d.execute('rollback to v');d.execute('release v')
+  for field in sel:
+   for id,owner in [('ID','wrong'),('missing','owner')]:assert fetch(field,id,owner)==None;now['scope']+=1
+   valid=fetch(field)[0]
+   if field=='security':assert valid.decode(enc)==name
+   else:assert valid==dict(zip(('id','customer','security','start_day','end_day','trade_count','payload','digest'),init))[field]
+   now['clean']+=1
+  for field,n in [('start_day',10),('end_day',10),('digest',64)]:
+   if field not in sel:continue
+   for bad in ["cast("+field+" as blob)","substr("+field+",1,"+str(n-1)+")",field+"||'x'","substr("+field+",1,4)||char(0)||substr("+field+",6)","printf('%8000s','')","''","null"]:
+    test(field,bad,lambda v:v is None)
+   badsemantic="'" + ('0'*64 if field=='digest' else '1234-99-99')+"'"
+   test(field,badsemantic,lambda v:v is not None and v!=({'digest':h,'end_day':init[4],'start_day':init[3]}[field]),kind='needs_semantic')
+  for bad in ['12','1.5',"'not a blob'","zeroblob(0)","zeroblob(40000001)","NULL"]:test('payload',bad,lambda v:v is None)
+  for size in (1,40000000):test('payload',f'zeroblob({size})',lambda v:v==size,'length({})','boundary')
+  test('payload',"X'ABCD'",lambda v:hashlib.sha256(v).hexdigest().upper()!=h,kind='needs_semantic')
+  if route!='Annual':
+   for bad in ['-1','2147483648','1.5',"'count'",'null']:test('trade_count',bad,lambda v:v is None)
+   test('trade_count','2147483647',lambda v:v==2147483647,kind='boundary')
+  if route=='External':
+   test('security','cast(security as blob)',lambda v:v is None)
+   bad={'UTF-8':'80','UTF-16le':'00D8','UTF-16be':'D800'}[enc]
+   def invalid(v):
+    try:v.decode(enc);return False
+    except UnicodeDecodeError:return True
+   test('security',"cast(X'"+bad+"' as text)",invalid,kind='strict_decode')
+   for expr in ["security||'異'", "security||char(0)||'suffix'"]:
+    test('security',expr,lambda v:v.decode(enc)!=name,kind='needs_semantic')
+  assert d.execute("select count(*) from t where security=? and payload=? and end_day=? and digest=?", (name,blob,init[4],h)).fetchone()[0]==2
+ by[enc]=dict(now);stats+=now
+print(sqlite3.sqlite_version,by,dict(stats),'assertions=',sum(stats.values()))
