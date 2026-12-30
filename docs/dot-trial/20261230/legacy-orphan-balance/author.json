@@ -1,0 +1,71 @@
+{
+  "fixed_commit": "1c078e3c450180f3922ac1aee48caba969a77bf9",
+  "baseline_product_blob": "f0e6065685561fbda70215658bd90e6a368ce017",
+  "baseline_scope_blob": "9e7468a8bc96738b9510403a7426691ac9059cc4",
+  "candidate_product_blob": "49cb357fe5d09488ec6a77eb66fc2e6f96add981",
+  "baseline_fixture_blob": "66589f86375a199d9d83ac19928baa2f347a08cb",
+  "candidate_fixture_blob": "b2ef4fd44cd5b454f126bbefd48827b924013f84",
+  "counts": {
+    "files": 292,
+    "false_clean_to_hold": 220,
+    "unchanged_clean": 24,
+    "unchanged_hold": 48
+  },
+  "groups": {
+    "orphan only": 44,
+    "orphan mixed before/middle/after": 176,
+    "optional sheet absent": 4,
+    "empty optional table": 4,
+    "legitimate matched pairs": 16,
+    "duplicate genuine date stays held": 16,
+    "genuine quantity conflict stays held": 16,
+    "orphan does not repair existing hold": 16
+  },
+  "witnesses": {
+    "orphan only": {
+      "old_issues_empty": true,
+      "old_reference_count": 0,
+      "new_issues_empty": false
+    },
+    "orphan mixed before/middle/after": {
+      "old_issues_empty": true,
+      "old_reference_count": 1,
+      "new_issues_empty": false
+    },
+    "optional sheet absent": {
+      "old_issues_empty": true,
+      "old_reference_count": 0,
+      "new_issues_empty": true
+    },
+    "empty optional table": {
+      "old_issues_empty": true,
+      "old_reference_count": 0,
+      "new_issues_empty": true
+    },
+    "legitimate matched pairs": {
+      "old_issues_empty": true,
+      "old_reference_count": 1,
+      "new_issues_empty": true
+    },
+    "duplicate genuine date stays held": {
+      "old_issues_empty": false,
+      "old_reference_count": 0,
+      "new_issues_empty": false
+    },
+    "genuine quantity conflict stays held": {
+      "old_issues_empty": false,
+      "old_reference_count": 0,
+      "new_issues_empty": false
+    },
+    "orphan does not repair existing hold": {
+      "old_issues_empty": false,
+      "old_reference_count": 0,
+      "new_issues_empty": false
+    }
+  },
+  "scope": "openpyxl 3.1.5 generated real XLSX; XML extracted via zipfile+ElementTree. Model of catalog filtering and Scope.Reconcile only for plain two-buy synthetic cases. Not C# product execution, formal acceptance, or proof of document authenticity.",
+  "new_prospective_CSharp_checks": 12,
+  "CSharp_ClosedXML": "NOT_RUN",
+  "Windows_Excel": "NOT_RUN",
+  "real_data": "NOT_USED"
+}

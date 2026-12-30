@@ -1,0 +1,66 @@
+"""Offline Linux XLSX import + independent fixture oracle. NOT executing C#/Excel or a tax determination."""
+import datetime as dt
+import collections as co
+import itertools, io,json,sqlite3
+from openpyxl import Workbook,load_workbook
+D=(dt.date(2025,12,31),dt.date(2026,6,30),dt.date(2026,12,31))
+SHEETS=('銘柄一覧','取引一覧（統合）','残高明細','残高照合')
+C=[('銘柄コード','銘柄名（最終確認名）','台帳シート名','取引件数','期首数量（2025/12/31）','期末数量（2026/12/31）'),('約定日','取引区分','買付数量','買付単価','売付数量','外貨約定額','円貨約定額','受渡日','原本の金額欄','備考','出典PDF','PDF頁','銘柄コード','銘柄名','口座区分','通貨'),('基準日','銘柄コード','銘柄名','保有数量','原本数量','原本銘柄名','原本記載（参考）','出典PDF','PDF頁'),('基準日','銘柄コード','前期残高','増減数量','原本期末残高')]
+def build(q,ccy,manifest,bad_quantity=False):
+    w=Workbook();w.remove(w.active)
+    for name,header in zip(SHEETS,C): w.create_sheet(name).append(header)
+    for id,(mask,variant,raw) in manifest.items():
+        name=f'Fictional {ccy} MMF {id}'
+        replacements=(name.replace('Fictional','Separate'),name.lower(),name+' II',name.replace('MMF','ＭＭＦ'))
+        w[SHEETS[0]].append([id,name,'SYN-'+id,0,q,q])
+        for i,day in enumerate(D):
+            normalized=replacements[variant] if mask & (1<<i) else name
+            raw_name=(None,'printed shorthand',name)[raw]
+            w[SHEETS[2]].append([day,id,normalized,q+int(bad_quantity and i==1),str(q),raw_name,None,'fictional-source',str(i+1)])
+            if i: w[SHEETS[3]].append([day,id,q,0,q])
+    out=io.BytesIO(); w.save(out);out.seek(0)
+    return out
+def observations(stream):
+    w=load_workbook(stream,read_only=True,data_only=True)
+    master={r[0]:r for r in list(w[SHEETS[0]].values)[1:]}
+    obs=co.defaultdict(dict);checks=co.defaultdict(dict)
+    for date,id,n,q,raw,raw_name,note,doc,page in list(w[SHEETS[2]].values)[1:]:
+        day=date.date();assert day not in obs[id];obs[id][day]=(n,q)
+    for date,id,b,delta,e in list(w[SHEETS[3]].values)[1:]: checks[id][date.date()]=(b,delta,e)
+    assert len(list(w[SHEETS[1]].values))==1
+    w.close();return master,obs,checks
+def evaluate(master,obs,checks):
+    # Selected slice only. An unrelated security name mismatch cannot invalidate this scope.
+    for id,(k,master_name,tab,count,o,c) in master.items():
+        obs_i=obs[id];chk_i=checks[id]
+        es=(count==0 and o==c and set(obs_i)==set(D) and
+            all(obs_i[d][1]==o for d in D) and
+            all(chk_i.get(d)==(o,0,o) for d in D[1:]))
+        yield id,es,es and all(obs_i[d][0]==master_name for d in D)
+stats=co.Counter();books=0
+for ccy,q in itertools.product(('USD','AUD','JPY'),(0,4,12500)):
+    manifest={f'S{i:03d}':v for i,v in enumerate(itertools.product(range(8),range(4),range(3)))}
+    for i,old,new in evaluate(*observations(build(q,ccy,manifest))):
+        mask=manifest[i][0]
+        assert old and new==(mask==0)  # Generator's independently recorded corruption mask.
+        stats['unchanged_valid' if not mask else 'old_false_admit_to_hold']+=1
+    books+=1
+    for i,old,new in evaluate(*observations(build(q,ccy,{'X':(0,0,0)},True))):
+        assert not old and not new;stats['existing_quantity_hold_preserved']+=1
+    books+=1
+# Couple two actual re-read XLSX records to equal prior synthetic inventory in SQLite.
+# This SQL manifest stores source amounts in whole units; never infer acquisition cost
+# from current quantity, market price, or spot exchange rate.
+example={'GOOD':(0,0,1),'BAD':(2,0,2)}
+gate={i:(old,new) for i,old,new in evaluate(*observations(build(4,'USD',example)))}
+books+=1
+with sqlite3.connect(':memory:') as db:
+    db.execute('create table buys(code text not null,units integer,usd integer,jpy integer)')
+    db.executemany('insert into buys values(?,?,?,?)',[(code,*row) for code in example for row in [(1,15,2240),(3,25,3760)]])
+    def carry(code,policy):
+        if not gate[code][policy]:return None
+        return db.execute('select sum(units),sum(usd),sum(jpy) from buys where code=?',(code,)).fetchone()
+    assert carry('GOOD',0)==carry('GOOD',1)==carry('BAD',0)==(4,40,6000)
+    assert carry('BAD',1) is None
+    example_results={i:{'old':carry(i,0),'new':carry(i,1)} for i in example}
+print(json.dumps({'environment':'Linux openpyxl real XLSX serialization/deserialization + isolated in-memory SQLite example; eligibility projection only','xlsx_workbooks_including_separate_example':books,**stats,'matrix_selected_checks':sum(stats.values()),'example_units_USD_JPY':example_results,'CLR':'NOT_RUN','Excel':'NOT_RUN','Windows':'NOT_RUN'},ensure_ascii=False,sort_keys=True))

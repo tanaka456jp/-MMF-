@@ -1,0 +1,100 @@
+// Inert review attachment; NOT a product or executable. No CLI, SQLite, writes or test dispatch.
+// Only for a future approved, synthetic disposable volume, via an isolated harness.
+// Caller owns retained ancestor and DB handles and their share contracts; this file cannot
+// authorize restore or manufacture proof of directory custody, immutable state or reader binding.
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <algorithm>
+#include <array>
+#include <cstring>
+#include <string>
+#include <vector>
+
+namespace mmf_review {
+struct Observation { FILE_ID_INFO id{}; DWORD links{}; };
+enum class Verdict { hold, observed_only };
+struct Auto { HANDLE h; ~Auto(){if(h!=INVALID_HANDLE_VALUE && h!=nullptr) CloseHandle(h);} Auto(const Auto&)=delete; Auto& operator=(const Auto&)=delete; explicit Auto(HANDLE v):h(v){} };
+
+bool same(const FILE_ID_INFO& a,const FILE_ID_INFO& b){
+    return a.VolumeSerialNumber==b.VolumeSerialNumber &&
+        std::memcmp(a.FileId.Identifier,b.FileId.Identifier,sizeof a.FileId.Identifier)==0;
+}
+// guid_path is the immutable, exact volume-GUID path in the disposable fixture manifest.
+// It must be supplied by the harness independently of the identifier retrieved here.
+// No case-folding, component-prefix test, or caller path treated as independent evidence.
+bool inspect(HANDLE h, const std::wstring& guid_path, bool dir, Observation& out){
+    if(h==nullptr || h==INVALID_HANDLE_VALUE || GetFileType(h)!=FILE_TYPE_DISK) return false;
+    FILE_ATTRIBUTE_TAG_INFO tag{};
+    BY_HANDLE_FILE_INFORMATION info{};
+    FILE_ID_INFO id{};
+    if(!GetFileInformationByHandleEx(h,FileAttributeTagInfo,&tag,sizeof tag) ||
+       !GetFileInformationByHandle(h,&info) ||
+       !GetFileInformationByHandleEx(h,FileIdInfo,&id,sizeof id)) return false;
+    if((tag.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)!=0 ||
+       (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)!=0 ||
+       ((tag.FileAttributes & FILE_ATTRIBUTE_DIRECTORY)!=0)!=dir ||
+       ((info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)!=0)!=dir ||
+       (!dir && info.nNumberOfLinks!=1)) return false;
+    WCHAR fs[32]={};
+    if(!GetVolumeInformationByHandleW(h,nullptr,0,nullptr,nullptr,nullptr,fs,32) ||
+       std::wstring(fs)!=L"NTFS") return false;
+    std::vector<WCHAR> path(32768);
+    DWORD n=GetFinalPathNameByHandleW(h,path.data(),static_cast<DWORD>(path.size()),
+                                    FILE_NAME_NORMALIZED|VOLUME_NAME_GUID);
+    if(n==0 || n>=path.size() || std::wstring(path.data(),n)!=guid_path) return false;
+    out={id,info.nNumberOfLinks}; return true;
+}
+bool no_named_sidecar_at_sample(const std::wstring& p){
+    for(const wchar_t* ext: {L"-journal",L"-wal",L"-shm"}){
+        Auto a(CreateFileW((p+ext).c_str(),FILE_READ_ATTRIBUTES,
+              FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,
+              FILE_FLAG_OPEN_REPARSE_POINT|FILE_FLAG_BACKUP_SEMANTICS,nullptr));
+        if(a.h!=INVALID_HANDLE_VALUE) return false;
+        // PATH_NOT_FOUND, access denial, sharing violation and unknown are not absence.
+        if(GetLastError()!=ERROR_FILE_NOT_FOUND) return false;
+    }
+    return true;
+}
+// 'held' and 'paths' list independently provisioned volume root, ancestor(s), DB; each open via
+// OPEN_EXISTING | FILE_FLAG_OPEN_REPARSE_POINT (directories also FILE_FLAG_BACKUP_SEMANTICS).
+// DB must be GENERIC_READ with FILE_SHARE_READ only. Directory handles must stay alive
+// denying DELETE sharing. Old writer vs guard incompatibility means HOLD, never retry/close it.
+// This function has NO PASS value. It intentionally cannot promote observed to REAL restore.
+Verdict sample(const std::wstring& guid_root,const std::vector<std::wstring>& paths,
+               const std::vector<HANDLE>& held,const std::vector<FILE_ID_INFO>& expected){
+    if(guid_root.size()!=49 || guid_root.compare(0,11,L"\\\\?\\Volume{")!=0 ||
+       guid_root.substr(guid_root.size()-2)!=L"}\\" ||
+       GetDriveTypeW(guid_root.c_str())!=DRIVE_FIXED ||
+       held.size()<3 || held.size()!=paths.size() || held.size()!=expected.size() ||
+       paths.front()!=guid_root || paths.back().size()<11 ||
+       paths.back().substr(paths.back().size()-11)!=L"fixture.mmf") return Verdict::hold;
+    for(size_t j=0;j<36;++j){
+        const auto c=guid_root[11+j];
+        if(j==8 || j==13 || j==18 || j==23){if(c!=L'-')return Verdict::hold;}
+        else if(!((c>=L'0'&&c<=L'9') || (c>=L'a'&&c<=L'f') ||
+                  (c>=L'A'&&c<=L'F'))) return Verdict::hold;
+    }
+    if(paths[1]!=guid_root+L"MMF_SYNTH_ONLY") return Verdict::hold;
+    for(size_t i=0;i<held.size();++i){
+        if(i){ const std::wstring base=paths[i-1]+(i==1?L"":L"\\");
+            if(paths[i].size()<=base.size() || paths[i].compare(0,base.size(),base)) return Verdict::hold;
+            const auto name=paths[i].substr(base.size());
+            if(name.find_first_of(L"\\/:")!=name.npos || name==L"." || name==L".." ||
+               name.back()==L' ' || name.back()==L'.') return Verdict::hold;
+            if(i+1==held.size() && name!=L"fixture.mmf") return Verdict::hold;
+        }
+        Observation o{};
+        if(!inspect(held[i],paths[i],i+1<held.size(),o) || !same(o.id,expected[i]) ||
+           o.id.VolumeSerialNumber!=expected.front().VolumeSerialNumber) return Verdict::hold;
+    }
+    if(!no_named_sidecar_at_sample(paths.back())) return Verdict::hold;
+    // Verify readability and SQLite header of the retained *synthetic* main handle. This
+    // changes only its current file pointer; use a dedicated guard, not a live SQLite handle.
+    LARGE_INTEGER zero{}; std::array<char,16> header{}; DWORD got=0;
+    if(!SetFilePointerEx(held.back(),zero,nullptr,FILE_BEGIN) ||
+       !ReadFile(held.back(),header.data(),static_cast<DWORD>(header.size()),&got,nullptr) ||
+       got!=header.size() || std::memcmp(header.data(),"SQLite format 3",16)!=0 ||
+       !SetFilePointerEx(held.back(),zero,nullptr,FILE_BEGIN)) return Verdict::hold;
+    return Verdict::observed_only;
+}
+}

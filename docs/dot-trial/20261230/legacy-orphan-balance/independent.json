@@ -1,0 +1,30 @@
+{
+  "sourceGitBlobs": {
+    "base/desktop/Mmf.Core/Ledger.cs": "f0e6065685561fbda70215658bd90e6a368ce017",
+    "desktop/Mmf.Core/Ledger.cs": "49cb357fe5d09488ec6a77eb66fc2e6f96add981",
+    "base/desktop/Mmf.Tests/LegacyLedgerCellFixture.cs": "66589f86375a199d9d83ac19928baa2f347a08cb",
+    "desktop/Mmf.Tests/LegacyLedgerCellFixture.cs": "b2ef4fd44cd5b454f126bbefd48827b924013f84"
+  },
+  "productChange": "one additive membership hunk (7 lines), prior aggregate all-reference suppression preserved",
+  "fixtureChange": "12 source assertions added (5 identities x 2 positions + AUD + absent)",
+  "synthetic_xlsx": 184,
+  "outcomes_by_partition": {
+    "compatible/ACCEPT/ACCEPT": 48,
+    "orphan/ACCEPT/HOLD": 96,
+    "malformed_catalog/HOLD/HOLD": 16,
+    "bad_point/HOLD/HOLD": 12,
+    "bad_reconciliation/HOLD/HOLD": 6,
+    "unverifiable_swap/ACCEPT/ACCEPT": 2,
+    "extra_meta_text/ACCEPT/ACCEPT": 2,
+    "unexpected_supplement/HOLD/HOLD": 2
+  },
+  "status": "LIMITED_REVIEWED",
+  "runtime": "real serialized OOXML + independent Python branch model only, not C#/ClosedXML/Windows/Excel",
+  "bounds": [
+    "checked trade-key identity, not statement provenance or tax confirmation",
+    "valid known-key substitution with coincident quantities not detected",
+    "optional absent or partial tables with real trades remain accepted without a reference for missing key",
+    "A2 fields other than currency token are not certified by this gate; whitespace around A2 currency accepted, exact balance strings only",
+    "unrecognized supplemental sheet remains unsupported"
+  ]
+}

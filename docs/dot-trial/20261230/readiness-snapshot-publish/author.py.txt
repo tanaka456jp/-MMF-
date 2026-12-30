@@ -1,0 +1,82 @@
+"""Synthetic Linux model of the proposed C# snapshot/no-clobber contract (not CLR)."""
+import hashlib, io, json, os, tempfile
+from pathlib import Path
+from openpyxl import Workbook, load_workbook
+
+LIMIT=30_000_000
+def digest(b):return hashlib.sha256(b).hexdigest()
+def book(path, tag, units):
+    w=Workbook();s=w.active;s.title="Synthetic"
+    s.append(["name","units"]);s.append([tag,units]);w.save(path);w.close()
+def fields(data):
+    w=load_workbook(io.BytesIO(data),read_only=True,data_only=True)
+    try:return tuple(next(w.active.iter_rows(min_row=2,max_row=2,values_only=True)))
+    finally:w.close()
+def capture(p, mutate=None):
+    with p.open("rb") as f:
+        n=os.fstat(f.fileno()).st_size
+        if not 0<n<=LIMIT:raise ValueError("size")
+        b=f.read(n)
+        if mutate:mutate()
+        if len(b)!=n or f.read(1) or os.fstat(f.fileno()).st_size!=n:raise ValueError("drift")
+    return b
+
+def publish(stage,target,payload,mode):
+    created=False
+    try:
+        with stage.open("xb") as f:
+            created=True
+            if mode=="fail":
+                f.write(payload[:3]);raise OSError("copy fault")
+            f.write(payload)
+        if mode=="peer":target.write_bytes(b"peer")
+        # Model same-volume no-replace publication only. Not .NET File.Move.
+        os.link(stage,target)
+    finally:
+        if created:stage.unlink()
+
+result={"scope":"Linux real synthetic OOXML and file operations; not CLR/File.Move/Windows",
+        "aba":[],"bounded":[],"publication":[]}
+with tempfile.TemporaryDirectory() as td:
+    root=Path(td)
+    for i in range(12):
+        path=root/"a.xlsx";alt=root/"b.xlsx";original=root/"original.xlsx"
+        book(path,"A"+str(i),100+i);book(alt,"B"+str(i),900+i)
+        a=path.read_bytes();b=alt.read_bytes()
+        # Old path ABA: hashes A, reads B, restores A.
+        before=digest(path.read_bytes());path.write_bytes(b);old=fields(path.read_bytes());path.write_bytes(a)
+        assert before==digest(path.read_bytes()) and old==("B"+str(i),900+i)
+        # New single capture: path changes, parser reads frozen A, then path returns A.
+        snapshot=capture(path);path.write_bytes(b);new=fields(snapshot);path.write_bytes(a)
+        assert digest(snapshot)==digest(capture(path)) and new==("A"+str(i),100+i)
+        # If it does not return to A, final comparison stops publication.
+        path.write_bytes(b);assert digest(snapshot)!=digest(capture(path))
+        assert original.exists()==False
+        result["aba"].append({"case":i,"old_false_binding":True,"new_exact":True,"drift_rejected":True})
+    f=root/"size.dat"
+    for n,expect in [(0,False),(1,True),(LIMIT-1,True),(LIMIT,True),(LIMIT+1,False)]:
+        with f.open("wb") as s:s.truncate(n)
+        try: captured=capture(f);accepted=len(captured)==n
+        except ValueError:accepted=False
+        assert accepted==expect
+        result["bounded"].append([n,accepted])
+    for mode in ["grow","shrink"]:
+        f.write_bytes(b"synthetic-source")
+        def modify():
+            with f.open("r+b") as stream:stream.truncate(f.stat().st_size+1 if mode=="grow" else 1)
+        try:capture(f,modify);raise AssertionError("drift admitted")
+        except ValueError:result["bounded"].append([mode,False])
+    for i in range(4):
+        for mode in ("normal","peer","fail"):
+            stage=root/f"stage-{i}-{mode}";target=root/f"target-{i}-{mode}"
+            try:
+                publish(stage,target,b"xlsx-synthetic",mode)
+                assert mode=="normal"
+            except OSError:
+                assert mode in {"peer","fail"}
+            assert not stage.exists()
+            if mode=="normal":assert target.read_bytes()==b"xlsx-synthetic"
+            elif mode=="peer":assert target.read_bytes()==b"peer"
+            else:assert not target.exists()
+            result["publication"].append([i,mode,True])
+print(json.dumps(result,indent=2))

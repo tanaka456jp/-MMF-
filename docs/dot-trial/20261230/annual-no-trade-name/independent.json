@@ -1,0 +1,28 @@
+{
+  "scope": "Linux synthetic OOXML projection of prior-vs-candidate no-trade identity; not C# or Windows",
+  "hashes": {
+    "NativeCalculation.cs": "ce8c71001d25510bc755d21b786a8b929a9614fb",
+    "NoTradeCutoffNameFixture.cs": "157c135196891ee848713a10ee5f67ebc085b057",
+    "ManualFxReferenceReplayTests.cs": "0eab5589a8927f7d5c568b7e0bde7210f657501f"
+  },
+  "books": 352,
+  "groups": {
+    "normal": 32,
+    "different": 32,
+    "case": 32,
+    "glyph": 32,
+    "raw_alias_in_canonical": 32,
+    "boundary_space": 32,
+    "empty": 32,
+    "missing": 32,
+    "duplicate": 32,
+    "quantity_mismatch": 32,
+    "renamed_all_after_prior": 32
+  },
+  "old_pass_new_hold": 128,
+  "old_and_new_hold": 160,
+  "old_and_new_pass": 64,
+  "old_hold_new_pass": 0,
+  "admitted_account_split_controls": 256,
+  "note": "input missing name assumed rejected by required NativeLedger text; workbooks are projections, not complete native-import fixtures; synthetic isolated source strings only"
+}

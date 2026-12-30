@@ -1,0 +1,107 @@
+"""Independent, fixed-input diagnostic. Synthetic on Linux, never opens a Windows/product DB.
+Writes only fixtures inside a TemporaryDirectory. This is not the author's test script."""
+import contextlib, hashlib, itertools, json, os, pathlib, re, shutil, sqlite3, tempfile
+from collections import Counter
+
+def check(ok):
+    if not ok: raise AssertionError("independent condition failed")
+
+def blob(b):
+    return hashlib.sha1(b"blob "+str(len(b)).encode("ascii")+b"\x00"+b).hexdigest()
+
+def open_ro(p):
+    return sqlite3.connect(p.resolve().as_uri()+"?mode=ro",uri=True)
+def fp(p):
+    s=p.stat()
+    return (s.st_dev,s.st_ino,s.st_nlink,s.st_size,s.st_mtime_ns,hashlib.sha256(p.read_bytes()).hexdigest())
+def rows(p):
+    with contextlib.closing(open_ro(p)) as con:
+        # No probe INSERT or recovery; query only.
+        return con.execute("select k,v from sample order by k").fetchall()
+def seed(p, x):
+    with contextlib.closing(sqlite3.connect(p)) as c:
+        c.execute("create table sample(k integer primary key, v text not null)")
+        c.executemany("insert into sample values(?,?)",x)
+        c.commit()
+
+def snapshots():
+    counts=Counter()
+    with tempfile.TemporaryDirectory(prefix="d-review-") as tmp:
+        root=pathlib.Path(tmp)
+        for k in range(8):
+            group=root/str(k);group.mkdir()
+            a=group/"primary.db"; b=group/"twin.db"
+            x=[(i,"synthetic-%d-%d"%(k,i)) for i in range(k)]
+            seed(a,x);shutil.copyfile(a,b)
+            # Identical bytes/records need not identify a unique original object.
+            fa,fb=fp(a),fp(b)
+            check(fa[:2]!=fb[:2] and fa[-1]==fb[-1] and rows(a)==rows(b)==x)
+            counts["equal_payload_distinct_objects"]+=1
+            for p in (a,b):
+                before=fp(p); listing=sorted(t.name for t in group.iterdir())
+                with p.open("rb") as held:
+                    hs=os.fstat(held.fileno())
+                    check((hs.st_dev,hs.st_ino)==before[:2])
+                    check(held.read(16)==b"SQLite format 3\x00")
+                    check(rows(p)==x)
+                check(before==fp(p) and listing==sorted(t.name for t in group.iterdir()))
+                counts["stable_readonly_observations"]+=1
+            # A normal committed update, after readers have closed: object ID alone cannot
+            # attest the committed state at a different time. No journal experiment.
+            before=fp(a)
+            with contextlib.closing(sqlite3.connect(a)) as c:
+                c.execute("insert into sample values(?,?)",(9,"published revision"));c.commit()
+            after=fp(a)
+            check(before[:2]==after[:2] and before[-1]!=after[-1] and
+                  rows(a)==x+[(9,"published revision")] and rows(b)==x and
+                  a.read_bytes()[:16]==b.read_bytes()[:16])
+            counts["ordinary_committed_revision_same_object_same_header"]+=1
+    return dict(counts)
+
+def model():
+    # A,B are abstract IDs; not an operational rename/symlink recipe.
+    hist=list(itertools.product(range(2),repeat=3))
+    check(sum(left==right for left,actual,right in hist)==4 and
+          sum(left==right!=actual for left,actual,right in hist)==2)
+    # Three named sidecars at pre/use/post, absent/present/unknown. Samples cannot certify gap.
+    histories=itertools.product(range(3),repeat=9); quiet=indeterminate=all_absent=0
+    for h in histories:
+        if not (any(h[:3]) or any(h[6:])):
+            quiet+=1;indeterminate+=int(any(h[3:6]));all_absent+=not any(h[3:6])
+    check((quiet,indeterminate,all_absent)==(27,26,1))
+    # Symmetric share permission relation, over abstract R/W/D categories; no Win32 emulation.
+    valid=restricted=0
+    sets=[frozenset(k for k in range(3) if m&(1<<k)) for m in range(8)]
+    for aa,sa,ab,sb in itertools.product(sets,repeat=4):
+        compat=aa<=sb and ab<=sa
+        check(compat==(ab<=sa and aa<=sb));valid+=compat
+        restricted+=bool(compat and ab==sb=={0})
+    check(valid==729 and restricted==8)
+    # Abstract observations at root, parent, leaf. Do not use links or access real namespaces.
+    states=("plain","reparse","unavailable")
+    chains=list(itertools.product(states,repeat=3))
+    admissible=[c for c in chains if c==("plain",)*3]
+    check(len(chains)==27 and len(admissible)==1)
+    return {"object_histories":8,"matching_endpoints":4,"matching_endpoints_other_reader":2,
+            "three_sidecar_histories":3**9,"all_clear_endpoints":quiet,
+            "interior_not_established":indeterminate,"all_clear_entire_model":all_absent,
+            "both_party_share_cases":4096,"share_compatible":valid,"read_only_guard_compatible_of_64":restricted,
+            "chain_models":len(chains),"all_plain":1,"reparse_or_unknown":26}
+
+def source_check(src):
+    b=src.read_bytes()
+    check(blob(b)=="a09acdf4bf91f0206887a7557a563f706eb60fac")
+    # Supplement human inspection of this specific artifact, not a generic C++ safety analyzer.
+    s=re.sub(r'//[^\n]*','',b.decode())
+    check(s.count("CreateFileW(")==1 and "FILE_READ_ATTRIBUTES" in s and "OPEN_EXISTING" in s)
+    for name in ("WriteFile","DeleteFile","MoveFile","SetFileAttributes","SetFileTime","SetEndOfFile","CreateProcess","sqlite3_open"):
+        check(name not in s)
+    check("enum class Verdict { hold, observed_only }" in s)
+    return {"blob":blob(b),"reviewed_attachment_not_executable":True}
+
+if __name__=="__main__":
+    src=pathlib.Path(__file__).resolve().parent.parent/"mmf-30-1405-restore-a2"/"NATIVE_OBSERVER.cpp.txt"
+    print(json.dumps({"scope":"independent synthetic Linux and abstract models",
+        "source":source_check(src),"sqlite":snapshots(),"abstract":model(),
+        "windows_ntfs":"NOT_RUN","provider_same_object":"NOT_PROVEN",
+        "native_build":"NOT_RUN","original_immutability":"NOT_PROVEN","restore":"HOLD"},indent=2))

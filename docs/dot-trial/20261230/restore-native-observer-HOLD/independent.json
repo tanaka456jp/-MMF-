@@ -1,0 +1,32 @@
+{
+  "scope": "independent synthetic Linux and abstract models",
+  "source": {
+    "blob": "a09acdf4bf91f0206887a7557a563f706eb60fac",
+    "reviewed_attachment_not_executable": true
+  },
+  "sqlite": {
+    "equal_payload_distinct_objects": 8,
+    "stable_readonly_observations": 16,
+    "ordinary_committed_revision_same_object_same_header": 8
+  },
+  "abstract": {
+    "object_histories": 8,
+    "matching_endpoints": 4,
+    "matching_endpoints_other_reader": 2,
+    "three_sidecar_histories": 19683,
+    "all_clear_endpoints": 27,
+    "interior_not_established": 26,
+    "all_clear_entire_model": 1,
+    "both_party_share_cases": 4096,
+    "share_compatible": 729,
+    "read_only_guard_compatible_of_64": 8,
+    "chain_models": 27,
+    "all_plain": 1,
+    "reparse_or_unknown": 26
+  },
+  "windows_ntfs": "NOT_RUN",
+  "provider_same_object": "NOT_PROVEN",
+  "native_build": "NOT_RUN",
+  "original_immutability": "NOT_PROVEN",
+  "restore": "HOLD"
+}
