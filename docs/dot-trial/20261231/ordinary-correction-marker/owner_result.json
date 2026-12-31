@@ -1,0 +1,30 @@
+{
+  "scope": "real synthetic XLSX roundtrip plus exact Fraction arithmetic and old/new source-guard models; no CLR, Windows, or actual evidence",
+  "conditions": 656,
+  "results": {
+    "native": {
+      "bad_old": 80,
+      "bad_new": 0,
+      "positive_old": 52,
+      "positive_new": 52
+    },
+    "external": {
+      "bad_old": 80,
+      "bad_new": 0,
+      "positive_old": 52,
+      "positive_new": 52
+    },
+    "internal": {
+      "bad_old": 80,
+      "bad_new": 0,
+      "positive_old": 52,
+      "positive_new": 52
+    },
+    "balance": {
+      "bad_old": 48,
+      "bad_new": 0,
+      "positive_old": 52,
+      "positive_new": 52
+    }
+  }
+}

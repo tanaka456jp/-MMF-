@@ -1,0 +1,2 @@
+{'targeted': 144, 'old_miss': 99, 'old_hold': 45, 'new_hold': 144, 'benign_controls': 729, 'existing_special_hold': 90, 'existing_balance_scope_target': 96, 'balance_old_miss': 36}
+Known strings only; literal substrings. Corrected transaction may be valid after separate original review; never reconstruct or discard.
