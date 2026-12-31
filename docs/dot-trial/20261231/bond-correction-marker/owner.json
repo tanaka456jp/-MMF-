@@ -1,0 +1,13 @@
+{
+  "scope": "native 4-sheet synthetic OOXML roundtrip/model only; C#/ClosedXML/SQLite/Windows/real sources NOT_RUN; Note-only special markers unchanged and out-of-scope OriginalAmount other special words remain legacy behavior",
+  "results": {
+    "old_ready": 528,
+    "new_ready": 384,
+    "legitimate_ready": 384,
+    "old_false_ready": 144,
+    "new_false_ready": 0,
+    "old_hold_preserved": 288,
+    "amount_separate": 816,
+    "books": 816
+  }
+}
