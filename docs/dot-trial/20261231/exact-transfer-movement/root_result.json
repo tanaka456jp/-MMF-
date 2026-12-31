@@ -1,0 +1,57 @@
+[
+ {
+  "label": "tiny quantities",
+  "before_from": "1",
+  "before_to": "10000000000000000000000000",
+  "movement": "0.0000000000000000000000000001",
+  "old_aggregate_equal_model": true,
+  "exact_both": false,
+  "actual_loss_in_model": "1/10000000000000000000000000000",
+  "exact_external_in": true,
+  "exact_external_out": true
+ },
+ {
+  "label": "ordinary",
+  "before_from": "100",
+  "before_to": "200",
+  "movement": "0.125",
+  "old_aggregate_equal_model": true,
+  "exact_both": true,
+  "actual_loss_in_model": "0",
+  "exact_external_in": true,
+  "exact_external_out": true
+ },
+ {
+  "label": "tiny yen",
+  "before_from": "10",
+  "before_to": "10000000000000000000000000",
+  "movement": "0.000000000000000000000000001",
+  "old_aggregate_equal_model": true,
+  "exact_both": false,
+  "actual_loss_in_model": "1/1000000000000000000000000000",
+  "exact_external_in": true,
+  "exact_external_out": true
+ },
+ {
+  "label": "equal no issue",
+  "before_from": "1000000",
+  "before_to": "1000000",
+  "movement": "1000",
+  "old_aggregate_equal_model": true,
+  "exact_both": true,
+  "actual_loss_in_model": "0",
+  "exact_external_in": true,
+  "exact_external_out": true
+ },
+ {
+  "label": "reverse external tiny",
+  "before_from": "10000000000000000000000000",
+  "before_to": "0",
+  "movement": "0.0000000000000000000000000001",
+  "old_aggregate_equal_model": true,
+  "exact_both": false,
+  "actual_loss_in_model": "0",
+  "exact_external_in": false,
+  "exact_external_out": false
+ }
+]

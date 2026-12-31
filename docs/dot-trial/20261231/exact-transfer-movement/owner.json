@@ -1,0 +1,63 @@
+{
+  "scope": "coefficient/96-bit decimal operation model vs independent exact rational arithmetic; individual dimension controls; positivity/product/account validations not reimplemented; CLR NOT_RUN",
+  "stats": {
+    "internal": {
+      "source_insufficient": 73980,
+      "nonoverflow": 93622,
+      "old_ready": 90790,
+      "new_ready": 43856,
+      "old_false_ready": 46934,
+      "new_false_ready": 0,
+      "old_hold_preserved": 2832,
+      "old_overflow_preserved": 5198
+    },
+    "external": {
+      "nonoverflow": 4461,
+      "old_ready": 4461,
+      "new_ready": 2779,
+      "old_false_ready": 1682,
+      "new_false_ready": 0,
+      "source_insufficient": 1233,
+      "old_overflow_preserved": 66
+    }
+  },
+  "first_witnesses": {
+    "internal": [
+      [
+        1,
+        0
+      ],
+      [
+        10,
+        0
+      ],
+      [
+        1,
+        28
+      ],
+      [
+        9999999999999999999999999999,
+        28
+      ],
+      [
+        10000000000000000000000000000,
+        27
+      ]
+    ],
+    "external": [
+      [
+        1,
+        0
+      ],
+      [
+        79228162514264337593543950335,
+        5
+      ],
+      1,
+      [
+        7922816251426433759354405034,
+        4
+      ]
+    ]
+  }
+}
