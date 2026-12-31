@@ -1,0 +1,4 @@
+native_four_sheet_workbook_model {"literal_duplicates": 18, "new_false_ready": 0, "old_false_ready": 72, "ooxml_cases": 240, "true_ready": 150, "workbooks": 480}
+identified_originals_model {"cases": 4096, "correct_hold": 512, "correct_ready": 3584, "old_false_ready": 416}
+opaque_or_zero_fail_closed 14
+V2 raw symbol block 12 numeric/width controls 25 precision bounds 2 separator docs 3

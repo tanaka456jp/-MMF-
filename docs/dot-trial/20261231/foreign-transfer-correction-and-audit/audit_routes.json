@@ -1,0 +1,89 @@
+{
+  "columns": [
+    "cases",
+    "old_pass",
+    "bound_only_v1_pass",
+    "plus_nonpositive_guard_pass",
+    "source_shape_pass"
+  ],
+  "groups": {
+    "literal yen permits null rate (even source raw rate present)": [
+      12,
+      12,
+      12,
+      12,
+      12
+    ],
+    "literal yen rejects joint positive rate": [
+      36,
+      36,
+      36,
+      36,
+      0
+    ],
+    "literal yen altered within tolerance": [
+      24,
+      24,
+      24,
+      24,
+      0
+    ],
+    "JPY passthrough": [
+      4,
+      4,
+      4,
+      4,
+      4
+    ],
+    "JPY incorrect rate shape": [
+      12,
+      12,
+      12,
+      12,
+      0
+    ],
+    "JPY altered amount within tolerance": [
+      4,
+      4,
+      4,
+      4,
+      0
+    ],
+    "derived-rate conversion (public/specified/override)": [
+      24,
+      24,
+      24,
+      24,
+      24
+    ],
+    "derived wrong rate, amount retained": [
+      72,
+      72,
+      72,
+      72,
+      0
+    ],
+    "derived altered amount within tolerance": [
+      24,
+      24,
+      24,
+      24,
+      0
+    ],
+    "joint consistent small positive FX shift (limited oracle)": [
+      24,
+      24,
+      24,
+      24,
+      24
+    ],
+    "forged overflow product rejected rather than exception": [
+      1,
+      1,
+      1,
+      1,
+      0
+    ]
+  },
+  "total": 237
+}

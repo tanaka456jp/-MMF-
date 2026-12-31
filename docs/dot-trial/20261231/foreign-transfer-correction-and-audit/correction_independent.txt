@@ -1,0 +1,4 @@
+{"books": 288, "clean_controls": 36, "external-foreign_hold": 48, "external-foreign_ready": 240, "external_hold": 48, "external_ready": 240, "group_hold": 48, "group_ready": 240, "pair_hold": 48, "pair_ready": 240, "rows_old_marker_admitted": 192, "unknown_date_buckets": 96}
+Scope: classified custody-leg metadata; model only; no real originals, tax calculation, C#/CLR or PC.
+old_would_return_and_new_blocks_model {'external': 24, 'pair': 24, 'group': 24}
+alternating_row_collection_readback_model {'eligible_initial': 768, 'held_initial': 96, 'old_missed_hold': 96, 'old_spurious_hold': 96, 'cases': 864}
