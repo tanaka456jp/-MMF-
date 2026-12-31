@@ -1,0 +1,21 @@
+{
+  "base": "b89bd7cb1101608c92d9d125eec479193f5315b5",
+  "candidate": "6acc5819a4be08ca0ff80a4db65cfdb7d651dd27",
+  "shared": "dd262b7009faa546cd311c9d497e7de70a007370",
+  "counts": {
+    "cases": 2358,
+    "direct": 32,
+    "OOXML_trade_rows": 7024,
+    "expected_HOLD": 814,
+    "old_false_admit": 512,
+    "companion": 2304,
+    "existing_hold_preserved": 302,
+    "expected_allow": 1544,
+    "normal_preserved": 1544,
+    "v1_false_admit": 288,
+    "control": 22
+  },
+  "mismatch_count": 0,
+  "examples": [],
+  "scope": "Actual XLSX serialization/reload; independent mathematical model; not C#/ClosedXML/Windows/entire workbook ingestion"
+}

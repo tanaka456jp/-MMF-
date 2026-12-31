@@ -1,0 +1,197 @@
+{
+  "evidence": "synthetic OOXML written and independently read by openpyxl; ported source guards + independent case oracle / exact rational per-account quantity & preserved cost controls. No CLR/ClosedXML/Windows/PDF/real sources.",
+  "physical_rows": 4816,
+  "stats": {
+    "observations": 1624,
+    "old_ready": 1120,
+    "new_ready": 848,
+    "old_false_ready": 272,
+    "new_false_ready": 0,
+    "old_hold": 504,
+    "new_hold": 776,
+    "previous_hold_preserved": 504,
+    "legitimate_ready_unchanged": 848
+  },
+  "by": {
+    "selected_mark": {
+      "old_ready": 32,
+      "new_ready": 0,
+      "old_false_ready": 32,
+      "new_false_ready": 0,
+      "old_hold": 0,
+      "new_hold": 32,
+      "previous_hold_preserved": 0,
+      "legitimate_ready_unchanged": 0
+    },
+    "sibling_undated_related": {
+      "old_ready": 140,
+      "new_ready": 60,
+      "old_false_ready": 80,
+      "new_false_ready": 0,
+      "old_hold": 0,
+      "new_hold": 80,
+      "previous_hold_preserved": 0,
+      "legitimate_ready_unchanged": 60
+    },
+    "sibling_missing_settle_related": {
+      "old_ready": 140,
+      "new_ready": 60,
+      "old_false_ready": 80,
+      "new_false_ready": 0,
+      "old_hold": 0,
+      "new_hold": 80,
+      "previous_hold_preserved": 0,
+      "legitimate_ready_unchanged": 60
+    },
+    "sibling_settle_today_related": {
+      "old_ready": 0,
+      "new_ready": 0,
+      "old_false_ready": 0,
+      "new_false_ready": 0,
+      "old_hold": 140,
+      "new_hold": 140,
+      "previous_hold_preserved": 140,
+      "legitimate_ready_unchanged": 0
+    },
+    "sibling_trade_today_related": {
+      "old_ready": 0,
+      "new_ready": 0,
+      "old_false_ready": 0,
+      "new_false_ready": 0,
+      "old_hold": 140,
+      "new_hold": 140,
+      "previous_hold_preserved": 140,
+      "legitimate_ready_unchanged": 0
+    },
+    "sibling_open_interval_related": {
+      "old_ready": 0,
+      "new_ready": 0,
+      "old_false_ready": 0,
+      "new_false_ready": 0,
+      "old_hold": 140,
+      "new_hold": 140,
+      "previous_hold_preserved": 140,
+      "legitimate_ready_unchanged": 0
+    },
+    "sibling_reverse_related": {
+      "old_ready": 140,
+      "new_ready": 60,
+      "old_false_ready": 80,
+      "new_false_ready": 0,
+      "old_hold": 0,
+      "new_hold": 80,
+      "previous_hold_preserved": 0,
+      "legitimate_ready_unchanged": 60
+    },
+    "sibling_before_related": {
+      "old_ready": 140,
+      "new_ready": 140,
+      "old_false_ready": 0,
+      "new_false_ready": 0,
+      "old_hold": 0,
+      "new_hold": 0,
+      "previous_hold_preserved": 0,
+      "legitimate_ready_unchanged": 140
+    },
+    "sibling_after_related": {
+      "old_ready": 140,
+      "new_ready": 140,
+      "old_false_ready": 0,
+      "new_false_ready": 0,
+      "old_hold": 0,
+      "new_hold": 0,
+      "previous_hold_preserved": 0,
+      "legitimate_ready_unchanged": 140
+    },
+    "sibling_undated_disjoint": {
+      "old_ready": 56,
+      "new_ready": 56,
+      "old_false_ready": 0,
+      "new_false_ready": 0,
+      "old_hold": 0,
+      "new_hold": 0,
+      "previous_hold_preserved": 0,
+      "legitimate_ready_unchanged": 56
+    },
+    "sibling_missing_settle_disjoint": {
+      "old_ready": 56,
+      "new_ready": 56,
+      "old_false_ready": 0,
+      "new_false_ready": 0,
+      "old_hold": 0,
+      "new_hold": 0,
+      "previous_hold_preserved": 0,
+      "legitimate_ready_unchanged": 56
+    },
+    "sibling_settle_today_disjoint": {
+      "old_ready": 28,
+      "new_ready": 28,
+      "old_false_ready": 0,
+      "new_false_ready": 0,
+      "old_hold": 28,
+      "new_hold": 28,
+      "previous_hold_preserved": 28,
+      "legitimate_ready_unchanged": 28
+    },
+    "sibling_trade_today_disjoint": {
+      "old_ready": 28,
+      "new_ready": 28,
+      "old_false_ready": 0,
+      "new_false_ready": 0,
+      "old_hold": 28,
+      "new_hold": 28,
+      "previous_hold_preserved": 28,
+      "legitimate_ready_unchanged": 28
+    },
+    "sibling_open_interval_disjoint": {
+      "old_ready": 28,
+      "new_ready": 28,
+      "old_false_ready": 0,
+      "new_false_ready": 0,
+      "old_hold": 28,
+      "new_hold": 28,
+      "previous_hold_preserved": 28,
+      "legitimate_ready_unchanged": 28
+    },
+    "sibling_reverse_disjoint": {
+      "old_ready": 56,
+      "new_ready": 56,
+      "old_false_ready": 0,
+      "new_false_ready": 0,
+      "old_hold": 0,
+      "new_hold": 0,
+      "previous_hold_preserved": 0,
+      "legitimate_ready_unchanged": 56
+    },
+    "sibling_before_disjoint": {
+      "old_ready": 56,
+      "new_ready": 56,
+      "old_false_ready": 0,
+      "new_false_ready": 0,
+      "old_hold": 0,
+      "new_hold": 0,
+      "previous_hold_preserved": 0,
+      "legitimate_ready_unchanged": 56
+    },
+    "sibling_after_disjoint": {
+      "old_ready": 56,
+      "new_ready": 56,
+      "old_false_ready": 0,
+      "new_false_ready": 0,
+      "old_hold": 0,
+      "new_hold": 0,
+      "previous_hold_preserved": 0,
+      "legitimate_ready_unchanged": 56
+    },
+    "clean_leg": {
+      "old_ready": 24,
+      "new_ready": 24,
+      "old_false_ready": 0,
+      "new_false_ready": 0,
+      "old_hold": 0,
+      "new_hold": 0,
+      "previous_hold_preserved": 0,
+      "legitimate_ready_unchanged": 24
+    }
+  }
+}
