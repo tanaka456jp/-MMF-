@@ -1,0 +1,105 @@
+{
+  "base": "e7295b891e84ca8a603f6f609ca9a8c7d7929a14",
+  "product": "96b097479c11c0aa8e35cca1f63126b673cdf1b3",
+  "program": "7369008fb047bf6057748a361434524691ad216a",
+  "product_changed_lines": 2,
+  "program_only_added_assertions": 5,
+  "header_width_capacities": [
+    14,
+    15,
+    17,
+    15
+  ],
+  "header_measurements": {
+    "ext": {
+      "old_width_units": [
+        12,
+        14,
+        14,
+        14
+      ],
+      "new_width_units": [
+        14,
+        14,
+        14,
+        14
+      ],
+      "each_height": [
+        26,
+        26,
+        26,
+        26
+      ]
+    },
+    "int": {
+      "old_width_units": [
+        14,
+        10,
+        14,
+        14
+      ],
+      "new_width_units": [
+        14,
+        14,
+        14,
+        14
+      ],
+      "each_height": [
+        26,
+        26,
+        26,
+        26
+      ]
+    },
+    "corp": {
+      "old_width_units": [
+        14,
+        10,
+        14,
+        14
+      ],
+      "new_width_units": [
+        14,
+        14,
+        14,
+        14
+      ],
+      "each_height": [
+        26,
+        26,
+        26,
+        26
+      ]
+    },
+    "mix": {
+      "old_width_units": [
+        14,
+        10,
+        14,
+        14
+      ],
+      "new_width_units": [
+        14,
+        14,
+        14,
+        14
+      ],
+      "each_height": [
+        26,
+        26,
+        26,
+        26
+      ]
+    }
+  },
+  "chrome_combinations": 108,
+  "synthetic_row_height_cases": 4374,
+  "identical_ordered_partitions": 8910,
+  "partition_results": {
+    "ADMISSIBLE_MODEL": 5197,
+    "HOLD_TEXT_HEIGHT": 3375,
+    "HOLD_PAGE_LIMIT": 338
+  },
+  "including_external_rescue_500_to_998_short_pairs": true,
+  "CSharp_ClosedXML_Windows_PDF": "NOT_RUN"
+}

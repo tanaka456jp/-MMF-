@@ -1,0 +1,91 @@
+{
+  "ext": {
+    "old_labels": [
+      "取引日・口座",
+      "取引数量・金額",
+      "残高・参考損益",
+      "原本・確認根拠"
+    ],
+    "new_labels": [
+      [
+        "日付/口座/数量",
+        "金額(円・外貨)",
+        "残高・参考損益",
+        "為替・確認根拠"
+      ]
+    ],
+    "old_height": [
+      26,
+      26,
+      26,
+      26
+    ],
+    "new_height": [
+      [
+        26,
+        26,
+        26,
+        26
+      ]
+    ]
+  },
+  "int": {
+    "old_labels": [
+      "取引日・円単価",
+      "取引・為替",
+      "残高・参考損益",
+      "原本・確認根拠"
+    ],
+    "new_labels": [
+      [
+        "取引/数量/単価",
+        "金額・数量比率",
+        "残高・参考損益",
+        "根拠・為替出典"
+      ],
+      [
+        "取引/数量/単価",
+        "金額(円・外貨)",
+        "残高・参考損益",
+        "根拠・為替出典"
+      ]
+    ],
+    "old_height": [
+      26,
+      26,
+      26,
+      26
+    ],
+    "new_height": [
+      [
+        26,
+        26,
+        26,
+        26
+      ],
+      [
+        26,
+        26,
+        26,
+        26
+      ]
+    ]
+  },
+  "candidate": {
+    "product_blob": "96b097479c11c0aa8e35cca1f63126b673cdf1b3",
+    "program_blob": "7369008fb047bf6057748a361434524691ad216a",
+    "new_assertion_blocks": 5,
+    "product_other_lines_byte_identical": true,
+    "tests_only_added": true
+  }
+}
+{
+  "combo": {
+    "ReferenceReports.cs": "43b6e54d822bed3691c7183625a548938983313c",
+    "Program.cs": "7369008fb047bf6057748a361434524691ad216a",
+    "ExternalReportPackingChecks.cs": "2d1058f10795a90aa3d79492d3080e1473acfaa4",
+    "ExternalUnitReportChecks.cs": "d5a6e582228271b7acf896113248081744ed915c"
+  },
+  "both_order_exact": true,
+  "fixture_only_header_replaced": true
+}
