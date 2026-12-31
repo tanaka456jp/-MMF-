@@ -1,0 +1,59 @@
+{
+  "base": "365b124b82df2ec754c882149aff51cbaaab1d7b",
+  "candidate": "660f7f1e7574ade6111012afa023d12b87c232c7",
+  "counts": {
+    "cross_product": 15998,
+    "modeled_round_collision": 1052,
+    "root_boundary": 1,
+    "modeled_old_valid_retained": 8258,
+    "exact_quotient": 1999,
+    "modeled_prior_reject_retained": 6573,
+    "quantity_neighbor": 3535,
+    "inexact_quotient": 1942,
+    "modeled_old_overflow_equal_retained_hold": 115,
+    "redundant_integer_scale": 6118,
+    "overflow_neighbor": 1,
+    "overflow_equal": 1,
+    "signed_helper": 2401
+  },
+  "mismatches": 0,
+  "sample_old_collisions": [
+    [
+      "root_boundary",
+      "10000000000000000000000000001/10000000000000000000000000000",
+      "8",
+      "8000000000000000000000000001/1000000000000000000000000000",
+      "1",
+      "8000000000000000000000000001/1000000000000000000000000000",
+      "-1/5000000000000000000000000000"
+    ],
+    [
+      "inexact_quotient",
+      "1",
+      "99",
+      "4900990099009900990099009901/5000000000000000000000000000",
+      "101",
+      "99",
+      "-1/5000000000000000000000000000"
+    ],
+    [
+      "inexact_quotient",
+      "2",
+      "7",
+      "46666666666666666666666666667/10000000000000000000000000000",
+      "3",
+      "14",
+      "-1/10000000000000000000000000000"
+    ],
+    [
+      "inexact_quotient",
+      "2",
+      "99",
+      "4900990099009900990099009901/2500000000000000000000000000",
+      "101",
+      "198",
+      "-1/2500000000000000000000000000"
+    ]
+  ],
+  "scope": "Independent exact integer/Fraction plus illustrative Decimal round/overflow model, not CLR"
+}

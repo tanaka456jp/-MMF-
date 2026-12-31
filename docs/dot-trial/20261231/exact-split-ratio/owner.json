@@ -1,0 +1,79 @@
+{
+  "scope": "integer/96-bit limb comparison vs independent Fraction, .NET decimal scale reduction/half-even model only; CLR/Windows NOT_RUN",
+  "stats": {
+    "cases_no_overflow": 658514,
+    "old_accept": 52162,
+    "new_accept": 48489,
+    "exact_old_accept_retained": 48489,
+    "old_rejection_retained": 606352,
+    "old_false_accept": 3673,
+    "overflow_preexisting_retained": 726
+  },
+  "first_witness": [
+    {
+      "before": [
+        1,
+        0
+      ],
+      "numerator": 8,
+      "after": [
+        39999999999999999999999999999,
+        28
+      ],
+      "denominator": 2
+    },
+    {
+      "before": [
+        1,
+        0
+      ],
+      "numerator": 8,
+      "after": [
+        40000000000000000000000000002,
+        28
+      ],
+      "denominator": 2
+    },
+    {
+      "before": [
+        1,
+        0
+      ],
+      "numerator": 8,
+      "after": [
+        40000000000000000000000000001,
+        28
+      ],
+      "denominator": 2
+    },
+    {
+      "before": [
+        1,
+        0
+      ],
+      "numerator": 8,
+      "after": [
+        26666666666666666666666666668,
+        28
+      ],
+      "denominator": 3
+    },
+    {
+      "before": [
+        1,
+        0
+      ],
+      "numerator": 8,
+      "after": [
+        26666666666666666666666666666,
+        28
+      ],
+      "denominator": 3
+    }
+  ],
+  "fixed_witness": {
+    "before": "10000000000000000000000000001/10000000000000000000000000000",
+    "exact_product": "10000000000000000000000000001/1250000000000000000000000000",
+    "rounded_after": "8000000000000000000000000001/1000000000000000000000000000"
+  }
+}
