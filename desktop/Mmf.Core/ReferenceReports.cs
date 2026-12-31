@@ -313,20 +313,23 @@ public static class ReferenceReports
             {
                 label=AccountName(t.From)+" → "+AccountName(t.To)+" / 内部移管";
                 display=new InlineReportAmount(t.YenCost,result.Key.Currency=="JPY"?null:t.ForeignCost);amount=display.Text;label+="\n数量 "+N(t.Quantity);
-                evidence="引継簿価・為替再換算なし\n出庫："+t.OutEvidence+"\n入庫："+t.InEvidence+"\n取得費："+t.Evidence;
+                label+="\n為替再換算なし";
+                evidence="出庫："+t.OutEvidence+"\n入庫："+t.InEvidence+"\n取得費："+t.Evidence;
             }
             else if(e is ExternalTransferEvent tExternal)
             {
                 label=(tExternal.Incoming?"外部入庫":"外部出庫")+" / "+AccountName(tExternal.Account);
                 display=new InlineReportAmount(tExternal.YenCost,result.Key.Currency=="JPY"?null:tExternal.ForeignCost);amount=display.Text;label+="\n数量 "+N(tExternal.Quantity);
-                evidence="引継簿価・為替再換算なし\n原本："+tExternal.LegEvidence+"\n取得費："+tExternal.Evidence+"\n相手側："+tExternal.CounterpartyEvidence;
+                label+="\n為替再換算なし";
+                evidence="原本："+tExternal.LegEvidence+"\n取得費："+tExternal.Evidence+"\n相手側："+tExternal.CounterpartyEvidence;
             }
             else if(e is OrdinaryEvent o)
             {
                 var fx=calculation.Rates.Single(q=>q.Trade.Row==o.Trade.Row&&q.Trade.Source==o.Trade.Source);
                 label=o.Trade.KindName+" / "+o.Trade.AccountName;
                 display=new InlineReportAmount(fx.Yen,result.Key.Currency=="JPY"?null:o.Trade.ForeignAmount);amount=display.Text;label+="\n数量 "+N(o.Trade.Quantity);
-                evidence=o.Evidence+"\n"+fx.Type+" "+N(fx.Rate)+"\n"+fx.Source;
+                label+="\n"+fx.Type+" "+N(fx.Rate);
+                evidence=o.Evidence+"\n"+fx.Source;
             }
             else if(e is SplitEvent split)
             {
