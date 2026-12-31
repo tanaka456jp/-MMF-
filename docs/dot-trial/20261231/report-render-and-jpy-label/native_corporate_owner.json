@@ -1,0 +1,9 @@
+{
+  "scope": "native-header four-sheet synthetic XLSX roundtrip + independent account reconciliation, source predicate model only; no ClosedXML/CLR/Windows or real account data",
+  "workbooks": 40,
+  "sheets": 160,
+  "all_quantities_reconciled": 40,
+  "prior_false_ready": 32,
+  "updated_false_ready": 0,
+  "clean_pass": 8
+}

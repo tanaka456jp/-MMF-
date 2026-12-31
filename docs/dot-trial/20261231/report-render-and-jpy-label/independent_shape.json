@@ -1,0 +1,12 @@
+{
+  "cases": 10584,
+  "old_print_false_admissions": 8316,
+  "old_print_false_admissions_outside_map": 2268,
+  "old_print_false_admissions_wrong_width": 6048,
+  "ooxml_two_size_one_row": 12,
+  "ooxml_yen_only_one_row": 4,
+  "others": 2268,
+  "reject": 10260,
+  "two_page_mixed": 48,
+  "valid": 324
+}
