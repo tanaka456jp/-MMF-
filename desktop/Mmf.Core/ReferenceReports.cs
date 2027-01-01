@@ -36,7 +36,7 @@ public static class ReferenceReports
         BasisProfile.SbiSpecificMmf=>"SBI外貨MMF・特定",
         _=>throw new InvalidDataException("商品別規則が不正です。")};
     public static double[] ColumnWidths(int cols)=>cols switch {
-        2=>[50,46],3=>[40,28,28],4=>[22,23,27,24],
+        2=>[50,46],3=>[40,28,28],4=>[22,23,27,24],8=>[15,12,10,12,10,12,12,24],
         _=>throw new InvalidDataException("帳票列数が不正です。")};
     // Conservative estimate for explicit line breaks and wide Japanese glyphs.
     // The Excel renderer is checked separately with real PDF output.
@@ -232,7 +232,7 @@ public static class ReferenceReports
                 Line("期間内売却取得費（円）",Sold(Account.General),Sold(Account.Specific)),Line("期間内参考損益（円）",Gain(Account.General),Gain(Account.Specific))]) { Amounts=new Dictionary<(int Row,int Column),InlineReportAmount> { [(1,1)]=openingG,[(1,2)]=openingS,[(3,1)]=closingG,[(3,2)]=closingS } }};
         const string heading="外部入出庫・取引明細", mode="外部入出庫を含む丸め前参考計算 / 円単価は表示精度内の近似を含む";
         const string scope="取引後の口座別参考単価：1数量単位あたりの円額（商品別丸め前・申告不可）";
-        string[] headers=["取引日・口座","取引数量・金額","残高・参考損益","原本・確認根拠"];
+        string[] headers=["取引日・口座","取引金額","一般数量・円単価","一般取得費","特定数量・円単価","特定取得費","売却取得費・損益","原本・確認根拠"];
         var widths=ColumnWidths(headers.Length);
         var period=Period(result.Start,result.End);
         var budget=700-TextHeight(ReportBook.Warning+" | "+heading,widths.Sum(),15,30)
@@ -257,11 +257,16 @@ public static class ReferenceReports
             else throw new InvalidDataException("未対応の帳票イベントです。");
             var generalBalance=TransferBalancePresentation.From(x.General,result.Key.Currency);
             var specificBalance=TransferBalancePresentation.From(x.Specific,result.Key.Currency);
-            string[] row=[Day(e.Date)+"\n"+label+"\n行 "+e.Sequence,amount,"一般 "+generalBalance.Quantity+" / "+generalBalance.Basis.Primary+(result.Key.Currency=="JPY"?"":"\n外貨簿価 "+N(x.General.ForeignCost))+"\n一般円単価 "+generalBalance.YenUnit+"\n特定 "+specificBalance.Quantity+" / "+specificBalance.Basis.Primary+(result.Key.Currency=="JPY"?"":"\n外貨簿価 "+N(x.Specific.ForeignCost))+"\n特定円単価 "+specificBalance.YenUnit+"\n売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain),evidence];
+            string[] row=[Day(e.Date)+"\n"+label+"\n行 "+e.Sequence,amount,
+                generalBalance.Quantity+"\n"+generalBalance.YenUnit,
+                generalBalance.Basis.Text,
+                specificBalance.Quantity+"\n"+specificBalance.YenUnit,
+                specificBalance.Basis.Text,
+                "売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain),evidence];
             var height=row.Select((v,i)=>TextHeight(v,widths[i],11,76)).Max();
             if(height>budget)throw new InvalidDataException("外部移管明細の1行がA4に収まりません。原本出典と数値を確認してください。");
             if(pending.Count>=(result.Key.Currency=="JPY"?4:1)||used+height>budget)Flush();
-            amounts.Add((pending.Count,1),display);pending.Add(row);used+=height;
+            amounts.Add((pending.Count,1),display);amounts.Add((pending.Count,3),generalBalance.Basis);amounts.Add((pending.Count,5),specificBalance.Basis);pending.Add(row);used+=height;
         }
         Flush();
         return Book(snapshot.CustomerCode,period,mode,pages);
@@ -290,7 +295,7 @@ public static class ReferenceReports
         // Keep the original residual/gain cell at eight lines: two very long
         // decimal ratios there could exceed the established A4 per-cell limit.
         // Dates, labels and sequence numbers in the first column are bounded.
-        var headers=new[]{"取引日・円単価","取引・為替","残高・参考損益","原本・確認根拠"};
+        string[] headers=["取引日・口座","取引金額","一般数量・円単価","一般取得費","特定数量・円単価","特定取得費","売却取得費・損益","原本・確認根拠"];
         var widths=ColumnWidths(headers.Length);
         var period=Period(result.Start,result.End);
         string mode=(corporate?"分割・併合を含む丸め前参考計算":mixed?"内部・外部移管を含む丸め前参考計算":"内部移管を含む丸め前参考計算")+" / 円単価は表示精度内の近似を含む", scope="一般・特定口座の同時残高・円単価は1数量単位", heading=corporate?"特殊取引・取引明細":mixed?"内部・外部移管・取引明細":"内部移管・取引明細";
@@ -342,15 +347,16 @@ public static class ReferenceReports
             else throw new InvalidDataException("未対応の内部移管帳票イベントです。");
             var generalBalance=TransferBalancePresentation.From(x.General,result.Key.Currency);
             var specificBalance=TransferBalancePresentation.From(x.Specific,result.Key.Currency);
-            string[] row=[Day(e.Date)+"\n"+label+"\n行 "+e.Sequence+
-                    "\n一般円単価 "+generalBalance.YenUnit+"\n特定円単価 "+specificBalance.YenUnit,amount,
-                    "一般数量 "+generalBalance.Quantity+"\n外貨簿価 "+N(x.General.ForeignCost)+"\n円簿価 "+generalBalance.Basis.Primary+
-                    "\n特定数量 "+specificBalance.Quantity+"\n外貨簿価 "+N(x.Specific.ForeignCost)+"\n円簿価 "+specificBalance.Basis.Primary+
-                    "\n売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain),evidence];
+            string[] row=[Day(e.Date)+"\n"+label+"\n行 "+e.Sequence,amount,
+                generalBalance.Quantity+"\n"+generalBalance.YenUnit,
+                generalBalance.Basis.Text,
+                specificBalance.Quantity+"\n"+specificBalance.YenUnit,
+                specificBalance.Basis.Text,
+                "売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain),evidence];
             var height=row.Select((v,i)=>TextHeight(v,widths[i],11,76)).Max();
             if(height>budget)throw new InvalidDataException("内部移管明細がA4の判読可能範囲を超えています。根拠資料名の長さを確認してください。");
             if(pending.Count>=3||used+height>budget)Flush();
-            if(display!=null)amounts.Add((pending.Count,1),display);pending.Add(row);used+=height;
+            if(display!=null)amounts.Add((pending.Count,1),display);amounts.Add((pending.Count,3),generalBalance.Basis);amounts.Add((pending.Count,5),specificBalance.Basis);pending.Add(row);used+=height;
         }
         Flush();
         return Book(snapshot.CustomerCode,Period(result.Start,result.End),mode,pages);
