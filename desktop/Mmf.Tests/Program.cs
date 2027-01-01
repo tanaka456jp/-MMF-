@@ -816,7 +816,7 @@ using(var summaryStream=new MemoryStream())
     }
 }
 
-Check(fxExternalBook.Pages.All(x=>x.Currency=="USD")&&fxExternalBook.Pages[1].Rows[0][3].Contains("為替再換算なし")&&fxExternalBook.Pages[2].Rows[0][3].Contains("TTB 149"),"external FX report provenance");
+Check(fxExternalBook.Pages.All(x=>x.Currency=="USD")&&fxExternalBook.Pages[1].Rows[0][7].Contains("為替再換算なし")&&fxExternalBook.Pages[2].Rows[0][7].Contains("TTB 149"),"external FX report provenance");
 using(var fxStream=new MemoryStream()){ReferenceReports.WriteExcel(fxExternalBook,fxStream);Check(fxStream.Length>0,"external FX report Excel export");}
 var extTtm=new ExternalRateOverride(102,FxType.TTM,null,"synthetic external TTM");
 var extManual=extTtm with {Specified=145.25m,Evidence="synthetic external specified"};
@@ -833,7 +833,7 @@ Reject(()=>ExternalHistory.RequiredYears(fxExternalPreview,"X",[extManual,extTtm
 Reject(()=>ExternalHistory.RunWithFx(fxExternalPreview,"X",fxExternalOpening,new(0,0,0),[fxExternalBasis],true,new FxTable([]),[extTtm]),"external TTM exact date mandatory");
 Reject(()=>(extManualSnapshot with {Version=2}).Replay(),"external old version cannot contain overrides");
 Reject(()=>(extManualSnapshot with {Overrides=[]}).Replay(),"external removed override rejected");
-Check(ReferenceReports.BuildExternal(extManualSnapshot).Pages.Skip(1).SelectMany(x=>x.Rows).Any(x=>x[3].Contains("145.25")&&x[3].Contains(extManual.Evidence)),"external manual report provenance");
+Check(ReferenceReports.BuildExternal(extManualSnapshot).Pages.Skip(1).SelectMany(x=>x.Rows).Any(x=>x[7].Contains("145.25")&&x[7].Contains(extManual.Evidence)),"external manual report provenance");
 var extGeneralRule=new BasisRule(BasisProfile.GeneralMmf,1,0){RequireVbaEvidence=true,ConversionRounding=YenRounding.NearestAwayFromZero};
 var extGeneral=SpecialGeneralBasis.Calculate(extManualSnapshot,extGeneralRule);
 Check(extGeneral.Quantity==50&&extGeneral.YenCost==5000&&extGeneral.ClosingUnit==100&&extGeneral.Rows[1].Gain==453&&extGeneral.Rows[1].SaleCost==1000,"external general explicit FX evidence and VBA yen rounding");
@@ -939,7 +939,7 @@ Check(mixedGeneralBook.Pages[0].Rows.Single(x=>x[0].StartsWith("円貨取得単�
 Check(mixedGeneralBook.Pages[1].Rows.Single()[0]=="2025-12-31"&&mixedGeneralBook.Pages[1].Rows.Single()[2]=="113","mixed general checkpoint report");
 using(var generalStream=new MemoryStream()){ReferenceReports.WriteExcel(mixedGeneralBook,generalStream);Check(generalStream.Length>0,"mixed general comparison Excel report");}
 var mixedBook=ReferenceReports.BuildInternal(mixedSnapshot);
-Check(mixedBook.Pages[0].Heading.Contains("内部・外部")&&mixedBook.Pages.Skip(1).SelectMany(x=>x.Rows).Any(x=>x[3].Contains(mixedBasis.CounterpartyEvidence)&&x[0].Contains("為替再換算なし")),"mixed report distinguishes external evidence");
+Check(mixedBook.Pages[0].Heading.Contains("内部・外部")&&mixedBook.Pages.Skip(1).SelectMany(x=>x.Rows).Any(x=>x[7].Contains(mixedBasis.CounterpartyEvidence)&&x[0].Contains("為替再換算なし")),"mixed report distinguishes external evidence");
 using(var mixedStream=new MemoryStream()){ReferenceReports.WriteExcel(mixedBook,mixedStream);Check(mixedStream.Length>0,"mixed Excel report");}
 var internalForeign=internalPreview with {Rows=internalRows.Select(t=>t with {Currency="USD",ForeignAmount=t.Kind=="売"?10:null}).ToArray()};
 var foreignInternal=InternalHistory.Run(internalForeign,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],true);
@@ -1205,9 +1205,9 @@ try
     Check(moveLoaded.Bases.SequenceEqual(moveSnapshot.Bases)&&moveLoaded.Rates.SequenceEqual(moveSnapshot.Rates)&&moveLoaded.Details.SequenceEqual(moveSnapshot.Details)&&moveLoaded.Replay().History.Result.Specific==new Opening(60,60,7200),"internal exact persisted FX and transfer replay");
     var moveBook=ReferenceReports.BuildInternal(moveLoaded);
     Check(moveBook.Pages.Count==2&&moveBook.Pages[1].Rows.Length==2&&moveBook.Pages[0].Rows.Single(x=>x[0]=="期末取得費（円・外貨）")[2]=="(60)\n7,200"&&moveBook.Pages[0].Headers.SequenceEqual(new[]{"項目","一般口座","特定口座"}),"internal report account separated summary");
-    Check(moveBook.Pages[1].Rows[0][0].Contains("為替再換算なし")&&moveBook.Pages[1].Rows[0][2].Contains("損益 —")&&moveBook.Pages[1].Rows[0][3].Contains("confirmed internal basis"),"internal report transfer provenance no realized gain");
-    Check(moveBook.Pages[1].Rows[0][0].Split('\n').Length==7&&moveBook.Pages[1].Rows[0][0].Split('\n').Contains("為替再換算なし")&&moveBook.Pages[1].Rows[0][1]=="(40)\n4,800"&&
-        moveBook.Pages[1].Rows[0][2].Split('\n').Length==8&&moveBook.Pages[1].Rows[0][3].Split('\n').Last()=="取得費：confirmed internal basis"&&
+    Check(moveBook.Pages[1].Rows[0][0].Contains("為替再換算なし")&&moveBook.Pages[1].Rows[0][6].Contains("損益 —")&&moveBook.Pages[1].Rows[0][7].Contains("confirmed internal basis"),"internal report transfer provenance no realized gain");
+    Check(moveBook.Pages[1].Rows[0][0].Split('\n').Length==5&&moveBook.Pages[1].Rows[0][0].Split('\n').Contains("為替再換算なし")&&moveBook.Pages[1].Rows[0][1]=="(40)\n4,800"&&
+        moveBook.Pages[1].Rows[0][3]=="(60)\n6,800"&&moveBook.Pages[1].Rows[0][5]=="(60)\n7,200"&&moveBook.Pages[1].Rows[0][7].Split('\n').Last()=="取得費：confirmed internal basis"&&
         moveBook.Pages[1].Rows[1][0].Split('\n').Contains("TTB 149"),"internal report field separators are actual newlines before pagination");
     var moveHistory=moveLoaded.Replay().History.Result;
     // Independent literal opening and closing specific-account amounts, not derived from report metadata.
@@ -1233,8 +1233,8 @@ try
     string ExpectedUnit(Opening balance)=>balance.Quantity==0?"—":
         decimal.Divide(balance.YenCost,balance.Quantity).ToString("#,##0.############################",System.Globalization.CultureInfo.InvariantCulture);
     Check(moveDetails.Length==moveHistory.Details.Count&&moveDetails.Zip(moveHistory.Details).All(pair=>
-        pair.First[0].Split('\n').Contains("一般円単価 "+ExpectedUnit(pair.Second.General))&&
-        pair.First[0].Split('\n').Contains("特定円単価 "+ExpectedUnit(pair.Second.Specific))),
+        pair.First[2].Split('\n').Last().Equals(ExpectedUnit(pair.Second.General))&&
+        pair.First[4].Split('\n').Last().Equals(ExpectedUnit(pair.Second.Specific))),
         "internal detail unit uses each post-event own-account balance, not closing or market rate");
     Check(moveBook.Pages[0].Rows.Single(row=>row[0]=="1数量単位あたり参考単価（円）")
         .SequenceEqual(new[]{"1数量単位あたり参考単価（円）",ExpectedUnit(moveHistory.General),ExpectedUnit(moveHistory.Specific)})&&
@@ -1260,8 +1260,8 @@ try
     var denseBook=ReferenceReports.BuildInternal(denseSnapshot);
     var denseRows=denseBook.Pages.Skip(1).SelectMany(page=>page.Rows).ToArray();
     Check(denseRows.Length==3&&denseHistory.General.Quantity==6&&denseHistory.Specific.Quantity==6&&
-        denseRows[^1][0].Split('\n').Contains("一般円単価 "+ExpectedUnit(denseHistory.General))&&
-        denseRows[^1][0].Split('\n').Contains("特定円単価 "+ExpectedUnit(denseHistory.Specific))&&
+        denseRows[^1][2].Split('\n').Last().Equals(ExpectedUnit(denseHistory.General))&&
+        denseRows[^1][4].Split('\n').Last().Equals(ExpectedUnit(denseHistory.Specific))&&
         denseRows.All(row=>row[2].Split('\n').Length==8),
         "internal repeated decimal partial sales preserve original eight balance lines and both units in one event row");
     using(var denseStream=new MemoryStream()){ReferenceReports.WriteExcel(denseBook,denseStream);Check(denseStream.Length>0,"internal dense account units Excel remains printable");}
@@ -1273,17 +1273,17 @@ try
     Check(changingRows.Length==2&&changingHistory.Details[0].General.YenCost==6800m&&changingHistory.General.YenCost==8310m&&
         ExpectedUnit(changingHistory.Details[0].General)!=ExpectedUnit(changingHistory.General)&&
         ExpectedUnit(changingHistory.General)!=ExpectedUnit(changingHistory.Specific)&&
-        changingRows[0][0].Split('\n').Contains("一般円単価 "+ExpectedUnit(changingHistory.Details[0].General))&&
-        !changingRows[0][0].Split('\n').Contains("一般円単価 "+ExpectedUnit(changingHistory.General))&&
-        changingRows[1][0].Split('\n').Contains("一般円単価 "+ExpectedUnit(changingHistory.General))&&
-        changingRows.All(row=>row[0].Split('\n').Contains("特定円単価 "+ExpectedUnit(changingHistory.Specific))),
+        changingRows[0][2].Split('\n').Last().Equals(ExpectedUnit(changingHistory.Details[0].General))&&
+        !changingRows[0][2].Split('\n').Last().Equals(ExpectedUnit(changingHistory.General))&&
+        changingRows[1][2].Split('\n').Last().Equals(ExpectedUnit(changingHistory.General))&&
+        changingRows.All(row=>row[4].Split('\n').Last().Equals(ExpectedUnit(changingHistory.Specific))),
         "internal ordinary buy changes only its own event-time unit, never substitutes closing or opposite account");
     var preservedPath=@"SYN\notes";
     var escapedProof=InternalSnapshot.Capture("synthetic-literal",missingInternalYen,"X",new(20,20,2000),new(100,100,12000),
         [internalInputs[0] with {ForeignCost=40,BasisEvidence=preservedPath}],[new(internalFxDay,"USD",151,149,150)],true);
     var escapedCell=ReferenceReports.BuildInternal(escapedProof).Pages.Skip(1).SelectMany(p=>p.Rows).First()[3];
     Check(escapedCell.Split('\n').Last()=="取得費："+preservedPath,"internal report keeps original backslash-n in evidence data");
-    Check(moveBook.Pages[1].Rows[1][0].Contains("TTB 149")&&moveBook.Pages[1].Rows[1][1]=="(10)\n1,490"&&moveBook.Pages[1].Rows[1][3].Contains("MURC年次公表値"),"internal report exact public FX evidence");
+    Check(moveBook.Pages[1].Rows[1][0].Contains("TTB 149")&&moveBook.Pages[1].Rows[1][1]=="(10)\n1,490"&&moveBook.Pages[1].Rows[1][7].Contains("MURC年次公表値"),"internal report exact public FX evidence");
     using(var stream=new MemoryStream())
     {
         ReferenceReports.WriteExcel(moveBook,stream);stream.Position=0;
@@ -1328,7 +1328,7 @@ try
     var manualLoaded=extReopen.LoadInternal(manualSaved.Id,"customer-B");
     Check(manualLoaded.Overrides.SequenceEqual(manualSnapshot.Overrides)&&manualLoaded.Replay().Rates.Single().Yen==1452.5m,"internal manual exact SQLite replay");
     var manualBook=ReferenceReports.BuildInternal(manualLoaded);
-    Check(manualBook.Pages.Skip(1).SelectMany(x=>x.Rows).Any(row=>row[0].Contains("145.25")&&row[3].Contains(manualChoice.Evidence)),"internal manual report evidence");
+    Check(manualBook.Pages.Skip(1).SelectMany(x=>x.Rows).Any(row=>row[0].Contains("145.25")&&row[7].Contains(manualChoice.Evidence)),"internal manual report evidence");
     Reject(()=>extStore.SaveInternal(manualSnapshot with {Overrides=[]}),"internal removed manual evidence rejected");
     Reject(()=>extStore.SaveInternal(manualSnapshot with {Version=1}),"legacy version cannot contain overrides");
     Check(moveSnapshot.Version==1&&moveSnapshot.Overrides.Length==0&&moveSnapshot.Replay().Rates.Single().Yen==1490,"legacy internal snapshot remains replayable");
@@ -1544,7 +1544,7 @@ try
     Check(history.Single(x=>x.Special).CustomerCode=="customer-B"&&history.Single(x=>!x.Special).CustomerCode=="customer-A","unified customer isolation");
     var externalBook=ReferenceReports.BuildExternal(externalSnapshot);
     Check(externalBook.Pages.Count==2&&externalBook.Pages[0].Rows.Single(x=>x[0]=="期末取得費（円・外貨）")[1]=="5,000","external report balances");
-    Check(externalBook.Pages[1].Rows[0][3].Contains("confirmed external record")&&externalBook.Pages[1].Rows[0][2].Contains("損益 —"),"external report evidence and no transfer gain");
+    Check(externalBook.Pages[1].Rows[0][7].Contains("confirmed external record")&&externalBook.Pages[1].Rows[0][6].Contains("損益 —"),"external report evidence and no transfer gain");
     var externalFile=Path.Combine(unifiedDir,"external.xlsx");ReferenceReports.SaveExcel(externalBook,externalFile);
     using var externalWb=new XLWorkbook(externalFile);
     Check(externalWb.Worksheets.Count==2&&externalWb.Worksheet("P002").Cell("D6").GetString().Contains("confirmed external record"),"external report Excel evidence");
