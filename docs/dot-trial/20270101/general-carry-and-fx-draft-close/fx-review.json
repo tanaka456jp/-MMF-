@@ -1,0 +1,14 @@
+{
+  "product": "9d3069e01bd9405986778b8e77dd3c67a08fd53b",
+  "test": "23e6d2687e9f3c4248ccb0c147b528f7bfdc92aa",
+  "input_counts": {
+    "text": 43,
+    "choice": 14,
+    "attestation": 6,
+    "optional": 1
+  },
+  "decision_matrix": 96,
+  "zero_single_pair_checks": 6243,
+  "old_without_guard_would_allow": 4160,
+  "windows_clr_keyboard_and_dpi": "NOT_RUN"
+}

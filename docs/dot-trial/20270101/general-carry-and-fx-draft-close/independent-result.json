@@ -1,0 +1,18 @@
+{
+  "example": {
+    "reference_before": "1/2",
+    "comparison_before": "500",
+    "sign": 1,
+    "amount": "1/10000000000000000000000000000",
+    "reference_after": "5000000000000000000000000001/10000000000000000000000000000",
+    "comparison_after": "500",
+    "expected_comparison_after": "5000000000000000000000000000001/10000000000000000000000000000",
+    "old_model": true,
+    "new_model": false
+  },
+  "totals": {
+    "masked": 24,
+    "visible_fraction": 8,
+    "exact_normal": 6
+  }
+}

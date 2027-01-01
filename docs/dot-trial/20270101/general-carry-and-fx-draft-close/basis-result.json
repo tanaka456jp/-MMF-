@@ -1,0 +1,14 @@
+{
+  "model": "exact rational vs 96-bit decimal lattice at comparison carry; no replay of C# or real statements",
+  "conditions": 3360,
+  "matrix": {
+    "reference_not_eligible": 366,
+    "preexisting_hold": 1732,
+    "rounded_false_admit_removed": 708,
+    "normal_unchanged": 554
+  },
+  "prospective_fixture_conditions": {
+    "rounded_false_admit_removed": 8,
+    "normal_unchanged": 8
+  }
+}
