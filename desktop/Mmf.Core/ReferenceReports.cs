@@ -255,7 +255,9 @@ public static class ReferenceReports
             {label=o.Trade.KindName+" / "+o.Trade.AccountName;display=new InlineReportAmount(o.Trade.Yen,result.Key.Currency=="JPY"||snapshot.Version<2?null:o.Trade.ForeignAmount);amount=display.Text;label+="\n数量 "+N(o.Trade.Quantity);evidence=o.Evidence;
                 if(snapshot.Version>=2){var fx=snapshot.Rates.Single(q=>q.Trade.Row==o.Trade.Row&&q.Trade.Source==o.Trade.Source);evidence+="\n"+fx.Type+" "+N(fx.Rate)+"\n"+fx.Source;}}
             else throw new InvalidDataException("未対応の帳票イベントです。");
-            string[] row=[Day(e.Date)+"\n"+label+"\n行 "+e.Sequence,amount,"一般 "+N(x.General.Quantity)+" / "+N(x.General.YenCost)+(result.Key.Currency=="JPY"?"":"\n外貨簿価 "+N(x.General.ForeignCost))+"\n一般円単価 "+PerQuantityYen(x.General)+"\n特定 "+N(x.Specific.Quantity)+" / "+N(x.Specific.YenCost)+(result.Key.Currency=="JPY"?"":"\n外貨簿価 "+N(x.Specific.ForeignCost))+"\n特定円単価 "+PerQuantityYen(x.Specific)+"\n売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain),evidence];
+            var generalBalance=TransferBalancePresentation.From(x.General,result.Key.Currency);
+            var specificBalance=TransferBalancePresentation.From(x.Specific,result.Key.Currency);
+            string[] row=[Day(e.Date)+"\n"+label+"\n行 "+e.Sequence,amount,"一般 "+generalBalance.Quantity+" / "+generalBalance.Basis.Primary+(result.Key.Currency=="JPY"?"":"\n外貨簿価 "+N(x.General.ForeignCost))+"\n一般円単価 "+generalBalance.YenUnit+"\n特定 "+specificBalance.Quantity+" / "+specificBalance.Basis.Primary+(result.Key.Currency=="JPY"?"":"\n外貨簿価 "+N(x.Specific.ForeignCost))+"\n特定円単価 "+specificBalance.YenUnit+"\n売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain),evidence];
             var height=row.Select((v,i)=>TextHeight(v,widths[i],11,76)).Max();
             if(height>budget)throw new InvalidDataException("外部移管明細の1行がA4に収まりません。原本出典と数値を確認してください。");
             if(pending.Count>=(result.Key.Currency=="JPY"?4:1)||used+height>budget)Flush();
@@ -338,10 +340,12 @@ public static class ReferenceReports
                 evidence=split.Evidence;
             }
             else throw new InvalidDataException("未対応の内部移管帳票イベントです。");
+            var generalBalance=TransferBalancePresentation.From(x.General,result.Key.Currency);
+            var specificBalance=TransferBalancePresentation.From(x.Specific,result.Key.Currency);
             string[] row=[Day(e.Date)+"\n"+label+"\n行 "+e.Sequence+
-                    "\n一般円単価 "+PerQuantityYen(x.General)+"\n特定円単価 "+PerQuantityYen(x.Specific),amount,
-                    "一般数量 "+N(x.General.Quantity)+"\n外貨簿価 "+N(x.General.ForeignCost)+"\n円簿価 "+N(x.General.YenCost)+
-                    "\n特定数量 "+N(x.Specific.Quantity)+"\n外貨簿価 "+N(x.Specific.ForeignCost)+"\n円簿価 "+N(x.Specific.YenCost)+
+                    "\n一般円単価 "+generalBalance.YenUnit+"\n特定円単価 "+specificBalance.YenUnit,amount,
+                    "一般数量 "+generalBalance.Quantity+"\n外貨簿価 "+N(x.General.ForeignCost)+"\n円簿価 "+generalBalance.Basis.Primary+
+                    "\n特定数量 "+specificBalance.Quantity+"\n外貨簿価 "+N(x.Specific.ForeignCost)+"\n円簿価 "+specificBalance.Basis.Primary+
                     "\n売却取得費 "+N(x.SaleCost)+"\n損益 "+N(x.Gain),evidence];
             var height=row.Select((v,i)=>TextHeight(v,widths[i],11,76)).Max();
             if(height>budget)throw new InvalidDataException("内部移管明細がA4の判読可能範囲を超えています。根拠資料名の長さを確認してください。");
