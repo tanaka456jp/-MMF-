@@ -8,8 +8,8 @@ internal static class ExternalUnitReportChecks
         // Existing synthetic fixture: 20 units initially, 40 received into General, 10 then sold.
         var empty=ReferenceReports.BuildExternal(seed);
         var original=empty.Pages.Skip(1).SelectMany(p=>p.Rows).ToArray();
-        check(original.Length==2 && original.All(row=>row[2].Split('\n').Contains("一般円単価 100") &&
-            row[2].Split('\n').Contains("特定円単価 —")),"external detail never falls back to general, zero or combined units for an empty specific account");
+        check(original.Length==2 && original.All(row=>row[2].Split('\n').Last()=="100" &&
+            row[4].Split('\n').Last()=="—"),"external detail never falls back to general, zero or combined units for an empty specific account");
 
         // The mathematical ratio may be out of decimal's representable range;
         // holdings are still real and must not appear as zero or as a missing account.
@@ -24,7 +24,7 @@ internal static class ExternalUnitReportChecks
             var eb=ReferenceReports.BuildExternal(edge);
             var account=generalEdge?"一般円単価 ":"特定円単価 ";
             check(eb.Pages[0].Rows.Single(row=>row[0]=="1数量単位あたり参考単価（円）")[generalEdge?1:2]==label &&
-                eb.Pages.Skip(1).SelectMany(page=>page.Rows).All(row=>row[2].Split('\n').Contains(account+label)),
+                eb.Pages.Skip(1).SelectMany(page=>page.Rows).All(row=>row[generalEdge?2:4].Split('\n').Last()==label),
                 "external summary and detail mark unrepresentable unit explicitly: "+account+label);
         }
 
@@ -36,7 +36,7 @@ internal static class ExternalUnitReportChecks
         const string third="0.3333333333333333333333333333";
         check(thirdsBook.Mode.Contains(approximation) &&
             thirdsBook.Pages[0].Rows.Single(row=>row[0]=="1数量単位あたり参考単価（円）")[2]==third &&
-            thirdsBook.Pages.Skip(1).SelectMany(page=>page.Rows).All(row=>row[2].Split('\n').Contains("特定円単価 "+third)),
+            thirdsBook.Pages.Skip(1).SelectMany(page=>page.Rows).All(row=>row[4].Split('\n').Last()==third),
             "external finite non-zero, non-exact quotient uses explicit approximation mode on the whole book");
 
         // Two account prices, plus a second event that changes only General's price.
@@ -49,9 +49,9 @@ internal static class ExternalUnitReportChecks
             new(8,8,8000),new(12,12,15000),seed.Bases,[],true);
         var book=ReferenceReports.BuildExternal(snap);
         var detail=book.Pages.Skip(1).SelectMany(page=>page.Rows).ToArray();
-        check(detail.Length==2 && detail[0][2].Split('\n').Contains("一般円単価 250") &&
-            detail[1][2].Split('\n').Contains("一般円単価 300") &&
-            detail.All(row=>row[2].Split('\n').Contains("特定円単価 1,250")),
+        check(detail.Length==2 && detail[0][2].Split('\n').Last()=="250" &&
+            detail[1][2].Split('\n').Last()=="300" &&
+            detail.All(row=>row[4].Split('\n').Last()=="1,250"),
             "external unit uses each row's own post-event yen and quantity, not the closing, other account or market rate");
         var closing=book.Pages[0].Rows.Single(row=>row[0]=="1数量単位あたり参考単価（円）");
         check(closing.SequenceEqual(new[]{"1数量単位あたり参考単価（円）","300","1,250"}) &&
@@ -62,7 +62,7 @@ internal static class ExternalUnitReportChecks
         check(wb.Worksheets.Count==3 && wb.Worksheets.All(ws=>ws.Cell("A4").GetString().Contains(approximation)) &&
             wb.Worksheet("P002").Cell("C6").GetString()==detail[0][2] &&
             wb.Worksheet("P003").Cell("C6").GetString()==detail[1][2] &&
-            wb.Worksheet("P002").Cell("D6").GetString().Contains(seed.Bases.Single().CounterpartyEvidence),
+            wb.Worksheet("P002").Cell("H6").GetString().Contains(seed.Bases.Single().CounterpartyEvidence),
             "external synthetic workbook retains both per-account values and exact counterparty evidence");
     }
 }
