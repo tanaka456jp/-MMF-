@@ -1,0 +1,4 @@
+# 一般口座取得単価一覧・独立限定審査
+5e5bef19のApp Program a03e8490、CustomerGeneralUnits 7a03c676を直接照合。変更は画面選択ガイド、列（銘柄コード／状態）、確認欄の初期無効化とsmokeだけ。既存のWorkStore.PrepareCustomerGeneralUnitsと出力直前のBuildCustomerGeneralUnitReportによる再照合を変更しない。
+独立rootによるPythonの選択モデル115,400状態（20適格）と99/100/101件境界で、現在表示された選択値のUI事前判定が既存コアの件数・重複Key・非空コード・基準日・Ready条件と一致。SelectionChanged/DateChanged/TextChangedからの既存Reset、verifiedクリア、確認チェックリセット、出力の既存ガードを維持。実画面のWPFイベント・文字欠け・幅・1366×768/150%・保存DBの再取得はNOT_RUN。画面のガイドは証拠の真正性を保証しない。既存の保存履歴選択入替を明示したのみ、確認を強制して選択を保存する機能ではない。
+最終App Program02e3c9bfのガイド幅bind／compact smokeを別差分照合。実画面の幅は未検証。作者のLinuxモデル到達可能1032条件（旧950無効選択を事前拒否、80正当保持）、広域26208条件・100/101等の独立記録とは別にrootの模型を実施。重複サンプル数は合算しない。
