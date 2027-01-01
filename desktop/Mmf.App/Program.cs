@@ -20,6 +20,7 @@ public static class Program
         }
         if(args.Length==2&&args[0]=="--xps-smoke")
         {
+            ReportPrint.CheckTransferLayout();
             ReportPrint.WriteSyntheticXps(PrintFixture.Build(),args[1]);
             return;
         }
