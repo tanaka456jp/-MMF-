@@ -339,6 +339,49 @@ public static class ReferenceReports
     // Transfer summary uses replayed simultaneous balances, never market values.
     // Only the final confirmed cutoff is labelled; intermediate year-end
     // coverage must be established separately before adding annual checkpoints.
+    public static ReportBook BuildPrimaryTransferDetail(InternalSnapshot snapshot)
+    {
+        var calculation=snapshot.Replay();var history=calculation.History;var key=history.Key;
+        var pages=new List<ReportPage>();
+        foreach(var account in new[]{Account.General,Account.Specific})
+        {
+            var opening=account==Account.General?snapshot.General:snapshot.Specific;
+            var rows=new List<string[]>();var amounts=new Dictionary<(int Row,int Column),InlineReportAmount>();
+            foreach(var x in history.Result.Details)
+            {
+                string label,evidence,rate="—";decimal? quantity=null;InlineReportAmount? trade=null;
+                bool sale=false;
+                switch(x.Event)
+                {
+                    case TransferEvent t when t.From==account||t.To==account:
+                        label=t.From==account?"内部出庫":"内部入庫";quantity=t.Quantity;
+                        trade=new InlineReportAmount(t.YenCost,key.Currency=="JPY"?null:t.ForeignCost);
+                        evidence=t.OutEvidence+" / "+t.InEvidence+" / "+t.Evidence;break;
+                    case ExternalTransferEvent t when t.Account==account:
+                        label=t.Incoming?"外部入庫":"外部出庫";quantity=t.Quantity;
+                        trade=new InlineReportAmount(t.YenCost,key.Currency=="JPY"?null:t.ForeignCost);
+                        evidence=t.LegEvidence+" / "+t.Evidence+" / "+t.CounterpartyEvidence;break;
+                    case OrdinaryEvent o when o.Trade.Account==account:
+                        var fx=calculation.Rates.Single(q=>q.Trade.Row==o.Trade.Row&&q.Trade.Source==o.Trade.Source);
+                        label=o.Trade.KindName;quantity=o.Trade.Quantity;sale=o.Trade.Kind==Kind.Sell;
+                        trade=new InlineReportAmount(fx.Yen,key.Currency=="JPY"?null:o.Trade.ForeignAmount);
+                        rate=fx.Type+" "+N(fx.Rate);evidence=o.Evidence+" / "+fx.Source;break;
+                    case SplitEvent t:
+                        label=t.Numerator>t.Denominator?"株式分割":"株式併合";
+                        evidence=t.Evidence+" / 比率 "+N(t.Numerator)+":"+N(t.Denominator);break;
+                    case TransferEvent:case ExternalTransferEvent:case OrdinaryEvent:continue;
+                    default:throw new InvalidDataException("未対応の帳票イベント");
+                }
+                var balance=account==Account.General?x.General:x.Specific;
+                var basis=new InlineReportAmount(balance.YenCost,key.Currency=="JPY"?null:balance.ForeignCost);
+                if(trade!=null)amounts.Add((rows.Count,3),trade);
+                amounts.Add((rows.Count,7),basis);
+                rows.Add([Day(x.Event.Date),label,N(quantity),trade?.Text??"—",N(sale?x.SaleCost:null),N(sale?x.Gain:null),N(balance.Quantity),basis.Text,rate,"行 "+x.Event.Sequence+" / "+evidence]);
+            }
+            pages.Add(new ReportPage("取得費計算明細表",key.Name,key.Currency,AccountName(account)+" / 期首数量 "+N(opening.Quantity)+" / 期首円貨 "+N(opening.YenCost)+(key.Currency=="JPY"?"":" / 期首外貨 "+N(opening.ForeignCost)),PrimaryReportLayout.DetailHeaders(),rows.ToArray()){PrimaryLayout=true,Amounts=amounts});
+        }
+        return PaginatePrimary(Book(snapshot.CustomerCode,Period(history.Start,history.End),"移管含む丸め前参考計算",pages));
+    }
     public static ReportBook BuildPrimaryTransferSummary(InternalSnapshot snapshot)
     {
         var history=snapshot.Replay().History;
