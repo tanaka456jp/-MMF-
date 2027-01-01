@@ -1410,6 +1410,14 @@ var reportDir=Path.Combine(Path.GetTempPath(),"mmf-report-"+Guid.NewGuid());
 Directory.CreateDirectory(reportDir);
 try
 {
+    var primaryDetail=ReferenceReports.BuildPrimaryDetail("synthetic-primary",refSelection.Start,refSelection.End,referenceResult,refKey);
+    var primarySummary=ReferenceReports.BuildPrimarySummary("synthetic-primary",refSelection.Start,refSelection.End,referenceResult,refKey);
+    Check(primaryDetail.Pages.All(p=>p.PrimaryLayout&&!p.Landscape&&p.Headers.Length==10)&&
+        primaryDetail.Pages.Sum(p=>p.Rows.Length)==referenceResult.Details.Count(),"primary detail preserves all ordinary events in portrait");
+    Check(primaryDetail.Pages.All(p=>p.Rows.Select((row,i)=>p.Amounts![(i,3)].Text==row[3]&&p.Amounts![(i,7)].Text==row[7]).All(ok=>ok)),"primary detail preserves paired amount metadata after pagination");
+    Check(primarySummary.Pages.All(p=>p.PrimaryLayout&&p.Landscape&&p.Headers.Length==8)&&
+        primarySummary.Pages.Last().Rows.Last()[5]=="150","primary summary landscape and general-only closing unit");
+    Check(primarySummary.Pages.Last().Rows.Last()[0]==refSelection.End.ToString("yyyy/MM/dd",System.Globalization.CultureInfo.InvariantCulture),"primary summary preserves confirmed cutoff");
     var reportBook=ReferenceReports.Build("report-customer",refSelection.Start,refSelection.End,referenceResult);
     Check(reportBook.Pages.Count==2 && reportBook.Pages[0].Headers.SequenceEqual(new[]{"項目","一般口座","特定口座"}),"report summary separates general and specific");
     Check(reportBook.Pages[0].Rows.Single(x=>x[0]=="1数量単位あたり参考単価（円）").SequenceEqual(new[]{"1数量単位あたり参考単価（円）","150","140"}),"report separate unit costs");
