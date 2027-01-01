@@ -23,6 +23,6 @@ public static class PrimaryDetailProjection
         var scope=account.AccountName+" / 期首数量 "+ReferenceReports.N(account.Opening.Quantity)
             +" / 期首円貨 "+ReferenceReports.N(account.Opening.YenCost)
             +(key.Currency=="JPY"?"":" / 期首外貨 "+ReferenceReports.N(account.Opening.ForeignCost));
-        return new ReportPage("取得費計算明細表",key.Name,key.Currency,scope,PrimaryReportLayout.DetailHeaders(),rows.ToArray()){Amounts=amounts};
+        return new ReportPage("取得費計算明細表",key.Name,key.Currency,scope,PrimaryReportLayout.DetailHeaders(),rows.ToArray()){Amounts=amounts,PrimaryLayout=true,Landscape=false};
     }
 }
