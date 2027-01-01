@@ -1552,7 +1552,7 @@ try
     Check(externalBook.Pages[1].Rows[0][7].Contains("confirmed external record")&&externalBook.Pages[1].Rows[0][6].Contains("損益 —"),"external report evidence and no transfer gain");
     var externalFile=Path.Combine(unifiedDir,"external.xlsx");ReferenceReports.SaveExcel(externalBook,externalFile);
     using var externalWb=new XLWorkbook(externalFile);
-    Check(externalWb.Worksheets.Count==2&&externalWb.Worksheet("P002").Cell("D6").GetString().Contains("confirmed external record"),"external report Excel evidence");
+    Check(externalWb.Worksheets.Count==2&&externalWb.Worksheet("P002").Cell("H6").GetString().Contains("confirmed external record"),"external report Excel evidence");
 }finally{if(Directory.Exists(unifiedDir))Directory.Delete(unifiedDir,true);}
 
 var acceptanceDir=Path.Combine(Path.GetTempPath(),"mmf-acceptance-"+Guid.NewGuid());
