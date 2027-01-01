@@ -1,0 +1,641 @@
+[
+  {
+    "family": "alias",
+    "idx": 0,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 0,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 0,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 1,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 1,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 1,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 2,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 2,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 2,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 3,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 3,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 3,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 4,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 4,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 4,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 5,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 5,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 5,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 6,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 6,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 6,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 7,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 7,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 7,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 8,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 8,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 8,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 9,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 9,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 9,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 10,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 10,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 10,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 11,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 11,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "alias",
+    "idx": 11,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 0,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 0,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 0,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 1,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 1,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 1,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 2,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 2,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 2,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 3,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 3,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 3,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 4,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 4,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 4,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 5,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 5,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 5,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 6,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 6,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 6,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 7,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 7,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 7,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 8,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 8,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 8,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 9,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 9,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 9,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 10,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 10,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 10,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 11,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 11,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 11,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 12,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 12,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 12,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "source subfield punctuation: noncertified",
+    "idx": 13,
+    "role": 0,
+    "old": true,
+    "new": true
+  },
+  {
+    "family": "invalid",
+    "idx": 13,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 13,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 14,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 14,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 14,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 15,
+    "role": 0,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 15,
+    "role": 1,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "invalid",
+    "idx": 15,
+    "role": 2,
+    "old": true,
+    "new": false
+  },
+  {
+    "family": "valid same-doc distinct positions",
+    "cur": "JPY",
+    "old": true,
+    "new": true
+  },
+  {
+    "family": "valid same-doc distinct positions",
+    "cur": "JPY",
+    "old": true,
+    "new": true
+  },
+  {
+    "family": "valid same-doc distinct positions",
+    "cur": "USD",
+    "old": true,
+    "new": true
+  },
+  {
+    "family": "valid same-doc distinct positions",
+    "cur": "USD",
+    "old": true,
+    "new": true
+  },
+  {
+    "family": "valid same-doc distinct positions",
+    "cur": "AUD",
+    "old": true,
+    "new": true
+  },
+  {
+    "family": "valid same-doc distinct positions",
+    "cur": "AUD",
+    "old": true,
+    "new": true
+  },
+  {
+    "family": "outside canonical identity: not authenticity",
+    "old": true,
+    "new": true
+  },
+  {
+    "family": "outside canonical identity: not authenticity",
+    "old": true,
+    "new": true
+  },
+  {
+    "family": "outside canonical identity: not authenticity",
+    "old": true,
+    "new": true
+  }
+]

@@ -1,0 +1,290 @@
+[
+  {
+    "journal": "DELETE",
+    "kind": "work",
+    "mode": "interior_atomic_raw_pair",
+    "v2_final_pins_equal": true,
+    "captured_plan": {
+      "prev": "link-A3",
+      "next": "A4",
+      "year": 2025,
+      "basis": 1400,
+      "quantity": 14,
+      "code": "A"
+    },
+    "fresh_read": "same_mapped_plan",
+    "captured_raw_never_one_committed_state": true
+  },
+  {
+    "journal": "DELETE",
+    "kind": "work",
+    "mode": "earlier_source_after_verified",
+    "v2_final_pins_equal": true,
+    "captured_plan": {
+      "prev": "link-A3",
+      "next": "A4",
+      "year": 2025,
+      "basis": 1400,
+      "quantity": 14,
+      "code": "A"
+    },
+    "fresh_read": "HOLD",
+    "captured_raw_never_one_committed_state": false
+  },
+  {
+    "journal": "DELETE",
+    "kind": "work",
+    "mode": "interior_delete_after_verified",
+    "v2_final_pins_equal": true,
+    "captured_plan": {
+      "prev": "link-A3",
+      "next": "A4",
+      "year": 2025,
+      "basis": 1400,
+      "quantity": 14,
+      "code": "A"
+    },
+    "fresh_read": "HOLD",
+    "captured_raw_never_one_committed_state": false
+  },
+  {
+    "journal": "DELETE",
+    "kind": "internal_work",
+    "mode": "interior_atomic_raw_pair",
+    "v2_final_pins_equal": true,
+    "captured_plan": {
+      "prev": "link-A3",
+      "next": "A4",
+      "year": 2025,
+      "basis": 1400,
+      "quantity": 14,
+      "code": "A"
+    },
+    "fresh_read": "same_mapped_plan",
+    "captured_raw_never_one_committed_state": true
+  },
+  {
+    "journal": "DELETE",
+    "kind": "internal_work",
+    "mode": "earlier_source_after_verified",
+    "v2_final_pins_equal": true,
+    "captured_plan": {
+      "prev": "link-A3",
+      "next": "A4",
+      "year": 2025,
+      "basis": 1400,
+      "quantity": 14,
+      "code": "A"
+    },
+    "fresh_read": "HOLD",
+    "captured_raw_never_one_committed_state": false
+  },
+  {
+    "journal": "DELETE",
+    "kind": "internal_work",
+    "mode": "interior_delete_after_verified",
+    "v2_final_pins_equal": true,
+    "captured_plan": {
+      "prev": "link-A3",
+      "next": "A4",
+      "year": 2025,
+      "basis": 1400,
+      "quantity": 14,
+      "code": "A"
+    },
+    "fresh_read": "HOLD",
+    "captured_raw_never_one_committed_state": false
+  },
+  {
+    "journal": "DELETE",
+    "kind": "external_work",
+    "mode": "interior_atomic_raw_pair",
+    "v2_final_pins_equal": true,
+    "captured_plan": {
+      "prev": "link-A3",
+      "next": "A4",
+      "year": 2025,
+      "basis": 1400,
+      "quantity": 14,
+      "code": "A"
+    },
+    "fresh_read": "same_mapped_plan",
+    "captured_raw_never_one_committed_state": true
+  },
+  {
+    "journal": "DELETE",
+    "kind": "external_work",
+    "mode": "earlier_source_after_verified",
+    "v2_final_pins_equal": true,
+    "captured_plan": {
+      "prev": "link-A3",
+      "next": "A4",
+      "year": 2025,
+      "basis": 1400,
+      "quantity": 14,
+      "code": "A"
+    },
+    "fresh_read": "HOLD",
+    "captured_raw_never_one_committed_state": false
+  },
+  {
+    "journal": "DELETE",
+    "kind": "external_work",
+    "mode": "interior_delete_after_verified",
+    "v2_final_pins_equal": true,
+    "captured_plan": {
+      "prev": "link-A3",
+      "next": "A4",
+      "year": 2025,
+      "basis": 1400,
+      "quantity": 14,
+      "code": "A"
+    },
+    "fresh_read": "HOLD",
+    "captured_raw_never_one_committed_state": false
+  },
+  {
+    "journal": "WAL",
+    "kind": "work",
+    "mode": "interior_atomic_raw_pair",
+    "v2_final_pins_equal": true,
+    "captured_plan": {
+      "prev": "link-A3",
+      "next": "A4",
+      "year": 2025,
+      "basis": 1400,
+      "quantity": 14,
+      "code": "A"
+    },
+    "fresh_read": "same_mapped_plan",
+    "captured_raw_never_one_committed_state": true
+  },
+  {
+    "journal": "WAL",
+    "kind": "work",
+    "mode": "earlier_source_after_verified",
+    "v2_final_pins_equal": true,
+    "captured_plan": {
+      "prev": "link-A3",
+      "next": "A4",
+      "year": 2025,
+      "basis": 1400,
+      "quantity": 14,
+      "code": "A"
+    },
+    "fresh_read": "HOLD",
+    "captured_raw_never_one_committed_state": false
+  },
+  {
+    "journal": "WAL",
+    "kind": "work",
+    "mode": "interior_delete_after_verified",
+    "v2_final_pins_equal": true,
+    "captured_plan": {
+      "prev": "link-A3",
+      "next": "A4",
+      "year": 2025,
+      "basis": 1400,
+      "quantity": 14,
+      "code": "A"
+    },
+    "fresh_read": "HOLD",
+    "captured_raw_never_one_committed_state": false
+  },
+  {
+    "journal": "WAL",
+    "kind": "internal_work",
+    "mode": "interior_atomic_raw_pair",
+    "v2_final_pins_equal": true,
+    "captured_plan": {
+      "prev": "link-A3",
+      "next": "A4",
+      "year": 2025,
+      "basis": 1400,
+      "quantity": 14,
+      "code": "A"
+    },
+    "fresh_read": "same_mapped_plan",
+    "captured_raw_never_one_committed_state": true
+  },
+  {
+    "journal": "WAL",
+    "kind": "internal_work",
+    "mode": "earlier_source_after_verified",
+    "v2_final_pins_equal": true,
+    "captured_plan": {
+      "prev": "link-A3",
+      "next": "A4",
+      "year": 2025,
+      "basis": 1400,
+      "quantity": 14,
+      "code": "A"
+    },
+    "fresh_read": "HOLD",
+    "captured_raw_never_one_committed_state": false
+  },
+  {
+    "journal": "WAL",
+    "kind": "internal_work",
+    "mode": "interior_delete_after_verified",
+    "v2_final_pins_equal": true,
+    "captured_plan": {
+      "prev": "link-A3",
+      "next": "A4",
+      "year": 2025,
+      "basis": 1400,
+      "quantity": 14,
+      "code": "A"
+    },
+    "fresh_read": "HOLD",
+    "captured_raw_never_one_committed_state": false
+  },
+  {
+    "journal": "WAL",
+    "kind": "external_work",
+    "mode": "interior_atomic_raw_pair",
+    "v2_final_pins_equal": true,
+    "captured_plan": {
+      "prev": "link-A3",
+      "next": "A4",
+      "year": 2025,
+      "basis": 1400,
+      "quantity": 14,
+      "code": "A"
+    },
+    "fresh_read": "same_mapped_plan",
+    "captured_raw_never_one_committed_state": true
+  },
+  {
+    "journal": "WAL",
+    "kind": "external_work",
+    "mode": "earlier_source_after_verified",
+    "v2_final_pins_equal": true,
+    "captured_plan": {
+      "prev": "link-A3",
+      "next": "A4",
+      "year": 2025,
+      "basis": 1400,
+      "quantity": 14,
+      "code": "A"
+    },
+    "fresh_read": "HOLD",
+    "captured_raw_never_one_committed_state": false
+  },
+  {
+    "journal": "WAL",
+    "kind": "external_work",
+    "mode": "interior_delete_after_verified",
+    "v2_final_pins_equal": true,
+    "captured_plan": {
+      "prev": "link-A3",
+      "next": "A4",
+      "year": 2025,
+      "basis": 1400,
+      "quantity": 14,
+      "code": "A"
+    },
+    "fresh_read": "HOLD",
+    "captured_raw_never_one_committed_state": false
+  }
+]

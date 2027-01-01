@@ -1,0 +1,186 @@
+--- a/desktop/Mmf.Core/WorkStore.cs
++++ b/desktop/Mmf.Core/WorkStore.cs
+@@ -199,6 +199,21 @@
+         }
+         catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
+     }
++    // Observe ordinary SQLite commits made by other connections across the
++    // annual preflight, on the same connection used to acquire the write lock.
++    // This is not an original-file identity, authentication, or durable receipt.
++    static long AnnualDataVersion(SqliteConnection db,SqliteTransaction? tx=null)
++    {
++        using var cmd=db.CreateCommand();cmd.Transaction=tx;
++        cmd.CommandText="PRAGMA main.data_version";
++        return cmd.ExecuteScalar() is long version?version:
++            throw new InvalidDataException("年度引継ぎの保存状態を確認できません。");
++    }
++    static void VerifyAnnualDataVersion(SqliteConnection db,SqliteTransaction tx,long expected)
++    {
++        if(AnnualDataVersion(db,tx)!=expected)
++            throw new InvalidDataException("年度引継ぎの確認中に保存履歴が変更されました。保存せず、履歴を再確認してください。");
++    }
+     public SavedWork Save(WorkSnapshot snapshot)
+     {
+         if(WorkSnapshot.Customer(snapshot.CustomerCode)!=snapshot.CustomerCode)
+@@ -206,11 +221,18 @@
+         var (payload,captured)=CapturePayload(snapshot,"保存データが容量上限を超えています。");
+         snapshot=captured;
+         _=snapshot.Replay();
++        using var db=Open();
++        long? annualVersion=null;
+         if(snapshot.PreviousWorkId is Guid parent)
++        {
++            annualVersion=AnnualDataVersion(db);
+             AnnualContinuation.Verify(LoadChain(parent,snapshot.CustomerCode,MaxAnnualChain-1),snapshot);
++        }
+         var item=new SavedWork(Guid.NewGuid(),snapshot.CustomerCode,DateTimeOffset.UtcNow.ToString("O",CultureInfo.InvariantCulture),
+             snapshot.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),snapshot.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),snapshot.Result.Details.Count);
+-        using var db=Open();using var tx=db.BeginTransaction();using var cmd=db.CreateCommand();cmd.Transaction=tx;
++        using var tx=db.BeginTransaction(deferred:false);
++        if(annualVersion is long version)VerifyAnnualDataVersion(db,tx,version);
++        using var cmd=db.CreateCommand();cmd.Transaction=tx;
+         cmd.CommandText="INSERT INTO work(id,customer,saved_at,start_day,end_day,trade_count,payload,digest) VALUES($id,$customer,$saved,$start,$end,$count,$data,$digest)";
+         cmd.Parameters.AddWithValue("$id",item.Id.ToString("D"));
+         cmd.Parameters.AddWithValue("$customer",item.CustomerCode);cmd.Parameters.AddWithValue("$saved",item.SavedAt);
+--- a/desktop/Mmf.Core/SpecialAnnualStore.cs
++++ b/desktop/Mmf.Core/SpecialAnnualStore.cs
+@@ -70,8 +70,11 @@
+     public SavedSpecialAnnual SaveSpecialAnnual(string customer,SpecialHistoryRef previous,SpecialHistoryRef next)
+     {
+         customer=WorkSnapshot.Customer(customer);
++        ValidateSpecialRef(previous,true);ValidateSpecialRef(next,false);
++        using var db=Open();var version=AnnualDataVersion(db);
+         var plan=PrepareSpecialAnnual(customer,previous,next);
+-        using var db=Open();using var tx=db.BeginTransaction();
++        using var tx=db.BeginTransaction(deferred:false);
++        VerifyAnnualDataVersion(db,tx,version);
+         var item=InsertSpecialAnnual(db,tx,customer,previous,next,plan);
+         tx.Commit();return item;
+     }
+@@ -89,17 +92,25 @@
+         cmd.Parameters.AddWithValue("$digest",Convert.ToHexString(SHA256.HashData(payload)));cmd.ExecuteNonQuery();
+         return item;
+     }
+-    public SpecialAnnualBatchItem[] PrepareSpecialAnnualBatch(string customer,IEnumerable<SpecialAnnualPair> pairs)
+-    {
+-        customer=WorkSnapshot.Customer(customer);
++    static SpecialAnnualPair[] ValidateSpecialAnnualBatchPairs(IEnumerable<SpecialAnnualPair> pairs)
++    {
+         var input=pairs.Take(101).ToArray();
+         if(input.Length is <1 or >100||input.Any(x=>x==null)||
+             input.Select(x=>x.Previous).Distinct().Count()!=input.Length||input.Select(x=>x.Next).Distinct().Count()!=input.Length)
+             throw new InvalidDataException("1～100銘柄の重複しない前年・翌年履歴を選択してください。");
++        foreach(var pair in input){ValidateSpecialRef(pair.Previous,true);ValidateSpecialRef(pair.Next,false);}
++        return input;
++    }
++    public SpecialAnnualBatchItem[] PrepareSpecialAnnualBatch(string customer,IEnumerable<SpecialAnnualPair> pairs)
++    {
++        customer=WorkSnapshot.Customer(customer);
++        return PrepareSpecialAnnualBatchValidated(customer,ValidateSpecialAnnualBatchPairs(pairs));
++    }
++    SpecialAnnualBatchItem[] PrepareSpecialAnnualBatchValidated(string customer,SpecialAnnualPair[] input)
++    {
+         var items=new List<SpecialAnnualBatchItem>();var codes=new HashSet<string>(StringComparer.Ordinal);
+         foreach(var pair in input)
+         {
+-            ValidateSpecialRef(pair.Previous,true);ValidateSpecialRef(pair.Next,false);
+             var prior=pair.Previous.Kind==SpecialHistoryKind.Annual
+                 ?ReadAnnualSource(LoadSpecialAnnual(pair.Previous.Id,customer,99),customer)
+                 :ReadSpecialSource(pair.Previous,customer);
+@@ -115,10 +126,14 @@
+     {
+         if(!confirmed)throw new InvalidDataException("全銘柄の引継根拠を確認してください。");
+         customer=WorkSnapshot.Customer(customer);
+-        var items=PrepareSpecialAnnualBatch(customer,pairs);
+-        // All validation precedes the transaction. If an insert fails, disposal
+-        // rolls back every new link. Existing histories are never modified.
+-        using var db=Open();using var tx=db.BeginTransaction();
++        var input=ValidateSpecialAnnualBatchPairs(pairs);
++        using var db=Open();var version=AnnualDataVersion(db);
++        var items=PrepareSpecialAnnualBatchValidated(customer,input);
++        // All validation precedes the write transaction. The same connection
++        // must observe no intervening commit before acquiring its write lock.
++        // If an insert fails, disposal rolls back every new link.
++        using var tx=db.BeginTransaction(deferred:false);
++        VerifyAnnualDataVersion(db,tx,version);
+         var saved=items.Select(x=>InsertSpecialAnnual(db,tx,customer,x.Pair.Previous,x.Pair.Next,x.Plan)).ToArray();
+         tx.Commit();return saved;
+     }
+--- a/desktop/Mmf.Tests/SpecialAnnualStoredCellFixture.cs
++++ b/desktop/Mmf.Tests/SpecialAnnualStoredCellFixture.cs
+@@ -67,5 +67,75 @@
+         Expect(Guid.Empty,customer,missing);
+         _=store.LoadSpecialAnnual(original,customer);
+         Console.WriteLine("PASS annual stored type/size, digest/date semantics, customer isolation and unchanged linked replay");
++        VerifyWriterVersion();
++    }
++
++    // Prospective native-provider fixture. Its DB is newly created and unrelated
++    // to the mixed-history store. No hooks or additional public APIs in product.
++    static void VerifyWriterVersion()
++    {
++        var root=Path.Combine(Path.GetTempPath(),"mmf-annual-version-"+Guid.NewGuid().ToString("N"));
++        Directory.CreateDirectory(root);
++        var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static;
++        var read=typeof(WorkStore).GetMethod("AnnualDataVersion",flags)
++            ??throw new Exception("annual version helper missing");
++        var verify=typeof(WorkStore).GetMethod("VerifyAnnualDataVersion",flags)
++            ??throw new Exception("annual version verify helper missing");
++        long Read(SqliteConnection db)=>(long)(read.Invoke(null,[db,null])??throw new Exception("version missing"));
++        bool Matches(SqliteConnection db,SqliteTransaction tx,long pin)
++        {
++            try{verify.Invoke(null,[db,tx,pin]);return true;}
++            catch(System.Reflection.TargetInvocationException ex) when(ex.InnerException is InvalidDataException){return false;}
++        }
++        static void Exec(SqliteConnection db,string sql,SqliteTransaction? tx=null)
++        {
++            using var cmd=db.CreateCommand();cmd.Transaction=tx;cmd.CommandText=sql;cmd.ExecuteNonQuery();
++        }
++        try
++        {
++            foreach(var journal in new[]{"delete","wal"})
++            {
++                var dbpath=Path.Combine(root,journal+".sqlite");
++                var cs=new SqliteConnectionStringBuilder{DataSource=dbpath,Pooling=false}.ToString();
++                using var writer=new SqliteConnection(cs);writer.Open();
++                Exec(writer,"PRAGMA journal_mode="+journal);
++                Exec(writer,"CREATE TABLE source(id INTEGER PRIMARY KEY,qty INTEGER NOT NULL);INSERT INTO source VALUES(1,5);CREATE TABLE saved(id INTEGER PRIMARY KEY);");
++                using var peer=new SqliteConnection(cs);peer.Open();
++                foreach(var operation in new[]{"stable","noop-ddl","rollback","changed","aba"})
++                {
++                    var pin=Read(writer);
++                    if(operation=="noop-ddl")
++                    {
++                        using var tx=peer.BeginTransaction(deferred:false);
++                        Exec(peer,"CREATE TABLE IF NOT EXISTS source(id INTEGER PRIMARY KEY,qty INTEGER NOT NULL)",tx);
++                        tx.Commit();
++                    }
++                    if(operation=="rollback")
++                    {
++                        using var tx=peer.BeginTransaction(deferred:false);
++                        Exec(peer,"UPDATE source SET qty=7 WHERE id=1",tx);tx.Rollback();
++                    }
++                    if(operation is "changed" or "aba")Exec(peer,"UPDATE source SET qty=7 WHERE id=1");
++                    if(operation=="aba")Exec(peer,"UPDATE source SET qty=5 WHERE id=1");
++                    using(var tx=writer.BeginTransaction(deferred:false))
++                    {
++                        bool matched=Matches(writer,tx,pin);
++                        bool expected=operation is "stable" or "noop-ddl" or "rollback";
++                        if(matched!=expected)throw new Exception("annual writer version "+journal+"/"+operation);
++                        if(matched)Exec(writer,"INSERT INTO saved VALUES(1)",tx);
++                        tx.Commit();
++                    }
++                    using(var count=writer.CreateCommand())
++                    {
++                        count.CommandText="SELECT count(*) FROM saved";
++                        if(Convert.ToInt64(count.ExecuteScalar())!=(operation is "stable" or "noop-ddl" or "rollback"?1:0))
++                            throw new Exception("annual writer stale insert count");
++                    }
++                    Exec(writer,"DELETE FROM saved;UPDATE source SET qty=5 WHERE id=1");
++                }
++                Console.WriteLine("PASS annual write guard "+journal+" stable/noop/rollback/changed/ABA");
++            }
++        }
++        finally{if(Directory.Exists(root))Directory.Delete(root,true);}
+     }
+ }
