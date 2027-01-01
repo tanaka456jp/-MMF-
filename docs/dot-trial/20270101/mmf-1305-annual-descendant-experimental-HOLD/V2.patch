@@ -1,0 +1,345 @@
+--- a/desktop/Mmf.Core/CustomerGeneralUnits.cs
++++ b/desktop/Mmf.Core/CustomerGeneralUnits.cs
+@@ -202,7 +202,7 @@
+                     !full?"原本基準日・全明細の確認が必要":basis==null?"商品別規則未保存":ReferenceReports.ProfileLabel(basis.Rule.Profile)+" / "+basis.Rule.ConversionLabel);
+             }).ToArray();
+         }
+-        var source=reference.Kind==SpecialHistoryKind.Annual?ReadAnnualSource(LoadSpecialAnnual(reference.Id,customer),customer):ReadSpecialSource(reference,customer);
++        var source=reference.Kind==SpecialHistoryKind.Annual?ReadAnnualSource(reference.Id,customer):ReadSpecialSource(reference,customer);
+         var b=source.Comparison;var h=source.History;
+         bool ok=b!=null&&b.Checkpoints.Length>0&&b.Checkpoints[^1].AsOf==h.End;
+         return [new(new(reference,h.Key,source.Code,label,h.End,ok),h.Result.General.Quantity,ok?b!.YenCost:null,ok?b!.Rule.Quote:null,ok?b!.Rule.Decimals:null,ok?b!.ClosingUnit:null,
+--- a/desktop/Mmf.Core/ExternalStore.cs
++++ b/desktop/Mmf.Core/ExternalStore.cs
+@@ -83,7 +83,8 @@
+         }
+         return items;
+     }
+-    public ExternalSnapshot LoadExternal(Guid id,string customer)
++    public ExternalSnapshot LoadExternal(Guid id,string customer)=>LoadExternal(id,customer,out _);
++    ExternalSnapshot LoadExternal(Guid id,string customer,out string digest)
+     {
+         using var db=Open();var encoding=HeaderEncoding(db);using var cmd=db.CreateCommand();
+         cmd.CommandText="SELECT "+StoredListBytes("security",2*MaxPayload)+","+StoredAsciiText("start_day",10)+","+StoredAsciiText("end_day",10)+","+StoredTradeCountSql+
+@@ -97,7 +98,8 @@
+         var count=ReadStoredTradeCount(reader,3);
+         var security=ListedUnicode(reader,0,encoding);
+         var bytes=(byte[])reader.GetValue(4);
+-        if(Convert.ToHexString(SHA256.HashData(bytes))!=reader.GetString(5))throw new InvalidDataException("特殊取引保存データが破損しています。");
++        digest=reader.GetString(5);
++        if(Convert.ToHexString(SHA256.HashData(bytes))!=digest)throw new InvalidDataException("特殊取引保存データが破損しています。");
+         ExternalSnapshot snapshot;
+         try{snapshot=JsonSerializer.Deserialize<ExternalSnapshot>(bytes,StoredJsonOptions)??throw new InvalidDataException("保存データがありません。");}
+         catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
+--- a/desktop/Mmf.Core/InternalStore.cs
++++ b/desktop/Mmf.Core/InternalStore.cs
+@@ -67,7 +67,8 @@
+         while(reader.Read())items.Add(ReadListWork(reader,encoding));
+         return items;
+     }
+-    public InternalSnapshot LoadInternal(Guid id,string customer)
++    public InternalSnapshot LoadInternal(Guid id,string customer)=>LoadInternal(id,customer,out _);
++    InternalSnapshot LoadInternal(Guid id,string customer,out string digest)
+     {
+         using var db=Open();using var cmd=db.CreateCommand();
+         cmd.CommandText="SELECT customer,"+StoredAsciiText("start_day",10)+","+StoredAsciiText("end_day",10)+","+StoredTradeCountSql+
+@@ -80,7 +81,8 @@
+             throw new InvalidDataException("保存履歴の項目形式または容量が不正です。");
+         var count=ReadStoredTradeCount(reader,3);
+         var bytes=(byte[])reader.GetValue(4);
+-        if(Convert.ToHexString(SHA256.HashData(bytes))!=reader.GetString(5))throw new InvalidDataException("保存データのハッシュが一致しません。");
++        digest=reader.GetString(5);
++        if(Convert.ToHexString(SHA256.HashData(bytes))!=digest)throw new InvalidDataException("保存データのハッシュが一致しません。");
+         InternalSnapshot snapshot;
+         try{snapshot=JsonSerializer.Deserialize<InternalSnapshot>(bytes,StoredJsonOptions)??throw new InvalidDataException("保存データがありません。");}
+         catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
+--- a/desktop/Mmf.Core/SpecialAcceptance.cs
++++ b/desktop/Mmf.Core/SpecialAcceptance.cs
+@@ -11,7 +11,7 @@
+     {
+         customer=WorkSnapshot.Customer(customer);ValidateSpecialRef(reference,true);
+         var source=reference.Kind==SpecialHistoryKind.Annual
+-            ?ReadAnnualSource(LoadSpecialAnnual(reference.Id,customer),customer)
++            ?ReadAnnualSource(reference.Id,customer)
+             :ReadSpecialSource(reference,customer);
+         var basis=source.Comparison??throw new InvalidDataException("一般口座の商品別比較を保存してください。");
+         return new(source.History.Key.Name,source.History.Key.Currency,source.History.Start,source.History.End,basis.Rule.Quote,basis.Rule.Decimals);
+@@ -24,7 +24,7 @@
+         {
+             customer=WorkSnapshot.Customer(customer);ValidateSpecialRef(reference,true);
+             var source=reference.Kind==SpecialHistoryKind.Annual
+-                ?ReadAnnualSource(LoadSpecialAnnual(reference.Id,customer),customer)
++                ?ReadAnnualSource(reference.Id,customer)
+                 :ReadSpecialSource(reference,customer);
+             Add("SAVED_REPLAY",true);
+             var comparison=source.Comparison;
+--- a/desktop/Mmf.Core/SpecialAnnualStore.cs
++++ b/desktop/Mmf.Core/SpecialAnnualStore.cs
+@@ -20,7 +20,11 @@
+ 
+ public sealed partial class WorkStore
+ {
+-    record SpecialSource(string Code,ExternalHistoryResult History,SpecialGeneralComparison? Comparison,InternalSnapshot? Internal,ExternalSnapshot? External,OrdinaryAnnualBridge? Ordinary=null);
++    record SpecialSource(string Code,ExternalHistoryResult History,SpecialGeneralComparison? Comparison,InternalSnapshot? Internal,ExternalSnapshot? External,OrdinaryAnnualBridge? Ordinary=null,StoredPayloadPin[]? Pins=null);
++    // Keep the verified annual link and its exact captured descendant together.
++    // A subsequent database lookup is not evidence for the comparison already
++    // verified; local correction/restore between reads can mix histories.
++    record VerifiedSpecialAnnual(SpecialAnnualLink Link,SpecialSource Source);
+     static void ValidateSpecialRef(SpecialHistoryRef reference,bool allowAnnual)
+     {
+         if(reference==null||reference.Id==Guid.Empty||!Enum.IsDefined(reference.Kind)||(!allowAnnual&&reference.Kind==SpecialHistoryKind.Annual))
+@@ -31,16 +35,16 @@
+         ValidateSpecialRef(reference,false);
+         if(reference.Kind==SpecialHistoryKind.Internal)
+         {
+-            var s=LoadInternal(reference.Id,customer);
+-            return new(s.Code,s.Replay().History,s.GeneralComparison,s,null);
++            var s=LoadInternal(reference.Id,customer,out var digest);
++            return new(s.Code,s.Replay().History,s.GeneralComparison,s,null,Pins:[new(reference.Id,digest)]);
+         }
+         if(reference.Kind==SpecialHistoryKind.Ordinary)
+         {
+-            var bridge=OrdinaryAnnualBridge.Read(Load(reference.Id,customer));
+-            return new(bridge.Code,bridge.History,bridge.Comparison,null,null,bridge);
++            var bridge=OrdinaryAnnualBridge.Read(LoadChain(reference.Id,customer,MaxAnnualChain,out var pins));
++            return new(bridge.Code,bridge.History,bridge.Comparison,null,null,bridge,pins);
+         }
+-        var e=LoadExternal(reference.Id,customer);
+-        return new(e.Code,e.Replay(),e.GeneralComparison,null,e);
++        var e=LoadExternal(reference.Id,customer,out var externalDigest);
++        return new(e.Code,e.Replay(),e.GeneralComparison,null,e,Pins:[new(reference.Id,externalDigest)]);
+     }
+     SpecialGeneralAnnualPlan BuildSpecialAnnual(string customer,SpecialSource prior,SpecialSource next)
+     {
+@@ -63,7 +67,7 @@
+         customer=WorkSnapshot.Customer(customer);
+         ValidateSpecialRef(previous,true);ValidateSpecialRef(next,false);
+         var prior=previous.Kind==SpecialHistoryKind.Annual
+-            ?ReadAnnualSource(LoadSpecialAnnual(previous.Id,customer,99),customer)
++            ?ReadAnnualSource(previous.Id,customer,99)
+             :ReadSpecialSource(previous,customer);
+         return BuildSpecialAnnual(customer,prior,ReadSpecialSource(next,customer));
+     }
+@@ -101,7 +105,7 @@
+         {
+             ValidateSpecialRef(pair.Previous,true);ValidateSpecialRef(pair.Next,false);
+             var prior=pair.Previous.Kind==SpecialHistoryKind.Annual
+-                ?ReadAnnualSource(LoadSpecialAnnual(pair.Previous.Id,customer,99),customer)
++                ?ReadAnnualSource(pair.Previous.Id,customer,99)
+                 :ReadSpecialSource(pair.Previous,customer);
+             var next=ReadSpecialSource(pair.Next,customer);
+             var plan=BuildSpecialAnnual(customer,prior,next);
+@@ -122,8 +126,8 @@
+         var saved=items.Select(x=>InsertSpecialAnnual(db,tx,customer,x.Pair.Previous,x.Pair.Next,x.Plan)).ToArray();
+         tx.Commit();return saved;
+     }
+-    SpecialSource ReadAnnualSource(SpecialAnnualLink link,string customer)
+-        =>ReadSpecialSource(link.Next,customer) with {Comparison=link.Plan.Comparison};
++    SpecialSource ReadAnnualSource(Guid id,string customer,int maximum=100)
++        =>ReadVerifiedSpecialAnnual(id,customer,maximum,true).Source;
+     public IReadOnlyList<SavedSpecialAnnual> ListSpecialAnnual()
+     {
+         using var db=Open();var encoding=HeaderEncoding(db);using var cmd=db.CreateCommand();
+@@ -136,8 +140,13 @@
+         }
+         return list;
+     }
+-    public SpecialAnnualLink LoadSpecialAnnual(Guid id,string customer)=>LoadSpecialAnnual(id,customer,100);
+-    SpecialAnnualLink LoadSpecialAnnual(Guid id,string customer,int maximum)
++    public SpecialAnnualLink LoadSpecialAnnual(Guid id,string customer)=>ReadVerifiedSpecialAnnual(id,customer,100,false).Link;
++    static void RequireSameSourcePins(SpecialSource captured,SpecialSource reread)
++    {
++        if(captured.Pins is not {Length:>0} || reread.Pins is not {Length:>0} || !captured.Pins.SequenceEqual(reread.Pins))
++            throw new InvalidDataException("年度引継ぎ原本履歴が確認中に変化しました。再度確認してください。");
++    }
++    VerifiedSpecialAnnual ReadVerifiedSpecialAnnual(Guid id,string customer,int maximum,bool confirmFinalSource)
+     {
+         customer=WorkSnapshot.Customer(customer);
+         var seen=new HashSet<Guid>();var chain=new List<SpecialAnnualLink>();
+@@ -156,7 +165,15 @@
+             VerifySpecialAnnualPlan(link.Plan,rebuilt);
+             prior=next with {Comparison=rebuilt.Comparison};
+         }
+-        return chain[0];
++        // Preserve every original second-read gate for consumers that had one.
++        // Revalidate the same selected descendant and compare its exact raw
++        // payload digest (all ordinary carry ancestors included). Missing,
++        // malformed or changed evidence stops the operation. Only the captured
++        // source used to verify this link is returned, not the reread source.
++        // This is not a transaction-wide snapshot or a save-time CAS.
++        if(confirmFinalSource)
++            RequireSameSourcePins(prior,ReadSpecialSource(chain[0].Next,customer));
++        return new(chain[0],prior with {Comparison=chain[0].Plan.Comparison});
+     }
+     public IReadOnlyList<SpecialAnnualOption> SpecialAnnualOptions(string customer)
+     {
+@@ -181,17 +198,15 @@
+         }
+         foreach(var entry in ListSpecialAnnual().Where(x=>x.CustomerCode==customer))
+         {
+-            var link=LoadSpecialAnnual(entry.Id,customer);
+-            var source=ReadAnnualSource(link,customer);
++            var source=ReadAnnualSource(entry.Id,customer);
+             result.Add(new(new(entry.Id,SpecialHistoryKind.Annual),source.History.Key.Name+" / "+source.History.Key.Currency+" / "+entry.End+" / 年度引継ぎ済 / "+entry.SavedAt,true,false));
+         }
+         return result;
+     }
+     public ReportBook BuildSpecialAnnualReport(Guid id,string customer)
+     {
+-        var link=LoadSpecialAnnual(id,customer);
+-        var next=ReadSpecialSource(link.Next,customer);
+-        return ReferenceReports.BuildSpecialAnnual(link,next.History);
++        var verified=ReadVerifiedSpecialAnnual(id,customer,100,true);
++        return ReferenceReports.BuildSpecialAnnual(verified.Link,verified.Source.History);
+     }
+     SpecialAnnualLink ReadSpecialAnnualOne(Guid id,string customer)
+     {
+--- a/desktop/Mmf.Core/WorkStore.cs
++++ b/desktop/Mmf.Core/WorkStore.cs
+@@ -277,14 +277,19 @@
+     }
+     const int MaxAnnualChain=100;
+     public WorkSnapshot Load(Guid id,string customer)=>LoadChain(id,customer,MaxAnnualChain);
+-    WorkSnapshot LoadChain(Guid id,string customer,int maximum)
++    record StoredPayloadPin(Guid Id,string Digest);
++    WorkSnapshot LoadChain(Guid id,string customer,int maximum)=>LoadChain(id,customer,maximum,out _);
++    WorkSnapshot LoadChain(Guid id,string customer,int maximum,out StoredPayloadPin[] pins)
+     {
+-        var current=LoadOne(id,customer);var result=current;var seen=new HashSet<Guid>{id};
++        var current=LoadOne(id,customer,out var digest);var result=current;var seen=new HashSet<Guid>{id};
++        var visited=new List<StoredPayloadPin>{new(id,digest)};
+         while(current.PreviousWorkId is Guid parent)
+         {
+             if(!seen.Add(parent)||seen.Count>maximum)throw new InvalidDataException("年度引継ぎ履歴が循環または上限超過です。");
+-            var prior=LoadOne(parent,customer);AnnualContinuation.Verify(prior,current);current=prior;
++            var prior=LoadOne(parent,customer,out digest);AnnualContinuation.Verify(prior,current);current=prior;
++            visited.Add(new(parent,digest));
+         }
++        pins=visited.ToArray();
+         return result;
+     }
+     // SQLite v1 stores non-STRICT columns. Use octet bounds before reading text
+@@ -293,7 +298,7 @@
+     // a prefix through a text API. These checks do not authenticate the DB.
+     static string StoredAsciiText(string column,int length)=>
+         $"CASE WHEN typeof({column})='text' AND octet_length({column}) BETWEEN {length} AND {length*2} AND length({column})={length} AND instr({column},char(0))=0 THEN {column} END";
+-    WorkSnapshot LoadOne(Guid id,string customer)
++    WorkSnapshot LoadOne(Guid id,string customer,out string digest)
+     {
+         using var db=Open();using var cmd=db.CreateCommand();
+         cmd.CommandText="SELECT customer,"+StoredAsciiText("start_day",10)+","+StoredAsciiText("end_day",10)+","+StoredTradeCountSql+
+@@ -306,7 +311,8 @@
+             throw new InvalidDataException("保存履歴の項目形式または容量が不正です。");
+         var count=ReadStoredTradeCount(reader,3);
+         var bytes=(byte[])reader.GetValue(4);
+-        if(Convert.ToHexString(SHA256.HashData(bytes))!=reader.GetString(5))throw new InvalidDataException("保存データのハッシュが一致しません。");
++        digest=reader.GetString(5);
++        if(Convert.ToHexString(SHA256.HashData(bytes))!=digest)throw new InvalidDataException("保存データのハッシュが一致しません。");
+         WorkSnapshot snapshot;
+         try{snapshot=JsonSerializer.Deserialize<WorkSnapshot>(bytes,StoredJsonOptions)??throw new InvalidDataException("保存データがありません。");}
+         catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
+--- a/desktop/Mmf.Tests/SpecialAnnualStoredCellFixture.cs
++++ b/desktop/Mmf.Tests/SpecialAnnualStoredCellFixture.cs
+@@ -1,4 +1,6 @@
+ using Microsoft.Data.Sqlite;
++using System.Reflection;
++using System.Security.Cryptography;
+ using Mmf.Core;
+ 
+ static class SpecialAnnualStoredCellFixture
+@@ -66,6 +68,95 @@
+         }
+         Expect(Guid.Empty,customer,missing);
+         _=store.LoadSpecialAnnual(original,customer);
++        VerifyCapturedAnnual(db,original,customer,store.BuildSpecialAnnualReport(original,customer));
+         Console.WriteLine("PASS annual stored type/size, digest/date semantics, customer isolation and unchanged linked replay");
+     }
++
++    // The baseline method returned the link only, forcing callers to reopen
++    // the descendant. Exercise the new private captured-pair boundary on an
++    // isolated copy of the existing synthetic fixture; no product callback.
++    static void VerifyCapturedAnnual(SqliteConnection sourceDb,Guid original,string customer,ReportBook expected)
++    {
++        var directory=Path.Combine(Path.GetTempPath(),"mmf-annual-captured-"+Guid.NewGuid().ToString("N"));
++        Directory.CreateDirectory(directory);
++        try
++        {
++            var path=Path.Combine(directory,"synthetic-copy.sqlite");
++            var cs=new SqliteConnectionStringBuilder{DataSource=path,Pooling=false}.ToString();
++            using(var copy=new SqliteConnection(cs))
++            {copy.Open();sourceDb.BackupDatabase(copy);}
++            var store=new WorkStore(path);
++            var capture=typeof(WorkStore).GetMethod("ReadVerifiedSpecialAnnual",BindingFlags.Instance|BindingFlags.NonPublic)
++                ??throw new Exception("verified annual capture boundary missing");
++            var captured=capture.Invoke(store,new object[]{original,customer,100,true})!;
++            var link=(SpecialAnnualLink)captured.GetType().GetProperty("Link")!.GetValue(captured)!;
++            var descendant=captured.GetType().GetProperty("Source")!.GetValue(captured)!;
++            var history=(ExternalHistoryResult)descendant.GetType().GetProperty("History")!.GetValue(descendant)!;
++            var comparison=(SpecialGeneralComparison)descendant.GetType().GetProperty("Comparison")!.GetValue(descendant)!;
++            if(!ReferenceEquals(comparison,link.Plan.Comparison)||history.End!=comparison.Checkpoints[^1].AsOf||
++                history.Result.General.Quantity!=comparison.Quantity)
++                throw new Exception("captured descendant does not match verified annual plan");
++
++            // Simulate a correction/restore invalidating a later query after
++            // capture. The exact captured pair is still a coherent snapshot,
++            // but a fresh product request must independently reject it.
++            string table=link.Next.Kind switch {
++                SpecialHistoryKind.Ordinary=>"work",
++                SpecialHistoryKind.Internal=>"internal_work",
++                SpecialHistoryKind.External=>"external_work",
++                _=>throw new Exception("unexpected annual leaf kind")};
++            // Exact raw payload identity, not only decoded amounts. A valid
++            // JSON whitespace correction in this disposable clone leaves the
++            // mapped snapshot/replay intact but must not be silently mixed.
++            using(var copy=new SqliteConnection(cs))
++            {
++                copy.Open();using var read=copy.CreateCommand();
++                read.CommandText="SELECT payload FROM "+table+" WHERE id=$id AND customer=$customer";
++                read.Parameters.AddWithValue("$id",link.Next.Id.ToString("D"));
++                read.Parameters.AddWithValue("$customer",customer);
++                byte[] prior=(byte[])read.ExecuteScalar()!;
++                byte[] amended=[..prior,(byte)' '];
++                using var write=copy.CreateCommand();
++                write.CommandText="UPDATE "+table+" SET payload=$data,digest=$digest WHERE id=$id AND customer=$customer";
++                write.Parameters.Add("$data",SqliteType.Blob).Value=amended;
++                write.Parameters.AddWithValue("$digest",Convert.ToHexString(SHA256.HashData(amended)));
++                write.Parameters.AddWithValue("$id",link.Next.Id.ToString("D"));
++                write.Parameters.AddWithValue("$customer",customer);
++                if(write.ExecuteNonQuery()!=1)throw new Exception("synthetic copied leaf missing");
++            }
++            var reread=typeof(WorkStore).GetMethod("ReadSpecialSource",BindingFlags.Instance|BindingFlags.NonPublic)!
++                .Invoke(store,new object[]{link.Next,customer})!;
++            var verify=typeof(WorkStore).GetMethod("RequireSameSourcePins",BindingFlags.Static|BindingFlags.NonPublic)
++                ??throw new Exception("exact annual source pin guard missing");
++            bool changedRejected=false;
++            try{_=verify.Invoke(null,new object[]{descendant,reread});}
++            catch(TargetInvocationException ex) when(ex.InnerException is InvalidDataException){changedRejected=true;}
++            if(!changedRejected)throw new Exception("modified raw source accepted at final check");
++
++            using(var copy=new SqliteConnection(cs))
++            {
++                copy.Open();using var remove=copy.CreateCommand();
++                remove.CommandText="DELETE FROM "+table+" WHERE id=$id AND customer=$customer";
++                remove.Parameters.AddWithValue("$id",link.Next.Id.ToString("D"));
++                remove.Parameters.AddWithValue("$customer",customer);
++                if(remove.ExecuteNonQuery()!=1)throw new Exception("synthetic copied leaf missing");
++            }
++            var render=typeof(ReferenceReports).GetMethod("BuildSpecialAnnual",BindingFlags.Static|BindingFlags.NonPublic)
++                ??throw new Exception("annual report boundary missing");
++            var rendered=(ReportBook)render.Invoke(null,new object[]{link,history})!;
++            if(rendered.Customer!=expected.Customer||rendered.Period!=expected.Period||rendered.Mode!=expected.Mode||
++                rendered.Pages.Count!=expected.Pages.Count||
++                !rendered.Pages.Zip(expected.Pages).All(p=>p.First.Heading==p.Second.Heading&&
++                    p.First.Security==p.Second.Security&&p.First.Currency==p.Second.Currency&&p.First.Scope==p.Second.Scope&&
++                    p.First.Headers.SequenceEqual(p.Second.Headers)&&p.First.Rows.Length==p.Second.Rows.Length&&
++                    p.First.Rows.Zip(p.Second.Rows).All(r=>r.First.SequenceEqual(r.Second))))
++                throw new Exception("verified captured report changed after synthetic copy correction");
++            bool rejected=false;
++            try{_=store.BuildSpecialAnnualReport(original,customer);}
++            catch(InvalidDataException){rejected=true;}
++            if(!rejected)throw new Exception("fresh annual request accepted removed descendant");
++        }
++        finally{Directory.Delete(directory,true);}
++        Console.WriteLine("PASS exact captured annual pair, unchanged report after synthetic copy correction, fresh request rejected");
++    }
+ }
