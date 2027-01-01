@@ -1,0 +1,8 @@
+# MMF 普通売付の正の取得費がDecimal 0へ消失する境界（2027-01-01）
+固定親 a0eb28888872a4717c4d42f0775b1fb3d97471ab、ManualFxReferenceReplay.cs 旧50554ec9445f4a64ddd1f117aa545832e9e4d65c。Ledger.csのCalculator.Calculateは外貨配分 f×売付数量÷保有数量、円貨配分y×売付数量÷保有数量のDecimal演算を行う。ManualFxReferenceReplay.Ordinaryは各売付をSpecialCalculation.Runへ委ね、独立cutとDecimal残高が一致すれば参照結果を返す。Q=100,000,000,000、売付q=0.000000000001、正の保有外貨または円貨簿価=0.000000000001で数学上配分1e-35、Decimal 0。独立cutの表示/再計算が取得費減なしと一致しても数学上0は証明されない。後続期間に独立移管1単位・外貨簿価1・円貨簿価1を与えてもこの誤受容は隠れ得る。
+
+製品 **e7310427b53788a2490e0204c8200d0a3dd74758**。ManualFxReferenceReplay.Ordinary内の売付のみ、正の保有数量・正の売付数量と対応する正の従前取得費がCalculatorの演算順でDecimal 0になった場合に参照HOLD。外貨配分は同じ演算順、円貨配分は実結果のSaleCost。既存Decimalの正の非終端配分、全部売却、買付、移管、特定口座の介在買付、外貨株・債券の独立条件、通常製品基礎・税務丸めは変更せず。真正な原本や実税務取得費の証明ではない。ユーザーの顧客データ不使用。
+
+独立Python Fraction/96bit Decimal値モデル **e7c1f742dd57ce523093589ad28b8cb860234911**、結果 **314bdd282a3d5e84a25af28dce92d557f056cc1c**。6,655条件、旧cut整合モデル1,441、旧ゼロ損失911→0、正例530（正の非終端丸め6含む）維持、その他既存cut不合格5,214。上記の明示6例＋非終端部分売却後の全売却をモデル検証。これは実CLR演算または原本/SQLiteの合格ではない。
+
+新 prospective ManualFxReplayZeroAllocationFixture.cs **556f2a081ea1a01ea0449f4feb6e917beec2f35f** とProgram追加hook **1f79e1a5d81895d481137d5159147ccfba53749a**（他候補のhookは統括側で合成）。実NativePreview、合成WorkStore独立新規DBで売付期間→特定から一般への移管期の7例、古いCalculatorの中間cut一致を明示検査し、実Replayが新規ゼロ配分理由だけで拒否することと保存版不変、通常部分・全部・非終端全閉鎖等の正常を確認する構造。CLR・Windows・Excel・実データ・税務・正式採用未実施。内部独立レビューは統括で別固定照合。GitHub書込・外部委任・課金・Runnerは子担当で未実施。

@@ -1,0 +1,29 @@
+[
+  {
+    "same_source": "SYNUSD-12",
+    "bound": "USD",
+    "declared": "USD",
+    "legacy_model_admits": true,
+    "candidate_model_admits": true,
+    "synthetic_legacy_bytes": 5413,
+    "candidate_model_bytes": 5413
+  },
+  {
+    "same_source": "SYNUSD-12",
+    "bound": "USD",
+    "declared": "AUD",
+    "legacy_model_admits": true,
+    "candidate_model_admits": false,
+    "synthetic_legacy_bytes": 5414,
+    "candidate_model_bytes": 0
+  },
+  {
+    "same_source": "SYNUSD-12",
+    "bound": "USD",
+    "declared": "JPY",
+    "legacy_model_admits": true,
+    "candidate_model_admits": false,
+    "synthetic_legacy_bytes": 5415,
+    "candidate_model_bytes": 0
+  }
+]

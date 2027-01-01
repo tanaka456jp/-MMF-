@@ -1,0 +1,11 @@
+# 独立審査：帳票外貨補助金額の通貨メタデータ拘束
+
+固定親 a0eb28888872a4717c4d42f0775b1fb3d97471ab。候補 InlineReportAmount.cs 559306eb5983963c8caf89aa6d347cb13958d61c、ReferenceReports.cs dd59eb03fe598ac03547df55473eec69548dab50、ReportRenderLayoutChecks.cs 437831852d7cef4ff551b02db97dd406c73ac843、ReportPrintLayoutSmoke.cs 5a9ea9dc9e8c6a4ddb289d5adefdfca86f948d95。
+
+LIMITED_REVIEWED。固定ソース一覧108本のblobを独立再計算一致。InlineReportAmountの使用ファイル8本すべてを確認。本番20か所すべての呼出しは金額式を不変のまま同じ銘柄／頁の通貨を追加している。候補の20か所、ヘルパー、新しい照合条件だけを逆置換した ReferenceReports.cs は旧blobの全バイトと一致。円のみ、旧外部移管v1の外貨無し、分割比率等の非金額セルの既存分岐を維持。外貨額0は HasValue=true として拘束。円専用金額・外貨不明で意図的に外貨無しの場合に古い通貨タグが残っていれば拒否。既存の列数、座標、表示文字列、口座別簿価の重複メタデータ、全頁の事前検証、改頁、文字サイズ、算術、出典、申告不可表示、ファイル上書禁止を変えていない。独立の InlineReportAmount.WriteExcel / MatchesExcelText の実装バイト、Print側コードも不変。Excel側は空の出力ストリームに保存する前、WPF側はFixedDocument生成前に全頁共有事前検証を行う。追加C# fixtureは正当USD／JPY、異通貨、円頁、欠落タグ、古いタグ、書込み0バイトと印刷側拒否を含むが、未実行。
+
+Python独立モデルで22種の頁通貨×22種のタグ×5種の外貨状態＝2,420条件（円のみ、外貨0、負、小数1e-28、最大係数）。従来の金額文字列と座標が一致する条件に限定し、新しい通貨条件で2,370拒否／50許容、外貨を持つ104表示行中の80件の独立タグ欠落を拒否、頁だけ異通貨へ移した1,680条件を全拒否。合成6シート・104行・外貨付き80セルをメモリXLSX生成／ZIP・XML実際読戻しし、金額・明細・証跡と8pt外貨小字／11pt円太字を照合。旧新の正当モデル出力は10,489 bytes、SHA256 705317e3a877e725dc73c87aebd3bbd51f7105aaa92b2b12afb81d90e71ae31cまで完全一致。ただしこの実ファイル生成は独立xlsxwriterによる代替モデルでありClosedXML/WPFバイト同一性・Windows実行・描画・印刷・実申告を合格にしない。
+
+限界：ページと全メタデータを同時に変更した一貫した置換、任意のAmounts辞書の全削除、入手元・通貨の真正性、三文字大文字の未対応通貨（例ZZZ）は保証外。前者・全辞書削除は実際に模型で受入されることを明示的検証した。今回の修正は既存タグが失われる／異通貨頁に運ばれる場合の局所整合性であり、権限・証跡真正性・必須メタデータの完全性を新たに証明するものではない。既存の原本・対応通貨・計算審査を維持。native C#/ClosedXML/WPF/Excel/Windows/実印刷はNOT_RUN。PC、顧客データ、Runner、Actions、GitHub書込、追加費用なし。
+
+証跡：independent.py 7e9ed6d5d272cf9f12e65523a399cae14991d478、result.json 183f735f8aea776db327a5744f88bb8f0bd0bd45。

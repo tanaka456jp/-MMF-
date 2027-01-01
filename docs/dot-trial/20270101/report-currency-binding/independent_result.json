@@ -1,0 +1,29 @@
+{
+  "manifest_blob_count": 108,
+  "all_production_amount_builders": 20,
+  "consumer_files": {
+    "desktop/Mmf.Core/ReferenceReports.cs": 34,
+    "desktop/Mmf.Core/InlineReportAmount.cs": 1,
+    "desktop/Mmf.Core/ReportBalanceCell.cs": 2,
+    "desktop/Mmf.Tests/ReportRenderLayoutChecks.cs": 5,
+    "desktop/Mmf.Tests/Program.cs": 3,
+    "desktop/Mmf.Tests/ReportBalanceRichChecks.cs": 1,
+    "desktop/Mmf.App/ReportPrint.cs": 4,
+    "desktop/Mmf.App/ReportPrintLayoutSmoke.cs": 7
+  },
+  "binding_conditions": 2420,
+  "binding_counts": {
+    "accepted": 50,
+    "rejected": 2370,
+    "syntactic_other_codes": 8
+  },
+  "foreign_page_relabels_rejected": 1680,
+  "individual_currency_tag_removals_rejected": 80,
+  "whole_optional_collection_removal_not_detected": 80,
+  "coherent_rebinding_not_detected": 1,
+  "actual_surrogate_xlsx_exact_byte_match": true,
+  "model_xlsx_size": 10489,
+  "model_xlsx_sha256": "705317e3a877e725dc73c87aebd3bbd51f7105aaa92b2b12afb81d90e71ae31c",
+  "serialized_rows": 104,
+  "rich_amount_cells": 80
+}
