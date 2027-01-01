@@ -63,6 +63,25 @@ public static class ReportPrint
         }
         return document;
     }
+    // Dedicated synthetic layout smoke: exercises the actual print renderer,
+    // not the transfer calculation. No customer data or printer queue.
+    internal static void CheckTransferLayout()
+    {
+        var trade=new InlineReportAmount(4800m,40m);
+        var general=new InlineReportAmount(6800m,60m);
+        var specific=new InlineReportAmount(7200m,60m);
+        var page=new ReportPage("移管明細","SYNTRANSFER","USD","参考",
+            ["取引日・口座","取引金額","一般数量・円単価","一般取得費","特定数量・円単価","特定取得費","売却取得費・損益","原本・確認根拠"],
+            [["2025-01-06",trade.Text,"60\n113",general.Text,"60\n120",specific.Text,"—","SYN row 12"]])
+            {Amounts=new Dictionary<(int Row,int Column),InlineReportAmount>{{(0,1),trade},{(0,3),general},{(0,5),specific}}};
+        var doc=Create(new ReportBook("SYNPRINT","2025","SYNTHETIC PRINT",[page]));
+        var paginator=doc.DocumentPaginator;
+        paginator.ComputePageCount();
+        if(paginator.PageCount!=1)throw new System.IO.InvalidDataException("移管帳票ページ数不一致");
+        using var rendered=paginator.GetPage(0);
+        if(Math.Abs(rendered.Size.Width-Width)>1||Math.Abs(rendered.Size.Height-Height)>1)
+            throw new System.IO.InvalidDataException("移管帳票A4サイズ不一致");
+    }
     // Test-only file serialization of the same FixedDocument used by the real
     // PrintDialog. No spool queue, driver selection, or physical print is invoked.
     internal static void WriteSyntheticXps(ReportBook book,string path)
