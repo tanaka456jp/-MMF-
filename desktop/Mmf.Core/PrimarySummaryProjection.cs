@@ -24,22 +24,49 @@ public static class PrimarySummaryProjection
         if(events.Any(x=>x.Date<start||x.Date>confirmedEnd))
             throw new System.IO.InvalidDataException("確認期間外の取引");
         DateOnly? previous=null;
+        DateOnly? firstBuy=null,lastBuy=null;
+        decimal buyG=0,buyS=0;
+        void FlushBuy()
+        {
+            if(firstBuy is null)return;
+            Add(firstBuy.Value,lastBuy,"買付・再投資（年次集計）",buyG,buyS);
+            firstBuy=lastBuy=null;buyG=buyS=0;
+        }
+        int year=start.Year;
+        void AdvanceYear(int target)
+        {
+            while(year<target)
+            {
+                FlushBuy();
+                Add(new DateOnly(year,12,31),null,"年末現在（確認期間内）",g.Quantity,s.Quantity);
+                year++;
+            }
+        }
         foreach(var x in events)
         {
             if(previous.HasValue&&x.Date<previous.Value)
                 throw new System.IO.InvalidDataException("取引順序不一致");
+            AdvanceYear(x.Date.Year);
             previous=x.Date;
+            bool buy=x.KindName is "買" or "買付" or "再投資" or "累投";
+            if(!buy)FlushBuy();
             decimal gd=0,sd=0;
             var next=new Opening(x.Quantity,x.Balance.ForeignCost,x.YenCost);
             if(x.Fx.Trade.Account==Account.General){gd=next.Quantity-g.Quantity;g=next;}
             else if(x.Fx.Trade.Account==Account.Specific){sd=next.Quantity-s.Quantity;s=next;}
             else throw new System.IO.InvalidDataException("口座不明");
-            Add(x.Date,x.Date,x.KindName,gd,sd);
+            if(buy)
+            {
+                firstBuy??=x.Date;lastBuy=x.Date;buyG+=gd;buyS+=sd;
+            }
+            else Add(x.Date,x.Date,x.KindName,gd,sd);
         }
         if(g.Quantity!=general.Quantity||g.ForeignCost!=general.ForeignCost||g.YenCost!=general.YenCost||
            s.Quantity!=specific.Quantity||s.ForeignCost!=specific.ForeignCost||s.YenCost!=specific.YenCost)
             throw new System.IO.InvalidDataException("期末残高不一致");
-        Add(confirmedEnd,null,"確認基準日現在",g.Quantity,s.Quantity);
+        AdvanceYear(confirmedEnd.Year);
+        FlushBuy();
+        Add(confirmedEnd,null,confirmedEnd.Month==12&&confirmedEnd.Day==31?"年末現在（確認期間内）":"確認基準日現在",g.Quantity,s.Quantity);
         return new ReportPage("口座別保有・取得費まとめ表",key.Name,key.Currency,
             "取引行は増減・残高行は保有数量。一般口座参考円単価のみ。",
             PrimaryReportLayout.SummaryHeaders(),rows.ToArray());
