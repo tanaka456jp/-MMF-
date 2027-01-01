@@ -1307,7 +1307,7 @@ try
         "X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40,BasisEvidence=new string('根',100)}],
         [new(internalFxDay,"USD",151,149,150)],true);
     var longBook=ReferenceReports.BuildInternal(longMove);
-    Check(longBook.Pages.Count==3&&longBook.Pages.Skip(1).SelectMany(x=>x.Rows).Count()==2&&longBook.Pages[1].Rows[0][3].Contains(new string('根',100))&&longBook.Pages[2].Rows[0][3].Contains(new string('証',125)),"internal report adaptive split retains long evidence");
+    Check(longBook.Pages.Count==3&&longBook.Pages.Skip(1).SelectMany(x=>x.Rows).Count()==2&&longBook.Pages[1].Rows[0][7].Contains(new string('根',100))&&longBook.Pages[2].Rows[0][7].Contains(new string('証',125)),"internal report adaptive split retains long evidence");
     using(var stream=new MemoryStream()){ReferenceReports.WriteExcel(longBook,stream);Check(stream.Length>0,"internal adaptive long evidence Excel");}
     Check(extReopen.History().Count==3&&extReopen.History().Single(x=>x.Id==moveSaved.Id).Category=="内部移管","unified history retains existing categories");
     Reject(()=>extReopen.LoadInternal(moveSaved.Id,"customer-B"),"internal customer mismatch rejected");
@@ -1323,7 +1323,7 @@ try
     var groupLoaded=extReopen.LoadInternal(groupSaved.Id,"customer-G");
     Check(groupLoaded.GroupBases[0].OutRows.SequenceEqual(groupBasis.OutRows)&&groupLoaded.GroupBases[0].InRows.SequenceEqual(groupBasis.InRows)&&groupLoaded.Replay().History.Result.General==fullInternal.Result.General,"manual group SQLite replay all original row IDs");
     var groupBook=ReferenceReports.BuildInternal(groupLoaded);
-    Check(groupBook.Pages.Skip(1).SelectMany(x=>x.Rows).Any(x=>x[3].Contains("row 103")&&x[3].Contains("row 104")&&x[3].Contains("confirmed group basis")),"manual group report all evidence");
+    Check(groupBook.Pages.Skip(1).SelectMany(x=>x.Rows).Any(x=>x[7].Contains("row 103")&&x[7].Contains("row 104")&&x[7].Contains("confirmed group basis")),"manual group report all evidence");
     Reject(()=>extStore.SaveInternal(groupSnapshot with {GroupBases=[]}),"manual group missing saved selection rejected");
     Reject(()=>extStore.SaveInternal(groupSnapshot with {Version=2}),"manual group legacy version rejected");
     var manualSnapshot=InternalSnapshot.Capture("customer-B",missingInternalYen,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],
