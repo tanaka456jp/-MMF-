@@ -47,7 +47,7 @@ public static class ReportPrint
                         }
                         cell.Inlines.Add(new Run(amount.Primary){FontSize=InlineReportAmount.PrimaryPoints*96/72,FontWeight=FontWeights.SemiBold});
                     }
-                    var border=new Border{Child=cell,BorderBrush=Brushes.LightGray,BorderThickness=new Thickness(.5),Padding=new Thickness(7),
+                    var border=new Border{Child=cell,BorderBrush=Brushes.LightGray,BorderThickness=new Thickness(.5),Padding=values.Length==8?new Thickness(3,4,3,4):new Thickness(7),
                         Background=header?new SolidColorBrush(Color.FromRgb(24,51,78)):Brushes.White};
                     Grid.SetColumn(border,c);grid.Children.Add(border);
                 }
