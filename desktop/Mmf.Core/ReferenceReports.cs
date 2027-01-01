@@ -49,7 +49,7 @@ public static class ReferenceReports
         if(height>380)throw new InvalidDataException("帳票の出典・説明が長すぎます。原本情報を確認してください。");
         return height;
     }
-    public static bool NumericColumn(int count,int index)=>count is 2 or 3&&index>0;
+    public static bool NumericColumn(int count,int index)=>(count is 2 or 3&&index>0)||(count==8&&index>=1&&index<=6);
     static string AccountName(Account a)=>a==Account.General?"一般口座":"特定口座";
     static string Period(DateOnly start,DateOnly end)
     {
@@ -461,7 +461,7 @@ public static class ReferenceReports
                     var cell=ws.Cell(row+6,c+1);cell.Value=page.Rows[row][c];
                     if(NumericColumn(cols,c))cell.Style.Alignment.Horizontal=XLAlignmentHorizontalValues.Right;
                 }
-                ws.Row(row+6).Height=page.Rows[row].Select((value,i)=>TextHeight(value,widths[i],font,cols==4?76:30)).Max();
+                ws.Row(row+6).Height=page.Rows[row].Select((value,i)=>TextHeight(value,widths[i],font,cols is 4 or 8?76:30)).Max();
             }
             int last=5+page.Rows.Length;
             var data=ws.Range(1,1,last,cols);data.Style.Font.FontName="Yu Gothic UI";data.Style.Font.FontSize=font;
