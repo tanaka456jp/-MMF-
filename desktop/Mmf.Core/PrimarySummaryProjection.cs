@@ -69,6 +69,6 @@ public static class PrimarySummaryProjection
         Add(confirmedEnd,null,confirmedEnd.Month==12&&confirmedEnd.Day==31?"年末現在（確認期間内）":"確認基準日現在",g.Quantity,s.Quantity);
         return new ReportPage("口座別保有・取得費まとめ表",key.Name,key.Currency,
             "取引行は増減・残高行は保有数量。一般口座参考円単価のみ。",
-            PrimaryReportLayout.SummaryHeaders(),rows.ToArray());
+            PrimaryReportLayout.SummaryHeaders(),rows.ToArray()){PrimaryLayout=true,Landscape=true};
     }
 }
