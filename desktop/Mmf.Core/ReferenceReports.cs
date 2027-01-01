@@ -129,6 +129,25 @@ public static class ReferenceReports
                 }).ToArray()));
         return Book(customer,Day(asOf),"一般口座・選択銘柄の取得単価参考一覧",pages);
     }
+    // Explicit opt-in for the two primary formats; do not replace legacy
+    // reports or infer verified coverage from the last transaction.
+    public static ReportBook BuildPrimaryDetail(string customer,DateOnly start,DateOnly confirmedEnd,ReferenceResult result,SecurityKey selected)
+    {
+        var accounts=result.Accounts.Where(a=>a.Key.Security==selected).ToArray();
+        if(accounts.Length!=2||accounts.Count(a=>a.Key.Account==Account.General)!=1||accounts.Count(a=>a.Key.Account==Account.Specific)!=1)
+            throw new InvalidDataException("口座構成不一致");
+        if(result.Details.Any(x=>x.Security==selected.Name&&x.Currency==selected.Currency&&(x.Date<start||x.Date>confirmedEnd)))
+            throw new InvalidDataException("確認期間外の取引");
+        return PaginatePrimary(Book(customer,Period(start,confirmedEnd),"通常取引・丸め前参考計算",accounts.Select(a=>PrimaryDetailProjection.Build(a,result)).ToList()));
+    }
+    public static ReportBook BuildPrimarySummary(string customer,DateOnly start,DateOnly confirmedEnd,ReferenceResult result,SecurityKey selected)
+    {
+        var accounts=result.Accounts.Where(a=>a.Key.Security==selected).ToArray();
+        if(accounts.Length!=2||accounts.Count(a=>a.Key.Account==Account.General)!=1||accounts.Count(a=>a.Key.Account==Account.Specific)!=1)
+            throw new InvalidDataException("口座構成不一致");
+        var page=PrimarySummaryProjection.Build(accounts.Single(a=>a.Key.Account==Account.General),accounts.Single(a=>a.Key.Account==Account.Specific),result,start,confirmedEnd);
+        return PaginatePrimary(Book(customer,Period(start,confirmedEnd),"通常取引・丸め前参考計算",[page]));
+    }
     public static ReportBook Build(string customer,DateOnly start,DateOnly end,ReferenceResult result,SecurityKey? selected=null)
     {
         var accounts=result.Accounts.Where(a=>selected==null||a.Key.Security==selected).ToArray();
