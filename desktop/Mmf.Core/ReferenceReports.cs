@@ -336,6 +336,43 @@ public static class ReferenceReports
         Flush();
         return Book(snapshot.CustomerCode,period,mode,pages);
     }
+    // Transfer summary uses replayed simultaneous balances, never market values.
+    // Only the final confirmed cutoff is labelled; intermediate year-end
+    // coverage must be established separately before adding annual checkpoints.
+    public static ReportBook BuildPrimaryTransferSummary(InternalSnapshot snapshot)
+    {
+        var history=snapshot.Replay().History;
+        var key=history.Key;
+        var g=snapshot.General;var s=snapshot.Specific;
+        var rows=new List<string[]>();
+        void Add(DateOnly day,string label,decimal gd,decimal sd)
+        {
+            rows.Add([Day(day),"",label,N(sd),N(gd),PerQuantityYen(g),
+                N(g.Quantity+s.Quantity),key.Currency=="JPY"?"—":N(g.ForeignCost+s.ForeignCost)]);
+        }
+        Add(history.Start,"期首残高",g.Quantity,s.Quantity);
+        foreach(var x in history.Result.Details)
+        {
+            var gd=x.General.Quantity-g.Quantity;var sd=x.Specific.Quantity-s.Quantity;
+            string label=x.Event switch
+            {
+                TransferEvent t=>AccountName(t.From)+" → "+AccountName(t.To)+" / 内部移管",
+                ExternalTransferEvent t=>AccountName(t.Account)+(t.Incoming?" / 外部入庫":" / 外部出庫"),
+                OrdinaryEvent o=>o.Trade.KindName,
+                SplitEvent t=>t.Numerator>t.Denominator?"株式分割":"株式併合",
+                _=>throw new InvalidDataException("未対応の帳票イベント")
+            };
+            g=x.General;s=x.Specific;
+            Add(x.Event.Date,label,gd,sd);
+        }
+        if(g!=history.Result.General||s!=history.Result.Specific)
+            throw new InvalidDataException("期末残高不一致");
+        Add(history.End,"対象期間末（参考）",g.Quantity,s.Quantity);
+        var page=new ReportPage("口座別保有・取得費まとめ表",key.Name,key.Currency,
+            "移管含む参考計算 / 取引行は増減・残高行は保有数量 / 一般口座円単価のみ",
+            PrimaryReportLayout.SummaryHeaders(),rows.ToArray()){PrimaryLayout=true,Landscape=true};
+        return PaginatePrimary(Book(snapshot.CustomerCode,Period(history.Start,history.End),"移管含む丸め前参考計算",[page]));
+    }
     public static ReportBook BuildInternal(InternalSnapshot snapshot)
     {
         var calculation=snapshot.Replay();var result=calculation.History;
