@@ -3,6 +3,28 @@ using Mmf.Core;
 internal static class PrintFixture
 {
     public static void Write(string path)=>ReferenceReports.SaveExcel(Build(),path);
+    // Dedicated primary artifacts, separate from the six-page legacy fixture.
+    public static void WritePrimary(string directory)
+    {
+        Directory.CreateDirectory(directory);
+        var key=new SecurityKey("Synthetic MMF","USD");
+        var start=new DateOnly(2024,1,1);var end=new DateOnly(2025,9,30);
+        var trades=new Trade[]{
+            new(key.Name,key.Currency,Account.General,start,Kind.Buy,300,300,45000,null,"SYNBUY",12),
+            new(key.Name,key.Currency,Account.Specific,start,Kind.Buy,50,50,8000,null,"SYNSPEC",13),
+            new(key.Name,key.Currency,Account.General,new DateOnly(2025,1,9),Kind.Sell,100,100,17000,null,"SYNSELL",14)};
+        var preview=new Preview(trades,[]){References=[Scope.Reconcile(key,trades,[new(key,end,250,0,350,100)])]};
+        var selection=Scope.Select(preview,start,end,[key]);
+        var openings=Scope.Requirements(preview,selection).ToDictionary(x=>x.Key,_=>new Opening(0,0,0));
+        var snapshot=WorkSnapshot.Capture("SYNPRIMARY",preview,selection,openings,[],new Dictionary<(string,int),FxOverride>());
+        var result=snapshot.Replay();
+        var detail=ReferenceReports.BuildPrimaryDetail(snapshot.CustomerCode,start,end,result,key);
+        var summary=ReferenceReports.BuildPrimarySummary(snapshot.CustomerCode,start,end,result,key);
+        if(detail.Pages.Sum(p=>p.Rows.Length)!=3||summary.Pages.Last().Rows.Last()[5]!="150")
+            throw new InvalidDataException("Primary fixture expected values");
+        ReferenceReports.SaveExcel(detail,Path.Combine(directory,"primary-detail.xlsx"));
+        ReferenceReports.SaveExcel(summary,Path.Combine(directory,"primary-summary.xlsx"));
+    }
     public static ReportBook Build()
     {
         var key=new SecurityKey("Synthetic MMF","USD");
