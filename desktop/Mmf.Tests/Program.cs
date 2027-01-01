@@ -1262,8 +1262,13 @@ try
     Check(denseRows.Length==3&&denseHistory.General.Quantity==6&&denseHistory.Specific.Quantity==6&&
         denseRows[^1][2].Split('\n').Last().Equals(ExpectedUnit(denseHistory.General))&&
         denseRows[^1][4].Split('\n').Last().Equals(ExpectedUnit(denseHistory.Specific))&&
-        denseRows.All(row=>row[2].Split('\n').Length==8),
-        "internal repeated decimal partial sales preserve original eight balance lines and both units in one event row");
+        denseRows.Zip(denseHistory.Details).All(pair=>pair.First.Length==8&&
+            pair.First[2]==ReferenceReports.N(pair.Second.General.Quantity)+"\n"+ExpectedUnit(pair.Second.General)&&
+            pair.First[4]==ReferenceReports.N(pair.Second.Specific.Quantity)+"\n"+ExpectedUnit(pair.Second.Specific)&&
+            pair.First[3]==new InlineReportAmount(pair.Second.General.YenCost,pair.Second.General.ForeignCost).Text&&
+            pair.First[5]==new InlineReportAmount(pair.Second.Specific.YenCost,pair.Second.Specific.ForeignCost).Text)&&
+        denseBook.Pages.Skip(1).All(page=>page.Rows.Select((row,i)=>page.Amounts![(i,3)].Text==row[3]&&page.Amounts![(i,5)].Text==row[5]).All(ok=>ok)),
+        "internal repeated decimal partial sales preserve exact separate account balances and both units in one event row");
     using(var denseStream=new MemoryStream()){ReferenceReports.WriteExcel(denseBook,denseStream);Check(denseStream.Length>0,"internal dense account units Excel remains printable");}
     var changingSnapshot=InternalSnapshot.Capture("synthetic-changing-unit",internalBuy,"X",new(20,20,2000),new(100,100,12000),
         [internalInputs[0] with {ForeignCost=40}],[new(internalFxDay,"USD",151,149,150)],true);
@@ -1281,7 +1286,7 @@ try
     var preservedPath=@"SYN\notes";
     var escapedProof=InternalSnapshot.Capture("synthetic-literal",missingInternalYen,"X",new(20,20,2000),new(100,100,12000),
         [internalInputs[0] with {ForeignCost=40,BasisEvidence=preservedPath}],[new(internalFxDay,"USD",151,149,150)],true);
-    var escapedCell=ReferenceReports.BuildInternal(escapedProof).Pages.Skip(1).SelectMany(p=>p.Rows).First()[3];
+    var escapedCell=ReferenceReports.BuildInternal(escapedProof).Pages.Skip(1).SelectMany(p=>p.Rows).First()[7];
     Check(escapedCell.Split('\n').Last()=="取得費："+preservedPath,"internal report keeps original backslash-n in evidence data");
     Check(moveBook.Pages[1].Rows[1][0].Contains("TTB 149")&&moveBook.Pages[1].Rows[1][1]=="(10)\n1,490"&&moveBook.Pages[1].Rows[1][7].Contains("MURC年次公表値"),"internal report exact public FX evidence");
     using(var stream=new MemoryStream())
