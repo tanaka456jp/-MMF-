@@ -1167,6 +1167,19 @@ public sealed class MainWindow : Window
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException or ArgumentException){status.Text=ex.Message;}
         });
+        void PrimaryTransferPreview(bool summary)
+        {
+            try
+            {
+                var draft=WorkSnapshot.Customer(customer.Text);
+                var snapshot=Capture(draft);
+                var book=summary?ReferenceReports.BuildPrimaryTransferSummary(snapshot):ReferenceReports.BuildPrimaryTransferDetail(snapshot);
+                ReportPreview(book,()=>InternalResults(calculation,p,code,general,specific,bases,quotes,customer.IsReadOnly?draft:existingCustomer,draft,overrides,groups,external,storedComparison,corporate));
+            }
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException or ArgumentException){status.Text=ex.Message;}
+        }
+        Action("取得費計算明細表（A4縦）",()=>PrimaryTransferPreview(false));
+        Action("口座別まとめ表（A4横）",()=>PrimaryTransferPreview(true));
         Action("一般口座の取得単価を比較する",()=>{
             try
             {
@@ -1838,7 +1851,7 @@ public sealed class MainWindow : Window
 
     void ReportPreview(ReportBook book,Action back)
     {
-        Frame(5,"A4縦の帳票プレビュー","検証用・申告不可。印刷／PDFはWindowsの印刷ダイアログからプリンターを選択します。Excelは別ファイルとして出力します。");
+        Frame(5,book.Pages.Count>0&&book.Pages.All(p=>p.Landscape)?"A4横の帳票プレビュー":"A4縦の帳票プレビュー","検証用・申告不可。印刷／PDFはWindowsの印刷ダイアログからプリンターを選択します。Excelは別ファイルとして出力します。");
         var panel=new StackPanel();content.Content=panel;
         var status=new TextBlock{Text=book.Pages.Count+"ページ / "+book.Mode,TextWrapping=TextWrapping.Wrap};panel.Children.Add(status);
         System.Windows.Documents.FixedDocument? doc=null;
