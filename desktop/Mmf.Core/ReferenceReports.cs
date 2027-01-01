@@ -51,6 +51,50 @@ public static class ReferenceReports
         if(height>380)throw new InvalidDataException("帳票の出典・説明が長すぎます。原本情報を確認してください。");
         return height;
     }
+    // Split primary projections before rendering, using the same Excel height
+    // estimator and preserving every row and its rich-text amount metadata.
+    public static ReportBook PaginatePrimary(ReportBook book)
+    {
+        var pages=new List<ReportPage>();
+        foreach(var page in book.Pages)
+        {
+            if(!page.PrimaryLayout)throw new InvalidDataException("主要帳票専用です。");
+            var weights=page.Landscape?PrimaryReportLayout.SummaryWeights():PrimaryReportLayout.DetailWeights();
+            var widths=weights.Select(w=>w/weights.Sum()*(page.Landscape?135d:96d)).ToArray();
+            if(widths.Length!=page.Headers.Length||page.Rows.Any(r=>r.Length!=widths.Length))
+                throw new InvalidDataException("帳票列数が不正です。");
+            if(page.Amounts!=null&&page.Amounts.Any(e=>e.Key.Row<0||e.Key.Row>=page.Rows.Length||e.Key.Column<0||e.Key.Column>=widths.Length||page.Rows[e.Key.Row][e.Key.Column]!=e.Value.Text))
+                throw new InvalidDataException("帳票金額の表示情報が一致しません。");
+            double width=widths.Sum();
+            double budget=(page.Landscape?500:740)
+                -TextHeight(ReportBook.Warning+" | "+page.Heading,width,15,30)
+                -TextHeight("顧客："+book.Customer+" / "+book.Period,width,11,34)
+                -TextHeight(page.Security+" / "+page.Currency,width,11,40)
+                -TextHeight(book.Mode+" / "+page.Scope,width,11,40)
+                -page.Headers.Select((v,i)=>TextHeight(v,widths[i],11,25)).Max()
+                -TextHeight("検証用・申告不可 / 数値は精度保持の文字列 / 500 / 500",width,11,28);
+            if(budget<=0)throw new InvalidDataException("帳票見出しがA4に収まりません。");
+            int start=0;double used=0;
+            void Flush(int end)
+            {
+                if(pages.Count>=500)throw new InvalidDataException("帳票ページ数を確認してください。");
+                var amounts=page.Amounts?.Where(e=>e.Key.Row>=start&&e.Key.Row<end)
+                    .ToDictionary(e=>(e.Key.Row-start,e.Key.Column),e=>e.Value);
+                pages.Add(page with {Rows=page.Rows[start..end],Amounts=amounts});
+                start=end;used=0;
+            }
+            for(int i=0;i<page.Rows.Length;i++)
+            {
+                double height=page.Rows[i].Select((v,c)=>TextHeight(v,widths[c],11,30)).Max();
+                if(height>budget)throw new InvalidDataException("明細1行がA4に収まりません。");
+                if(used+height>budget)Flush(i);
+                used+=height;
+            }
+            if(start<page.Rows.Length||page.Rows.Length==0)Flush(page.Rows.Length);
+        }
+        if(pages.Count==0)throw new InvalidDataException("帳票がありません。");
+        return book with {Pages=pages};
+    }
     public static bool NumericColumn(int count,int index)=>(count is 2 or 3&&index>0)||(count==8&&index>=1&&index<=6);
     static string AccountName(Account a)=>a==Account.General?"一般口座":"特定口座";
     static string Period(DateOnly start,DateOnly end)
