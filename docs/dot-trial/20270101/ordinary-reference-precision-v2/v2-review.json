@@ -1,0 +1,13 @@
+{
+  "blob": "d14f475db94f5c9f606f3675db33a00d3ae924d2",
+  "comparison_conditions": 420,
+  "strict_direct_blocked": 114,
+  "after_partial_sale_admitted": 154,
+  "after_partial_sale_direct_amount_erased_blocked": 26,
+  "after_partial_sale_overflow_blocked": 30,
+  "after_partial_other_reject": 0,
+  "ordinary_partial_sales": 119,
+  "ordinary_repurchases": 476,
+  "v1_residual_new_HOLD_now_preserved": 39,
+  "unverified": "partial-sale approximation, fractional gain and account amount aggregate; CLR/Windows/real data NOT_RUN"
+}

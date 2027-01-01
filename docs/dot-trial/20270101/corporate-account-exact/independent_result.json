@@ -1,0 +1,14 @@
+{
+  "cases": 721,
+  "counts": {
+    "old_PASS__new_PASS": 361,
+    "old_PASS__new_HOLD": 184,
+    "old_HOLD__new_HOLD": 176
+  },
+  "serialized_two_account_books": 67,
+  "examples": {
+    "old_PASS__new_PASS": "single",
+    "old_PASS__new_HOLD": "offset",
+    "old_HOLD__new_HOLD": "same-tiny-reissue"
+  }
+}
