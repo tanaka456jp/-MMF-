@@ -1,0 +1,5 @@
+dedicated exact hash/reversed whole source equality; prospective WPF synthetic fixture present
+formal exact hash/reversed whole source equality; prospective WPF synthetic fixture present
+synthetic state matrix 360448 normal apply 4480 old apply not allowed by new guard 110208 old reset not allowed by new guard 285952 ambiguous/mismatch override absent 36480 missing original keys 6144 normal exact restore 4480
+modeled calc state matrix 65536 prior allowed and retained 594 ambiguous old calc UI enabled now HOLD 15790
+No CLR/WPF/native display, no actual customer, no GitHub write. These are source/abstract-state checks only.
