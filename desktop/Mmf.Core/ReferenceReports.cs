@@ -6,6 +6,8 @@ public record ReportPage(string Heading,string Security,string Currency,string S
 {
     // Optional presentation metadata, indexed by zero-based data row and column.
     public IReadOnlyDictionary<(int Row,int Column),InlineReportAmount>? Amounts { get; init; }
+    public bool Landscape { get; init; }
+    public bool PrimaryLayout { get; init; }
 }
 public record ReportBook(string Customer,string Period,string Mode,IReadOnlyList<ReportPage> Pages)
 {
