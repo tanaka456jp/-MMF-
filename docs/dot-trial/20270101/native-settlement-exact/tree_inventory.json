@@ -1,0 +1,947 @@
+{
+  "fixed": {
+    "accepted": "644f20f971582fbc0fe9b2bc3bd490bc110ba3ec",
+    "ancestor": "8146e3661ce4f44d85c973f38ce2946ff8e68343",
+    "candidate": "a0eb28888872a4717c4d42f0775b1fb3d97471ab"
+  },
+  "scope": "desktop/ and .github/ recursive blob inventory",
+  "truncated": false,
+  "counts": {
+    "same": 63,
+    "candidate-only": 74,
+    "accepted-only": 0,
+    "both": 5
+  },
+  "files": [
+    {
+      "path": ".github/workflows/mmf-desktop-parity.yml",
+      "a": "3ad39036bf7790e9985eebb6110587037fc5873b",
+      "b": "3ad39036bf7790e9985eebb6110587037fc5873b",
+      "c": "3ad39036bf7790e9985eebb6110587037fc5873b",
+      "status": "same"
+    },
+    {
+      "path": ".github/workflows/mmf-desktop.yml",
+      "a": "af8915e1c77899d352fe2aa563679e23430e999e",
+      "b": "af8915e1c77899d352fe2aa563679e23430e999e",
+      "c": "af8915e1c77899d352fe2aa563679e23430e999e",
+      "status": "same"
+    },
+    {
+      "path": ".github/workflows/mmf-excel-smoke.yml",
+      "a": "4fdbf4db02a4e9843bf97a236b91de8cb59a6198",
+      "b": "4fdbf4db02a4e9843bf97a236b91de8cb59a6198",
+      "c": "4fdbf4db02a4e9843bf97a236b91de8cb59a6198",
+      "status": "same"
+    },
+    {
+      "path": ".github/workflows/mmf-offline-audit.yml",
+      "a": "d682a92e176a7f9eb4ef07cb5666ac0b7afa7219",
+      "b": "d682a92e176a7f9eb4ef07cb5666ac0b7afa7219",
+      "c": "d682a92e176a7f9eb4ef07cb5666ac0b7afa7219",
+      "status": "same"
+    },
+    {
+      "path": ".github/workflows/mmf-print.yml",
+      "a": "0b6ee8c817c934217f6dba2ee6d2bf8865e8d49d",
+      "b": "0b6ee8c817c934217f6dba2ee6d2bf8865e8d49d",
+      "c": "0b6ee8c817c934217f6dba2ee6d2bf8865e8d49d",
+      "status": "same"
+    },
+    {
+      "path": ".github/workflows/mmf-public-fx.yml",
+      "a": "4413e53290bef7e12a465616afd73d2296cfec68",
+      "b": "4413e53290bef7e12a465616afd73d2296cfec68",
+      "c": "4413e53290bef7e12a465616afd73d2296cfec68",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Directory.Build.props",
+      "a": "20bd83e6a4eac02d39a5c80326eabe112ed5995d",
+      "b": "20bd83e6a4eac02d39a5c80326eabe112ed5995d",
+      "c": "20bd83e6a4eac02d39a5c80326eabe112ed5995d",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.App/CurrencyDetailSmoke.cs",
+      "a": "1df47005182487a570803739a0a503321bef3522",
+      "b": "1df47005182487a570803739a0a503321bef3522",
+      "c": "78f0457f936baa86582afe77cbdbec098c6680dc",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.App/DetailGridLayout.cs",
+      "a": "00996de0e7e9ca0e48799093069948f0f04b39ea",
+      "b": "00996de0e7e9ca0e48799093069948f0f04b39ea",
+      "c": "cc717c2941af065dea491650f92dae8ddbabd2e4",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.App/DetailGridSmoke.cs",
+      "a": "99ecc06a94ac84e6dc6ffcb7fa8734868215d667",
+      "b": "99ecc06a94ac84e6dc6ffcb7fa8734868215d667",
+      "c": "99ecc06a94ac84e6dc6ffcb7fa8734868215d667",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.App/GuidedFxSingleDialog.cs",
+      "a": "0f41d58ef75a5a2973564d72fc00e2ef0944d0c7",
+      "b": "0f41d58ef75a5a2973564d72fc00e2ef0944d0c7",
+      "c": "0f41d58ef75a5a2973564d72fc00e2ef0944d0c7",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.App/GuidedFxSingleSmoke.cs",
+      "a": "a8f048f8787e4261c76a39c0fbd78aa0aafea5c5",
+      "b": "a8f048f8787e4261c76a39c0fbd78aa0aafea5c5",
+      "c": "a8f048f8787e4261c76a39c0fbd78aa0aafea5c5",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.App/ManualForeignTransferDraftDialog.cs",
+      "a": "418ab2485c460937b06abdb6def2f44ca0947a5c",
+      "b": "418ab2485c460937b06abdb6def2f44ca0947a5c",
+      "c": "9d3069e01bd9405986778b8e77dd3c67a08fd53b",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.App/ManualForeignTransferSmoke.cs",
+      "a": "04b8f584b71adab3300f2734cb7d6ab12dd85f28",
+      "b": "04b8f584b71adab3300f2734cb7d6ab12dd85f28",
+      "c": "23e6d2687e9f3c4248ccb0c147b528f7bfdc92aa",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.App/ManualFxReviewPersistenceDialog.cs",
+      "a": "e1c565de50f1a7d718af6737d6392e73ce42de80",
+      "b": "e1c565de50f1a7d718af6737d6392e73ce42de80",
+      "c": "64ad8455434b98d2ebeed009486787b7cdd6b966",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.App/ManualFxReviewPersistenceSmoke.cs",
+      "a": "d891546eb48df4f801220883a6a6393ffeb3692d",
+      "b": "d891546eb48df4f801220883a6a6393ffeb3692d",
+      "c": "d9612dcaaad4992ca5a55098161ba13f9b6f55da",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.App/ManualTransferDraftDialog.cs",
+      "a": "5957bae0cd0f9bf80575ceffb16ce77ba4bde57b",
+      "b": "5957bae0cd0f9bf80575ceffb16ce77ba4bde57b",
+      "c": "bb4cd700d72e64abcb6e83794fb9ac569cd29bac",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.App/Mmf.App.csproj",
+      "a": "128f1898ee6f7051685864b20782c27a309ccf48",
+      "b": "128f1898ee6f7051685864b20782c27a309ccf48",
+      "c": "128f1898ee6f7051685864b20782c27a309ccf48",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.App/Program.cs",
+      "a": "29609704c88c3af30a4a2506c5e064a453dd2557",
+      "b": "29609704c88c3af30a4a2506c5e064a453dd2557",
+      "c": "a03e84900db3dcb9ae8e464cc5f534cb4f316622",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.App/ReportPrint.cs",
+      "a": "0c9a3324ad8e8aabe3bddbfc92d7d3a4a4949ae1",
+      "b": "d4aebc43a9da28ab919abc45241833feaf2aebbe",
+      "c": "4ae765f6071a43dca7a81c9e9501bd07b1f35ccc",
+      "status": "both"
+    },
+    {
+      "path": "desktop/Mmf.App/TransferBalanceDialog.cs",
+      "a": "abddf9bac1e2cc228a3f63e2a43765943dcb239a",
+      "b": "abddf9bac1e2cc228a3f63e2a43765943dcb239a",
+      "c": "abddf9bac1e2cc228a3f63e2a43765943dcb239a",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Audit/Mmf.Audit.csproj",
+      "a": "cdfb9b797d47b53c68a684a23d7eb078b2306120",
+      "b": "cdfb9b797d47b53c68a684a23d7eb078b2306120",
+      "c": "cdfb9b797d47b53c68a684a23d7eb078b2306120",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Audit/Program.cs",
+      "a": "f3896a961aea71e365867f3c87a00f2851b833a6",
+      "b": "f3896a961aea71e365867f3c87a00f2851b833a6",
+      "c": "f3896a961aea71e365867f3c87a00f2851b833a6",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/AcceptancePresentation.cs",
+      "a": "f08755dcc961ab527f5e3d0ab82a936448062acf",
+      "b": "f08755dcc961ab527f5e3d0ab82a936448062acf",
+      "c": "295dc32c827f6775ea8681d60fc98b5092d8a430",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/AcceptanceReadiness.cs",
+      "a": "81813aa2a82043b91e8d5e4b94ec48f66aaa9e53",
+      "b": "81813aa2a82043b91e8d5e4b94ec48f66aaa9e53",
+      "c": "f1aca33b19307ad7531a01bf9a4074c2783dc64e",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/AnnualContinuation.cs",
+      "a": "eb86eaf03bbc31e7106e9c71411b7ea9a21b43a6",
+      "b": "eb86eaf03bbc31e7106e9c71411b7ea9a21b43a6",
+      "c": "eb86eaf03bbc31e7106e9c71411b7ea9a21b43a6",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/BondPreparation.cs",
+      "a": "6c1793374c4f11681223ceded28808f3f89c0c3a",
+      "b": "6c1793374c4f11681223ceded28808f3f89c0c3a",
+      "c": "e6537c35af1b54ea363c0b5e76cfe12ade3b7676",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/CorporateActionReview.cs",
+      "a": "50f44e4f1f0fea86028d9af3d4e1a9f54b84cf16",
+      "b": "50f44e4f1f0fea86028d9af3d4e1a9f54b84cf16",
+      "c": "6acc5819a4be08ca0ff80a4db65cfdb7d651dd27",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/CustomerGeneralUnits.cs",
+      "a": "31f6955ea19abf6eb04149a0f462cb8c3635eaa7",
+      "b": "31f6955ea19abf6eb04149a0f462cb8c3635eaa7",
+      "c": "7a03c6769d01620bee31fdfa5c25c6eecfec2580",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/Exchange/LedgerGenerationRules.md",
+      "a": "8ebfe43ec5c2043ae88bbba5791a0faef958cc9a",
+      "b": "8ebfe43ec5c2043ae88bbba5791a0faef958cc9a",
+      "c": "7f4b862f3472424d778f795e6017ca082b87c620",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/Exchange/LedgerGenerator.py",
+      "a": "164746d59e284dbc7f65e601535fc9046c6501ec",
+      "b": "164746d59e284dbc7f65e601535fc9046c6501ec",
+      "c": "164746d59e284dbc7f65e601535fc9046c6501ec",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/Exchange/LedgerSchema_v1.json",
+      "a": "c417f301693f8b3ed1a3cd9799271ee455f26976",
+      "b": "c417f301693f8b3ed1a3cd9799271ee455f26976",
+      "c": "c417f301693f8b3ed1a3cd9799271ee455f26976",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/Exchange/LedgerValidator.py",
+      "a": "54c2574b95fc20f9e5eee0057dcbbeba96676af9",
+      "b": "54c2574b95fc20f9e5eee0057dcbbeba96676af9",
+      "c": "145773a502aa3510d8a6120e62a7f90a6671eab3",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/ExternalHistory.cs",
+      "a": "52c2503626c75fe6765615988da1d00a5cec9521",
+      "b": "52c2503626c75fe6765615988da1d00a5cec9521",
+      "c": "21daf9a012d4bfdb61f35dc0af012d7f2a91491e",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/ExternalStore.cs",
+      "a": "f0f11657168a65b75584cbd95dbb1a81186b6122",
+      "b": "f0f11657168a65b75584cbd95dbb1a81186b6122",
+      "c": "26ee70a465e95f95ed2bcf0b55344703256323b4",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/Fx.cs",
+      "a": "e660811c96729ea2736bb022e67c8a7147b75332",
+      "b": "e660811c96729ea2736bb022e67c8a7147b75332",
+      "c": "e660811c96729ea2736bb022e67c8a7147b75332",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/FxMixedPeriodPreview.cs",
+      "a": "405218670d59827c2104d3528ca511853a9bd361",
+      "b": "405218670d59827c2104d3528ca511853a9bd361",
+      "c": "405218670d59827c2104d3528ca511853a9bd361",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/FxMixedProductPeriod.cs",
+      "a": "363ce7f299968640b8e42928b535b36671517915",
+      "b": "363ce7f299968640b8e42928b535b36671517915",
+      "c": "363ce7f299968640b8e42928b535b36671517915",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/FxMultipleTransferIntake.cs",
+      "a": "cf5f6df5fd5f67b8c648d47d9c2570ac8891b863",
+      "b": "cf5f6df5fd5f67b8c648d47d9c2570ac8891b863",
+      "c": "ab04b38110130910241f1b0d0827016adbe0ed2a",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/FxProductPeriodReplay.cs",
+      "a": "439b49b777bb58cbb5efd8be36087210baef75a0",
+      "b": "439b49b777bb58cbb5efd8be36087210baef75a0",
+      "c": "724e2e5f4de8cfa0f1f7b247aa7387ccd5640c8d",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/FxSingleTransferIntake.cs",
+      "a": "f8ae6169f3f54dab29826f5bf09c58f24498a9ac",
+      "b": "f8ae6169f3f54dab29826f5bf09c58f24498a9ac",
+      "c": "0e4f02e6679fcf05d64d0928164ea55169336d5c",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/FxYearAcquisition.cs",
+      "a": "26e843f68012b0f1abd0dae9a6629386158a1883",
+      "b": "26e843f68012b0f1abd0dae9a6629386158a1883",
+      "c": "26e843f68012b0f1abd0dae9a6629386158a1883",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/IndependentAverageAudit.cs",
+      "a": "f4de4c28f5dc473e8cfaa85d8baf78f7ebff4d81",
+      "b": "f4de4c28f5dc473e8cfaa85d8baf78f7ebff4d81",
+      "c": "8487263aeebd1e5f5bdec525846e70656aa8765f",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/InlineReportAmount.cs",
+      "a": "cb20ca8c8a8e06435113335feca6db0c55b6a88d",
+      "c": "cb20ca8c8a8e06435113335feca6db0c55b6a88d",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/InternalHistory.cs",
+      "a": "f31c00f75c0c3ad7e0e4a89325a230bd36ece998",
+      "b": "f31c00f75c0c3ad7e0e4a89325a230bd36ece998",
+      "c": "908d25c158dcb34f6ea222cb953b4325013d3a7e",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/InternalStore.cs",
+      "a": "07e9bd3384d3d0621c717ef44004a0e6eb1f5385",
+      "b": "07e9bd3384d3d0621c717ef44004a0e6eb1f5385",
+      "c": "4a5ddff9e63c75ac6bea59999f5a2317a5f0ea52",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/Ledger.cs",
+      "a": "8659be8e73ea2197b94ec32e79cc089bb2764d55",
+      "b": "8659be8e73ea2197b94ec32e79cc089bb2764d55",
+      "c": "aee79d7da3df5a79199694c7d251d0b68e4b4f65",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/LedgerExchange.cs",
+      "a": "8c2bdb9891653e587340f84d12a662bc3a82afc8",
+      "b": "8c2bdb9891653e587340f84d12a662bc3a82afc8",
+      "c": "7bc4c6b6e06ff3dedaafdaafd4474d4e2ebb1bb4",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/LocalAcceptance.cs",
+      "a": "178cba621d7ced6c5f50e3b1795121a995090180",
+      "b": "178cba621d7ced6c5f50e3b1795121a995090180",
+      "c": "178cba621d7ced6c5f50e3b1795121a995090180",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/ManualForeignEntrySources.cs",
+      "a": "fc79607271c33688e47ef70675f627d4f80b279f",
+      "b": "fc79607271c33688e47ef70675f627d4f80b279f",
+      "c": "fc79607271c33688e47ef70675f627d4f80b279f",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/ManualFxReferenceReplay.cs",
+      "a": "ee56812aa0474177fee1870bb063d0ada71a9067",
+      "b": "ee56812aa0474177fee1870bb063d0ada71a9067",
+      "c": "50554ec9445f4a64ddd1f117aa545832e9e4d65c",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/ManualFxReviewStore.cs",
+      "a": "d11f711701e1d7f859239f2210fc75b5d39d1120",
+      "b": "d11f711701e1d7f859239f2210fc75b5d39d1120",
+      "c": "ac1d73a8ecb5791e2378af71f36dd50f07f092e0",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/ManualTransferDraft.cs",
+      "a": "51edf01d84377999390fd51efcbc9e2ca65a5678",
+      "b": "51edf01d84377999390fd51efcbc9e2ca65a5678",
+      "c": "51edf01d84377999390fd51efcbc9e2ca65a5678",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/Mmf.Core.csproj",
+      "a": "59dac2f765e7a8c7c7168ac55cc72a22c1ae5e92",
+      "b": "59dac2f765e7a8c7c7168ac55cc72a22c1ae5e92",
+      "c": "59dac2f765e7a8c7c7168ac55cc72a22c1ae5e92",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/NativeCalculation.cs",
+      "a": "12b5eac7a00cddc250a37e2947070867a59f5c65",
+      "b": "12b5eac7a00cddc250a37e2947070867a59f5c65",
+      "c": "2a7a71c3f2a9555c555ac40042eaa9bff4f67b07",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/NativeLedger.cs",
+      "a": "9ff7722e7e080fff9259cc63faf05af895254554",
+      "b": "9ff7722e7e080fff9259cc63faf05af895254554",
+      "c": "0e69dca54e01feb8994c30fe89a52fe13a601a37",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/OfflineAudit.cs",
+      "a": "8650c95457d193b56e105cbf681a674e004474c1",
+      "b": "365ae81f6f6a68e56b53edca2a3cdc132e0ef5d0",
+      "c": "8650c95457d193b56e105cbf681a674e004474c1",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/OfflineFxAudit.cs",
+      "a": "27de76846ec343ae64178fdeca23d2ca85362d5c",
+      "b": "d0a0a773a57341411e3f1b4a3dc22b3b07d90868",
+      "c": "27de76846ec343ae64178fdeca23d2ca85362d5c",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/OpeningEvidenceSheet.cs",
+      "a": "378a0fad65f176f12b7d090b1f76df9bb7bf4068",
+      "b": "378a0fad65f176f12b7d090b1f76df9bb7bf4068",
+      "c": "378a0fad65f176f12b7d090b1f76df9bb7bf4068",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/OrdinaryAnnualBridge.cs",
+      "a": "09e9313c508df156fe08d27208eb17c2b2087ab4",
+      "b": "09e9313c508df156fe08d27208eb17c2b2087ab4",
+      "c": "09e9313c508df156fe08d27208eb17c2b2087ab4",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/PublicFxIntegration.cs",
+      "a": "4114d0ec69186a9f3b05d6d6c45a52cddb08a9d8",
+      "b": "6c1d41a5de56475b1a3357953956b8a2e90dbf3c",
+      "c": "4114d0ec69186a9f3b05d6d6c45a52cddb08a9d8",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/ReferenceCalculation.cs",
+      "a": "56a0d99dffe106a9843019f835d5b70809bcb21d",
+      "b": "56a0d99dffe106a9843019f835d5b70809bcb21d",
+      "c": "56a0d99dffe106a9843019f835d5b70809bcb21d",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/ReferenceReports.cs",
+      "a": "25ab8618fb10bae3a52ba5482c827b60b34e7a75",
+      "b": "9d5e274b232aa668cfb2d32fe9a48b6129970757",
+      "c": "04d3bf404ecb85973c8581eb146b016442cb3e7e",
+      "status": "both"
+    },
+    {
+      "path": "desktop/Mmf.Core/RequestReference.cs",
+      "a": "4220eef92313b481f1a68ca8bb7e2310f8124167",
+      "b": "4220eef92313b481f1a68ca8bb7e2310f8124167",
+      "c": "4220eef92313b481f1a68ca8bb7e2310f8124167",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/Scope.cs",
+      "a": "9e7468a8bc96738b9510403a7426691ac9059cc4",
+      "b": "9e7468a8bc96738b9510403a7426691ac9059cc4",
+      "c": "9e7468a8bc96738b9510403a7426691ac9059cc4",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/SpecialAcceptance.cs",
+      "a": "a5f92751a9493a3047adc815133e003d104915d5",
+      "b": "a5f92751a9493a3047adc815133e003d104915d5",
+      "c": "a5f92751a9493a3047adc815133e003d104915d5",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/SpecialAnnualStore.cs",
+      "a": "329878462c18f0f344e6853615077a0200036bd5",
+      "b": "329878462c18f0f344e6853615077a0200036bd5",
+      "c": "8a41690f9c100f858e0170692004ade46cdb8ff9",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/SpecialCalculation.cs",
+      "a": "365b124b82df2ec754c882149aff51cbaaab1d7b",
+      "b": "365b124b82df2ec754c882149aff51cbaaab1d7b",
+      "c": "373c8c05aeff96390ad5a3dc3ea4fe5dd2b9d702",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/SpecialGeneralBasis.cs",
+      "a": "6e58e5942e10a3fef6959ba85bb7d8fb39ed8aa6",
+      "b": "6e58e5942e10a3fef6959ba85bb7d8fb39ed8aa6",
+      "c": "8b477efd4eba4b0f481b8c60085848a8d6852037",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/SpecialGeneralContinuation.cs",
+      "a": "5cc1528c0c3219dfad0b4ae917d544f141b82642",
+      "b": "5cc1528c0c3219dfad0b4ae917d544f141b82642",
+      "c": "5cc1528c0c3219dfad0b4ae917d544f141b82642",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/SqliteRuntime.cs",
+      "a": "0d085c4feca6fcf697ff5e917f6ddd60a26a1006",
+      "b": "0d085c4feca6fcf697ff5e917f6ddd60a26a1006",
+      "c": "0d085c4feca6fcf697ff5e917f6ddd60a26a1006",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/StoredBasis.cs",
+      "a": "53092df002fb1b974075498de7a7b2194ff94da7",
+      "b": "53092df002fb1b974075498de7a7b2194ff94da7",
+      "c": "53092df002fb1b974075498de7a7b2194ff94da7",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/TransferBalanceEvidence.cs",
+      "a": "dfc2f1f7094577c5c9eb2e13cd8998706db211a7",
+      "b": "dfc2f1f7094577c5c9eb2e13cd8998706db211a7",
+      "c": "43b4685557379ccd028ff40bf95755fa24f73f53",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/TransferEvidenceSheet.cs",
+      "a": "89b5fd7f0a735b1a866b6cf4568a3b6f1aecb42a",
+      "b": "89b5fd7f0a735b1a866b6cf4568a3b6f1aecb42a",
+      "c": "89b5fd7f0a735b1a866b6cf4568a3b6f1aecb42a",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/TransferReview.cs",
+      "a": "dec2febefad6ca2fb5c2c481109564d67860ec66",
+      "b": "dec2febefad6ca2fb5c2c481109564d67860ec66",
+      "c": "dd262b7009faa546cd311c9d497e7de70a007370",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/VbaBasis.cs",
+      "a": "6c11cb21cc0986a225281c55cdbea0e04970d875",
+      "b": "6c11cb21cc0986a225281c55cdbea0e04970d875",
+      "c": "6c11cb21cc0986a225281c55cdbea0e04970d875",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Core/WorkStore.cs",
+      "a": "5dbb0bf2c31f406c57e13b14d006412ba8148e0b",
+      "b": "5dbb0bf2c31f406c57e13b14d006412ba8148e0b",
+      "c": "a9a54a24ed8574107a6f2699d68579b4b9d65b0e",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/AuditFixture.cs",
+      "a": "03fb24d30db783b3045fd469358d0f3eee6b10a6",
+      "b": "03fb24d30db783b3045fd469358d0f3eee6b10a6",
+      "c": "03fb24d30db783b3045fd469358d0f3eee6b10a6",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Tests/ExternalUnitReportChecks.cs",
+      "a": "aea9e7dce7e433877719e0210b6be95d5bf81db1",
+      "b": "aea9e7dce7e433877719e0210b6be95d5bf81db1",
+      "c": "d5a6e582228271b7acf896113248081744ed915c",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/FxMixedProductPeriodTests.cs",
+      "a": "e199cfcfd33821d3bac42682caf98bb80edaa98e",
+      "b": "e199cfcfd33821d3bac42682caf98bb80edaa98e",
+      "c": "3b74e7a1b16047eff4166320a88728d5a647b696",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/FxMultipleTransferIntakeTests.cs",
+      "a": "76cb85aa636cf4e5cc6e633414257628dccc2ca6",
+      "b": "76cb85aa636cf4e5cc6e633414257628dccc2ca6",
+      "c": "c0b52b0696edfeeb8e84023fe63f943fb0933f3c",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/FxProductPeriodTests.cs",
+      "a": "cc668c79833da817951947d77e26f352ab94bcb7",
+      "b": "cc668c79833da817951947d77e26f352ab94bcb7",
+      "c": "24280f5a78c27cd6f984f53a18a1aa2d4dc5fa50",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/GeneralUnitDateFixture.cs",
+      "a": "d3f8c5687f6fff31762ad38e657d34cc067ffef1",
+      "b": "d3f8c5687f6fff31762ad38e657d34cc067ffef1",
+      "c": "fa13a71b9d253407cdafc18d4fd5979b9364d532",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/ManualForeignProofTests.cs",
+      "a": "22de7cbe97dc5d4287c9e64e4bb96f82f59f8451",
+      "b": "22de7cbe97dc5d4287c9e64e4bb96f82f59f8451",
+      "c": "22de7cbe97dc5d4287c9e64e4bb96f82f59f8451",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Tests/ManualFxProbeFixture.cs",
+      "a": "4a7c36a12bd81285967563a756ed99b14aa941fe",
+      "b": "4a7c36a12bd81285967563a756ed99b14aa941fe",
+      "c": "4a7c36a12bd81285967563a756ed99b14aa941fe",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Tests/ManualFxReferenceReplayTests.cs",
+      "a": "379990e55a629e93914fc5f9282f5e9d5d991bc3",
+      "b": "379990e55a629e93914fc5f9282f5e9d5d991bc3",
+      "c": "0eab5589a8927f7d5c568b7e0bde7210f657501f",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/ManualFxReviewStoreFixture.cs",
+      "a": "18f7161369197395abc8db5f1318ba422eb334e5",
+      "b": "18f7161369197395abc8db5f1318ba422eb334e5",
+      "c": "96592acd1ffe22bd23929a7b44dcc519bf1697c5",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/Mmf.Tests.csproj",
+      "a": "35844f4313c062c7ba90b05607542b719bc1b128",
+      "b": "35844f4313c062c7ba90b05607542b719bc1b128",
+      "c": "35844f4313c062c7ba90b05607542b719bc1b128",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Tests/PrintFixture.cs",
+      "a": "bbae14b04c635cf2c36238208ae288bed38c1c50",
+      "b": "bbae14b04c635cf2c36238208ae288bed38c1c50",
+      "c": "bbae14b04c635cf2c36238208ae288bed38c1c50",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Tests/Program.cs",
+      "a": "99ca7db3e91b817871371e7e70c5f256c42518c4",
+      "b": "aa9987e7b93916e20ccc5aafd9e4009c316ed3a0",
+      "c": "4350eecfae26d824cc0d78e590d7cb80ccd41fda",
+      "status": "both"
+    },
+    {
+      "path": "desktop/Mmf.Tests/PublicFxFixtureHandler.cs",
+      "a": "ac3cbf0bebaaf312d9d834bb9bdb3bd0ddc2a4a2",
+      "b": "ac3cbf0bebaaf312d9d834bb9bdb3bd0ddc2a4a2",
+      "c": "ac3cbf0bebaaf312d9d834bb9bdb3bd0ddc2a4a2",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Tests/RequestReferenceChecks.cs",
+      "a": "bb082ae09a39ed5f2de801cafd3b6c9e856f5a79",
+      "b": "bb082ae09a39ed5f2de801cafd3b6c9e856f5a79",
+      "c": "508c56cff8fb9d65b7956977bd08d5dd46067f56",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/VbaParityFixture.cs",
+      "a": "a44ac43edc3508016219be3b2934c6855938f705",
+      "b": "a44ac43edc3508016219be3b2934c6855938f705",
+      "c": "a44ac43edc3508016219be3b2934c6855938f705",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Tests/WorkStoreAnnualBoundTests.cs",
+      "a": "4be1a48f7052786437d279cae2c004935aacb909",
+      "b": "4be1a48f7052786437d279cae2c004935aacb909",
+      "c": "4be1a48f7052786437d279cae2c004935aacb909",
+      "status": "same"
+    },
+    {
+      "path": "desktop/Mmf.Tests/WorkStoreCaptureFixture.cs",
+      "a": "99afa6cc9b46c4873e56340a34816b36d8970d37",
+      "b": "99afa6cc9b46c4873e56340a34816b36d8970d37",
+      "c": "91ac9c96b1795bd50d16939a8094d0b777e87121",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/exchange_roundtrip.py",
+      "a": "db74ffd1f2eac1604d8006ab9eb6909cde94f9b4",
+      "b": "db74ffd1f2eac1604d8006ab9eb6909cde94f9b4",
+      "c": "db74ffd1f2eac1604d8006ab9eb6909cde94f9b4",
+      "status": "same"
+    },
+    {
+      "path": "desktop/PreviewGuide.txt",
+      "a": "569fd53076c996a57a6da300cab4ca7b32eebc61",
+      "b": "569fd53076c996a57a6da300cab4ca7b32eebc61",
+      "c": "569fd53076c996a57a6da300cab4ca7b32eebc61",
+      "status": "same"
+    },
+    {
+      "path": "desktop/README.md",
+      "a": "541fb5bc4bb51de36adee5d843b2080c412c3c52",
+      "b": "541fb5bc4bb51de36adee5d843b2080c412c3c52",
+      "c": "541fb5bc4bb51de36adee5d843b2080c412c3c52",
+      "status": "same"
+    },
+    {
+      "path": "desktop/parity/Export-SyntheticPdf.ps1",
+      "a": "8176249092e59fb7e84a94f03ea8f973fb0f423f",
+      "b": "8176249092e59fb7e84a94f03ea8f973fb0f423f",
+      "c": "8176249092e59fb7e84a94f03ea8f973fb0f423f",
+      "status": "same"
+    },
+    {
+      "path": "desktop/parity/ParityProbe.bas",
+      "a": "335b01d3af577ac4e0ee89987156755741d84e38",
+      "b": "335b01d3af577ac4e0ee89987156755741d84e38",
+      "c": "335b01d3af577ac4e0ee89987156755741d84e38",
+      "status": "same"
+    },
+    {
+      "path": "desktop/parity/Test-Parity.ps1",
+      "a": "48418290f3a007049f14a876f66354921bb9848e",
+      "b": "48418290f3a007049f14a876f66354921bb9848e",
+      "c": "48418290f3a007049f14a876f66354921bb9848e",
+      "status": "same"
+    },
+    {
+      "path": "desktop/parity/check_pdf.py",
+      "a": "a7826cd084a5394fcb8284597bb01ca73c51347d",
+      "b": "a7826cd084a5394fcb8284597bb01ca73c51347d",
+      "c": "a7826cd084a5394fcb8284597bb01ca73c51347d",
+      "status": "same"
+    },
+    {
+      "path": "desktop/parity/check_stacked_xps.py",
+      "a": "82c789267963bf18422b2e0d534834e18e2b2018",
+      "c": "82c789267963bf18422b2e0d534834e18e2b2018",
+      "status": "same"
+    },
+    {
+      "path": "desktop/parity/check_xps.py",
+      "a": "16aa7205e613ad4574fe4c2fb11b906c40fbe993",
+      "b": "16aa7205e613ad4574fe4c2fb11b906c40fbe993",
+      "c": "16aa7205e613ad4574fe4c2fb11b906c40fbe993",
+      "status": "same"
+    },
+    {
+      "path": "desktop/parity/print_evidence_tokens.py",
+      "a": "63879170aca8821a12d4cfbe5b817b9977c0b739",
+      "b": "63879170aca8821a12d4cfbe5b817b9977c0b739",
+      "c": "63879170aca8821a12d4cfbe5b817b9977c0b739",
+      "status": "same"
+    },
+    {
+      "path": "desktop/parity/review_stacked_amount.py",
+      "a": "36702b0569c1831dcb72f2ded9b5be92f8e553f9",
+      "c": "044369c74c342082be50828ab2a76b0e16abedaf",
+      "status": "both"
+    },
+    {
+      "path": "desktop/parity/test_check_pdf.py",
+      "a": "17adf4c5b82fcdc0832c4785c30d111b8ec5b818",
+      "b": "17adf4c5b82fcdc0832c4785c30d111b8ec5b818",
+      "c": "17adf4c5b82fcdc0832c4785c30d111b8ec5b818",
+      "status": "same"
+    },
+    {
+      "path": "desktop/parity/test_check_xps.py",
+      "a": "ab509794030b36b4fc13223fc834c07e5277130e",
+      "b": "ab509794030b36b4fc13223fc834c07e5277130e",
+      "c": "ab509794030b36b4fc13223fc834c07e5277130e",
+      "status": "same"
+    },
+    {
+      "path": "desktop/parity/test_detail_grid_layout_contract.py",
+      "a": "39df8cdfbffd1249275c986cb81566aab0a3b91f",
+      "b": "39df8cdfbffd1249275c986cb81566aab0a3b91f",
+      "c": "39df8cdfbffd1249275c986cb81566aab0a3b91f",
+      "status": "same"
+    },
+    {
+      "path": "desktop/parity/test_manual_draft_dialog_contract.py",
+      "a": "4e846369603bffbae27754d41de16d07159b9832",
+      "b": "4e846369603bffbae27754d41de16d07159b9832",
+      "c": "4e846369603bffbae27754d41de16d07159b9832",
+      "status": "same"
+    },
+    {
+      "path": "desktop/parity/test_manual_fx_draft_ui_contract.py",
+      "a": "e9c4299865cdc8f5db384ae3cfe595433008e2bb",
+      "b": "e9c4299865cdc8f5db384ae3cfe595433008e2bb",
+      "c": "e9c4299865cdc8f5db384ae3cfe595433008e2bb",
+      "status": "same"
+    },
+    {
+      "path": "desktop/parity/test_review_stacked_amount.py",
+      "a": "d7f364d1105c9a6c6ef2605074d992ff3b2d6ac3",
+      "c": "0e0f2d489d26e8b968bb5d1f33f1ad7db0eb061c",
+      "status": "both"
+    },
+    {
+      "path": "desktop/Mmf.App/ManualYenDraftFormSmoke.cs",
+      "c": "78c160aa8574c179130215d2c127c80bcaf2a7a5",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.App/ReportPrintLayoutSmoke.cs",
+      "c": "e71ca989890e28873a366b1bec8805545555f045",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Core/ReportBalanceCell.cs",
+      "c": "390f9fe745e4b59c3cfda7646760dca79e1abf2e",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/BondCorrectionFixture.cs",
+      "c": "182074f8abc0e7f52acd3a3e0b827ba15af92e14",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/ComparisonReportBindingFixture.cs",
+      "c": "ac1fb1a35d75277d8c150a4c20d3ef851246479a",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/CorporateCorrectionFixture.cs",
+      "c": "858fdbc1b1fea765b295284c2b56902035403ffa",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/CustomerUnitReportFixture.cs",
+      "c": "ac303e0ac4427f9b68970346f5174dbc600c2ab9",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/ExactMovementFixture.cs",
+      "c": "58d3bad1ce89026ef928e5bd34c0f91ff26ca23b",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/ExactSplitRatioFixture.cs",
+      "c": "fd56a8512f5e6c609ca9ec7aef60a1820d9a4a11",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/ExactUiDecimalRegression.cs",
+      "c": "6594f8c2faa3f606bd19372446f87939f39e8981",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/ExchangeReceiptFixture.cs",
+      "c": "30dfe5e610d831bb7755854119c7488bfeb7fdfe",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/ExternalReportPackingChecks.cs",
+      "c": "a6837f17f3d21414504fde7ec362ff1a49f6842b",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/FxReviewScopeAliasFixture.cs",
+      "c": "353be1cdd955b6fe6d59f3ed4fb8be7eba75bc14",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/FxSequentialConfirmationPageTests.cs",
+      "c": "1f296cd450f7e1e32dd9c9d0f96f1b43547b496f",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/GeneralCarryExactFixture.cs",
+      "c": "9b69cf0f65c2734823039ab0dade3fe0b6781b23",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/IndependentAverageAuditBindingFixture.cs",
+      "c": "e3c0343fbbea54519a3d4eaf29be03a47bc927e2",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/InternalJpyBalanceReportChecks.cs",
+      "c": "a069e0177ff08a91d11f8f457c9318e8c283e985",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/LegacyLedgerCellFixture.cs",
+      "c": "b2ef4fd44cd5b454f126bbefd48827b924013f84",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/ListHeaderFixture.cs",
+      "c": "bffb1a2a2ed6fb45aebf997d314623aeabdb38e8",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/NativeNumberCellFixture.cs",
+      "c": "7aebb64f5d91a14e1619efd5d07e7e164b9ec91b",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/NoTradeCutoffNameFixture.cs",
+      "c": "8a33711e3ccf11cf992d1e3961f1f107740f438c",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/ReportBalanceRichChecks.cs",
+      "c": "d0302c1eb410a23aade739d9be75a90ac6b8913f",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/ReportRenderLayoutChecks.cs",
+      "c": "17e3cdd4a6d7df9edde73b19caa53af1a29ce4d3",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/SpecialAnnualStoredCellFixture.cs",
+      "c": "abb8732a01e1b49296279818138f0763e5c83142",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/SpecialLoadStorageFixture.cs",
+      "c": "b96f4d105658cb1472d4df898534ba0f10e53fc3",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/StoredPayloadDuplicateFixture.cs",
+      "c": "696be8623442c1a89a1d1b0712571691bb1a4d49",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/StoredTradeCountFixture.cs",
+      "c": "0d8ff82ef8171fb84381349e3d655cbc61862137",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/Mmf.Tests/TransferCorrectionFixture.cs",
+      "c": "d4a2f7733d4c62d366a4088f4cdc6473cbfe7546",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/parity/review_stacked_xps_geometry.py",
+      "c": "e56a30d1564f0c9ad87d18f3ce5db7ca9c8b1853",
+      "status": "candidate-only"
+    },
+    {
+      "path": "desktop/parity/test_review_stacked_xps_geometry.py",
+      "c": "887d8aed8b9ca96ba5856535faf0be6ce2a114e4",
+      "status": "candidate-only"
+    }
+  ]
+}
