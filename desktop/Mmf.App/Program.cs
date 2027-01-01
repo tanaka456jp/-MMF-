@@ -2019,6 +2019,18 @@ public sealed class MainWindow : Window
             }
             catch(System.IO.InvalidDataException ex){saveStatus.Text=ex.Message;}
         });
+        var primaryDetail=Action("取得費計算明細表（A4縦）",()=>{
+            if(accounts.SelectedItem is not AccountSummary chosen||selection==null)return;
+            try
+            {
+                var draft=code.Text;
+                var book=ReferenceReports.BuildPrimaryDetail(draft,selection.Start,selection.End,result,chosen.Key.Security);
+                ReportPreview(book,()=>ReferenceResults(result,draft,chosen.Key));
+            }
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or OverflowException or ArgumentException){saveStatus.Text=ex.Message;}
+        });
+        primaryDetail.IsEnabled=accounts.SelectedItem is AccountSummary&&selection!=null;
+        accounts.SelectionChanged+=(_,_)=>primaryDetail.IsEnabled=accounts.SelectedItem is AccountSummary&&selection!=null;
         var generalUnits=Action("一般口座の取得単価一覧",()=>{
             if(savedWork is not WorkSnapshot snapshot)return;
             try{GeneralUnitsScreen(snapshot,()=>ReferenceResults(result,code.Text,(accounts.SelectedItem as AccountSummary)?.Key));}
