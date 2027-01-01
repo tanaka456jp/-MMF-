@@ -1,0 +1,273 @@
+{
+  "counts": {
+    "reported_18_held": 18,
+    "sale_flag_(False, False)": 1349,
+    "regular_preserved": 8673,
+    "boundary_preserved": 14532,
+    "boundary_new_hold": 2814,
+    "sale_flag_(True, True)": 1230,
+    "sale_flag_(True, False)": 156,
+    "sale_flag_(False, True)": 156,
+    "sticky_multi_sale": 1372,
+    "sticky_regular_preserved": 4116,
+    "full_reset_held": 1372,
+    "large_sticky_rounding_preserved": 1
+  },
+  "reported_cases": [
+    {
+      "currency": "JPY",
+      "account": "General",
+      "partial_flags": [
+        false,
+        false
+      ],
+      "amounts": [
+        "11/100000000000000000000000000",
+        "11/100000000000000000000000000"
+      ],
+      "old": true,
+      "new": false
+    },
+    {
+      "currency": "JPY",
+      "account": "General",
+      "partial_flags": [
+        false,
+        false
+      ],
+      "amounts": [
+        "3/20000000000000000000000000",
+        "3/20000000000000000000000000"
+      ],
+      "old": true,
+      "new": false
+    },
+    {
+      "currency": "JPY",
+      "account": "General",
+      "partial_flags": [
+        false,
+        false
+      ],
+      "amounts": [
+        "19/100000000000000000000000000",
+        "19/100000000000000000000000000"
+      ],
+      "old": true,
+      "new": false
+    },
+    {
+      "currency": "JPY",
+      "account": "Specific",
+      "partial_flags": [
+        false,
+        false
+      ],
+      "amounts": [
+        "11/100000000000000000000000000",
+        "11/100000000000000000000000000"
+      ],
+      "old": true,
+      "new": false
+    },
+    {
+      "currency": "JPY",
+      "account": "Specific",
+      "partial_flags": [
+        false,
+        false
+      ],
+      "amounts": [
+        "3/20000000000000000000000000",
+        "3/20000000000000000000000000"
+      ],
+      "old": true,
+      "new": false
+    },
+    {
+      "currency": "JPY",
+      "account": "Specific",
+      "partial_flags": [
+        false,
+        false
+      ],
+      "amounts": [
+        "19/100000000000000000000000000",
+        "19/100000000000000000000000000"
+      ],
+      "old": true,
+      "new": false
+    },
+    {
+      "currency": "USD",
+      "account": "General",
+      "partial_flags": [
+        false,
+        true
+      ],
+      "amounts": [
+        "11/100000000000000000000000000",
+        "1"
+      ],
+      "old": true,
+      "new": false
+    },
+    {
+      "currency": "USD",
+      "account": "General",
+      "partial_flags": [
+        false,
+        true
+      ],
+      "amounts": [
+        "3/20000000000000000000000000",
+        "1"
+      ],
+      "old": true,
+      "new": false
+    },
+    {
+      "currency": "USD",
+      "account": "General",
+      "partial_flags": [
+        false,
+        true
+      ],
+      "amounts": [
+        "19/100000000000000000000000000",
+        "1"
+      ],
+      "old": true,
+      "new": false
+    },
+    {
+      "currency": "USD",
+      "account": "Specific",
+      "partial_flags": [
+        false,
+        true
+      ],
+      "amounts": [
+        "11/100000000000000000000000000",
+        "1"
+      ],
+      "old": true,
+      "new": false
+    },
+    {
+      "currency": "USD",
+      "account": "Specific",
+      "partial_flags": [
+        false,
+        true
+      ],
+      "amounts": [
+        "3/20000000000000000000000000",
+        "1"
+      ],
+      "old": true,
+      "new": false
+    },
+    {
+      "currency": "USD",
+      "account": "Specific",
+      "partial_flags": [
+        false,
+        true
+      ],
+      "amounts": [
+        "19/100000000000000000000000000",
+        "1"
+      ],
+      "old": true,
+      "new": false
+    },
+    {
+      "currency": "USD",
+      "account": "General",
+      "partial_flags": [
+        true,
+        false
+      ],
+      "amounts": [
+        "1",
+        "11/100000000000000000000000000"
+      ],
+      "old": true,
+      "new": false
+    },
+    {
+      "currency": "USD",
+      "account": "General",
+      "partial_flags": [
+        true,
+        false
+      ],
+      "amounts": [
+        "1",
+        "3/20000000000000000000000000"
+      ],
+      "old": true,
+      "new": false
+    },
+    {
+      "currency": "USD",
+      "account": "General",
+      "partial_flags": [
+        true,
+        false
+      ],
+      "amounts": [
+        "1",
+        "19/100000000000000000000000000"
+      ],
+      "old": true,
+      "new": false
+    },
+    {
+      "currency": "USD",
+      "account": "Specific",
+      "partial_flags": [
+        true,
+        false
+      ],
+      "amounts": [
+        "1",
+        "11/100000000000000000000000000"
+      ],
+      "old": true,
+      "new": false
+    },
+    {
+      "currency": "USD",
+      "account": "Specific",
+      "partial_flags": [
+        true,
+        false
+      ],
+      "amounts": [
+        "1",
+        "3/20000000000000000000000000"
+      ],
+      "old": true,
+      "new": false
+    },
+    {
+      "currency": "USD",
+      "account": "Specific",
+      "partial_flags": [
+        true,
+        false
+      ],
+      "amounts": [
+        "1",
+        "19/100000000000000000000000000"
+      ],
+      "old": true,
+      "new": false
+    }
+  ],
+  "lexical/source_bindings": "PASS",
+  "CLR": "NOT_RUN",
+  "Windows": "NOT_RUN"
+}

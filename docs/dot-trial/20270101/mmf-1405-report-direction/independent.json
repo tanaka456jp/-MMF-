@@ -1,0 +1,89 @@
+{
+  "UnicodeBidiControlCount": 12,
+  "xlsx_rows": 20,
+  "blocked": 13,
+  "normal": 7,
+  "raster_override_equals_reversed": true,
+  "results": {
+    "original": {
+      "blocked": false,
+      "raster": "445d77a1dedc1d8b7ebb006beed9213cbaec16db026aee74766509ab9a9e7617"
+    },
+    "reverse": {
+      "blocked": false,
+      "raster": "974ba69e6b6c8adc050d02350e6b577293bdda6c17922b1265478f05302bbd1c"
+    },
+    "override": {
+      "blocked": true,
+      "raster": "974ba69e6b6c8adc050d02350e6b577293bdda6c17922b1265478f05302bbd1c"
+    },
+    "normalJP": {
+      "blocked": false,
+      "raster": "e9a778ba045e5c2eb027d649348669e95217da71fab8c994924ee42759c5730d"
+    },
+    "naturalRTL": {
+      "blocked": false,
+      "raster": "c8aa6a88dba4a6fdeb0f37df3dce14ba84886ffde81bc3c45e13863341031010"
+    },
+    "joiner": {
+      "blocked": false,
+      "raster": "0b902c83ad63398c06a03c1da6b8b567fc975b8852ba0b07633141e8357c2bd3"
+    },
+    "combining": {
+      "blocked": false,
+      "raster": "97845977d33ba7cdbdffe0088bcd299526f87c663b5aaf9395067b8fa9425404"
+    },
+    "literal": {
+      "blocked": false,
+      "raster": "e5e3e228a57b0bce1d63a949e27f5f2faae5aa8e2a3897ec85c947e871f69617"
+    },
+    "control-061C": {
+      "blocked": true,
+      "raster": "a790b8a8c998dbbc5f806810324818251ca518183cbebe4a90db2d847cc9b134"
+    },
+    "control-200E": {
+      "blocked": true,
+      "raster": "a790b8a8c998dbbc5f806810324818251ca518183cbebe4a90db2d847cc9b134"
+    },
+    "control-200F": {
+      "blocked": true,
+      "raster": "a790b8a8c998dbbc5f806810324818251ca518183cbebe4a90db2d847cc9b134"
+    },
+    "control-202A": {
+      "blocked": true,
+      "raster": "a790b8a8c998dbbc5f806810324818251ca518183cbebe4a90db2d847cc9b134"
+    },
+    "control-202B": {
+      "blocked": true,
+      "raster": "25ff15680005c3cf3519c562b21eddc812767a02bb1ad5ab44acf48d1b4af08f"
+    },
+    "control-202C": {
+      "blocked": true,
+      "raster": "a790b8a8c998dbbc5f806810324818251ca518183cbebe4a90db2d847cc9b134"
+    },
+    "control-202D": {
+      "blocked": true,
+      "raster": "a790b8a8c998dbbc5f806810324818251ca518183cbebe4a90db2d847cc9b134"
+    },
+    "control-202E": {
+      "blocked": true,
+      "raster": "44356e2e6671f15052f96dc70282a88e1c4e224a236552aa0d07180fc8dc5be8"
+    },
+    "control-2066": {
+      "blocked": true,
+      "raster": "a790b8a8c998dbbc5f806810324818251ca518183cbebe4a90db2d847cc9b134"
+    },
+    "control-2067": {
+      "blocked": true,
+      "raster": "25ff15680005c3cf3519c562b21eddc812767a02bb1ad5ab44acf48d1b4af08f"
+    },
+    "control-2068": {
+      "blocked": true,
+      "raster": "a790b8a8c998dbbc5f806810324818251ca518183cbebe4a90db2d847cc9b134"
+    },
+    "control-2069": {
+      "blocked": true,
+      "raster": "a790b8a8c998dbbc5f806810324818251ca518183cbebe4a90db2d847cc9b134"
+    }
+  }
+}
