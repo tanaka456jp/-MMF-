@@ -1,0 +1,55 @@
+{
+  "scope": "Independent Python Fraction exact finite ratio source-bound model, physical XLSX evidence only; actual C#/Windows/PDF/Excel renderer NOT_RUN",
+  "totals": {
+    "normal_preserved": 1026,
+    "old_false_accept_new_hold": 2430,
+    "prior_hold_preserved": 648
+  },
+  "all_cases": 4104,
+  "by_variant": {
+    "normal": {
+      "normal_preserved": 324
+    },
+    "wrong_intermediate_q": {
+      "old_false_accept_new_hold": 324
+    },
+    "wrong_intermediate_foreign": {
+      "old_false_accept_new_hold": 324
+    },
+    "wrong_intermediate_yen": {
+      "old_false_accept_new_hold": 324
+    },
+    "offsetting_sale": {
+      "old_false_accept_new_hold": 324
+    },
+    "offsetting_gain": {
+      "old_false_accept_new_hold": 324
+    },
+    "invented_buy_zero_sale_gain": {
+      "old_false_accept_new_hold": 324
+    },
+    "opening_mismatch": {
+      "old_false_accept_new_hold": 324
+    },
+    "closing_mismatch": {
+      "prior_hold_preserved": 324
+    },
+    "duplicate_source_row": {
+      "prior_hold_preserved": 324
+    },
+    "no_trades": {
+      "normal_preserved": 324
+    },
+    "same_day_descending_row": {
+      "old_false_accept_new_hold": 162
+    },
+    "same_day_row_tie_distinct_source": {
+      "normal_preserved": 162
+    },
+    "complete_liquidation": {
+      "normal_preserved": 216
+    }
+  },
+  "xlsx_sha256": "1a76177492aa24d88ee99a6623a26035474db83464bb7ee3249c90a9f845f43d",
+  "xlsx_rows_including_header": 51
+}
