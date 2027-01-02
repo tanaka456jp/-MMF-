@@ -638,7 +638,7 @@ public static class ReferenceReports
                 {
                     // Literal strings: preserve decimal precision, never interpret formula-like sources.
                     var cell=ws.Cell(row+6,c+1);cell.Value=page.Rows[row][c];
-                    if(page.PrimaryLayout?(page.Landscape?c>=3:c>=2&&c<=8):NumericColumn(cols,c))cell.Style.Alignment.Horizontal=XLAlignmentHorizontalValues.Right;
+                    if(page.PrimaryLayout?(page.Landscape?c>=3:cols==10&&c>=2&&c<=8):NumericColumn(cols,c))cell.Style.Alignment.Horizontal=XLAlignmentHorizontalValues.Right;
                 }
                 ws.Row(row+6).Height=page.PrimaryLayout?PrimaryRowHeight(page,row,widths):page.Rows[row].Select((value,i)=>TextHeight(value,widths[i],font,cols is 4 or 8?76:30)).Max();
             }
