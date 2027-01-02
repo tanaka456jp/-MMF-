@@ -23,6 +23,19 @@ public static class PrimarySummaryProjection
         var events=result.Details.Where(x=>x.Security==key.Name&&x.Currency==key.Currency).ToArray();
         if(events.Any(x=>x.Date<start||x.Date>confirmedEnd))
             throw new System.IO.InvalidDataException("確認期間外の取引");
+        // ReferenceCalculation emits account blocks, not a global chronology.
+        // Validate each account's existing calculation order before stable merging.
+        foreach(var accountEvents in events.GroupBy(x=>x.Fx.Trade.Account))
+        {
+            DateOnly? last=null;
+            foreach(var item in accountEvents)
+            {
+                if(last.HasValue&&item.Date<last.Value)
+                    throw new System.IO.InvalidDataException("口座内取引順序不一致");
+                last=item.Date;
+            }
+        }
+        events=events.OrderBy(x=>x.Date).ToArray();
         DateOnly? previous=null;
         DateOnly? firstBuy=null,lastBuy=null;
         decimal buyG=0,buyS=0;
