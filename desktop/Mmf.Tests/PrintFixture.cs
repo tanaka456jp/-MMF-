@@ -41,6 +41,33 @@ internal static class PrintFixture
                 throw new InvalidDataException("Primary evidence source missing or duplicated");
         ReferenceReports.SaveExcel(detail,Path.Combine(directory,"primary-detail.xlsx"));
         ReferenceReports.SaveExcel(summary,Path.Combine(directory,"primary-summary.xlsx"));
+        CheckDensePrimary();
+    }
+    static void CheckDensePrimary()
+    {
+        var key=new SecurityKey("Synthetic Dense MMF","USD");
+        var start=new DateOnly(2025,1,1);
+        const int count=96;
+        var end=start.AddDays(count-1);
+        var trades=Enumerable.Range(0,count).Select(i=>new Trade(key.Name,key.Currency,Account.General,start.AddDays(i),Kind.Buy,100,100,15000,null,"DENSE"+i.ToString("D4"),i+12)).ToArray();
+        var preview=new Preview(trades,[]){References=[Scope.Reconcile(key,trades,[new(key,end,count*100,0,count*100,0)])]};
+        var selection=Scope.Select(preview,start,end,[key]);
+        var openings=Scope.Requirements(preview,selection).ToDictionary(x=>x.Key,_=>new Opening(0,0,0));
+        var result=WorkSnapshot.Capture("SYNDENSE",preview,selection,openings,[],new Dictionary<(string,int),FxOverride>()).Replay();
+        var detail=ReferenceReports.BuildPrimaryDetail("SYNDENSE",start,end,result,key);
+        var main=detail.Pages.Where(p=>p.Headers.Length==10&&p.Rows.Length>0).ToArray();
+        var appendix=detail.Pages.Where(p=>p.Headers.Length==3).SelectMany(p=>p.Rows).ToArray();
+        var rows=main.SelectMany(p=>p.Rows).ToArray();
+        if(main.Length<2||rows.Length!=count||appendix.Length!=count||rows.Select(x=>x[9]).Distinct().Count()!=count)
+            throw new InvalidDataException("Dense primary pagination or count mismatch");
+        for(int i=0;i<count;i++)
+        {
+            var evidence=appendix.Single(x=>x[0]==rows[i][9]);
+            if(evidence[1]!=rows[i][0]||!evidence[2].Contains("DENSE"+i.ToString("D4"),StringComparison.Ordinal))
+                throw new InvalidDataException("Dense primary evidence order mismatch");
+        }
+        if(result.Accounts.Single(x=>x.Key.Account==Account.General).YenCost!=count*15000)
+            throw new InvalidDataException("Dense primary closing cost mismatch");
     }
     public static ReportBook Build()
     {
