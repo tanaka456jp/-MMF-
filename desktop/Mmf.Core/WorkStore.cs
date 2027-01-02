@@ -256,6 +256,19 @@ public sealed partial class WorkStore
         }
         catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
     }
+    // Compare on the SAME open connection, before and after replay on other
+    // connections. data_version is not a persisted revision or a file identity.
+    static long WorkDataVersion(SqliteConnection db,SqliteTransaction? tx=null)
+    {
+        using var cmd=db.CreateCommand();cmd.Transaction=tx;
+        cmd.CommandText="PRAGMA data_version";
+        return Convert.ToInt64(cmd.ExecuteScalar(),CultureInfo.InvariantCulture);
+    }
+    static void RequireUnchangedWorkDataVersion(SqliteConnection db,SqliteTransaction tx,long expected)
+    {
+        if(WorkDataVersion(db,tx)!=expected)
+            throw new InvalidDataException("年度引継ぎの確認中に保存DBが変更されました。再読込して確認してください。");
+    }
     public SavedWork Save(WorkSnapshot snapshot)
     {
         if(WorkSnapshot.Customer(snapshot.CustomerCode)!=snapshot.CustomerCode)
@@ -263,11 +276,20 @@ public sealed partial class WorkStore
         var (payload,captured)=CapturePayload(snapshot,"保存データが容量上限を超えています。");
         snapshot=captured;
         _=snapshot.Replay();
+        using var db=Open();long? parentRevision=null;
         if(snapshot.PreviousWorkId is Guid parent)
+        {
+            parentRevision=WorkDataVersion(db);
             AnnualContinuation.Verify(LoadChain(parent,snapshot.CustomerCode,MaxAnnualChain-1),snapshot);
+        }
         var item=new SavedWork(Guid.NewGuid(),snapshot.CustomerCode,DateTimeOffset.UtcNow.ToString("O",CultureInfo.InvariantCulture),
             snapshot.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),snapshot.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),snapshot.Result.Details.Count);
-        using var db=Open();using var tx=db.BeginTransaction();using var cmd=db.CreateCommand();cmd.Transaction=tx;
+        // A concurrent writer could otherwise replace/remove a verified parent
+        // between replay and INSERT. Take the write lock first; keep it through
+        // the version check and commit. Do not run nested loads under that lock.
+        using var tx=db.BeginTransaction(deferred:false);
+        if(parentRevision is long revision)RequireUnchangedWorkDataVersion(db,tx,revision);
+        using var cmd=db.CreateCommand();cmd.Transaction=tx;
         cmd.CommandText="INSERT INTO work(id,customer,saved_at,start_day,end_day,trade_count,payload,digest) VALUES($id,$customer,$saved,$start,$end,$count,$data,$digest)";
         cmd.Parameters.AddWithValue("$id",item.Id.ToString("D"));
         cmd.Parameters.AddWithValue("$customer",item.CustomerCode);cmd.Parameters.AddWithValue("$saved",item.SavedAt);

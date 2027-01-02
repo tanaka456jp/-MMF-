@@ -82,5 +82,75 @@ internal static class ComparisonReportBindingFixture
         var idle=VbaBasis.Run(key,carriedOpening with {YenCost=carry.YenCost},rule,[]);
         check(Book(idleAccount,idle,carry).Pages.Count==1,"comparison report accepts explicit no-trade carry");
         reject(()=>Book(idleAccount,idle),"comparison report holds unexplained no-trade yen change");
+        // The rounded-report arithmetic can still be internally consistent with
+        // an unsupported product currency. Bind the same domain as VbaBasis.
+        var unsupported=key with {Security=new SecurityKey(key.Security.Name,"EUR")};
+        var unsupportedBasis=basis with {Rows=basis.Rows.Select(x=>x with {Trade=x.Trade with {Currency="EUR"}}).ToArray()};
+        reject(()=>Book(account with {Key=unsupported},unsupportedBasis),"comparison report rejects unsupported foreign MMF currency");
+        var domesticForeign=jpyKey with {Security=new SecurityKey(jpyKey.Security.Name,"USD")};
+        var domesticForeignBasis=partial with {Rows=partial.Rows.Select(x=>x with {Trade=x.Trade with {Currency="USD"}}).ToArray()};
+        reject(()=>Book(shareAccount with {Key=domesticForeign},domesticForeignBasis),"comparison report rejects foreign currency under domestic rule");
+        foreach(var missingOrEarly in new DateOnly?[]{null,day.AddDays(-1)})
+            reject(()=>Book(account,basis with {Rows=[basis.Rows[0] with {Trade=basis.Rows[0].Trade with {Receipt=missingOrEarly}}]}),
+                "comparison report rejects missing or pre-trade required receipt");
+        // Non-Nomura comparison accepts the supplied same-day input order;
+        // no new row sort and no forced same-day receipt equality there.
+        var generalReverse=VbaBasis.Run(key,opening,rule,[Fill(key,2),Fill(key,1)]);
+        check(Book(doubleAccount,generalReverse).Pages.Skip(1).Sum(p=>p.Rows.Length)==2,"comparison report preserves general same-day descending row input order");
+        var separateReceipt=new FxTable([]).Resolve(Fill(key,2).Trade with {Receipt=day.AddDays(3)},specified:150m);
+        var looseGeneral=VbaBasis.Run(key,opening,rule,[Fill(key),separateReceipt]);
+        check(Book(doubleAccount,looseGeneral).Pages.Skip(1).Sum(p=>p.Rows.Length)==2,"general MMF same-day distinct ordered settlement remains valid");
+        var later=new FxTable([]).Resolve(Fill(key,2).Trade with {Date=day.AddDays(1),Receipt=day.AddDays(3)},specified:150m);
+        var twoDays=VbaBasis.Run(key,opening,rule,[Fill(key),later]);
+        var backward=twoDays with {Rows=[twoDays.Rows[0],twoDays.Rows[1] with {Trade=twoDays.Rows[1].Trade with {Receipt=day.AddDays(1)}}]};
+        reject(()=>ReferenceReports.BuildComparison("SYNTHETIC",day,day.AddDays(1),doubleAccount,backward),"comparison report rejects settlement reversal across trade dates");
+        // Build an internally consistent same-day chain in a rule which does
+        // not impose Nomura priority, then relabel it. The closing arithmetic
+        // remains valid but the producer could never emit that priority.
+        var nomuraMmf=new BasisRule(BasisProfile.NomuraSpecificMmf,1,4);
+        var sbi=new BasisRule(BasisProfile.SbiSpecificMmf,1,4);
+        var nomuraOpening=new Opening(100,100,10000);
+        var nb=new Trade(specific.Security.Name,specific.Security.Currency,Account.Specific,day,Kind.Buy,50,100,15000,null,"nomura.pdf",1){Receipt=day.AddDays(2)};
+        var ns=new Trade(specific.Security.Name,specific.Security.Currency,Account.Specific,day,Kind.Sell,10,20,2000,null,"nomura.pdf",2){Receipt=day.AddDays(2)};
+        FxResolution Fx(Trade t)=>new FxTable([]).Resolve(t);
+        var mmfAccount=new AccountSummary(specific,nomuraOpening,140,0,0,0,0);
+        var wrongMmf=VbaBasis.Run(specific,nomuraOpening,sbi,[Fx(nb),Fx(ns)]) with {Rule=nomuraMmf};
+        reject(()=>Book(mmfAccount,wrongMmf),"comparison report rejects Nomura MMF buy before same-day sale");
+        var rightMmf=VbaBasis.Run(specific,nomuraOpening,nomuraMmf,[Fx(nb),Fx(ns)]);
+        check(rightMmf.Rows[0].Trade.Kind==Kind.Sell&&Book(mmfAccount,rightMmf).Pages.Count==2,"Nomura MMF emitted sell-first priority preserved");
+        reject(()=>Book(mmfAccount,rightMmf with {Rows=[rightMmf.Rows[0],rightMmf.Rows[1] with {Trade=rightMmf.Rows[1].Trade with {Receipt=day.AddDays(3)}}]}),
+            "Nomura same trade day with split settlement days rejected");
+        var nextBuy=nb with {Date=day.AddDays(1),Receipt=day.AddDays(3)};
+        var successiveMmf=VbaBasis.Run(specific,nomuraOpening,nomuraMmf,[Fx(ns),Fx(nextBuy)]);
+        reject(()=>ReferenceReports.BuildComparison("SYNTHETIC",day,day.AddDays(1),mmfAccount,successiveMmf with
+            {Rows=[successiveMmf.Rows[0],successiveMmf.Rows[1] with {Trade=successiveMmf.Rows[1].Trade with {Receipt=day.AddDays(2)}}]}),
+            "Nomura different trade days with merged settlement day rejected");
+        var domesticSpecific=jpyKey with {Account=Account.Specific};
+        var nomuraShares=new BasisRule(BasisProfile.NomuraSpecificShares,1,0);
+        var gs=shareTrade with {Receipt=day.AddDays(2)};
+        var gb=gs with {Kind=Kind.Buy,Row=2,ForeignAmount=80,Yen=80};
+        var wrongShares=VbaBasis.Run(jpyKey,lotOpening,shares,[Fx(gs),Fx(gb)]);
+        wrongShares=wrongShares with {Rule=nomuraShares,Rows=wrongShares.Rows.Select(x=>x with {Trade=x.Trade with {Account=Account.Specific}}).ToArray()};
+        var domesticSpecificAccount=shareAccount with {Key=domesticSpecific,Quantity=3};
+        reject(()=>Book(domesticSpecificAccount,wrongShares),"comparison report rejects Nomura shares sale before same-day buy");
+        var rightShares=VbaBasis.Run(domesticSpecific,lotOpening,nomuraShares,[Fx(gs with {Account=Account.Specific}),Fx(gb with {Account=Account.Specific})]);
+        check(rightShares.Rows[0].Trade.Kind==Kind.Buy&&Book(domesticSpecificAccount,rightShares).Pages.Count==2,"Nomura shares emitted buy-first priority preserved");
+        // RequireVbaEvidence evidence is not reconstructed from a report.
+        // But known contradictions with the producer's original-input contract
+        // cannot be labelled VBA-input-conditioned reference values.
+        var specificConverted=VbaBasis.Run(specific,opening,specificRule,[Fill(specific)]);
+        var specificConvertedAccount=account with {Key=specific};
+        reject(()=>Book(specificConvertedAccount,specificConverted with {Rule=specificRule with {RequireVbaEvidence=true}}),"foreign specific VBA condition lacks recorded original yen");
+        var integerRule=rule with {ConversionRounding=YenRounding.RequireInteger};
+        var exactFx=new FxTable([]).Resolve(Fill(key).Trade with {ForeignAmount=1m},specified:150m);
+        var integerOnly=VbaBasis.Run(key,opening,integerRule,[exactFx]);
+        reject(()=>Book(account,integerOnly with {Rule=integerRule with {RequireVbaEvidence=true}}),"foreign general VBA condition lacks explicit nearest rounding");
+        var verifiedRule=rule with {RequireVbaEvidence=true};
+        var verified=VbaBasis.Run(key,opening,verifiedRule,[Fill(key)]);
+        check(Book(account,verified).Pages.Count==2,"actual VBA conditioned general conversion result remains valid");
+        var specificOriginalYen=VbaBasis.Run(specific,opening,specificRule with {RequireVbaEvidence=true},
+            [Fx(Fill(specific).Trade with {Yen=152m})]);
+        check(Book(specificConvertedAccount,specificOriginalYen).Pages.Count==2,"specific VBA recorded original yen result remains valid");
+        reject(()=>Book(idleAccount with {Key=unsupported},idle,carry with {Key=unsupported}),"no-trade comparison still binds supported product currency");
     }
 }

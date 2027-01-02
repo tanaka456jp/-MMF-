@@ -75,10 +75,29 @@ public static partial class FxProductPeriodReplay
         CheckTerms(product,scope,sec[0].Name);CheckHeader(p,scope,sec[0].Name,product.OrdinaryHeader);
         CheckOriginalCutoffs(p,product,scope,[opening,closing]);
         var ids=new HashSet<string>(StringComparer.Ordinal);var canonical=new HashSet<string>(StringComparer.Ordinal);
+        var explicitRolePages=new HashSet<(string Document,string Page)>();
         void Add(string raw)
         {
             var id=Id(raw);var key=MixedKey(raw);
             Need(key.Length>0&&ids.Add(id)&&canonical.Add(key),"資料箇所が重複または識別不能です。");
+            // Existing compact identity detects punctuation/case aliases but
+            // not numeric folio aliases (P9 vs P.009). Across all independent
+            // roles, an explicit page-only locator cannot identify more than
+            // one distinct source merely by spelling the page differently.
+            // Opaque citations and expressly separate row/field locators are
+            // not collapsed or interpreted as a physical folio here.
+            var parts=id.Split('/').Select(x=>x.Trim()).ToArray();
+            if(parts.Length==2)
+            {
+                // Same document normalization as the existing mixed role
+                // collision check, without inventing an identifier for a
+                // document part lacking visible alphanumeric characters.
+                var document=string.Concat(parts[0].Where(char.IsLetterOrDigit));
+                var page=Folio(parts[1]);
+                if(document.Length>0&&page!=null)
+                    Need(explicitRolePages.Add((document,page)),
+                        "異なる照合役割に同じ原本資料・数値頁が使われています。別の照合箇所を確認してください。");
+            }
         }
         Add(product.TermsSource);Add(product.OrdinaryHeader.IdentitySource);
         void CheckCut(ManualFxReferenceCut c)

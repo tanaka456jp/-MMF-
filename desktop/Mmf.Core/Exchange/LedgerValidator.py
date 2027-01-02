@@ -228,6 +228,16 @@ def _check_physical_coordinates(ws, sheet, width):
                 column = 0
                 for cell in node:
                     need(cell.tag == cell_tag, "invalid physical cell " + sheet)
+                    # The reader chooses the first <v> or <is> and can
+                    # silently discard a competing literal in the same cell.
+                    # Preserve normal rich text and explicit empty cells.
+                    value_nodes = cell.findall(ns + "v")
+                    inline_nodes = cell.findall(ns + "is")
+                    need(len(value_nodes) <= 1 and len(inline_nodes) <= 1
+                         and not (value_nodes and inline_nodes)
+                         and (not value_nodes or cell.get("t") != "inlineStr")
+                         and (not inline_nodes or cell.get("t") == "inlineStr"),
+                         "ambiguous physical cell payload " + sheet)
                     previous_column = column
                     ref = cell.get("r")
                     if ref is not None:

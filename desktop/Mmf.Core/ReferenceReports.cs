@@ -274,13 +274,20 @@ public static class ReferenceReports
         // A rounded comparison must still describe this same source account.
         // Freeze one row sequence for validation, summary, and every detail page.
         rule.Validate(account.Key.Account);
+        // Bind the same known product/currency domain as VbaBasis.Run. The
+        // correct arithmetic alone cannot identify a domestic vs foreign rule.
+        bool foreignMmf=rule.Profile is BasisProfile.GeneralMmf or BasisProfile.NomuraSpecificMmf or BasisProfile.SbiSpecificMmf;
+        if(foreignMmf?!MurcAnnual.SupportedCurrencies.Contains(key.Currency):key.Currency!="JPY")
+            throw new InvalidDataException("商品別帳票の通貨と計算条件が一致しません。");
+        bool nomura=rule.Profile is BasisProfile.NomuraSpecificShares or BasisProfile.NomuraSpecificMmf;
         var rows=result.Rows.ToArray();
         var seen=new HashSet<(string,int)>();
         var quantity=account.Opening.Quantity;
         var yen=openingYen;
         const decimal maxBasisNumber=999999999999999m; // VbaBasis numeric domain
         _=VbaBasis.ClosingUnit(quantity,yen,rule);
-        DateOnly? prior=null;
+        DateOnly? prior=null,priorReceipt=null;
+        int? priorPriority=null;
         foreach(var x in rows)
         {
             var t=x.Trade;
@@ -289,6 +296,30 @@ public static class ReferenceReports
                 !Enum.IsDefined(t.Kind)||t.Quantity<=0||t.Row<=0||string.IsNullOrWhiteSpace(t.Source)||
                 !seen.Add((t.Source,t.Row)))
                 throw new InvalidDataException("商品別比較明細の銘柄・口座・対象期間・原本行が一致しません。");
+            // The actual comparison engine requires settlement evidence and
+            // Nomura's per-day buy/sell priority. Check its emitted order; do
+            // not sort or invent missing dates, or impose row order on ties.
+            if(rule.NeedsReceipt)
+            {
+                if(t.Receipt is not DateOnly receipt||receipt<t.Date||
+                    (priorReceipt.HasValue&&receipt<priorReceipt.Value)||
+                    (nomura&&priorReceipt.HasValue&&((prior==t.Date)!=(priorReceipt==receipt))))
+                    throw new InvalidDataException("商品別比較明細の受渡日・日付順が計算条件と一致しません。");
+                priorReceipt=receipt;
+            }
+            if(nomura)
+            {
+                var priority=rule.Profile==BasisProfile.NomuraSpecificShares?(t.Kind==Kind.Sell?1:0):(t.Kind==Kind.Sell?0:1);
+                if(prior==t.Date&&priorPriority.HasValue&&priority<priorPriority.Value)
+                    throw new InvalidDataException("商品別比較明細の同日取引順が計算条件と一致しません。");
+                priorPriority=priority;
+            }
+            // Preserve only the evidence requirements observable in BasisRow.
+            // Rate/source provenance is a separate VbaBasis/StoredBasis gate;
+            // never certify unknown evidence from the printed result alone.
+            if(rule.RequireVbaEvidence&&t.Currency!="JPY"&&t.Yen==null&&
+                (t.Account==Account.Specific||rule.ConversionRounding!=YenRounding.NearestAwayFromZero))
+                throw new InvalidDataException("商品別比較明細のVBA入力条件と円貨記載額が一致しません。");
             if(t.Quantity>maxBasisNumber||decimal.Truncate(t.Quantity)!=t.Quantity||
                 x.YenAmount<=0||x.YenAmount>maxBasisNumber||decimal.Truncate(x.YenAmount)!=x.YenAmount)
                 throw new InvalidDataException("商品別比較明細の数量または円貨額が範囲外です。");

@@ -117,6 +117,46 @@ internal static class FxMixedProductPeriodTests
                 }
                 reject(()=>Go(ms:[m1,m2 with {Scope=scope with {CustodianKey="elsewhere"}}]),"wrong custody identity");
                 reject(()=>Go(ff:[fill[0] with {ConfirmationSource="ｃｒｅｄｉｔ－ＡＬＰＨＡ"},fill[1]]),"punctuation/width alias with a transfer proof");
+                // Same independent document, same numeric page, different
+                // spelling is not another independent proof across roles.
+                // These citations are deliberately not any selected primary
+                // document. All transfer data and three currency axes remain fixed.
+                {
+                    const string why="異なる照合役割に同じ原本資料・数値頁が使われています。別の照合箇所を確認してください。";
+                    const string doc="fiction independent evidence";
+                    void Held(Func<FxMixedReference> action,string label)
+                    {
+                        bool held=false;try{_=action();}
+                        catch(InvalidDataException ex) when(ex.Message==why){held=true;}
+                        check(held,label);
+                    }
+                    foreach(var pair in new[]{("9","P.009"),("p9","００９"),("P. 9","p.0009"),("12","ｐ．００１２")})
+                    foreach(bool swap in new[]{false,true})
+                    {
+                        var first=doc+" / "+pair.Item1;
+                        var second="ＦＩＣＴＩＯＮ－ＩＮＤＥＰＥＮＤＥＮＴ－ＥＶＩＤＥＮＣＥ／"+pair.Item2;
+                        var x=swap?second:first;var y=swap?first:second;
+                        Held(()=>Go(ff:[fill[0] with {ConfirmationSource=x},fill[1] with {ConfirmationSource=y}]),
+                            "mixed settlement receipts cannot recycle page-only source aliases");
+                        Held(()=>Go(ms:[m1,m2 with {InventorySource=x}],ff:[fill[0] with {ConfirmationSource=y},fill[1]]),
+                            "inventory and settlement roles cannot use the same explicit source folio");
+                        Held(()=>Go(ct:terms with {TermsSource=x},ff:[fill[0] with {ConfirmationSource=y},fill[1]]),
+                            "product terms and settlement cannot use the same explicit source folio");
+                        Held(()=>Go(close:end with {GeneralCostSource=x},ms:[m1,m2 with {InventorySource=y}]),
+                            "closing acquisition cost and transfer inventory cannot use the same explicit source folio");
+                    }
+                    foreach(var pair in new[]{(doc+" / p.9",doc+" / P.10"),
+                        (doc+" / p.9",doc+" different / P.009"),
+                        (doc+" / p.9 / row 1",doc+" / P.009 / row 2"),
+                        ("fiction independent note A","fiction independent note B")})
+                    {
+                        check(Go(ff:[fill[0] with {ConfirmationSource=pair.Item1},fill[1] with {ConfirmationSource=pair.Item2}])==ok,
+                            "different explicit page, document or separately identified row keeps all balances");
+                        check(Go(ms:[m1,m2 with {InventorySource=pair.Item1}],ff:[fill[0] with {ConfirmationSource=pair.Item2},fill[1]])==ok,
+                            "separately identified independent inventory and receipt keep all balances");
+                    }
+                    check(Go()==ok,"rejected evidence aliases never modify the pinned reference or books");
+                }
                 reject(()=>Go(ms:[m1,m2 with {InventorySource="Trades.10.row90"}]),"abbreviated source reference alias");
                 foreach(string alias in new[]{"first transfer records","1","first transfer records / 1",
                     "first transfer records / p.1","残高明細 / first transfer records / 1","first transfer records / 1 / row 8",

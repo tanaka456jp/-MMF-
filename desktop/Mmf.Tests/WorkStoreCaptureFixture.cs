@@ -253,8 +253,52 @@ static class WorkStoreCaptureFixture
             catch(InvalidDataException ex) when(ex.Message.Contains("見つかりません",StringComparison.Ordinal)){}
         });
     }
+    // Provider-level deterministic fixture for the exact private same-
+    // connection version gate. No timing-dependent application race or
+    // new production test hook is required; Save's existing parent
+    // roundtrip below separately exercises the actual call path.
+    static void ParentWriteRevision(string path,WorkSnapshot prior)
+    {
+        var store=new WorkStore(path);var parent=store.Save(prior);
+        using var anchor=new SqliteConnection(new SqliteConnectionStringBuilder
+            {DataSource=path,Pooling=false}.ToString());anchor.Open();
+        var flags=System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic;
+        var read=typeof(WorkStore).GetMethod("WorkDataVersion",flags)!;
+        var guard=typeof(WorkStore).GetMethod("RequireUnchangedWorkDataVersion",flags)!;
+        long Read()=> (long)read.Invoke(null,new object?[]{anchor,null})!;
+        long stable=Read();
+        Check(store.List().Single()==parent,"ordinary parent inspection uses existing store");
+        using(var transaction=anchor.BeginTransaction(deferred:false))
+        {
+            guard.Invoke(null,new object?[]{anchor,transaction,stable});
+            transaction.Rollback();
+        }
+        long before=Read();
+        const string changed="2027-01-01T00:00:00.1234567+00:00";
+        using(var peer=new SqliteConnection(new SqliteConnectionStringBuilder
+            {DataSource=path,Pooling=false}.ToString()))
+        {
+            peer.Open();using var edit=peer.CreateCommand();
+            edit.CommandText="UPDATE work SET saved_at=$saved WHERE id=$id";
+            edit.Parameters.AddWithValue("$id",parent.Id.ToString("D"));
+            edit.Parameters.AddWithValue("$saved",changed);
+            Check(edit.ExecuteNonQuery()==1,"one synthetic parent changed by independent connection");
+        }
+        bool held=false;
+        using(var transaction=anchor.BeginTransaction(deferred:false))
+        {
+            try{guard.Invoke(null,new object?[]{anchor,transaction,before});}
+            catch(System.Reflection.TargetInvocationException ex) when(ex.InnerException is InvalidDataException)
+            {held=true;}
+            transaction.Rollback();
+        }
+        var rows=store.List();
+        Check(held&&rows.Count==1&&rows[0].Id==parent.Id&&rows[0].SavedAt==changed,
+            "ordinary parent version race gate holds without replacing the peer change or inserting a child");
+    }
     public static void Parent(WorkSnapshot prior,WorkSnapshot valid,WorkSnapshot altered)
     {
+        WithStore(path=>ParentWriteRevision(path,prior));
         WithStore(path=>
         {
             var store=new WorkStore(path);
