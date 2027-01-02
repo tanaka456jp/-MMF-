@@ -1,0 +1,91 @@
+[
+  {
+    "case": "normal",
+    "rc": 0,
+    "output": true,
+    "validation": 0,
+    "diagnostic": []
+  },
+  {
+    "case": "blank_style_cell",
+    "rc": 0,
+    "output": true,
+    "validation": 0,
+    "diagnostic": []
+  },
+  {
+    "case": "omit_row_refs",
+    "rc": 0,
+    "output": true,
+    "validation": 0,
+    "diagnostic": []
+  },
+  {
+    "case": "omit_cell_refs",
+    "rc": 0,
+    "output": true,
+    "validation": 0,
+    "diagnostic": []
+  },
+  {
+    "case": "partial_implicit",
+    "rc": 0,
+    "output": true,
+    "validation": 0,
+    "diagnostic": []
+  },
+  {
+    "case": "duplicate_wrong_cell_then_correct",
+    "rc": 1,
+    "output": false,
+    "validation": null,
+    "diagnostic": [
+      "ValueError: ambiguous physical cell _MMF_TRANSACTIONS"
+    ]
+  },
+  {
+    "case": "duplicate_wrong_row_then_correct",
+    "rc": 1,
+    "output": false,
+    "validation": null,
+    "diagnostic": [
+      "ValueError: ambiguous physical row _MMF_TRANSACTIONS"
+    ]
+  },
+  {
+    "case": "descending_unique_header",
+    "rc": 1,
+    "output": false,
+    "validation": null,
+    "diagnostic": [
+      "ValueError: ambiguous physical cell _MMF_TRANSACTIONS"
+    ]
+  },
+  {
+    "case": "wrong_row_ref_then_correct",
+    "rc": 1,
+    "output": false,
+    "validation": null,
+    "diagnostic": [
+      "ValueError: cell outside physical row _MMF_TRANSACTIONS"
+    ]
+  },
+  {
+    "case": "duplicate_schema_value",
+    "rc": 1,
+    "output": false,
+    "validation": null,
+    "diagnostic": [
+      "ValueError: ambiguous physical cell _MMF_SCHEMA"
+    ]
+  },
+  {
+    "case": "width_excess",
+    "rc": 1,
+    "output": false,
+    "validation": null,
+    "diagnostic": [
+      "ValueError: ambiguous physical cell _MMF_TRANSACTIONS"
+    ]
+  }
+]

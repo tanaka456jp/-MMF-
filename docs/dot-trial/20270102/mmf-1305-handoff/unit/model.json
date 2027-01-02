@@ -1,0 +1,51 @@
+{
+  "dedicated": {
+    "pins": {
+      "Mmf.App/DetailGridLayout.cs": [
+        "cc717c2941af065dea491650f92dae8ddbabd2e4",
+        "631b9b26034880913b8cb33c251f14bdbabf0a5b"
+      ],
+      "Mmf.App/Program.cs": [
+        "1a87ba97af04cf74e4dc921fbbf579a7b7fa6db8",
+        "897e8582f1d3105581b770c04ac43393ca7457d9"
+      ],
+      "Mmf.App/CurrencyDetailSmoke.cs": [
+        "78f0457f936baa86582afe77cbdbec098c6680dc",
+        "960179929f680436fe236c63af94f465a888a014"
+      ]
+    },
+    "counts": {
+      "underflow": 22,
+      "overflow": 11,
+      "empty": 1,
+      "unchanged": 135,
+      "ordinary_calculator_buy_inputs": 156
+    },
+    "physical_model_xlsx_rows": 507
+  },
+  "formal": {
+    "pins": {
+      "Mmf.App/DetailGridLayout.cs": [
+        "cc717c2941af065dea491650f92dae8ddbabd2e4",
+        "631b9b26034880913b8cb33c251f14bdbabf0a5b"
+      ],
+      "Mmf.App/Program.cs": [
+        "2a1c9d17076620ead59e7732873c458b2c322bf6",
+        "a310f918f1b503aa28fba667d55a88c6ec2502bd"
+      ],
+      "Mmf.App/CurrencyDetailSmoke.cs": [
+        "78f0457f936baa86582afe77cbdbec098c6680dc",
+        "960179929f680436fe236c63af94f465a888a014"
+      ]
+    },
+    "counts": {
+      "underflow": 22,
+      "overflow": 11,
+      "empty": 1,
+      "unchanged": 135,
+      "ordinary_calculator_buy_inputs": 156
+    },
+    "physical_model_xlsx_rows": 507
+  },
+  "limitation": "Exact Fraction bounded decimal numerical model + physical independent OOXML, NOT actual C#/ClosedXML/WPF/Windows. Decimal scale metadata and native rendering not certified. Added source-bound WPF smoke is NOT_RUN."
+}

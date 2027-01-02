@@ -1,0 +1,270 @@
+[
+  {
+    "case": "normal",
+    "native_name_complete": true,
+    "old": true,
+    "new": true,
+    "index": "Synthetic Bond",
+    "trade_names": [
+      "Synthetic Bond",
+      "Synthetic Bond"
+    ],
+    "holding_names": [
+      "Synthetic Bond",
+      "Synthetic Bond"
+    ],
+    "present": 2
+  },
+  {
+    "case": "first_trade_other",
+    "native_name_complete": true,
+    "old": true,
+    "new": false,
+    "index": "Synthetic Bond",
+    "trade_names": [
+      "Other Bond",
+      "Synthetic Bond"
+    ],
+    "holding_names": [
+      "Synthetic Bond",
+      "Synthetic Bond"
+    ],
+    "present": 2
+  },
+  {
+    "case": "second_trade_other",
+    "native_name_complete": true,
+    "old": true,
+    "new": false,
+    "index": "Synthetic Bond",
+    "trade_names": [
+      "Synthetic Bond",
+      "Other Bond"
+    ],
+    "holding_names": [
+      "Synthetic Bond",
+      "Synthetic Bond"
+    ],
+    "present": 2
+  },
+  {
+    "case": "first_holding_other",
+    "native_name_complete": true,
+    "old": true,
+    "new": false,
+    "index": "Synthetic Bond",
+    "trade_names": [
+      "Synthetic Bond",
+      "Synthetic Bond"
+    ],
+    "holding_names": [
+      "Other Bond",
+      "Synthetic Bond"
+    ],
+    "present": 2
+  },
+  {
+    "case": "last_holding_other",
+    "native_name_complete": true,
+    "old": true,
+    "new": false,
+    "index": "Synthetic Bond",
+    "trade_names": [
+      "Synthetic Bond",
+      "Synthetic Bond"
+    ],
+    "holding_names": [
+      "Synthetic Bond",
+      "Other Bond"
+    ],
+    "present": 2
+  },
+  {
+    "case": "all_selected_renamed",
+    "native_name_complete": true,
+    "old": true,
+    "new": true,
+    "index": "Other Bond",
+    "trade_names": [
+      "Other Bond",
+      "Other Bond"
+    ],
+    "holding_names": [
+      "Other Bond",
+      "Other Bond"
+    ],
+    "present": 2
+  },
+  {
+    "case": "raw_original_name_other",
+    "native_name_complete": true,
+    "old": true,
+    "new": true,
+    "index": "Synthetic Bond",
+    "trade_names": [
+      "Synthetic Bond",
+      "Synthetic Bond"
+    ],
+    "holding_names": [
+      "Synthetic Bond",
+      "Synthetic Bond"
+    ],
+    "present": 2
+  },
+  {
+    "case": "unrelated_mismatch",
+    "native_name_complete": true,
+    "old": true,
+    "new": true,
+    "index": "Synthetic Bond",
+    "trade_names": [
+      "Synthetic Bond",
+      "Synthetic Bond"
+    ],
+    "holding_names": [
+      "Synthetic Bond",
+      "Synthetic Bond"
+    ],
+    "present": 2
+  },
+  {
+    "case": "no_selected_zero_holdings",
+    "native_name_complete": true,
+    "old": true,
+    "new": true,
+    "index": "Synthetic Bond",
+    "trade_names": [
+      "Synthetic Bond",
+      "Synthetic Bond"
+    ],
+    "holding_names": [],
+    "present": 0
+  },
+  {
+    "case": "one_selected_zero_holding_absent",
+    "native_name_complete": true,
+    "old": true,
+    "new": true,
+    "index": "Synthetic Bond",
+    "trade_names": [
+      "Synthetic Bond",
+      "Synthetic Bond"
+    ],
+    "holding_names": [
+      "Synthetic Bond"
+    ],
+    "present": 1
+  },
+  {
+    "case": "trimmed_names",
+    "native_name_complete": true,
+    "old": true,
+    "new": true,
+    "index": "Synthetic Bond",
+    "trade_names": [
+      "Synthetic Bond",
+      "Synthetic Bond"
+    ],
+    "holding_names": [
+      "Synthetic Bond",
+      "Synthetic Bond"
+    ],
+    "present": 2
+  },
+  {
+    "case": "ordinal_case",
+    "native_name_complete": true,
+    "old": true,
+    "new": false,
+    "index": "Synthetic Bond",
+    "trade_names": [
+      "Synthetic Bond",
+      "synthetic bond"
+    ],
+    "holding_names": [
+      "Synthetic Bond",
+      "Synthetic Bond"
+    ],
+    "present": 2
+  },
+  {
+    "case": "nfc_nfd",
+    "native_name_complete": true,
+    "old": true,
+    "new": false,
+    "index": "Café Bond",
+    "trade_names": [
+      "Café Bond",
+      "Café Bond"
+    ],
+    "holding_names": [
+      "Café Bond",
+      "Café Bond"
+    ],
+    "present": 2
+  },
+  {
+    "case": "mmf_index",
+    "native_name_complete": true,
+    "old": false,
+    "new": false,
+    "index": "Synthetic MMF",
+    "trade_names": [
+      "Synthetic MMF",
+      "Synthetic MMF"
+    ],
+    "holding_names": [
+      "Synthetic MMF",
+      "Synthetic MMF"
+    ],
+    "present": 2
+  },
+  {
+    "case": "mmf_trade",
+    "native_name_complete": true,
+    "old": false,
+    "new": false,
+    "index": "Synthetic Bond",
+    "trade_names": [
+      "Synthetic Bond",
+      "Other MMF"
+    ],
+    "holding_names": [
+      "Synthetic Bond",
+      "Synthetic Bond"
+    ],
+    "present": 2
+  },
+  {
+    "case": "blank_index",
+    "native_name_complete": false,
+    "old": false,
+    "new": false,
+    "index": "",
+    "trade_names": [
+      "Synthetic Bond",
+      "Synthetic Bond"
+    ],
+    "holding_names": [
+      "Synthetic Bond",
+      "Synthetic Bond"
+    ],
+    "present": 2
+  },
+  {
+    "case": "blank_selected_holding",
+    "native_name_complete": false,
+    "old": false,
+    "new": false,
+    "index": "Synthetic Bond",
+    "trade_names": [
+      "Synthetic Bond",
+      "Synthetic Bond"
+    ],
+    "holding_names": [
+      "",
+      "Synthetic Bond"
+    ],
+    "present": 2
+  }
+]
