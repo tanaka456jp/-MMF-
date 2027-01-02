@@ -1,0 +1,11 @@
+# 2027/01/02 16:05 JST MMF開発・独立実機失敗の修正引継ぎ
+## 最優先：独立試験の新しい障害
+Run53261929121, test SHA80bd43162ed3490e871c595ddd57008481c82386, 製品固定890d4b975913892f14033ac516be324e0df7af71、test枝test/mmf-primary-890d4b9-20270102。core-and-build164942712450 SUCCESS（CSharp回帰/WPF/固定document/XPS/EXE package）、fixture164942712782 FAIL step7、Excel164943093919/PDF164943094926 SKIPPED。ログ「取引順序不一致」PrimarySummaryProjection.Build line48。実機新規承認は旧固定候補にのみ、再起動なし。
+直接固定ソース照合：ReferenceCalculation.Run はAccount単位の Date+Row 並べ替え明細を順に連結。固定fixtureはGeneral 2024/1/1 買300→2025/9/30 売100→Specific 2024/1/1 買50。商品計算では正常だが、集計表が全口座通算の入力順を日付昇順と誤認し拒否。試験データ変更や順序保護の緩和でなく表示投影を修正。
+独立固定提案（detached、正式・試験枝へ未反映）f71b75bec1beee986e660d8d5cc8fde0844e9557, tree d36785ad73e650e7dc6c25780ae3e7b4487f3be8, parent 890d4b975913892f14033ac516be324e0df7af71、1製品path PrimarySummaryProjection.cs b452a86d6550e7503b58558f22a81231e2b85c73。口座内Date+Rowの元順序、選択口座、物理識別重複、期間、期末残高を保持・強化後、安定日付統合。各口座同日相対順序保持、別口座同日内の時刻は推測しない。取得費・計算・Workflow・既存fixture不変。元の実fixtureは再回帰として利用可能。作者81model（旧21誤HOLD→0/正常36、45不正HOLD）、追加同日24/識別4。D864model（126誤HOLD→正、90元正常、378口座内日付逆転＋270同日row逆転HOLD）＋literal/2識別。固定合成年末350、期末250、一般200円貨簿価30,000円単価150、特定50。CLR/Windowsの新実試験はNOT_RUNで未合格。正式プロジェクトチャット側でこの候補を独立照合、新SHA・隔離・既承認経路・0円の個別条件を満たした際に1回のみ試験。承認の流用・main統合なし。
+## 専用独立改良（同一固定候補と混同しない）
+専用製品6f131850058c78a621fdc6c70598fe8dca73f760 treed8f537a5c53610e89cd19f88b4041341af9f8594 4 paths、累積正式detached4a7737609978ab34f7c40dbcafc23c480a722588 treee17b07668bb96d5f27d62228fbac8fa7f57f2807 2 paths。PR4 draftのみ同専用枝・main715435d/feature80073e50不変、双方6WF不変、各push/PR/dispatch Actions0、非force前進。
+A 同一物理folioを異なる基準日証跡扱い防止：既正式源の既存guardとfixtureを専用へ正確移植、専用7c10d671/test4fe1f992、formal変化なし。実合成SQLite source model258（132誤alias＋18 opaque→HOLD、96正＋12既拒保持）、D64（47旧誤→HOLD17正）。式・原本真正性不変、CLR未。
+B WorkStore v1 named index owner/DDL・自テーブルattached trigger admission：専用96cdf143/正式c8347a83 test592f8f46/d39b5f85、物理SQLite78（36旧誤mutate→拒否・元bytes保全、36正6既拒保持）、D60（30誤→拒24正6既拒）、既知index4のみ、trigger body不実行（inertメタdata）。別名index/他object/CLR provider/真正性未。
+C #new主帳票不具合提案は上記detachedとして別、専用/正式累積へ無断混在なし。
+3 LIMITED_REVIEWED（実C#/WPF/Windows/Excel/PDF/税/正式配布は新候補NOT_RUN/HOLD）。外部委任/新費用/PC/Runner/Actions起動/顧客データ0。内部既存4 distinct 指定6.2 Astra Ultra、実backend/shared枠影響未確認。開始予定07:05UTC、最新状態実取得約07:10、Activity07:11:36、独立審査07:14台、純時間未計測・目標10/20分未達（接続・次USA枠分離）。次回主帳票修正の実機証跡優先、別チャットによる起動済み確認・禁止再送/安全条件維持。ADT停止。

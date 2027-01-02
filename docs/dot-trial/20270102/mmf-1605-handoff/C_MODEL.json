@@ -1,0 +1,16 @@
+{
+  "literal_fixture_old": "HOLD_ORDER",
+  "literal_fixture_new": {
+    "2024_quantity": 350,
+    "closing_quantity": 250,
+    "yen_per_general_quantity": 150
+  },
+  "cases": 81,
+  "valid_retained": 36,
+  "old_invalid_on_valid": 21,
+  "invalid_local_order_hold": 45,
+  "extra_range_and_balance_hold": 2,
+  "mode": "independent exact-Fraction source-model, native CLR NOT_RUN",
+  "same_date_source_row_permutations": 24,
+  "explicit_source_identity_and_account_checks": 4
+}
