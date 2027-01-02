@@ -10,6 +10,11 @@ public static class PrimaryReportLayout
     public const bool SummaryLandscape=true;
     public const double ForeignFontPoints=8;
     public const double YenFontPoints=11;
-    public static double[] DetailWeights()=>[10,6,10,13,10,10,10,14,8,9];
+    // Keep the complete yyyy/MM/dd date on one printed baseline. The
+    // previous first-column weight 10 split even the fixed synthetic dates
+    // at the final digit in the actual A4 portrait Excel PDF.
+    // Increase that column's share, retaining all other relative weights
+    // and the existing two-baseline yen/foreign amount rendering.
+    public static double[] DetailWeights()=>[12,6,10,13,10,10,10,14,8,9];
     public static double[] SummaryWeights()=>[11,11,25,11,11,13,10,8];
 }

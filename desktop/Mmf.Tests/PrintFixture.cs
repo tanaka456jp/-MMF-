@@ -22,7 +22,25 @@ internal static class PrintFixture
         var summary=ReferenceReports.BuildPrimarySummary(snapshot.CustomerCode,start,end,result,key);
         if(detail.Pages.Sum(p=>p.Rows.Length)!=3||summary.Pages.Last().Rows.Last()[5]!="150")
             throw new InvalidDataException("Primary fixture expected values");
-        ReferenceReports.SaveExcel(detail,Path.Combine(directory,"primary-detail.xlsx"));
+        var detailPath=Path.Combine(directory,"primary-detail.xlsx");
+        ReferenceReports.SaveExcel(detail,detailPath);
+        // The native fixture must retain every date as text and reserve the
+        // wider date column. Actual Excel PDF readability is separately
+        // checked on the generated PDF; this is not a print acceptance test.
+        using(var check=new ClosedXML.Excel.XLWorkbook(detailPath))
+        {
+            if(check.Worksheets.Count!=detail.Pages.Count)
+                throw new InvalidDataException("Primary detail fixture page count mismatch");
+            for(int i=0;i<detail.Pages.Count;i++)
+            {
+                var sheet=check.Worksheet(i+1);
+                if(sheet.Column(1).Width<11.2d)
+                    throw new InvalidDataException("Primary detail date column too narrow");
+                for(int row=0;row<detail.Pages[i].Rows.Length;row++)
+                    if(sheet.Cell(row+6,1).GetString()!=detail.Pages[i].Rows[row][0])
+                        throw new InvalidDataException("Primary detail date text mismatch");
+            }
+        }
         ReferenceReports.SaveExcel(summary,Path.Combine(directory,"primary-summary.xlsx"));
     }
     public static ReportBook Build()
