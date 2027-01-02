@@ -120,6 +120,41 @@ internal static class ManualFxReviewStoreFixture
                 "FX store cannot rebind archived scope to new unit");
             reject(()=>Append(create with {OperationId=Guid.NewGuid(),TransferId=Guid.NewGuid(),Previous=third.Current,Evidence=otherBroker}),
                 "FX store cannot rebind archived scope to new custodian");
+            // Release the independent writer handle before Probe's
+            // Windows file-share guard checks the selected file.
+            void ChangeSchema(string sql)
+            {
+                using var schemaDb=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=path,Mode=SqliteOpenMode.ReadWrite,Pooling=false}.ToString());
+                schemaDb.Open();using var schemaCmd=schemaDb.CreateCommand();
+                schemaCmd.CommandText=sql;schemaCmd.ExecuteNonQuery();
+            }
+            // SQLite stores the spelling used by CREATE TRIGGER in
+            // sqlite_schema.tbl_name even though table identifiers compare
+            // case-insensitively. These are harmless synthetic no-op triggers.
+            foreach(var table in new[]{"fx_review_log_v1","FX_REVIEW_LOG_V1","Fx_Review_Log_V1",
+                        "fx_review_head_v1","FX_REVIEW_HEAD_V1","Fx_Review_Head_V1"})
+            {
+                ChangeSchema($"CREATE TRIGGER synthetic_extra BEFORE INSERT ON {table} BEGIN SELECT 1; END;");
+                try
+                {
+                    var before=FileDigest(path);
+                    check(Held(Probe(third.Current))&&Held(Probe()),
+                        "FX attached unknown trigger cannot yield receipt/discovery by table spelling");
+                    reject(()=>Read(third.Current),"FX attached unknown trigger refuses local read");
+                    reject(()=>Append(cancel),"FX attached unknown trigger refuses idempotent replay");
+                    check(FileDigest(path)==before,"FX unknown trigger refusal preserves existing file");
+                }
+                finally{ChangeSchema("DROP TRIGGER synthetic_extra;");}
+                check(Probe(third.Current).Head==third.Current&&Read(third.Current).Active.Count==0,
+                    "FX valid original receipt resumes only after synthetic trigger is removed");
+            }
+            ChangeSchema("CREATE TRIGGER synthetic_extra BEFORE INSERT ON work BEGIN SELECT 1; END;");
+            try
+            {
+                check(Probe(third.Current).Head==third.Current&&Read(third.Current).Active.Count==0,
+                    "FX prior unrelated-table no-op attachment scope unchanged");
+            }
+            finally{ChangeSchema("DROP TRIGGER synthetic_extra;");}
             using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=path,Mode=SqliteOpenMode.ReadWrite,Pooling=false}.ToString());
             db.Open();using var cmd=db.CreateCommand();
             long Query(string sql){cmd.CommandText=sql;return Convert.ToInt64(cmd.ExecuteScalar());}

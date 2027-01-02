@@ -1394,6 +1394,7 @@ var bondNative=new NativePreview([new("B","Synthetic foreign bond","B",2,0,0)],b
     {CheckComplete=true,Checks=[new(new(2025,12,31),"B",0,0,0,0,0,0)]};
 var bondAmounts=new BondAmount[]{new(201,new(2025,1,6),980,null,"confirmed purchase consideration"),new(202,new(2025,12,15),1000,null,"confirmed redemption")};
 var bondPreview=BondPreparation.Prepare(bondNative,"B",bondAmounts,true);
+BondNativeNameBindingFixture.Run(Check,Reject);
 var bondKey=new SecurityKey("Synthetic foreign bond [B]","USD");
 var bondSelection=Scope.Select(bondPreview,new(2025,1,6),new(2025,12,15),[bondKey]);
 var bondOpen=new Dictionary<AccountKey,Opening>{{new(bondKey,Account.General),new(0,0,0)},{new(bondKey,Account.Specific),new(0,0,0)}};

@@ -111,7 +111,11 @@ public sealed partial class WorkStore
                 "未知の作業DB構造を変更しません。");
         }
         FxNeed(expected.Count==0,"既存作業DBの基礎テーブルが欠落しています。");
-        using var schema=FxCmd(db,tx,"SELECT type,name,sql FROM sqlite_schema WHERE (name LIKE 'fx_review_%' OR tbl_name IN ($h,$l)) AND name NOT GLOB 'sqlite_autoindex_*'",("$h",FxHead),("$l",FxLog));
+        // SQLite identifiers are ASCII-case-insensitive, but a trigger's
+        // sqlite_schema.tbl_name can retain the spelling used in CREATE TRIGGER.
+        // Match attached objects irrespective of that spelling; keep canonical
+        // table name/DDL checks below exact and do not read peer journal rows.
+        using var schema=FxCmd(db,tx,"SELECT type,name,sql FROM sqlite_schema WHERE (name LIKE 'fx_review_%' OR tbl_name COLLATE NOCASE IN ($h,$l)) AND name NOT GLOB 'sqlite_autoindex_*'",("$h",FxHead),("$l",FxLog));
         var seen=new HashSet<string>(StringComparer.Ordinal);
         using(var r=schema.ExecuteReader())while(r.Read()){
             var n=r.GetString(1);FxNeed(r.GetString(0)=="table"&&(n==FxHead||n==FxLog)&&!r.IsDBNull(2)&&

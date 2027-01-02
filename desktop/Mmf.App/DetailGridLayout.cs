@@ -21,7 +21,7 @@ internal static class DetailGridLayout
         "Code" or "CustomerCode" or "Category" or "Kind" or "KindName" or "Profile" or "Type" or "RateType" or "OutRows" or "InRows" => new(152,112),
         "Row" or "OutRow" or "InRow" or "Sequence" or "Page" or "TradeCount" or "Trades" or "Count" or "Decimals" or "PublicFxRequired" or "SpecificYenMissing" => new(100,76,true),
         "Quantity" or "TotalQuantity" or "OriginalQuantity" or "Quote" or "Opening" or "Closing" or "OpeningMinimum" or "OpeningMaximum" or "Buy" or "Sell" or "Prior" or "Delta" or "Difference" or "General" or "Specific" => new(162,136,true,true),
-        "PerQuantityUnitText" or "GeneralUnitText" or "SpecificUnitText" => new(192,160,true),
+        "ReferenceUnitText" or "PerQuantityUnitText" or "GeneralUnitText" or "SpecificUnitText" => new(192,160,true),
         "BeforeYenRounding" or "ForeignAmount" or "ForeignCost" or "Gain" or "GeneralCost" or "SpecificCost" or "Rate" or "SaleCost" or "SaleUnit" or "Unit" or "UnitCost" or "Yen" or "YenAmount" or "YenCost" => new(184,152,true,true),
         _ => new(160,112)
     };
@@ -40,6 +40,25 @@ internal static class DetailGridLayout
         };
         public object ConvertBack(object value,Type targetType,object parameter,CultureInfo culture) => Binding.DoNothing;
     }
+
+    // The ordinary result UnitCost getter divides directly. A positive
+    // quotient can round to zero or overflow decimal; the report already
+    // distinguishes those display limits from a real zero/no holdings.
+    // Bind the whole typed row only for this display column. No persistent
+    // properties, tax math or account/currency selection are changed.
+    private sealed class ReferenceUnitValue : IValueConverter
+    {
+        public object Convert(object value,Type targetType,object parameter,CultureInfo culture) => value switch
+        {
+            Mmf.Core.AccountSummary row => Mmf.Core.ReferenceReports.PerQuantityYen(
+                new Mmf.Core.Opening(row.Quantity,row.ForeignCost,row.YenCost)),
+            Mmf.Core.CalculatedTrade row => Mmf.Core.ReferenceReports.PerQuantityYen(
+                new Mmf.Core.Opening(row.Quantity,row.Balance.ForeignCost,row.YenCost)),
+            _ => "表示対象不明"
+        };
+        public object ConvertBack(object value,Type targetType,object parameter,CultureInfo culture) => Binding.DoNothing;
+    }
+    static readonly ReferenceUnitValue referenceUnit=new();
 
     // Source amount emphasis is per immutable raw trade; never infer a missing side or
     // de-emphasize the only available amount. Unrecognized currencies use ordinary typography.
@@ -125,7 +144,7 @@ internal static class DetailGridLayout
                 cell.Setters.Add(new Setter(TextBlock.FontSizeProperty,Math.Min(size,Math.Max(12d,size-2d))));
                 cell.Setters.Add(new Setter(TextBlock.FontWeightProperty,FontWeights.Normal));
             }
-            else if(yenPriority&&(path is "YenCost" or "UnitCost" or "PerQuantityUnitText"))
+            else if(yenPriority&&(path is "YenCost" or "UnitCost" or "ReferenceUnitText" or "PerQuantityUnitText"))
             {
                 cell.Setters.Add(new Setter(TextBlock.FontSizeProperty,size));
                 cell.Setters.Add(new Setter(TextBlock.FontWeightProperty,FontWeights.SemiBold));
@@ -134,8 +153,10 @@ internal static class DetailGridLayout
             grid.Columns.Add(new DataGridTextColumn
             {
                 Header=header,MinWidth=minimum,Width=new DataGridLength(Math.Max(spec.Preferred,minimum)),
-                CanUserResize=true,CanUserSort=path is not ("PerQuantityUnitText" or "GeneralUnitText" or "SpecificUnitText"),ElementStyle=cell,SortMemberPath=path,
-                Binding=new Binding(path){Mode=BindingMode.OneWay,Converter=formatter,ConverterParameter=spec.GroupValue}
+                CanUserResize=true,CanUserSort=path is not ("ReferenceUnitText" or "PerQuantityUnitText" or "GeneralUnitText" or "SpecificUnitText"),ElementStyle=cell,SortMemberPath=path,
+                Binding=path=="ReferenceUnitText"
+                    ?new Binding("."){Mode=BindingMode.OneWay,Converter=referenceUnit}
+                    :new Binding(path){Mode=BindingMode.OneWay,Converter=formatter,ConverterParameter=spec.GroupValue}
             });
         }
     }

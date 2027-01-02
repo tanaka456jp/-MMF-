@@ -1984,12 +1984,12 @@ public sealed class MainWindow : Window
         Frame(5,"参考取得費の計算結果","申告不可：移動平均法の丸め前参考値です。一般・特定を別表示します。税務丸め・特殊取引は限定対応です。参考計算結果の保存・A4帳票出力ができます。銘柄を選ぶとその銘柄のみ出力します。");
         var panel=new StackPanel();
         panel.Children.Add(new TextBlock{Text="口座別の期末取得費・単価（円）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,0,0,6)});
-        var accounts=YenPriorityGrid(result.Accounts,("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("円貨簿価","YenCost"),("参考単価（円／1数量）","UnitCost"),("残高数量","Quantity"),("売却取得費","SaleCost"),("参考損益","Gain"),("外貨簿価","ForeignCost"));
+        var accounts=YenPriorityGrid(result.Accounts,("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("円貨簿価","YenCost"),("参考単価（円／1数量）","ReferenceUnitText"),("残高数量","Quantity"),("売却取得費","SaleCost"),("参考損益","Gain"),("外貨簿価","ForeignCost"));
         accounts.SelectionMode=DataGridSelectionMode.Single;panel.Children.Add(accounts);
         if(savedWork?.BasisComparisons.Length>0)panel.Children.Add(new TextBlock{Text="商品別丸め比較の保存済み口座："+savedWork.BasisComparisons.Length+" 件。口座を選択して商品別比較を開くと、保存結果を確認できます。翌年は商品別簿価と丸め前簿価を別々に引き継ぎます。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,6)});
         var holdingOnly=preview?.NativeEvidence is {StandaloneNoTrade:true};
         panel.Children.Add(new TextBlock{Text=holdingOnly?"原本全期間に取引なし。取得費は確認した期首取得費を引き継いでいます。":"取引別明細（銘柄・口座を選択すると絞り込み）",Margin=new Thickness(0,12,0,6),TextWrapping=TextWrapping.Wrap});
-        var detail=Grid(result.Details,("日付","Date"),("取引","KindName"),("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("為替","Rate"),("換算額","Yen"),("残高数量","Quantity"),("円貨簿価","YenCost"),("参考単価（円／1数量）","UnitCost"),("売却取得費","SaleCost"),("参考損益","Gain"),("為替出典","FxSource"),("原本出典","Fx.Trade.Source"),("原本行","Fx.Trade.Row"));
+        var detail=Grid(result.Details,("日付","Date"),("取引","KindName"),("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("為替","Rate"),("換算額","Yen"),("残高数量","Quantity"),("円貨簿価","YenCost"),("参考単価（円／1数量）","ReferenceUnitText"),("売却取得費","SaleCost"),("参考損益","Gain"),("為替出典","FxSource"),("原本出典","Fx.Trade.Source"),("原本行","Fx.Trade.Row"));
         if(!holdingOnly)panel.Children.Add(detail);
         accounts.SelectionChanged+=(_,_)=>{
             var account=accounts.SelectedItem as AccountSummary;
@@ -2050,9 +2050,9 @@ public sealed class MainWindow : Window
     {
         if(!demo) throw new InvalidOperationException("sample only");
         var balances=selection!.Trades.GroupBy(t=>new AccountKey(new(t.Security,t.Currency),t.Account)).SelectMany(g=>Calculator.Calculate(openings[g.Key],g.OrderBy(t=>t.Date).ThenBy(t=>t.Row))).ToArray();
-        var items=balances.Select(b=>new { b.Trade.AccountName,b.Trade.KindName,b.Trade.Date,b.Quantity,b.YenCost,b.UnitCost,b.SaleCost,b.Gain }).ToArray();
+        var items=balances.Select(b=>new { b.Trade.AccountName,b.Trade.KindName,b.Trade.Date,b.Quantity,b.YenCost,PerQuantityUnitText=ReferenceReports.PerQuantityYen(new(b.Quantity,b.ForeignCost,b.YenCost)),b.SaleCost,b.Gain }).ToArray();
         Frame(5,"サンプル計算が完了しました","一般・特定を分けて表示します。取得費は丸め前の参考値です。為替は説明用固定値で、公表値ではありません。申告・印刷への使用はできません。");
-        content.Content=Grid(items,("口座","AccountName"),("取引","KindName"),("日付","Date"),("残高数量","Quantity"),("取得費 円","YenCost"),("単価 円","UnitCost"),("売却取得費","SaleCost"),("損益","Gain"));
+        content.Content=Grid(items,("口座","AccountName"),("取引","KindName"),("日付","Date"),("残高数量","Quantity"),("取得費 円","YenCost"),("単価 円","PerQuantityUnitText"),("売却取得費","SaleCost"),("損益","Gain"));
         Action("最初に戻る",Home,true); Action("期首確認に戻る",OpeningStep);
     }
     internal static Size FitWindow(double width,double height)=>new(Math.Min(1100,Math.Max(1,width-16)),Math.Min(760,Math.Max(1,height-16)));

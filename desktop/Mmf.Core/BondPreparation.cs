@@ -13,8 +13,17 @@ public static class BondPreparation
         var securities=p.Securities.Where(s=>s.Code==code).ToArray();
         Need(securities.Length==1,"銘柄コードを確認してください。");
         var s=securities.Single();
+        Need(!string.IsNullOrWhiteSpace(s.Name),"債券の銘柄名を原本で確認してください。");
         Need(!s.Name.Contains("MMF",StringComparison.OrdinalIgnoreCase),"MMFは債券として処理できません。");
         var rows=p.Rows.Where(t=>t.Code==code).ToArray();
+        // The integrated transaction and balance rows also carry the
+        // normalized security name, not just the selected code. A reconciled
+        // quantity and documented consideration do not resolve contradictory
+        // identity. Do not infer a rename or compare the optional verbatim
+        // historical holding name; absent zero holdings remain supported.
+        Need(rows.All(t=>string.Equals(t.Name,s.Name,StringComparison.Ordinal))&&
+            p.Holdings.Where(h=>h.Code==code).All(h=>string.Equals(h.Name,s.Name,StringComparison.Ordinal)),
+            "債券の銘柄一覧・取引一覧・残高明細の銘柄名が一致しません。銘柄コード・名称変更を原本で確認してください。");
         var dates=p.Holdings.Select(h=>h.Date).Distinct().Order().ToArray();
         var input=amounts.ToArray();
         Need(rows.Length>0 && rows.Length==s.TradeCount && dates.Length>=2 &&

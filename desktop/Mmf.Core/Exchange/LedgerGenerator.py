@@ -1,7 +1,7 @@
-import json, os, sys, tempfile
+import json, os, sys, tempfile, stat
 from pathlib import Path
 from openpyxl import load_workbook
-from LedgerValidator import ROOT, SCHEMA, REQUEST, SHEETS, need, validate_data, read_workbook
+from LedgerValidator import ROOT, SCHEMA, REQUEST, SHEETS, need, validate_data, read_workbook, _check_physical_coordinates
 def unique_object(pairs):
     """Require each extracted JSON field to have exactly one value."""
     result = {}
@@ -45,12 +45,49 @@ def validate_template(workbook):
                  "template: metadata mismatch")
 
 
+MAX_TEMPLATE_BYTES = 200_000_000
+
+
+def open_validated_template(path):
+    """Use one bounded template snapshot for physical and semantic checks."""
+    with tempfile.SpooledTemporaryFile(max_size=8*1024*1024, mode="w+b") as captured:
+        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0)
+        with os.fdopen(os.open(path, flags), "rb") as source:
+            before = os.fstat(source.fileno())
+            need(stat.S_ISREG(before.st_mode) and 0 < before.st_size <= MAX_TEMPLATE_BYTES,
+                 "template: invalid file size or type")
+            remaining = before.st_size
+            while remaining:
+                chunk = source.read(min(1024*1024, remaining))
+                need(bool(chunk), "template: file changed during read")
+                captured.write(chunk)
+                remaining -= len(chunk)
+            need(not source.read(1), "template: file changed during read")
+            after = os.fstat(source.fileno())
+            need((before.st_size, before.st_mtime_ns, before.st_ctime_ns) ==
+                 (after.st_size, after.st_mtime_ns, after.st_ctime_ns),
+                 "template: file changed during read")
+        captured.seek(0)
+        physical = load_workbook(captured, read_only=True, data_only=False)
+        try:
+            reserved = {name for name in physical.sheetnames if name.upper().startswith("_MMF_")}
+            need(reserved == set(SHEETS), "template: reserved sheet mismatch")
+            for name, heads in SHEETS.items():
+                _check_physical_coordinates(physical[name], name, len(heads))
+        finally:
+            physical.close()
+        # The materialized editable workbook is read from the same captured
+        # bytes, not a second open of the mutable template pathname.
+        captured.seek(0)
+        return load_workbook(captured)
+
+
 data=json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"),
                 object_pairs_hook=unique_object, parse_constant=reject_constant)
 validate_data(data)
 target=Path(sys.argv[2])
 if target.exists(): raise FileExistsError(target)
-w=load_workbook(ROOT/"LedgerTemplate_v1.xlsx")
+w=open_validated_template(ROOT/"LedgerTemplate_v1.xlsx")
 try:
     validate_template(w)
     for key,sheet in [("transactions","_MMF_TRANSACTIONS"),("balances","_MMF_BALANCES"),("issues","_MMF_ISSUES")]:

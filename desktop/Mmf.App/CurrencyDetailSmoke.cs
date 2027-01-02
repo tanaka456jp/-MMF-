@@ -91,7 +91,8 @@ internal static class CurrencyDetailSmoke
     internal static void Ordinary(StackPanel page,CalculatedTrade row)
     {
         var accounts=page.Children.OfType<DataGrid>().Single(g=>g.Columns.Any(c=>Equals(c.Header,"外貨簿価")));
-        YenFirst(accounts,"円貨簿価","参考単価（円／1数量）","UnitCost","外貨簿価");
+        YenFirst(accounts,"円貨簿価","参考単価（円／1数量）",".","外貨簿価");
+        var accountUnit=Column(accounts,"参考単価（円／1数量）",".");
         var identity=accounts.ItemsSource.Cast<AccountSummary>().First();
         var accountCurrency=Column(accounts,"通貨","Currency");var accountName=Column(accounts,"銘柄","Security");
         foreach(var code in new[]{"USD","AUD"})
@@ -102,7 +103,36 @@ internal static class CurrencyDetailSmoke
         }
         var detail=page.Children.OfType<DataGrid>().Single(g=>g.Columns.Any(c=>Equals(c.Header,"為替出典")));
         var currency=Column(detail,"通貨","Currency");
-        _=Column(detail,"参考単価（円／1数量）","UnitCost");
+        var detailUnit=Column(detail,"参考単価（円／1数量）",".");
+        foreach(var (grid,binding) in new[]{(accounts,accountUnit),(detail,detailUnit)})
+        {
+            var col=grid.Columns.OfType<DataGridTextColumn>().Single(c=>ReferenceEquals(c.Binding,binding));
+            if(col.CanUserSort||!col.CanUserResize||col.SortMemberPath!="ReferenceUnitText")
+                throw new InvalidOperationException("Reference-unit display must not sort an overflowing decimal getter");
+        }
+        // Use actual calculator buy outputs; no theoretical value is
+        // substituted for a quantity or for either currency's cost.
+        foreach(var (q,y,expected) in new (decimal,decimal,string)[]{
+            (2m,0.0000000000000000000000000001m,"表示精度未満"),
+            (0.1m,decimal.MaxValue,"表示範囲超過"),
+            (3m,1m,"0.3333333333333333333333333333"),
+            (2m,2469.12m,"1,234.56"),
+            (1m,0.0000000000000000000000000001m,"0.0000000000000000000000000001")})
+        {
+            var buy=row.Fx.Trade with {Kind=Kind.Buy,Quantity=q,ForeignAmount=1m,Yen=y,Rate=null};
+            var balance=Calculator.Calculate(new Opening(0,0,0),[buy]).Single();
+            var movement=row with {Fx=row.Fx with {Trade=buy,Yen=y,Rate=null},Balance=balance};
+            var summary=identity with {Quantity=balance.Quantity,ForeignCost=balance.ForeignCost,YenCost=balance.YenCost};
+            if(Shown(accountUnit,summary)!=expected||Shown(detailUnit,movement)!=expected||
+                ReferenceReports.PerQuantityYen(new Opening(balance.Quantity,balance.ForeignCost,balance.YenCost))!=expected)
+                throw new InvalidOperationException("Ordinary account/detail unit and report diverge: "+expected);
+        }
+        var empty=identity with {Quantity=0,ForeignCost=0,YenCost=0};
+        var emptyMovement=row with {Balance=row.Balance with {Quantity=0,ForeignCost=0,YenCost=0}};
+        if(Shown(accountUnit,empty)!="—"||Shown(detailUnit,emptyMovement)!="—"||
+            Shown(accountUnit,new object())!="表示対象不明")
+            throw new InvalidOperationException("Missing reference-unit display state");
+
         var source=Column(detail,"原本出典","Fx.Trade.Source");var sourceRow=Column(detail,"原本行","Fx.Trade.Row");
         var origin=row with {Fx=row.Fx with {Trade=row.Fx.Trade with {Source="SYN-ORIGINAL",Row=71}}};
         if(Shown(source,origin)!="SYN-ORIGINAL"||Shown(sourceRow,origin)!="71")throw new InvalidOperationException("Ordinary source locator not shown");
