@@ -57,7 +57,7 @@ public static class ManualFxReferenceReplay
         // Freeze the supplied preview collections once for all reads, including both journal-head checks.
         var p=original with {Securities=original.Securities.ToArray(),Rows=original.Rows.ToArray(),
             Holdings=original.Holdings.ToArray(),Checks=original.Checks.ToArray(),CheckIssues=original.CheckIssues.ToArray()};
-        var state=store.RestoreFxReview(scope.OwnerKey,scope.Code,p,true,expectedHead);
+        var state=store.RestoreFxReviewForReference(scope.OwnerKey,scope.Code,p,true,expectedHead);
         Need(state.Head==expectedHead,"保存履歴が変更されています。最新の確認済み版を読み直してください。");
         Need(state.Active.Count is >0 and <=64,"有効な確認済み移管がありません。取消前の結果は使用できません。");
         var cuts=sourceCuts.ToArray();
@@ -184,7 +184,7 @@ public static class ManualFxReferenceReplay
             Need(general==cuts[ix].General&&specific==cuts[ix].Specific,"独立した期末資料に両口座の数量・両通貨簿価が一致しません。");
         }
         Need(tradeIndex==rows.Length&&transferCount==active.Length,"未処理の原本行または確認済み移管があります。");
-        Need(store.RestoreFxReview(scope.OwnerKey,scope.Code,p,true,expectedHead).Head==expectedHead,"再計算中に履歴版が変わりました。");
+        Need(store.RestoreFxReviewForReference(scope.OwnerKey,scope.Code,p,true,expectedHead).Head==expectedHead,"再計算中に履歴版が変わりました。");
         return new(expectedHead,dates[^1],general,specific,tradeIndex,transferCount);
     }
 }

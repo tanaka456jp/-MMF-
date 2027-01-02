@@ -5,6 +5,7 @@ internal static class FxProductPeriodTests
 {
     public static void Run(Action<bool,string> check,Action<Action,string> reject)
     {
+        FxProductSaleAllocationFixture.Run(check);
         FxMixedProductPeriodTests.Run(check,reject);
         foreach(bool bond in new[]{false,true})
         {

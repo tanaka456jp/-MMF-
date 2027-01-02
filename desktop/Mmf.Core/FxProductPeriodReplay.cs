@@ -155,6 +155,26 @@ public static partial class FxProductPeriodReplay
             }
         }
     }
+    // The underlying moving-average reference can round a positive exact
+    // partial-sale allocation down to Decimal zero. Matching endpoint book
+    // balances do not prove that either currency had zero acquisition cost.
+    // Keep all existing positive allocations and the exact documented inputs;
+    // do not invent an alternative rounding policy or promote a filing result.
+    static EventResult ApplyDocumentedOrdinary(SecurityKey key,Opening general,Opening specific,Trade t)
+    {
+        var before=t.Account==Account.General?general:specific;
+        var result=SpecialCalculation.Run(key,general,specific,
+            [new OrdinaryEvent(t.Date,t.Row,FormattableString.Invariant($"{t.Source} / row {t.Row}"),t)]);
+        if(t.Kind==Kind.Sell)
+        {
+            decimal foreignBasis=t.Quantity==before.Quantity?before.ForeignCost:
+                before.ForeignCost*t.Quantity/before.Quantity;
+            Need(foreignBasis>0m&&result.Details.Single().SaleCost is >0m,
+                "通常売付の正の取得費が計算精度で0になりました。両通貨の原本金額・精度を確認してください。");
+        }
+        return result;
+    }
+
     // Prior period: confirmed transfer(s) only. Following period: ordinary trades only, two adjacent
     // independently observed cutoffs. Interleaving a transfer and a trade in one period is NOT supported.
     public static FxProductPeriodReference Replay(WorkStore store,NativePreview transferPeriod,ManualFxReferenceScope scope,
@@ -199,7 +219,7 @@ public static partial class FxProductPeriodReplay
         void Add(string x)=>Need(protectedSources.Add(Id(x)),"異なる役割の証跡に同じ原本箇所は使えません。");
         Add(product.TransferHeader.IdentitySource);Add(product.OrdinaryHeader.IdentitySource);
         foreach(var cut in cuts.Append(closing)){ Add(cut.Cut.Evidence);Add(cut.GeneralCostSource);Add(cut.SpecificCostSource); }
-        var state=store.RestoreFxReview(scope.OwnerKey,scope.Code,prior,true,expectedHead);
+        var state=store.RestoreFxReviewForReference(scope.OwnerKey,scope.Code,prior,true,expectedHead);
         foreach(var e in state.Active.Values){ Add(e.Basis.Source);Add(e.Debit.Source);Add(e.Credit.Source);Add(e.Basis.ForeignProof!.ContinuitySource!); }
         CheckSequentialConfirmationPages(prior.Holdings.Where(x=>x.Code==scope.Code).Concat(h),fills);
         var byId=fills.ToDictionary(f=>f.Row);
@@ -208,12 +228,12 @@ public static partial class FxProductPeriodReplay
         Opening general=opening.General,specific=opening.Specific;DateOnly settled=opening.Cut.Date;
         foreach(var r in rows)
         {
-            var f=byId[r.Row];var t=ReadFill(r,f,scope,product,key,settled,closing.Cut.Date,protectedSources);var loc=t.Source;
-            var r2=SpecialCalculation.Run(key,general,specific,[new OrdinaryEvent(t.Date,t.Row,FormattableString.Invariant($"{loc} / row {r.Row}"),t)]);
+            var f=byId[r.Row];var t=ReadFill(r,f,scope,product,key,settled,closing.Cut.Date,protectedSources);
+            var r2=ApplyDocumentedOrdinary(key,general,specific,t);
             general=r2.General;specific=r2.Specific;settled=f.SettlementDate;
         }
         Need(general==closing.General&&specific==closing.Specific,"両口座の数量・外貨簿価・円貨簿価が期末原本と一致しません。");
-        Need(store.RestoreFxReview(scope.OwnerKey,scope.Code,prior,true,expectedHead).Head==expectedHead,"履歴版が変わりました。再計算してください。");
+        Need(store.RestoreFxReviewForReference(scope.OwnerKey,scope.Code,prior,true,expectedHead).Head==expectedHead,"履歴版が変わりました。再計算してください。");
         return new(expectedHead,closing.Cut.Date,general,specific,openingResult.ConfirmedTransfers,rows.Length,scope.Unit);
     }
 }

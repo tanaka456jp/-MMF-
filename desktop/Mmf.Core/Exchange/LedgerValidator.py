@@ -3,6 +3,8 @@ from pathlib import Path
 from datetime import date
 from decimal import Decimal
 from openpyxl import load_workbook
+from openpyxl.utils.cell import coordinate_to_tuple
+from openpyxl.xml.functions import iterparse
 
 ROOT=Path(__file__).resolve().parent
 SCHEMA=json.loads((ROOT/"LedgerSchema_v1.json").read_text(encoding="utf-8"))
@@ -189,7 +191,62 @@ def _literal_workbook_cell(cell):
     return cell.data_type in {"s", "inlineStr"} and isinstance(cell.value, str)
 
 
+def _check_physical_coordinates(ws, sheet, width):
+    """Require unambiguous physical rows/cells before interpreting values.
+
+    A read-only sheet parser can discard backwards rows or replace an earlier
+    cell at the same coordinate. Check the same opened archive member, allowing
+    absent row/cell references as inferred by the pinned openpyxl reader.
+    """
+    ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    data_tag, row_tag, cell_tag = ns + "sheetData", ns + "row", ns + "c"
+    prior = 0
+    data = None
+    seen_data = False
+    # Openpyxl 3.1.5 read-only worksheet source, using its already opened
+    # package (not a second pathname lookup that could refer to other bytes).
+    with ws._get_source() as stream:
+        for event, node in iterparse(stream, events=("start", "end")):
+            if event == "start" and node.tag == data_tag:
+                need(not seen_data, "ambiguous sheet data " + sheet)
+                data = node
+                seen_data = True
+            elif event == "end" and node.tag == row_tag:
+                need(data is not None, "row outside sheet data " + sheet)
+                raw = node.get("r")
+                need(raw is None or bool(re.fullmatch(r"[0-9]{1,7}", raw)),
+                     "invalid physical row " + sheet)
+                ordinal = prior + 1 if raw is None else int(raw)
+                need(prior < ordinal <= MAX_LEDGER_ROWS_WITH_HEADER,
+                     "ambiguous physical row " + sheet)
+                prior = ordinal
+                column = 0
+                for cell in node:
+                    need(cell.tag == cell_tag, "invalid physical cell " + sheet)
+                    previous_column = column
+                    ref = cell.get("r")
+                    if ref is not None:
+                        need(bool(re.fullmatch(r"[A-Za-z]{1,3}[0-9]{1,7}", ref)),
+                             "invalid physical cell " + sheet)
+                        row_number, column = coordinate_to_tuple(ref)
+                        need(row_number == ordinal, "cell outside physical row " + sheet)
+                    else:
+                        column += 1
+                    # The read-only parser also uses the last physical cell
+                    # as the row width. A backwards coordinate could silently
+                    # omit a preceding nonempty optional field.
+                    need(previous_column < column <= width,
+                         "ambiguous physical cell " + sheet)
+                # Clear consumed data rows to keep footprint bounded.
+                node.clear()
+                data.remove(node)
+            elif event == "end" and node.tag == data_tag:
+                data = None
+    need(seen_data, "missing sheet data " + sheet)
+
+
 def _read_ledger_sheet(ws, sheet, heads):
+    _check_physical_coordinates(ws, sheet, len(heads))
     declared_rows, declared_columns = ws.max_row, ws.max_column
     if declared_rows is None and declared_columns is None:
         # SpreadsheetML sheet dimensions are optional. Streaming writers

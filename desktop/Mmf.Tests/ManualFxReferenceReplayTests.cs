@@ -108,6 +108,36 @@ internal static class ManualFxReferenceReplayTests
             var x=Go(h2,cuts);
             check(x.Head==h2&&x.Through==D(12)&&x.General==new Opening(7,76,10530)&&x.Specific==new Opening(7,84,11130)&&
                 x.ReferenceYenPerSingleUnit==10530m/7m&&x.OriginalTrades==1&&x.ConfirmedTransfers==2,"reopened multi-transfer plus post-return specific buy (unrounded MMF reference only)");
+            // A historical operation has one TEXT row in the selected scope.
+            // An exact peer BLOB can coexist under SQLite UNIQUE. Local
+            // display remains readable, but reference calculation must HOLD.
+            using(var aliasDb=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=file,Mode=SqliteOpenMode.ReadWrite,Pooling=false}.ToString()))
+            {
+                aliasDb.Open();using var a=aliasDb.CreateCommand();
+                a.CommandText="SELECT operation FROM fx_review_log_v1 WHERE customer=$u AND code=$c AND revision=1";
+                a.Parameters.AddWithValue("$u",owner);a.Parameters.AddWithValue("$c",code);
+                var historical=(string)a.ExecuteScalar()!;
+                a.Parameters.Clear();
+                a.CommandText="INSERT INTO fx_review_log_v1(customer,code,revision,operation,body,digest) VALUES($u,$c,1,$op,X'00','synthetic')";
+                a.Parameters.AddWithValue("$u","SYN-PEER-ALIAS");a.Parameters.AddWithValue("$c","SYN-PEER-CODE");
+                a.Parameters.AddWithValue("$op",System.Text.Encoding.UTF8.GetBytes(historical));
+                check(a.ExecuteNonQuery()==1,"synthetic historical alias exists");
+                try
+                {
+                    string digest=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file)));
+                    check(store.RestoreFxReview(owner,code,ledger,true,h2).Active.Count==2,
+                        "local read-only evidence remains available during related alias");
+                    reject(()=>Go(h2,cuts),"historical operation alias blocks public MMF reference replay");
+                    check(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file)))==digest,
+                        "held reference alias does not change saved bytes");
+                }
+                finally
+                {
+                    a.CommandText="DELETE FROM fx_review_log_v1 WHERE customer=$u AND code=$c AND operation=$op";
+                    check(a.ExecuteNonQuery()==1,"synthetic historical alias removed");
+                }
+            }
+            check(Go(h2,cuts)==x,"reference replay unchanged after removing synthetic alias");
             reject(()=>Go(h1,cuts),"old SQLite head cannot replay a stale active manifest");
             reject(()=>Go(h2,cuts,falseScope()),"different institution cannot reuse an existing scope");
             ManualFxReferenceScope falseScope()=>scope with {CustodianKey="SYN-OTHER"};

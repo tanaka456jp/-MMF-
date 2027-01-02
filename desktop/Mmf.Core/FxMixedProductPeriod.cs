@@ -124,7 +124,7 @@ public static partial class FxProductPeriodReplay
             var l=z.TransferOriginal;Need(!l.Rows.Any(r=>r.Code==scope.Code),"移管資料は混在明細から切り出さず、別の原本で確認してください。");
             var contract=product with {TransferHeader=z.Header};
             var beforeAfter=ManualFxReferenceReplay.ReplayProductTransfers(z.Store,l,scope,z.PinnedHead,[z.Before,z.After],contract,true);
-            var snapshot=z.Store.RestoreFxReview(scope.OwnerKey,scope.Code,l,true,z.PinnedHead);
+            var snapshot=z.Store.RestoreFxReviewForReference(scope.OwnerKey,scope.Code,l,true,z.PinnedHead);
             Need(beforeAfter.ConfirmedTransfers==1&&snapshot.Head==z.PinnedHead&&snapshot.Active.Count==1&&snapshot.Active.ContainsKey(z.ActiveId),"保存版の有効移管1件と全件表が一致しません。");
             var e=snapshot.Active[z.ActiveId];var o=byId[z.ActiveId];
             Need(o.Date==e.Basis.Date&&o.Units==e.Basis.Units&&o.ForeignCarry==e.Basis.ForeignProof!.Carried&&o.YenCarry==e.Basis.Yen&&
@@ -188,7 +188,7 @@ public static partial class FxProductPeriodReplay
         Opening general=opening.General,specific=opening.Specific;int j=0;
         void Ordinary(Trade t)
         {
-            var result=SpecialCalculation.Run(key2,general,specific,[new OrdinaryEvent(t.Date,t.Row,FormattableString.Invariant($"{t.Source} / row {t.Row}"),t)]);
+            var result=ApplyDocumentedOrdinary(key2,general,specific,t);
             general=result.General;specific=result.Specific;
         }
         for(int i=0;i<slices.Length;i++)
@@ -203,7 +203,7 @@ public static partial class FxProductPeriodReplay
         }
         while(j<trades.Count)Ordinary(trades[j++]);
         Need(general==closing.General&&specific==closing.Specific,"期末両口座の独立資料が一致しません。");
-        foreach(var z in slices)Need(z.Store.RestoreFxReview(scope.OwnerKey,scope.Code,z.TransferOriginal,true,z.PinnedHead).Head==z.PinnedHead,"証跡の版が変更されています。");
+        foreach(var z in slices)Need(z.Store.RestoreFxReviewForReference(scope.OwnerKey,scope.Code,z.TransferOriginal,true,z.PinnedHead).Head==z.PinnedHead,"証跡の版が変更されています。");
         return new(closing.Cut.Date,scope.Code,product.SecurityName,scope.Currency,scope.Unit,product.QuantityPerQuote,
             general,specific,rows.Length,slices.Length);
     }

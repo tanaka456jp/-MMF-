@@ -187,8 +187,17 @@ public sealed partial class WorkStore
         foreach(var e in live.Values.OrderBy(x=>x.Basis.Date).ThenBy(x=>x.Basis.Source,StringComparer.Ordinal))
             FxNeed(book.RegisterForeign(e,true,true)==ManualDraftResult.RegisteredForReviewOnly,"別IDに同一の移管根拠があります。");
     }
+    // Count only the exact selected operation and its existing three byte
+    // aliases in the global UNIQUE operation index. Never retrieve peer rows.
+    static int FxOperationMultiplicity(SqliteConnection db,SqliteTransaction tx,string operation)
+    {
+        using var c=FxCmd(db,tx,"SELECT count(*) FROM fx_review_log_v1 WHERE operation IN ($o,$u8,$le,$be)",
+            ("$o",operation),("$u8",Encoding.UTF8.GetBytes(operation)),("$le",Encoding.Unicode.GetBytes(operation)),
+            ("$be",Encoding.BigEndianUnicode.GetBytes(operation)));
+        return Convert.ToInt32(c.ExecuteScalar());
+    }
     static (List<FxStored> Rows,Dictionary<Guid,ManualTransferEvidence> Live,HashSet<Guid> Used,Dictionary<(DateOnly,DateOnly),Guid> Windows,FxReviewCursor Head)
-    FxScan(SqliteConnection db,SqliteTransaction tx,string owner,string code,string ledger,NativePreview original)
+    FxScan(SqliteConnection db,SqliteTransaction tx,string owner,string code,string ledger,NativePreview original,bool requireUniqueOperations)
     {
         // SQLite's non-STRICT v1 tables can contain REAL 2.1 in an INTEGER column.
         // Read the DB storage classes before any GetInt32/provider conversion. Include
@@ -223,6 +232,14 @@ public sealed partial class WorkStore
             cursor=new(cursor.Revision+1,digest);list.Add(new(f.Request!,cursor));
         }
         FxNeed(cursor==head,"移管履歴の末尾が台帳と一致しません。");
+        // A foreign BLOB alias can coexist with a historical TEXT operation
+        // under the SQLite UNIQUE constraint. Before issuing a receipt/edit
+        // pin or a new append, check all selected operations, even cancelled.
+        // The scoped data reader is closed; every lookup uses this snapshot.
+        if(requireUniqueOperations)
+            foreach(var stored in list)
+                FxNeed(FxOperationMultiplicity(db,tx,stored.Request.OperationId.ToString("D"))==1,
+                    "保存済みの操作IDが別の台帳または保存型と重複しています。履歴確認・更新を保留します。");
         // Historical documents remain immutable; only active originals are re-
         // adjudicated as a set. Superseded evidence must never be used for filing.
         FxValidateActive(live,original,code);
@@ -286,7 +303,7 @@ public sealed partial class WorkStore
             if(forEdit)retained=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite,128);
             using var db=FxOpen(false);using var tx=db.BeginTransaction(deferred:true);
             bool schema=FxSchema(db,tx,false,allowNoJournal:true);
-            var s=schema?FxScan(db,tx,owner,code,fingerprint,copy):default;
+            var s=schema?FxScan(db,tx,owner,code,fingerprint,copy,requireUniqueOperations:true):default;
             if(!schema||s.Head==FxReviewCursor.Empty)
             {
                 if(knownHead!=null)return Invalid();
@@ -317,11 +334,23 @@ public sealed partial class WorkStore
         }
         finally{retained?.Dispose();}
     }
-    public FxReviewState RestoreFxReview(string owner,string code,NativePreview original,bool sourceRechecked,FxReviewCursor? knownHead=null)
+    // Explicit local observation retained for compatibility. The projection
+    // is not independently verified receipt, calculation or edit authority.
+    public FxReviewState RestoreFxReview(string owner,string code,NativePreview original,bool sourceRechecked,FxReviewCursor? knownHead=null)=>
+        RestoreFxCore(owner,code,original,sourceRechecked,knownHead,requireUniqueOperations:false);
+
+    // Calculation entry points use the same historical operation uniqueness
+    // boundary as Probe and Append, with an externally supplied fixed head.
+    internal FxReviewState RestoreFxReviewForReference(string owner,string code,NativePreview original,bool sourceRechecked,FxReviewCursor knownHead)
+    {
+        FxNeed(knownHead!=null&&knownHead.Revision>0,"外部確認済みの履歴版が必要です。");
+        return RestoreFxCore(owner,code,original,sourceRechecked,knownHead,requireUniqueOperations:true);
+    }
+    FxReviewState RestoreFxCore(string owner,string code,NativePreview original,bool sourceRechecked,FxReviewCursor? knownHead,bool requireUniqueOperations)
     {
         var hash=FxLedger(owner,code,original,sourceRechecked,out var copy);
         using var db=FxOpen(false);using var tx=db.BeginTransaction(deferred:true);FxSchema(db,tx,false);
-        var s=FxScan(db,tx,owner,code,hash,copy);
+        var s=FxScan(db,tx,owner,code,hash,copy,requireUniqueOperations);
         FxNeed(s.Head!=FxReviewCursor.Empty&&(knownHead==null||s.Head==knownHead),"対象の移管履歴が見つからないか、指定した固定履歴と異なります。");
         tx.Commit();return new(s.Head,new System.Collections.ObjectModel.ReadOnlyDictionary<Guid,ManualTransferEvidence>(s.Live));
     }
@@ -376,7 +405,7 @@ public sealed partial class WorkStore
         FxNeed(expectedOperation==null||expectedOperation.Digest==digest&&expectedOperation.Revision==request.Previous.Revision+1,
             "確認時と原本・内容・予定固定版が異なります。書込みを開始しません。");
         using var db=FxOpen(true);using var tx=db.BeginTransaction(deferred:false);FxSchema(db,tx,request.Previous==FxReviewCursor.Empty);
-        var s=FxScan(db,tx,owner,code,hash,copy);
+        var s=FxScan(db,tx,owner,code,hash,copy,requireUniqueOperations:true);
         var prior=s.Rows.FirstOrDefault(x=>x.Request.OperationId==request.OperationId);
         // TEXT and BLOB are distinct even under a UNIQUE constraint in SQLite.
         // Refuse the exact persisted D-format operation ID also when a peer scope
@@ -384,9 +413,7 @@ public sealed partial class WorkStore
         // operation index: no other customer's body, amounts or sources are read.
         // Perform this check even on a replay; two physical aliases cannot yield
         // an unambiguous receipt. Do not rewrite or normalize any previous row.
-        using var duplicate=FxCmd(db,tx,"SELECT count(*) FROM fx_review_log_v1 WHERE operation IN ($o,$u8,$le,$be)",
-            ("$o",op),("$u8",Encoding.UTF8.GetBytes(op)),("$le",Encoding.Unicode.GetBytes(op)),("$be",Encoding.BigEndianUnicode.GetBytes(op)));
-        FxNeed(Convert.ToInt32(duplicate.ExecuteScalar())==(prior==null?0:1),"同じ操作IDが別の台帳または保存型ですでに使用されています。");
+        FxNeed(FxOperationMultiplicity(db,tx,op)==(prior==null?0:1),"同じ操作IDが別の台帳または保存型ですでに使用されています。");
         if(prior!=null){
             FxNeed(prior.Cursor.Digest==digest,"同じ操作IDで別内容を上書きできません。");
             commitEntered=true;tx.Commit();return new(prior.Cursor,s.Head,true);

@@ -256,4 +256,23 @@ public sealed partial class WorkStore
         var rows=PrepareCustomerGeneralUnits(customer,asOf,choices);
         return ReferenceReports.BuildCustomerGeneralUnits(customer,asOf,rows,CustomerGeneralUnitInventory(customer,asOf,rows));
     }
+    // A user-confirmed reference report must reflect the exact displayed rows
+    // and inventory findings, not just the same history IDs. Another process
+    // may append a valid original holding after the review. Re-check, and use
+    // only the checked arrays for output; do not fetch again after equality.
+    public ReportBook BuildReviewedCustomerGeneralUnitReport(string customer,DateOnly asOf,
+        IEnumerable<CustomerUnitRow> reviewedRows,IEnumerable<CustomerUnitInventoryRow> reviewedInventory)
+    {
+        ArgumentNullException.ThrowIfNull(reviewedRows);
+        ArgumentNullException.ThrowIfNull(reviewedInventory);
+        var expectedRows=reviewedRows.Take(101).ToArray();
+        var expectedInventory=reviewedInventory.ToArray();
+        if(expectedRows.Length is <1 or >100||expectedRows.Any(x=>x==null||x.Choice==null))
+            throw new InvalidDataException("取得単価の照合結果を再確認してください。");
+        var rows=PrepareCustomerGeneralUnits(customer,asOf,expectedRows.Select(x=>x.Choice));
+        var inventory=CustomerGeneralUnitInventory(customer,asOf,rows);
+        if(!expectedRows.SequenceEqual(rows)||!expectedInventory.SequenceEqual(inventory))
+            throw new InvalidDataException("照合後に取得単価または原本残高の照合結果が変わりました。再照合して確認してください。");
+        return ReferenceReports.BuildCustomerGeneralUnits(customer,asOf,rows,inventory);
+    }
 }

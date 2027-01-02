@@ -62,14 +62,33 @@ internal static class ManualFxReviewStoreFixture
                 c.Parameters.AddWithValue("$u","SYN-PEER");c.Parameters.AddWithValue("$c","SYN-PEER-CODE");c.Parameters.AddWithValue("$k",key);
                 if(c.ExecuteNonQuery()!=1)throw new InvalidDataException("Synthetic peer fixture lost.");
             }
+            FxReviewProbeResult Probe(FxReviewCursor? head=null)=>new WorkStore(path).ProbeFxReview(owner,code,original,true,head);
+            static bool Held(FxReviewProbeResult r)=>r.Status==FxReviewProbeStatus.Invalid&&r.Head==null&&r.ActiveCount==null;
+            static string FileDigest(string p)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(p)));
+            check(Probe(first.Current).Head==first.Current,"FX unambiguous original receipt verified before alias");
             foreach(var enc in new[]{System.Text.Encoding.UTF8,System.Text.Encoding.Unicode,System.Text.Encoding.BigEndianUnicode})
             foreach(var q in new[]{edit,create})
             {
                 var key=enc.GetBytes(q.OperationId.ToString("D"));PeerOperation(key,true);
                 try{
+                    string before=FileDigest(path);
                     reject(()=>Append(q),"FX exact byte-operation alias in peer blocks append or replay");
+                    // The explicitly local read-only projection remains
+                    // visible; the receipt and editing paths are distinct.
                     check(Read(first.Current).Active[id]==valid,"FX alias refusal preserves local active evidence and pin");
+                    if(q.OperationId==create.OperationId){
+                        check(Held(Probe())&&Held(Probe(first.Current)),"FX historical alias blocks discovery and known-receipt verification");
+                        reject(()=>Append(edit),"FX historical alias blocks a different operation with current parent");
+                        if(OperatingSystem.IsWindows()){
+                            var result=store.InspectFxReviewForEdit(owner,code,original,true,first.Current,out var state,out var lease);
+                            using(lease)check(Held(result)&&state==null&&lease==null,"FX historical alias grants no edit lease or scoped rows");
+                        }
+                    }else{
+                        check(Probe(first.Current).Head==first.Current,"FX not-yet-recorded alias does not invalidate another receipt");
+                    }
+                    check(FileDigest(path)==before,"FX rejected operation alias checks do not alter database");
                 }finally{PeerOperation(key,false);}
+                check(Probe(first.Current).Head==first.Current,"FX removed synthetic alias leaves original receipt unchanged");
             }
             var unrelated=System.Text.Encoding.UTF8.GetBytes(Guid.NewGuid().ToString("D"));
             PeerOperation(unrelated,true);
@@ -84,6 +103,16 @@ internal static class ManualFxReviewStoreFixture
             var third=Append(cancel);
             check(third.Current.Revision==3&&Read(third.Current).Active.Count==0,"FX store cancellation removes active evidence, preserves receipt");
             check(Append(cancel).AlreadyRecorded,"FX store identical cancellation idempotent");
+            var archivedAlias=System.Text.Encoding.Unicode.GetBytes(create.OperationId.ToString("D"));
+            PeerOperation(archivedAlias,true);
+            try{
+                string before=FileDigest(path);
+                check(Held(Probe(third.Current))&&Read(third.Current).Active.Count==0,
+                    "FX historical alias blocks empty receipt without inventing active evidence");
+                reject(()=>Append(cancel),"FX historical alias blocks replay of another prior confirmed operation");
+                check(FileDigest(path)==before,"FX archived alias verification on cancelled journal is read-only");
+            }finally{PeerOperation(archivedAlias,false);}
+            check(Probe(third.Current).Head==third.Current,"FX cancelled receipt restored only after synthetic alias removal");
             reject(()=>Append(create with {OperationId=Guid.NewGuid(),Previous=third.Current}),"FX store cannot resurrect retired identity");
             reject(()=>Append(create with {OperationId=Guid.NewGuid(),TransferId=Guid.NewGuid(),Previous=third.Current}),
                 "FX store cannot resurrect same cancelled source period under another identity");

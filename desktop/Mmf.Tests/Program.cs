@@ -1172,6 +1172,42 @@ try
     Check(initialHoldingBook.Pages.Count==1&&initialHoldingBook.Pages[0].Rows.Length==1&&initialHoldingBook.Pages[0].Scope.StartsWith("一般口座のみ"),"initial holding A4 general-only report");
     using(var initialHoldingExcel=new MemoryStream()){ReferenceReports.WriteExcel(initialHoldingBook,initialHoldingExcel);Check(initialHoldingExcel.Length>0,"initial holding Excel export");}
     Reject(()=>annualStore.PrepareCustomerGeneralUnits("synthetic-holding",initialZeroEnd.AddDays(-1),[initialHoldingOption.Choice]),"initial holding cannot project unit date");
+    // Actual synthetic SQLite append between user review and publication.
+    // A new unselected holding changes coverage without changing the original
+    // selected history ID, and the prior choice-only API accepts that change.
+    const string reviewCustomer="synthetic-reviewed-holding";
+    annualStore.Save(initialHoldingSnapshot with {CustomerCode=reviewCustomer});
+    var reviewOption=annualStore.CustomerGeneralUnitOptions(reviewCustomer).Single();
+    var reviewRows=annualStore.PrepareCustomerGeneralUnits(reviewCustomer,initialZeroEnd,[reviewOption.Choice]);
+    var reviewInventory=annualStore.CustomerGeneralUnitInventory(reviewCustomer,initialZeroEnd,reviewRows);
+    Check(reviewInventory.Length==1&&reviewInventory[0].Status=="選択済・全口座数量範囲内","review actual one holding before concurrent append");
+    var reviewedBook=annualStore.BuildReviewedCustomerGeneralUnitReport(reviewCustomer,initialZeroEnd,reviewRows,reviewInventory);
+    Check(reviewedBook.Pages.All(x=>x.Scope.Contains("対象1件・範囲確認1件・要確認0件")),"unchanged review can publish");
+    foreach(var altered in new[]{reviewRows[0] with {Quantity=41},reviewRows[0] with {YenCost=8001},
+        reviewRows[0] with {Unit=201},reviewRows[0] with {Quote=100},reviewRows[0] with {Decimals=1},
+        reviewRows[0] with {Status="synthetic stale status"}})
+        Reject(()=>annualStore.BuildReviewedCustomerGeneralUnitReport(reviewCustomer,initialZeroEnd,[altered],reviewInventory),"changed reviewed row refuses publication");
+    Reject(()=>annualStore.BuildReviewedCustomerGeneralUnitReport(reviewCustomer,initialZeroEnd,reviewRows,[]),"missing reviewed inventory refuses publication");
+    Reject(()=>annualStore.BuildReviewedCustomerGeneralUnitReport(reviewCustomer,initialZeroEnd,reviewRows,
+        [reviewInventory[0] with {TotalQuantity=99}]),"changed reviewed inventory quantity refuses publication");
+    // Real supported save of a new, fully validated original source, through a
+    // distinct store connection. No tampered or raw customer data is required.
+    var peerReviewStore=new WorkStore(Path.Combine(externalStoreDir,"mixed-fixture.sqlite"));
+    peerReviewStore.Save(batchHoldingSnapshot with {CustomerCode=reviewCustomer});
+    var choiceOnlyBook=annualStore.BuildCustomerGeneralUnitReport(reviewCustomer,initialZeroEnd,[reviewOption.Choice]);
+    Check(choiceOnlyBook.Pages.All(x=>x.Scope.Contains("対象2件・範囲確認1件・要確認1件")),"choice-only report can silently publish different inventory");
+    Reject(()=>annualStore.BuildReviewedCustomerGeneralUnitReport(reviewCustomer,initialZeroEnd,reviewRows,reviewInventory),"stale confirmation held after valid peer append");
+    var newReviewRows=annualStore.PrepareCustomerGeneralUnits(reviewCustomer,initialZeroEnd,[reviewOption.Choice]);
+    var newReviewInventory=annualStore.CustomerGeneralUnitInventory(reviewCustomer,initialZeroEnd,newReviewRows);
+    Check(newReviewRows.SequenceEqual(reviewRows)&&newReviewInventory.Length==2,"unchanged selected history does not certify new inventory");
+    var newReviewedBook=annualStore.BuildReviewedCustomerGeneralUnitReport(reviewCustomer,initialZeroEnd,newReviewRows,newReviewInventory);
+    using(var reviewedOutput=new MemoryStream())
+    {
+        ReferenceReports.WriteExcel(newReviewedBook,reviewedOutput);reviewedOutput.Position=0;
+        using var reviewWorkbook=new XLWorkbook(reviewedOutput);
+        Check(reviewWorkbook.Worksheet(1).Cell(4,1).GetString().Contains("対象2件・範囲確認1件・要確認1件"),"fresh review publishes current warning in actual XLSX");
+    }
+
     var unitOptions=annualStore.CustomerGeneralUnitOptions("synthetic-mixed");
     var selectedUnits=batchSaved.Select(x=>unitOptions.Single(y=>y.Choice.Reference==new SpecialHistoryRef(x.Id,SpecialHistoryKind.Annual)).Choice).ToArray();
     var unitRows=annualStore.PrepareCustomerGeneralUnits("synthetic-mixed",new(2026,12,31),selectedUnits);

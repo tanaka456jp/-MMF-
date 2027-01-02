@@ -245,7 +245,7 @@ public sealed class MainWindow : Window
         var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Foreground=Brushes.DarkRed};panel.Children.Add(status);
         var inventory=new StackPanel();panel.Children.Add(inventory);
         var output=new StackPanel();panel.Children.Add(output);
-        string? loaded=null;CustomerUnitRow[]? verified=null;Button check=null!,report=null!;
+        string? loaded=null;CustomerUnitRow[]? verified=null;CustomerUnitInventoryRow[]? verifiedInventory=null;Button check=null!,report=null!;
         void ShowInventory(CustomerUnitInventoryRow[] rows)
         {
             inventory.Children.Clear();
@@ -254,8 +254,8 @@ public sealed class MainWindow : Window
                 "照合対象 "+rows.Length+"件 / 選択済・数量範囲内 "+rows.Count(x=>x.Status=="選択済・全口座数量範囲内"||x.Status=="一般口座数量ゼロ・選択済")+"銘柄。全口座数量との範囲確認であり、口座別残高・別原本は別途確認してください。",TextWrapping=TextWrapping.Wrap});
             if(rows.Length>0)inventory.Children.Add(Grid(rows,("銘柄コード","Code"),("銘柄","Security"),("全口座数量","TotalQuantity"),("照合状態","Status")));
         }
-        void Refresh(){unique.IsEnabled=loaded!=null&&candidates.Items.Count>0;check.IsEnabled=loaded!=null&&date.SelectedDate!=null&&candidates.SelectedItems.Count>0;report.IsEnabled=check.IsEnabled&&verified!=null&&confirm.IsChecked==true;}
-        void Reset(){verified=null;output.Children.Clear();inventory.Children.Clear();confirm.IsChecked=false;status.Text="";Refresh();}
+        void Refresh(){unique.IsEnabled=loaded!=null&&candidates.Items.Count>0;check.IsEnabled=loaded!=null&&date.SelectedDate!=null&&candidates.SelectedItems.Count>0;report.IsEnabled=check.IsEnabled&&verified!=null&&verifiedInventory!=null&&confirm.IsChecked==true;}
+        void Reset(){verified=null;verifiedInventory=null;output.Children.Clear();inventory.Children.Clear();confirm.IsChecked=false;status.Text="";Refresh();}
         check=Action("選択銘柄の取得単価を照合",async ()=>{
             if(loaded==null||date.SelectedDate==null)return;
             Reset();var chosen=candidates.SelectedItems.Cast<CustomerUnitRow>().Select(x=>x.Choice).ToArray();var day=DateOnly.FromDateTime(date.SelectedDate.Value);var code=loaded;
@@ -264,20 +264,23 @@ public sealed class MainWindow : Window
             {
                 var checkedRows=await Task.Run(()=>workStore.PrepareCustomerGeneralUnits(code,day,chosen));
                 var inventoryRows=await Task.Run(()=>workStore.CustomerGeneralUnitInventory(code,day,checkedRows));
-                verified=checkedRows;ShowInventory(inventoryRows);
-                output.Children.Add(Grid(verified,("銘柄","Security"),("通貨","Currency"),("数量","Quantity"),("取得費（円）","YenCost"),("基準数量","Quote"),("小数桁","Decimals"),("参考単価（円／基準数量）","Unit"),("商品別規則","Status"),("保存履歴","Choice.Label")));
+                ShowInventory(inventoryRows);
+                output.Children.Add(Grid(checkedRows,("銘柄","Security"),("通貨","Currency"),("数量","Quantity"),("取得費（円）","YenCost"),("基準数量","Quote"),("小数桁","Decimals"),("参考単価（円／基準数量）","Unit"),("商品別規則","Status"),("保存履歴","Choice.Label")));
                 var pending=inventoryRows.Count(x=>x.Status!="選択済・全口座数量範囲内"&&x.Status!="一般口座数量ゼロ・選択済");
-                status.Text=verified.Length+"銘柄の取得単価照合が完了しました。"+(inventoryRows.Length==0?"原本残高なし。別途確認してください。":pending>0?"原本照合の要確認 "+pending+"件。別途確認してください。":"全口座数量の範囲確認済み。口座別残高は別途確認してください。")+" 確認後にA4帳票・Excelを出力できます。";
+                status.Text=checkedRows.Length+"銘柄の取得単価照合が完了しました。"+(inventoryRows.Length==0?"原本残高なし。別途確認してください。":pending>0?"原本照合の要確認 "+pending+"件。別途確認してください。":"全口座数量の範囲確認済み。口座別残高は別途確認してください。")+" 確認後にA4帳票・Excelを出力できます。";
+                verified=checkedRows;verifiedInventory=inventoryRows;
             }
             catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="照合できません："+ex.Message;}
             finally{actions.IsEnabled=true;panel.IsEnabled=true;Refresh();}
         },true);
         report=Action("一般口座取得単価一覧 A4・Excel",async ()=>{
-            if(loaded==null||date.SelectedDate==null||verified==null||confirm.IsChecked!=true)return;
-            var code=loaded;var day=DateOnly.FromDateTime(date.SelectedDate.Value);var chosen=verified.Select(x=>x.Choice).ToArray();
+            if(loaded==null||date.SelectedDate==null||verified==null||verifiedInventory==null||confirm.IsChecked!=true)return;
+            var code=loaded;var day=DateOnly.FromDateTime(date.SelectedDate.Value);
+            var reviewedRows=verified;var reviewedInventory=verifiedInventory;
+            var chosen=reviewedRows.Select(x=>x.Choice).ToArray();
             actions.IsEnabled=false;panel.IsEnabled=false;
-            try{var book=await Task.Run(()=>workStore.BuildCustomerGeneralUnitReport(code,day,chosen));ReportPreview(book,()=>CustomerUnitsScreen(code,day,chosen));}
-            catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){status.Text="帳票を作成できません："+ex.Message;}
+            try{var book=await Task.Run(()=>workStore.BuildReviewedCustomerGeneralUnitReport(code,day,reviewedRows,reviewedInventory));ReportPreview(book,()=>CustomerUnitsScreen(code,day,chosen));}
+            catch(Exception ex) when(ex is System.IO.InvalidDataException or System.IO.IOException or ArgumentException or OverflowException or Microsoft.Data.Sqlite.SqliteException){Reset();status.Text="帳票を作成できません："+ex.Message;}
             finally{actions.IsEnabled=true;panel.IsEnabled=true;Refresh();}
         });
         void Clear(){loaded=null;candidates.ItemsSource=Array.Empty<CustomerUnitRow>();Reset();}
