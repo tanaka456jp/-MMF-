@@ -152,5 +152,37 @@ internal static class ComparisonReportBindingFixture
             [Fx(Fill(specific).Trade with {Yen=152m})]);
         check(Book(specificConvertedAccount,specificOriginalYen).Pages.Count==2,"specific VBA recorded original yen result remains valid");
         reject(()=>Book(idleAccount with {Key=unsupported},idle,carry with {Key=unsupported}),"no-trade comparison still binds supported product currency");
+        // Reject a coherent rounded chain carrying source values that the
+        // actual FxTable.Resolve path could not emit. Explicit yen does not
+        // excuse a nonpositive source amount or input rate.
+        var originalForeign=VbaBasis.Run(key,opening,rule,[Fx(Fill(key).Trade with {Yen=152m})]);
+        foreach(var badAmount in new[]{0m,-1m})
+        {
+            var altered=originalForeign.Rows[0].Trade with {ForeignAmount=badAmount};
+            reject(()=>Fx(altered),"FX resolver rejects nonpositive original foreign amount");
+            reject(()=>Book(account,originalForeign with {Rows=[originalForeign.Rows[0] with {Trade=altered}]}),
+                "comparison rejects nonpositive foreign amount despite equal original yen");
+        }
+        foreach(var badRate in new[]{0m,-1m})
+        {
+            var altered=originalForeign.Rows[0].Trade with {Rate=badRate};
+            reject(()=>Fx(altered),"FX resolver rejects nonpositive original rate");
+            reject(()=>Book(account,originalForeign with {Rows=[originalForeign.Rows[0] with {Trade=altered}]}),
+                "comparison rejects nonpositive input rate despite equal original yen");
+        }
+        reject(()=>Book(account,basis with {Rows=[basis.Rows[0] with {Trade=basis.Rows[0].Trade with {ForeignAmount=0m}}]}),
+            "conversion-rounded result still needs positive original foreign amount");
+        var invalidJpy=shareTrade with {Yen=null,Rate=150m};
+        reject(()=>Fx(invalidJpy),"FX resolver rejects rate on domestic amount without explicit yen");
+        reject(()=>Book(shareAccount,partial with {Rows=[partial.Rows[0] with {Trade=invalidJpy}]}),
+            "comparison rejects rate on domestic original amount without explicit yen");
+        var domesticExplicit=VbaBasis.Run(jpyKey,lotOpening,shares,[Fx(shareTrade with {Rate=150m})]);
+        check(Book(shareAccount,domesticExplicit).Pages.Count==2,"explicit original JPY amount retains existing positive rate behavior");
+        var explicitRate=VbaBasis.Run(key,opening,rule,[Fx(Fill(key).Trade with {Yen=152m,Rate=149m})]);
+        check(Book(account,explicitRate).Pages.Count==2,"positive stored rate with explicit foreign original yen retains existing behavior");
+        var overridingRate=new FxTable([]).Resolve(Fill(key).Trade with {Rate=149m},specified:150m);
+        check(Book(account,VbaBasis.Run(key,opening,rule,[overridingRate])).Pages.Count==2,
+            "comparison does not infer effective FX rate from superseded stored rate");
+
     }
 }

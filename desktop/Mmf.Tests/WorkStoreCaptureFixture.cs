@@ -165,8 +165,26 @@ static class WorkStoreCaptureFixture
                 store.ListSpecialAnnual().Count==0,"canonical historical v1 remains migratable");
         }
     }
+    static void SpecialAnnualPreflight()
+    {
+        WithStore(path=>
+        {
+            var store=new WorkStore(path);
+            var previous=new SpecialHistoryRef(Guid.NewGuid(),SpecialHistoryKind.Internal);
+            var next=new SpecialHistoryRef(Guid.NewGuid(),SpecialHistoryKind.External);
+            var invalid=new SpecialHistoryRef(Guid.Empty,SpecialHistoryKind.External);
+            var pair=new SpecialAnnualPair(previous,next);
+            Reject(()=>store.SaveSpecialAnnual("synthetic",invalid,next),path,"special annual invalid previous");
+            Reject(()=>store.SaveSpecialAnnualBatch("synthetic",new[]{pair},false),path,"special annual unconfirmed batch");
+            Reject(()=>store.SaveSpecialAnnualBatch("synthetic",new[]{pair,pair},true),path,"special annual duplicate batch");
+            Reject(()=>store.SaveSpecialAnnualBatch("synthetic",new[]{pair,
+                new SpecialAnnualPair(new SpecialHistoryRef(Guid.NewGuid(),SpecialHistoryKind.Internal),invalid)},true),
+                path,"special annual late invalid reference preflight");
+        });
+    }
     public static void Ordinary(WorkSnapshot original)
     {
+        SpecialAnnualPreflight();
         CustomerSyntax();
         WithStore(UnknownDatabaseNames);
         WithStore(VersionOneUnknownDatabase);

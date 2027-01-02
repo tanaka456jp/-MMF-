@@ -262,6 +262,20 @@ public static partial class FxProductPeriodReplay
         var byId=fills.ToDictionary(f=>f.Row);
         foreach(var f in fills)Add(f.ConfirmationSource);
         CheckDistinctSequentialReceiptPages(fills);
+        // All independently required roles above already have distinct
+        // exact IDs. An explicit document/page-only citation also cannot
+        // be reused across terms, account identity, basis, costs or receipt
+        // by spelling its positive numeric page differently.
+        // Opaque or explicitly row-qualified citations are not interpreted.
+        var rolePages=new HashSet<(string Document,string Page)>();
+        foreach(var id in protectedSources)
+        {
+            var parts=id.Split('/').Select(x=>x.Trim()).ToArray();
+            if(parts.Length!=2||parts[0].Length==0)continue;
+            var page=Folio(parts[1]);
+            if(page!=null)Need(rolePages.Add((parts[0],page)),
+                "異なる役割の証跡に同じ原本資料・数値頁は使えません。");
+        }
         var key=new SecurityKey(product.SecurityName+" ["+scope.Code+"]",scope.Currency);
         Opening general=opening.General,specific=opening.Specific;DateOnly settled=opening.Cut.Date;
         foreach(var r in rows)

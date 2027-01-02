@@ -31,3 +31,9 @@ XLSXのパッケージ入口（officeDocument関係）と読取用のブック�
 予約領域（_MMF_）は実在する通常ワークシートでなければなりません。関連種別、当該項目の一意なコンテンツ種別（適用可能な既定登録を含む）、XMLのワークシートルートを一致させます。不一致・曖昧な登録は形式保留とし、正常な依頼テンプレートから再生成してください。人間確認用の通常シート・グラフシートの種別は本追加検査の対象外です。Excelでの実表示・原本真正性・申告用計算の保証ではありません。
 
 専用シートの一つのセルに複数の値要素・インライン文字列要素、または両方が存在する場合や、値の表現方式とセル種別が矛盾する場合は形式確認を中止します。表示上の一つの値だけを採用して確定せず、正常な依頼テンプレートから再生成してください。通常の文字列・リッチテキスト・空セルは維持します。この確認は物理セルの限定的な形式整合性であり、原本真正性・税務計算の合格ではありません。
+
+Reserved literal cell XML: nested `v` payloads, repeated or nested direct
+`t` text, direct text physically placed behind a rich run, and ambiguous rich-run text are
+rejected before value interpretation. A normal plain or ordered mixed/rich text
+literal (including phonetic annotation) remains supported. This is not a
+complete OOXML schema or source-authenticity check.

@@ -323,6 +323,12 @@ public static class ReferenceReports
             if(t.Quantity>maxBasisNumber||decimal.Truncate(t.Quantity)!=t.Quantity||
                 x.YenAmount<=0||x.YenAmount>maxBasisNumber||decimal.Truncate(x.YenAmount)!=x.YenAmount)
                 throw new InvalidDataException("商品別比較明細の数量または円貨額が範囲外です。");
+            // Match the original-input preconditions of FxTable.Resolve. A
+            // consistent rounded yen chain cannot justify a nonpositive
+            // source amount or rate (or a rate on non-explicit JPY conversion).
+            if(t.ForeignAmount<=0||t.Rate is <=0||
+                (t.Currency=="JPY"&&t.Yen==null&&t.Rate!=null))
+                throw new InvalidDataException("商品別比較明細の原本額または為替指定が不正です。");
             // Compare only evidence already present; no lookup/inference of an unavailable FX rate.
             var explicitYen=t.Yen??(t.Currency=="JPY"?t.ForeignAmount:(decimal?)null);
             if(explicitYen.HasValue&&explicitYen.Value!=x.YenAmount)

@@ -88,6 +88,30 @@ internal static class FxProductPeriodTests
                     check(WithLast(prior.Holdings[0].Source,"p.099999")==ok,"different physical folio in the same document preserves balances");
                 }
                 FxSequentialConfirmationPageTests.Run(prior,ordinary,doc,proof=>Go(proof:proof),ok,check);
+                // Same physical receipt page cannot double as the independent
+                // product terms or identity proof solely via a folio alias.
+                {
+                    const string source="fiction separate cross-role document";
+                    const string reason="異なる役割の証跡に同じ原本資料・数値頁は使えません。";
+                    DocumentedFxFill[] Bind(string receipt)=>doc.Select((x,i)=>i==0?x with {ConfirmationSource=receipt}:x).ToArray();
+                    foreach(var pair in new[]{("p9","P.009"),("9","p.09"),("Ｐ．９","0009"),("12","p00012")})
+                    foreach(bool header in new[]{false,true})
+                    {
+                        var role=source+" / "+pair.Item1;var receipt=source.ToUpperInvariant()+"／"+pair.Item2;
+                        var contract=header?terms with {OrdinaryHeader=terms.OrdinaryHeader with {IdentitySource=role}}:
+                            terms with {TermsSource=role};
+                        bool held=false;
+                        try{_=Go(contract:contract,proof:Bind(receipt));}
+                        catch(InvalidDataException e) when(e.Message==reason){held=true;}
+                        check(held,"independent sequential roles cannot recycle a numerically identical page");
+                    }
+                    foreach(var pair in new[]{(source+" / p9",source+" / p.10"),
+                        (source+" / p9",source+"-other / p.9"),
+                        (source+" / p9 / row 1",source+" / p.9 / row 2"),
+                        ("fiction separate terms quote","fiction separate receipt quote")})
+                        check(Go(contract:terms with {TermsSource=pair.Item1},proof:Bind(pair.Item2))==ok,
+                            "different physical pages, documents and separately identified rows remain usable");
+                }
                 // Bind the first receipt to the last row's primary page in a different
                 // document: changing only the citation must invalidate a cross-currency
                 // reference despite unchanged USD/JPY/share/face balances.

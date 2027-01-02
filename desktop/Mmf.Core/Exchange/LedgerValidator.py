@@ -238,6 +238,28 @@ def _check_physical_coordinates(ws, sheet, width):
                          and (not value_nodes or cell.get("t") != "inlineStr")
                          and (not inline_nodes or cell.get("t") == "inlineStr"),
                          "ambiguous physical cell payload " + sheet)
+                    # A nested competing text value may be discarded by
+                    # openpyxl (last <t> wins in a Text/RichText object).
+                    # Allow ordinary plain or ordered rich runs, phonetic
+                    # metadata, and an explicitly empty inline string.
+                    for value in value_nodes:
+                        need(len(value) == 0, "nested physical cell value " + sheet)
+                    for inline in inline_nodes:
+                        plain = inline.findall(ns + "t")
+                        runs = inline.findall(ns + "r")
+                        # The reader concatenates plain text before runs,
+                        # regardless of physical order. Preserve ordered
+                        # mixed literals; reject text moved behind a run.
+                        need(len(plain) <= 1
+                             and (not plain or not runs
+                                  or list(inline).index(plain[0]) < list(inline).index(runs[0]))
+                             and all(len(t) == 0 for t in plain),
+                             "ambiguous inline cell text " + sheet)
+                        for run in runs:
+                            tokens = run.findall(ns + "t")
+                            need(len(tokens) == 1 and len(tokens[0]) == 0
+                                 and len(run.findall(ns + "rPr")) <= 1,
+                                 "ambiguous rich cell text " + sheet)
                     previous_column = column
                     ref = cell.get("r")
                     if ref is not None:
