@@ -1,0 +1,17 @@
+{
+  "total": 3132,
+  "counts": {
+    "prior_hold": 864,
+    "old_false_to_hold": 1944,
+    "normal_exact": 324
+  },
+  "case_categories": {
+    "same": 2700,
+    "distinct page": 108,
+    "distinct document": 108,
+    "distinct rows": 108,
+    "legacy exact": 108
+  },
+  "role_count": 34,
+  "exact_axes": "general 3*unit, USD39, JPY420; specific 9*unit, USD135, JPY1500"
+}

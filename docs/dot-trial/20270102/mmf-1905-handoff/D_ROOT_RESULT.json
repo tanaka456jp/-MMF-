@@ -1,0 +1,1066 @@
+[
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C1",
+    "kind": "duplicate-is-first-empty",
+    "old": {
+      "PASS": false,
+      "reason": "ValueError: template: header mismatch _MMF_TRANSACTIONS"
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: ambiguous physical cell payload _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C1",
+    "kind": "duplicate-is-identical",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: ambiguous physical cell payload _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C1",
+    "kind": "inline-mixed-v-empty",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: ambiguous physical cell payload _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C1",
+    "kind": "duplicate-v-first-empty",
+    "old": {
+      "PASS": false,
+      "reason": "ValueError: template: header mismatch _MMF_TRANSACTIONS"
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: ambiguous physical cell payload _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C1",
+    "kind": "duplicate-v-identical",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: ambiguous physical cell payload _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C1",
+    "kind": "str-only",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C1",
+    "kind": "str-inline-only",
+    "old": {
+      "PASS": false,
+      "reason": "ValueError: template: header mismatch _MMF_TRANSACTIONS"
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: ambiguous physical cell payload _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C1",
+    "kind": "rich",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C1",
+    "kind": "rich-phonetic",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C1",
+    "kind": "nested-v",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C1",
+    "kind": "nested-is",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C1",
+    "kind": "raw-direct",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C1",
+    "kind": "mixed-rich-plain",
+    "old": {
+      "PASS": false,
+      "reason": "ValueError: template: header mismatch _MMF_TRANSACTIONS"
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: template: header mismatch _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C1",
+    "kind": "duplicate-simple-t",
+    "old": {
+      "PASS": false,
+      "reason": "ValueError: template: header mismatch _MMF_TRANSACTIONS"
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: template: header mismatch _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C1",
+    "kind": "normal",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "duplicate-is-first-empty",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "duplicate-is-identical",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "inline-mixed-v-empty",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "duplicate-v-first-empty",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "duplicate-v-identical",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "str-only",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "str-inline-only",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "rich",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "rich-phonetic",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "nested-v",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "nested-is",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "raw-direct",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "mixed-rich-plain",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "duplicate-simple-t",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "normal",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C2",
+    "kind": "duplicate-is-first-empty",
+    "old": {
+      "PASS": false,
+      "reason": "ValueError: invalid security identity"
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: ambiguous physical cell payload _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C2",
+    "kind": "duplicate-is-identical",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: ambiguous physical cell payload _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C2",
+    "kind": "inline-mixed-v-empty",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: ambiguous physical cell payload _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C2",
+    "kind": "duplicate-v-first-empty",
+    "old": {
+      "PASS": false,
+      "reason": "ValueError: literal text required"
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: ambiguous physical cell payload _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C2",
+    "kind": "duplicate-v-identical",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: ambiguous physical cell payload _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C2",
+    "kind": "str-only",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C2",
+    "kind": "str-inline-only",
+    "old": {
+      "PASS": false,
+      "reason": "ValueError: literal text required"
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: ambiguous physical cell payload _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C2",
+    "kind": "rich",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C2",
+    "kind": "rich-phonetic",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C2",
+    "kind": "nested-v",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C2",
+    "kind": "nested-is",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C2",
+    "kind": "raw-direct",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C2",
+    "kind": "mixed-rich-plain",
+    "old": {
+      "PASS": false,
+      "reason": "ValueError: security id conflict"
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: security id conflict"
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C2",
+    "kind": "duplicate-simple-t",
+    "old": {
+      "PASS": false,
+      "reason": "ValueError: security id conflict"
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: security id conflict"
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "C2",
+    "kind": "normal",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "duplicate-is-first-empty",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "duplicate-is-identical",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "inline-mixed-v-empty",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "duplicate-v-first-empty",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "duplicate-v-identical",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "str-only",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "str-inline-only",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "rich",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "rich-phonetic",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "nested-v",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "nested-is",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "raw-direct",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "mixed-rich-plain",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "duplicate-simple-t",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet5.xml",
+    "coord": "A1",
+    "kind": "normal",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "R2",
+    "kind": "duplicate-is-first-empty",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: ambiguous physical cell payload _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "R2",
+    "kind": "duplicate-is-identical",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: ambiguous physical cell payload _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "R2",
+    "kind": "inline-mixed-v-empty",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: ambiguous physical cell payload _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "R2",
+    "kind": "duplicate-v-first-empty",
+    "old": {
+      "PASS": false,
+      "reason": "ValueError: literal text required"
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: ambiguous physical cell payload _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "R2",
+    "kind": "duplicate-v-identical",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: ambiguous physical cell payload _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "R2",
+    "kind": "str-only",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "R2",
+    "kind": "str-inline-only",
+    "old": {
+      "PASS": false,
+      "reason": "ValueError: literal text required"
+    },
+    "new": {
+      "PASS": false,
+      "reason": "ValueError: ambiguous physical cell payload _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "R2",
+    "kind": "rich",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "R2",
+    "kind": "rich-phonetic",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "R2",
+    "kind": "nested-v",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "R2",
+    "kind": "nested-is",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "R2",
+    "kind": "raw-direct",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "R2",
+    "kind": "mixed-rich-plain",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "R2",
+    "kind": "duplicate-simple-t",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "R2",
+    "kind": "normal",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "part": "xl/worksheets/sheet2.xml",
+    "coord": "R2",
+    "kind": "numeric-empty",
+    "old": {
+      "PASS": true,
+      "reason": ""
+    },
+    "new": {
+      "PASS": true,
+      "reason": ""
+    }
+  }
+]

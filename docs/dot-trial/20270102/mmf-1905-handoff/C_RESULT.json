@@ -1,0 +1,18 @@
+{
+  "scope": "Independent source-bound exact finite rational comparison metadata and physical synthetic model XLSX only; C#/Windows actual NOT_RUN",
+  "total": 11748,
+  "counts": {
+    "normal_preserved": 1900,
+    "old_false_accept_new_hold": 9668,
+    "prior_hold_preserved": 180
+  },
+  "first_failure": {
+    "currency": 7230,
+    "receipt": 1610,
+    "receipt_group": 190,
+    "priority": 38,
+    "known_vba_evidence": 600
+  },
+  "representative_xlsx_rows": 45,
+  "xlsx_sha256": "8deb7a76360347c92b7d5306e572a0a230834e9591d852f8072d2a1dbe3c4d88"
+}
