@@ -1,0 +1,11 @@
+{
+  "scheduled_for": "2027-01-02T05:05:00Z",
+  "activity_started": "2027-01-02T05:11:01Z",
+  "last_technical_verification": "2027-01-02T05:15:18Z",
+  "net_work_seconds": null,
+  "reason": "late wake/attachment and separate next portfolio slot",
+  "product": "12d13186dfbcd5b22941f3d9ad252042c1469ffe",
+  "formal": "4d86f44fb1bcdd1eb1ca32b773bfa07ab4d9728f",
+  "windows": "NOT_RUN",
+  "official_delivery": "HOLD"
+}
