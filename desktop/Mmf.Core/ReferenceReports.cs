@@ -64,13 +64,33 @@ public static class ReferenceReports
     }
     // Split primary projections before rendering, using the same Excel height
     // estimator and preserving every row and its rich-text amount metadata.
+    // Keep the complete evidence in the same report book, with stable
+    // account-local identifiers assigned before pagination.
+    static IEnumerable<ReportPage> SeparatePrimaryEvidence(ReportPage page)
+    {
+        if(!page.PrimaryLayout||page.Landscape||page.Headers.Length!=10||page.Rows.Length==0)
+        { yield return page; yield break; }
+        var rows=new string[page.Rows.Length][];
+        var evidence=new string[page.Rows.Length][];
+        for(int i=0;i<rows.Length;i++)
+        {
+            if(page.Rows[i].Length!=10)throw new InvalidDataException("帳票列数が不正です。");
+            var id="R"+(i+1).ToString("D6",CultureInfo.InvariantCulture);
+            rows[i]=(string[])page.Rows[i].Clone();
+            evidence[i]=[id,rows[i][0],rows[i][9]];
+            rows[i][9]=id;
+        }
+        yield return page with {Rows=rows};
+        yield return new ReportPage("明細表・確認根拠別表",page.Security,page.Currency,page.Scope,
+            ["参照番号","取引日","原本・確認根拠"],evidence){PrimaryLayout=true};
+    }
     public static ReportBook PaginatePrimary(ReportBook book)
     {
         var pages=new List<ReportPage>();
-        foreach(var page in book.Pages)
+        foreach(var page in book.Pages.SelectMany(SeparatePrimaryEvidence))
         {
             if(!page.PrimaryLayout)throw new InvalidDataException("主要帳票専用です。");
-            var weights=page.Landscape?PrimaryReportLayout.SummaryWeights():PrimaryReportLayout.DetailWeights();
+            var weights=page.Headers.Length==3?new double[]{12,18,70}:page.Landscape?PrimaryReportLayout.SummaryWeights():PrimaryReportLayout.DetailWeights();
             var widths=weights.Select(w=>w/weights.Sum()*(page.Landscape?135d:96d)).ToArray();
             if(widths.Length!=page.Headers.Length||page.Rows.Any(r=>r.Length!=widths.Length))
                 throw new InvalidDataException("帳票列数が不正です。");
@@ -590,7 +610,7 @@ public static class ReferenceReports
             pageNumber++;
             var ws=wb.AddWorksheet("P"+pageNumber.ToString("000",CultureInfo.InvariantCulture));
             int cols=page.Headers.Length;
-            var weights=page.PrimaryLayout?(page.Landscape?PrimaryReportLayout.SummaryWeights():PrimaryReportLayout.DetailWeights()):ColumnWidths(cols);
+            var weights=page.PrimaryLayout?(cols==3?new double[]{12,18,70}:page.Landscape?PrimaryReportLayout.SummaryWeights():PrimaryReportLayout.DetailWeights()):ColumnWidths(cols);
             var widths=page.PrimaryLayout?weights.Select(w=>w/weights.Sum()*(page.Landscape?135d:96d)).ToArray():weights;
             if(widths.Length!=cols)throw new InvalidDataException("帳票列数が不正です。");
             const double font=11;
