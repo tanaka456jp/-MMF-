@@ -139,7 +139,53 @@ public static class ReferenceReports
     }
     public static ReportBook Build(string customer,DateOnly start,DateOnly end,ReferenceResult result,SecurityKey? selected=null)
     {
+        var period=Period(start,end);
+        if(result==null||result.Accounts==null||result.Details==null||
+            result.Accounts.Any(a=>a==null||a.Key==null||a.Key.Security==null||a.Opening==null)||
+            result.Details.Any(x=>x==null||x.Fx==null||x.Fx.Trade==null||x.Balance==null||x.Balance.Trade==null))
+            throw new InvalidDataException("通常帳票の計算結果を確認してください。");
         var accounts=result.Accounts.Where(a=>selected==null||a.Key.Security==selected).ToArray();
+        // A mismatched row must not disappear merely because one side has
+        // been relabelled to an unselected security. Inspect either identity;
+        // only a genuinely unrelated pair lies outside this report.
+        var details=result.Details.Where(x=>selected==null||
+            (x.Security==selected.Name&&x.Currency==selected.Currency)||
+            (x.Balance.Trade.Security==selected.Name&&x.Balance.Trade.Currency==selected.Currency)).ToArray();
+        // A presentation row joins the original FX evidence and post-trade
+        // balance. Bind the same converted trade, scope and summary before
+        // constructing rich cells; neither side may relabel the other.
+        var keys=accounts.Select(a=>a.Key).ToHashSet();
+        if(keys.Count!=accounts.Length||accounts.GroupBy(a=>a.Key.Security).Any(g=>
+            g.Count()!=2||!g.Any(a=>a.Key.Account==Account.General)||!g.Any(a=>a.Key.Account==Account.Specific)))
+            throw new InvalidDataException("通常帳票の銘柄別口座情報が一致しません。");
+        var seen=new HashSet<(string,int)>();
+        foreach(var x in details)
+        {
+            var t=x.Fx.Trade;
+            var key=new AccountKey(new SecurityKey(t.Security,t.Currency),t.Account);
+            if(!keys.Contains(key)||t.Date<start||t.Date>end||!Enum.IsDefined(t.Kind)||
+                string.IsNullOrWhiteSpace(t.Source)||t.Row<=0||!seen.Add((t.Source,t.Row))||
+                x.Fx.Issue!=null||x.Fx.Yen is null or <=0||
+                x.Balance.Trade!=(t with {Yen=x.Fx.Yen,Rate=x.Fx.Rate}))
+                throw new InvalidDataException("通常帳票の原本行・対象期間・口座または換算明細が一致しません。");
+        }
+        var grouped=details.ToLookup(x=>new AccountKey(new SecurityKey(x.Security,x.Currency),x.Fx.Trade.Account));
+        try
+        {
+            foreach(var account in accounts)
+            {
+                var rows=grouped[account.Key].ToArray();
+                if(rows.Zip(rows.Skip(1),(a,b)=>a.Date>b.Date).Any(v=>v))
+                    throw new InvalidDataException("通常帳票の取引日順が一致しません。");
+                var last=rows.LastOrDefault();
+                if(account.Quantity!=(last?.Quantity??account.Opening.Quantity)||
+                    account.ForeignCost!=(last?.Balance.ForeignCost??account.Opening.ForeignCost)||
+                    account.YenCost!=(last?.YenCost??account.Opening.YenCost)||
+                    account.SaleCost!=rows.Sum(x=>x.SaleCost??0)||account.Gain!=rows.Sum(x=>x.Gain??0))
+                    throw new InvalidDataException("通常帳票の明細と口座別残高・取得費または損益の合計が一致しません。");
+            }
+        }
+        catch(OverflowException){throw new InvalidDataException("通常帳票の口座別集計が表示可能範囲を超えています。");}
         var pages=new List<ReportPage>();
         foreach(var group in accounts.GroupBy(a=>a.Key.Security))
         {
@@ -166,14 +212,14 @@ public static class ReferenceReports
                 });
             foreach(var account in group)
             {
-                var rows=result.Details.Where(x=>x.Security==key.Name&&x.Currency==key.Currency&&x.Fx.Trade.Account==account.Key.Account).ToArray();
+                var rows=grouped[account.Key].ToArray();
                 if(rows.Length==0)continue;
                 const string heading="取引明細";
                 var scope=account.AccountName+"・参考単価は1数量単位あたりの円額（商品別丸め前・申告不可）";
                 string[] headers=["約定日・取引","約定額（円・外貨）","残高簿価（円・外貨）","残高数量・単価・損益・為替・出典"];
                 var widths=ColumnWidths(headers.Length);
                 var chrome=TextHeight(ReportBook.Warning+" | "+heading,widths.Sum(),15,30)
-                    +TextHeight("顧客："+customer+" / "+Period(start,end),widths.Sum(),11,34)
+                    +TextHeight("顧客："+customer+" / "+period,widths.Sum(),11,34)
                     +TextHeight(key.Name+" / "+key.Currency,widths.Sum(),11,40)
                     +TextHeight("丸め前参考計算 / "+scope,widths.Sum(),11,40)
                     +headers.Select((v,i)=>TextHeight(v,widths[i],11,25)).Max()+28;
@@ -207,7 +253,7 @@ public static class ReferenceReports
                 Flush();
             }
         }
-        return Book(customer,Period(start,end),"丸め前参考計算",pages);
+        return Book(customer,period,"丸め前参考計算",pages);
     }
     public static ReportBook BuildComparison(string customer,DateOnly start,DateOnly end,AccountSummary account,BasisResult result,BasisCarry? carry=null)
     {

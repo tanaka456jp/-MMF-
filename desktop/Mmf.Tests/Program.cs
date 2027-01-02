@@ -18,6 +18,7 @@ if(args.Length==3 && args[0]=="--verify-exchange-fixture")
     return;
 }
 
+OrdinaryReportBindingFixture.Run(Check,Reject);
 ReportStructureFixture.Run(Check,Reject);
 ExactUiDecimalRegression.Run(Check);
 LegacyLedgerCellFixture.Run(Check);
