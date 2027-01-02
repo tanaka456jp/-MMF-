@@ -31,14 +31,14 @@ public static class ReportPrint
             void AddRow(string[] values,bool header,int rowIndex=-1)
             {
                 var grid=new Grid();
-                var widths=model.PrimaryLayout?(model.Landscape?PrimaryReportLayout.SummaryWeights():PrimaryReportLayout.DetailWeights()):ReferenceReports.ColumnWidths(values.Length);
+                var widths=model.PrimaryLayout?(values.Length==3?new double[]{12,18,70}:model.Landscape?PrimaryReportLayout.SummaryWeights():PrimaryReportLayout.DetailWeights()):ReferenceReports.ColumnWidths(values.Length);
                 if(widths.Length!=values.Length)throw new System.IO.InvalidDataException("帳票列数不一致");
                 for(int c=0;c<values.Length;c++)grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(widths[c],GridUnitType.Star)});
                 for(int c=0;c<values.Length;c++)
                 {
                     var cell=Text(values[c],12,header);cell.Margin=new Thickness(0);
                     if(header)cell.Foreground=Brushes.White;
-                    else if((model.PrimaryLayout?(model.Landscape?c>=3:c>=2&&c<=8):ReferenceReports.NumericColumn(values.Length,c)))cell.TextAlignment=TextAlignment.Right;
+                    else if((model.PrimaryLayout?(model.Landscape?c>=3:values.Length==10&&c>=2&&c<=8):ReferenceReports.NumericColumn(values.Length,c)))cell.TextAlignment=TextAlignment.Right;
                     if(!header && model.Amounts is not null && model.Amounts.TryGetValue((rowIndex,c),out var amount))
                     {
                         if(values[c]!=amount.Text)
