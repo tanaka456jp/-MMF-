@@ -51,6 +51,9 @@ public static class ReferenceReports
         if(height>380)throw new InvalidDataException("帳票の出典・説明が長すぎます。原本情報を確認してください。");
         return height;
     }
+    // Compact only the primary banner minima; retain the full text estimator
+    // and identical pagination/export budgets for long customer/scope strings.
+    static double PrimaryBannerMinimum(int row)=>row switch {1=>25,2=>20,3=>20,4=>20,_=>28};
     // Split primary projections before rendering, using the same Excel height
     // estimator and preserving every row and its rich-text amount metadata.
     public static ReportBook PaginatePrimary(ReportBook book)
@@ -67,10 +70,10 @@ public static class ReferenceReports
                 throw new InvalidDataException("帳票金額の表示情報が一致しません。");
             double width=widths.Sum();
             double budget=(page.Landscape?500:740)
-                -TextHeight(ReportBook.Warning+" | "+page.Heading,width,15,30)
-                -TextHeight("顧客："+book.Customer+" / "+book.Period,width,11,34)
-                -TextHeight(page.Security+" / "+page.Currency,width,11,40)
-                -TextHeight(book.Mode+" / "+page.Scope,width,11,40)
+                -TextHeight(ReportBook.Warning+" | "+page.Heading,width,15,PrimaryBannerMinimum(1))
+                -TextHeight("顧客："+book.Customer+" / "+book.Period,width,11,PrimaryBannerMinimum(2))
+                -TextHeight(page.Security+" / "+page.Currency,width,11,PrimaryBannerMinimum(3))
+                -TextHeight(book.Mode+" / "+page.Scope,width,11,PrimaryBannerMinimum(4))
                 -page.Headers.Select((v,i)=>TextHeight(v,widths[i],11,25)).Max()
                 -TextHeight("検証用・申告不可 / 数値は精度保持の文字列 / 500 / 500",width,11,28);
             if(budget<=0)throw new InvalidDataException("帳票見出しがA4に収まりません。");
@@ -586,7 +589,7 @@ public static class ReferenceReports
             void Banner(int row,string value,double height)
             {
                 var range=ws.Range(row,1,row,cols);range.Merge();
-                ws.Cell(row,1).Value=value;ws.Row(row).Height=TextHeight(value,widths.Sum(),row==1?15:font,height);
+                ws.Cell(row,1).Value=value;ws.Row(row).Height=TextHeight(value,widths.Sum(),row==1?15:font,page.PrimaryLayout?PrimaryBannerMinimum(row):height);
                 range.Style.Alignment.WrapText=true;
             }
             Banner(1,ReportBook.Warning+" | "+page.Heading,30);
