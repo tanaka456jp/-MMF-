@@ -172,6 +172,25 @@ public sealed partial class WorkStore
                 throw new InvalidDataException("既存作業DBの保存構造が一致しません。変更していません。");
         }
         if(expected.ContainsKey("work"))throw new InvalidDataException("既存作業DBの基礎テーブルがありません。変更していません。");
+        r.Close();
+        // These four index names belong to WorkStore. A lookalike or
+        // wrong owner can silently satisfy CREATE INDEX IF NOT EXISTS.
+        // WorkStore itself defines no triggers on its four data tables.
+        // Inspect schema metadata only, before any migration or row write.
+        var indexes=new Dictionary<string,string>(StringComparer.Ordinal)
+            {{"work_customer","work"},{"internal_work_customer","internal_work"},{"external_work_customer","external_work"},{"special_annual_customer","special_annual"}};
+        cmd.CommandText="SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE name COLLATE NOCASE IN ('work_customer','internal_work_customer','external_work_customer','special_annual_customer') OR (type='trigger' AND tbl_name COLLATE NOCASE IN ('work','internal_work','external_work','special_annual'))";
+        using var objects=cmd.ExecuteReader();
+        while(objects.Read())
+        {
+            var name=objects.GetString(1);
+            if(objects.GetString(0)!="index"||!indexes.Remove(name,out var owner)||
+                objects.GetString(2)!=owner||objects.IsDBNull(3)||
+                objects.GetString(3)!="CREATE INDEX "+name+" ON "+owner+"(customer,saved_at)")
+                throw new InvalidDataException("既存作業DBの索引または関連トリガーを確認できません。変更していません。");
+        }
+        // Missing named indexes retain the historical migration behavior.
+        // Other index names and unrelated schema objects are outside this gate.
     }
     SqliteConnection Open()
     {

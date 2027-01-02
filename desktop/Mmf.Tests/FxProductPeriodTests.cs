@@ -61,6 +61,32 @@ internal static class FxProductPeriodTests
                     FxProductPeriodReplay.Replay(store,prior,scope,head??h2,cuts,contract??terms,ledger??ordinary,cuts[^1],last??close,proof??doc,true);
                 var ok=Go();check(ok.General==close.General&&ok.Specific==close.Specific&&ok.Unit==unit&&ok.Head==h2&&ok.ConfirmedTransfers==2&&
                     ok.OrdinaryRows==doc.Length&&ok.Through.Year==2026,"account-specific three-axis cross-calendar reference: "+name);
+                // A new cutoff date cannot reuse the same physical folio across two
+                // periods. Only source locators and the matching header change here;
+                // the active transfers, both currencies and all row balances stay intact.
+                {
+                    FxProductPeriodReference WithLast(string source,string page)
+                    {
+                        var changed=ordinary with {Holdings=[ordinary.Holdings[0],ordinary.Holdings[1] with {Source=source,Page=page}]};
+                        return Go(contract:terms with {OrdinaryHeader=terms.OrdinaryHeader with {LastSource=source,LastPage=page}},ledger:changed);
+                    }
+                    const string reason="基準日ごとに異なる原本資料・正の数値頁が必要です。表記だけ異なる同一頁は使用できません。";
+                    foreach(var observed in prior.Holdings)
+                    foreach(var alias in new[]{"0"+observed.Page,"p"+observed.Page,"P.0"+observed.Page,"ｐ．００"+observed.Page,"P.  "+observed.Page})
+                    {
+                        bool held=false;try{_=WithLast(observed.Source,alias);}
+                        catch(InvalidDataException ex) when(ex.Message==reason){held=true;}
+                        check(held,"sequential physical cutoff: alias of prior or shared page cannot evidence a later date");
+                    }
+                    foreach(var unknown in new[]{"0","P.000","表紙","10/20","1a","⑫","¹²","P.⓪⑨",new string('0',32)+"1"})
+                    {
+                        bool held=false;try{_=WithLast("different fixture document",unknown);}
+                        catch(InvalidDataException ex) when(ex.Message==reason){held=true;}
+                        check(held,"unreadable or zero physical folio cannot establish independent dated evidence");
+                    }
+                    check(WithLast("different fixture document","P.0"+prior.Holdings[0].Page)==ok,"same folio number on a distinct document is preserved");
+                    check(WithLast(prior.Holdings[0].Source,"p.099999")==ok,"different physical folio in the same document preserves balances");
+                }
                 FxSequentialConfirmationPageTests.Run(prior,ordinary,doc,proof=>Go(proof:proof),ok,check);
                 // Bind the first receipt to the last row's primary page in a different
                 // document: changing only the citation must invalidate a cross-currency

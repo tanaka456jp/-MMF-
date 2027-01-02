@@ -122,7 +122,12 @@ static class WorkStoreCaptureFixture
             root+"CREATE TABLE external_work(customer TEXT,saved_at TEXT);",
             root+"CREATE TABLE internal_work(customer TEXT,saved_at TEXT);",
             root+"CREATE TABLE special_annual(customer TEXT,saved_at TEXT);",
-            root+"CREATE TABLE EXTERNAL_WORK(customer TEXT,saved_at TEXT);"
+            root+"CREATE TABLE EXTERNAL_WORK(customer TEXT,saved_at TEXT);",
+            root.Replace("ON work(customer,saved_at)","ON work(saved_at,customer)",StringComparison.Ordinal),
+            root+"CREATE TABLE unrelated(x TEXT);CREATE INDEX external_work_customer ON unrelated(x);",
+            root+external+"CREATE INDEX EXTERNAL_WORK_CUSTOMER ON external_work(customer,saved_at);",
+            root+"CREATE TRIGGER inert_work AFTER INSERT ON work BEGIN SELECT 1; END;",
+            root+external+"CREATE TRIGGER inert_external AFTER UPDATE ON external_work BEGIN SELECT 1; END;"
         };
         for(int i=0;i<bad.Length;i++)
         {
@@ -139,13 +144,13 @@ static class WorkStoreCaptureFixture
         }
         // A genuine root-only historical file and a root with a canonical
         // optional table still receive the same extension migration.
-        for(int i=0;i<2;i++)
+        for(int i=0;i<3;i++)
         {
             var fixture=Path.Combine(Path.GetDirectoryName(path)!,"legacy-v1-"+i+".sqlite");
             using(var db=new SqliteConnection(new SqliteConnectionStringBuilder
                 {DataSource=fixture,Pooling=false}.ToString()))
             {
-                db.Open();using var cmd=db.CreateCommand();cmd.CommandText=root+(i==1?external:"")+"PRAGMA user_version=1;";cmd.ExecuteNonQuery();
+                db.Open();using var cmd=db.CreateCommand();cmd.CommandText=root+(i==1?external:i==2?external+"CREATE INDEX external_work_customer ON external_work(customer,saved_at);CREATE TABLE unrelated(x TEXT);CREATE TRIGGER inert_unrelated AFTER INSERT ON unrelated BEGIN SELECT 1; END;":"")+"PRAGMA user_version=1;";cmd.ExecuteNonQuery();
             }
             var store=new WorkStore(fixture);
             Check(store.List().Count==0&&store.ListExternal().Count==0&&store.ListInternal().Count==0&&

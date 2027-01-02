@@ -204,8 +204,21 @@ public static partial class FxProductPeriodReplay
         var nextEndpoint=p.Holdings.Single(x=>x.Code==scope.Code&&x.Date==opening.Cut.Date);
         Need(priorEndpoint==nextEndpoint,"前期間の最終原本と次期間の開始原本が同じ観測行ではありません。");
         var uniqueCutSources=new HashSet<(string,string)>();
+        // The shared opening row was compared in full above. All other selected dates
+        // must map to distinct physical pages, not distinct spellings of the same page.
+        // Normalize only locator separators and positive decimal folios; never infer
+        // a page from an opaque label or from the holding date/amount.
         foreach(var cutRow in prior.Holdings.Where(x=>x.Code==scope.Code).Concat(p.Holdings.Where(x=>x.Code==scope.Code&&x.Date!=opening.Cut.Date)))
-            Need(uniqueCutSources.Add((Id(cutRow.Source),Id(cutRow.Page))),"異なる基準日が同じ原本資料頁を再利用しています。");
+        {
+            var doc=string.Join("/",Id(cutRow.Source).Split('/').Select(part=>part.Trim()));
+            // FormKC also folds circled/superscript digits. They are not evidence of a
+            // physical folio. Permit only plain decimal tokens and their width forms.
+            var raw=cutRow.Page;
+            var plain=raw!=null&&raw.All(ch=>char.IsAsciiDigit(ch)||ch is >= '０' and <= '９'
+                or 'P' or 'p' or 'Ｐ' or 'ｐ' or '.' or '．' or ' ' or '　');
+            var page=plain?Folio(Id(raw!)):null;
+            Need(page!=null&&uniqueCutSources.Add((doc,page)),"基準日ごとに異なる原本資料・正の数値頁が必要です。表記だけ異なる同一頁は使用できません。");
+        }
         var h=p.Holdings.Where(x=>x.Code==scope.Code).OrderBy(x=>x.Date).ToArray();
         var s=securities[0];var checks=p.Checks.Where(c=>c.Code==scope.Code).ToArray();
         Need(h.Length==2&&h.Select(x=>x.Date).SequenceEqual(dates)&&
