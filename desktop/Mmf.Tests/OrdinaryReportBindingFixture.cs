@@ -45,6 +45,35 @@ internal static class OrdinaryReportBindingFixture
         CheckRejected(result with {Accounts=[general with {YenCost=general.YenCost+1},specific]},"yen closing mismatch");
         CheckRejected(result with {Accounts=[general with {SaleCost=general.SaleCost+1},specific]},"sales subtotal mismatch");
         CheckRejected(result with {Accounts=[general,specific with {YenCost=specific.YenCost+1}]},"no-trade account changed");
+        // Valid source identities and unchanged closing totals do not prove
+        // the intermediate report rows are mathematically consistent.
+        CheckRejected(Change(one with {Balance=one.Balance with {Quantity=one.Quantity+1}}),"intermediate quantity mismatch");
+        CheckRejected(Change(one with {Balance=one.Balance with {ForeignCost=one.Balance.ForeignCost+1}}),"intermediate foreign cost mismatch");
+        CheckRejected(Change(one with {Balance=one.Balance with {YenCost=one.YenCost+1}}),"intermediate yen cost mismatch");
+        CheckRejected(result with {Details=[one with {Balance=one.Balance with {SaleCost=1m}},
+            list[1] with {Balance=list[1].Balance with {SaleCost=list[1].SaleCost-1m}}]},"offsetting per-row sale costs");
+        CheckRejected(result with {Details=[one with {Balance=one.Balance with {Gain=1m}},
+            list[1] with {Balance=list[1].Balance with {Gain=list[1].Gain-1m}}]},"offsetting per-row gains");
+        CheckRejected(Change(one with {Balance=one.Balance with {SaleCost=0m,Gain=0m}}),"buy row must not acquire fabricated sale zero fields");
+        CheckRejected(result with {Accounts=[general with {Opening=new(1,1,150)},specific]},"opening inconsistent with unchanged intermediate chain");
+        // Two same-day buys have identical closing totals in either order.
+        // Independently replay the requested order: only the producer's
+        // ascending row convention is valid, equal row across sources is stable.
+        var buy1=one.Fx.Trade with {Date=end,Receipt=end.AddDays(2),Row=10};
+        var buy2=buy1 with {Row=11,Quantity=200,ForeignAmount=300};
+        ReferenceResult SameDay(params Trade[] trades)
+        {
+            var fx=trades.Select(t=>new FxResolution(t,FxType.TTS,150m,t.ForeignAmount*150m,"synthetic",null)).ToArray();
+            var balances=Calculator.Calculate(general.Opening,fx.Select(x=>x.Trade with {Yen=x.Yen,Rate=x.Rate}));
+            var last=balances[^1];
+            var summary=general with {Quantity=last.Quantity,ForeignCost=last.ForeignCost,YenCost=last.YenCost,SaleCost=0,Gain=0};
+            return new([summary,specific],fx.Zip(balances,(f,b)=>new CalculatedTrade(f,b)).ToArray());
+        }
+        CheckRejected(SameDay(buy2,buy1),"same-date descending original row despite balanced closing");
+        var ordered=ReferenceReports.Build("synthetic",start,end,SameDay(buy1,buy2),key);
+        check(ordered.Pages.SelectMany(p=>p.Rows).Any(r=>r.Length==4&&r[3].Contains("原本行 10")),"same-day producer row order retained");
+        var tied=ReferenceReports.Build("synthetic",start,end,SameDay(buy2 with {Row=10,Source="synthetic-second"},buy1),key);
+        check(tied.Pages.SelectMany(p=>p.Rows).Any(r=>r.Length==4&&r[3].Contains("synthetic-second")),"equal date and row across independent sources retained");
         var unrelated=one.Fx.Trade with {Security="unrelated"};
         var changedFx=one with {Fx=one.Fx with {Trade=unrelated}};
         var converted=unrelated with {Yen=one.Fx.Yen,Rate=one.Fx.Rate};

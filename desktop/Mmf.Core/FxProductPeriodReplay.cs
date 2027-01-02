@@ -126,6 +126,23 @@ public static partial class FxProductPeriodReplay
         var canonical=n.TrimStart('0');return canonical.Length==0?null:canonical;
     }
 
+    // Each fill already requires a unique confirmation locator. Two explicit
+    // page-only citations cannot establish different evidence by spelling the
+    // same physical folio differently. Do not infer a page from a free-form
+    // locator or collapse separately identified rows/fields on a page.
+    static void CheckDistinctSequentialReceiptPages(IEnumerable<DocumentedFxFill> fills)
+    {
+        var pages=new HashSet<(string Document,string Page)>();
+        foreach(var f in fills)
+        {
+            var parts=Id(f.ConfirmationSource).Split('/').Select(x=>x.Trim()).ToArray();
+            if(parts.Length!=2||parts[0].Length==0)continue;
+            var page=Folio(parts[1]);
+            if(page!=null)Need(pages.Add((parts[0],page)),
+                "異なる約定確認票に同じ原本資料・数値頁が使われています。頁の表記だけで区別せず、独立した照合箇所を指定してください。");
+        }
+    }
+
     // Primary observations and independent settlement receipts cannot be the same page.
     // Compare only named documents in this already-selected sequence. No source is opened here.
     // Same-document reuse requires an explicitly different numeric page; unreadable folios HOLD.
@@ -244,6 +261,7 @@ public static partial class FxProductPeriodReplay
             "約定確認票が取引原本と同じ頁、または別の頁として識別できません。独立した確認箇所を指定してください。");
         var byId=fills.ToDictionary(f=>f.Row);
         foreach(var f in fills)Add(f.ConfirmationSource);
+        CheckDistinctSequentialReceiptPages(fills);
         var key=new SecurityKey(product.SecurityName+" ["+scope.Code+"]",scope.Currency);
         Opening general=opening.General,specific=opening.Specific;DateOnly settled=opening.Cut.Date;
         foreach(var r in rows)

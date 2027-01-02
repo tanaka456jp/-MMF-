@@ -337,6 +337,7 @@ def _check_workbook_registration(archive):
     containers = workbook.findall(ns + "sheets")
     need(len(containers) == 1, "ambiguous workbook sheet registration")
     names, reserved, ids, sheet_rels = set(), set(), set(), set()
+    reserved_rels = set()
     for sheet in containers[0].findall(ns + "sheet"):
         name, raw_id, rel = sheet.get("name"), sheet.get("sheetId"), sheet.get(relation_id)
         need(bool(name) and name not in names and raw_id is not None
@@ -347,6 +348,7 @@ def _check_workbook_registration(archive):
         if name.upper().startswith("_MMF_"):
             need(name.upper() not in reserved, "ambiguous workbook sheet registration")
             reserved.add(name.upper())
+            reserved_rels.add(rel)
     relationships = fromstring(archive.read(get_rels_path(part)))
     need(relationships.tag == rel_ns + "Relationships", "invalid workbook relationship registration")
     rel_ids = set()
@@ -365,6 +367,26 @@ def _check_workbook_registration(archive):
         need(item.TargetMode in (None, "Internal") and item.target in members
              and item.target not in targets, "ambiguous workbook sheet target")
         targets.add(item.target)
+        if rel in reserved_rels:
+            # The general reader interprets many non-chartsheet relationships
+            # as a worksheet. A ledger must be registered as a real worksheet.
+            need(item.Type ==
+                 "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet",
+                 "invalid ledger worksheet relationship type")
+            worksheet_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
+            override = [x for x in overrides if x.get("PartName") == "/" + item.target]
+            if override:
+                valid_type = len(override) == 1 and override[0].get("ContentType") == worksheet_type
+            else:
+                extension = posixpath.splitext(item.target)[1].lstrip(".").lower()
+                fallback = [x for x in defaults if x.get("Extension", "").lower() == extension]
+                valid_type = len(fallback) == 1 and fallback[0].get("ContentType") == worksheet_type
+            need(valid_type, "invalid ledger worksheet content type")
+            # Inspect just the physical root, not an extra full in-memory parse.
+            with archive.open(item.target) as stream:
+                root_node = next(iterparse(stream, events=("start",)), (None, None))[1]
+                need(root_node is not None and root_node.tag == ns + "worksheet",
+                     "invalid ledger worksheet root")
 
 
 def check_unique_package_members(stream):

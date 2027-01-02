@@ -115,7 +115,10 @@ public sealed partial class WorkStore
         // sqlite_schema.tbl_name can retain the spelling used in CREATE TRIGGER.
         // Match attached objects irrespective of that spelling; keep canonical
         // table name/DDL checks below exact and do not read peer journal rows.
-        using var schema=FxCmd(db,tx,"SELECT type,name,sql FROM sqlite_schema WHERE (name LIKE 'fx_review_%' OR tbl_name COLLATE NOCASE IN ($h,$l)) AND name NOT GLOB 'sqlite_autoindex_*'",("$h",FxHead),("$l",FxLog));
+        // The reserved prefix contains literal underscores, not SQL LIKE
+        // single-character wildcards. Unrelated objects outside that exact
+        // namespace are not evidence of an unsupported FX history schema.
+        using var schema=FxCmd(db,tx,"SELECT type,name,sql FROM sqlite_schema WHERE (substr(name,1,10) COLLATE NOCASE='fx_review_' OR tbl_name COLLATE NOCASE IN ($h,$l)) AND name NOT GLOB 'sqlite_autoindex_*'",("$h",FxHead),("$l",FxLog));
         var seen=new HashSet<string>(StringComparer.Ordinal);
         using(var r=schema.ExecuteReader())while(r.Read()){
             var n=r.GetString(1);FxNeed(r.GetString(0)=="table"&&(n==FxHead||n==FxLog)&&!r.IsDBNull(2)&&

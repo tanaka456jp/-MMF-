@@ -175,8 +175,19 @@ public static class ReferenceReports
             foreach(var account in accounts)
             {
                 var rows=grouped[account.Key].ToArray();
-                if(rows.Zip(rows.Skip(1),(a,b)=>a.Date>b.Date).Any(v=>v))
+                // ReferenceCalculation emits date then original row order per account.
+                // Equal date/row ties from distinct sources retain their existing order.
+                if(rows.Zip(rows.Skip(1),(a,b)=>a.Date>b.Date||
+                    (a.Date==b.Date&&a.Fx.Trade.Row>b.Fx.Trade.Row)).Any(v=>v))
                     throw new InvalidDataException("通常帳票の取引日順が一致しません。");
+                // The final balance and aggregate sales alone do not certify
+                // any intermediate printed quantity, cost or gain. Replay the
+                // already bound converted trades with the SAME reference
+                // calculator, and compare every balance before rendering.
+                // This is an integrity check, not a new tax calculation rule.
+                var replay=Calculator.Calculate(account.Opening,rows.Select(x=>x.Balance.Trade));
+                if(!replay.SequenceEqual(rows.Select(x=>x.Balance)))
+                    throw new InvalidDataException("通常帳票の取引ごとの残高・取得費・損益が一致しません。");
                 var last=rows.LastOrDefault();
                 if(account.Quantity!=(last?.Quantity??account.Opening.Quantity)||
                     account.ForeignCost!=(last?.Balance.ForeignCost??account.Opening.ForeignCost)||

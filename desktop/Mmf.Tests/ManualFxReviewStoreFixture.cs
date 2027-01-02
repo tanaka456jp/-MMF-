@@ -11,6 +11,14 @@ internal static class ManualFxReviewStoreFixture
         var path=Path.Combine(directory.FullName,"fixture.sqlite");
         try{
             var store=new WorkStore(path);_=store.List(); // initialize only this synthetic v1 file
+            // Legal unrelated names that the old LIKE wildcard prefix falsely
+            // treated as FX-owned. No object is attached to an FX table.
+            using(var unrelated=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=path,Mode=SqliteOpenMode.ReadWrite,Pooling=false}.ToString()))
+            {
+                unrelated.Open();using var setup=unrelated.CreateCommand();
+                setup.CommandText="CREATE TABLE fxXreviewYnotes(note TEXT); INSERT INTO fxXreviewYnotes VALUES('synthetic peer'); CREATE INDEX fx_reviewXindex ON fxXreviewYnotes(note); CREATE VIEW fxXreview_view AS SELECT note FROM fxXreviewYnotes;";
+                setup.ExecuteNonQuery();
+            }
             var owner=valid.Basis.OwnerKey;var code=valid.Basis.Code;
             var id=Guid.NewGuid();var op=Guid.NewGuid();
             var create=new FxReviewRequest(op,id,FxReviewCursor.Empty,FxReviewChange.Register,valid,"synthetic checked originals");
@@ -148,6 +156,23 @@ internal static class ManualFxReviewStoreFixture
                 check(Probe(third.Current).Head==third.Current&&Read(third.Current).Active.Count==0,
                     "FX valid original receipt resumes only after synthetic trigger is removed");
             }
+            // Actual reserved names, including ASCII-case variants, remain
+            // unsupported; this is not a general schema-authentication change.
+            foreach(var name in new[]{"fx_review_extra","FX_REVIEW_EXTRA"})
+            {
+                ChangeSchema($"CREATE TABLE {name}(note TEXT);");
+                try
+                {
+                    var before=FileDigest(path);
+                    check(Held(Probe(third.Current))&&Held(Probe()),"FX actual reserved prefix remains held irrespective of case");
+                    reject(()=>Read(third.Current),"FX unknown reserved schema refuses restore");
+                    reject(()=>Append(cancel),"FX unknown reserved schema refuses replay");
+                    check(FileDigest(path)==before,"FX reserved-prefix refusal leaves existing file unchanged");
+                }
+                finally{ChangeSchema($"DROP TABLE {name};");}
+            }
+            check(Probe(third.Current).Head==third.Current&&Read(third.Current).Active.Count==0,
+                "FX unrelated literal-prefix lookalikes do not prevent valid receipt");
             ChangeSchema("CREATE TRIGGER synthetic_extra BEFORE INSERT ON work BEGIN SELECT 1; END;");
             try
             {
@@ -159,6 +184,9 @@ internal static class ManualFxReviewStoreFixture
             db.Open();using var cmd=db.CreateCommand();
             long Query(string sql){cmd.CommandText=sql;return Convert.ToInt64(cmd.ExecuteScalar());}
             void Execute(string sql){cmd.CommandText=sql;cmd.ExecuteNonQuery();}
+            check(Query("SELECT count(*) FROM fxXreview_view WHERE note='synthetic peer'")==1&&
+                Query("SELECT count(*) FROM sqlite_schema WHERE name='fx_reviewXindex'")==1,
+                "FX review operations retain unrelated table, row, view and index");
             check(Query("PRAGMA user_version")==1&&Query("SELECT count(*) FROM fx_review_log_v1")==3&&
                 Query("SELECT count(*) FROM work")+Query("SELECT count(*) FROM internal_work")+Query("SELECT count(*) FROM external_work")+Query("SELECT count(*) FROM special_annual")==0,
                 "FX store no changes to legacy saved work/calculation results");
