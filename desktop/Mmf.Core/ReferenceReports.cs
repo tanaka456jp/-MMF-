@@ -54,6 +54,14 @@ public static class ReferenceReports
     // Compact only the primary banner minima; retain the full text estimator
     // and identical pagination/export budgets for long customer/scope strings.
     static double PrimaryBannerMinimum(int row)=>row switch {1=>25,2=>20,3=>20,4=>20,_=>28};
+    // Keep wrapped text at its estimated height; only remove the old
+    // unconditional 30-point floor for short, single-line primary rows.
+    // Paired amounts retain the existing floor and full text estimate.
+    static double PrimaryRowHeight(ReportPage page,int row,double[] widths)
+    {
+        bool paired=page.Amounts!=null&&page.Amounts.Keys.Any(k=>k.Row==row);
+        return page.Rows[row].Select((v,c)=>TextHeight(v,widths[c],11,paired?30:26)).Max();
+    }
     // Split primary projections before rendering, using the same Excel height
     // estimator and preserving every row and its rich-text amount metadata.
     public static ReportBook PaginatePrimary(ReportBook book)
@@ -88,7 +96,7 @@ public static class ReferenceReports
             }
             for(int i=0;i<page.Rows.Length;i++)
             {
-                double height=page.Rows[i].Select((v,c)=>TextHeight(v,widths[c],11,30)).Max();
+                double height=PrimaryRowHeight(page,i,widths);
                 if(height>budget)throw new InvalidDataException("明細1行がA4に収まりません。");
                 if(used+height>budget)Flush(i);
                 used+=height;
@@ -612,7 +620,7 @@ public static class ReferenceReports
                     var cell=ws.Cell(row+6,c+1);cell.Value=page.Rows[row][c];
                     if(page.PrimaryLayout?(page.Landscape?c>=3:c>=2&&c<=8):NumericColumn(cols,c))cell.Style.Alignment.Horizontal=XLAlignmentHorizontalValues.Right;
                 }
-                ws.Row(row+6).Height=page.Rows[row].Select((value,i)=>TextHeight(value,widths[i],font,page.PrimaryLayout?30:cols is 4 or 8?76:30)).Max();
+                ws.Row(row+6).Height=page.PrimaryLayout?PrimaryRowHeight(page,row,widths):page.Rows[row].Select((value,i)=>TextHeight(value,widths[i],font,cols is 4 or 8?76:30)).Max();
             }
             if(page.PrimaryLayout)
                 for(int row=0;row<page.Rows.Length;row++)
