@@ -1,0 +1,81 @@
+[
+  {
+    "case": "normal",
+    "rc": 0,
+    "output": true,
+    "validation": 0,
+    "diagnostic": []
+  },
+  {
+    "case": "blank_style_cell",
+    "rc": 0,
+    "output": true,
+    "validation": 0,
+    "diagnostic": []
+  },
+  {
+    "case": "omit_row_refs",
+    "rc": 0,
+    "output": true,
+    "validation": 0,
+    "diagnostic": []
+  },
+  {
+    "case": "omit_cell_refs",
+    "rc": 0,
+    "output": true,
+    "validation": 0,
+    "diagnostic": []
+  },
+  {
+    "case": "partial_implicit",
+    "rc": 0,
+    "output": true,
+    "validation": 0,
+    "diagnostic": []
+  },
+  {
+    "case": "duplicate_wrong_cell_then_correct",
+    "rc": 0,
+    "output": true,
+    "validation": 0,
+    "diagnostic": []
+  },
+  {
+    "case": "duplicate_wrong_row_then_correct",
+    "rc": 0,
+    "output": true,
+    "validation": 0,
+    "diagnostic": []
+  },
+  {
+    "case": "descending_unique_header",
+    "rc": 0,
+    "output": true,
+    "validation": 0,
+    "diagnostic": []
+  },
+  {
+    "case": "wrong_row_ref_then_correct",
+    "rc": 0,
+    "output": true,
+    "validation": 0,
+    "diagnostic": []
+  },
+  {
+    "case": "duplicate_schema_value",
+    "rc": 0,
+    "output": true,
+    "validation": 0,
+    "diagnostic": []
+  },
+  {
+    "case": "width_excess",
+    "rc": 1,
+    "output": false,
+    "validation": null,
+    "diagnostic": [
+      "ValueError: template: invalid dimensions _MMF_TRANSACTIONS"
+    ]
+  }
+]

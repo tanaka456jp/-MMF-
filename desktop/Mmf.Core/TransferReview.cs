@@ -218,7 +218,8 @@ public static class TransferReviewService
             throw new InvalidDataException("原本残高・移管根拠を確認してください。");
         var pair=Assess(p).Pairs.SingleOrDefault(x=>x.OutRow==outRow && x.InRow==inRow)
             ??throw new InvalidDataException("一意の移管候補ではありません。");
-        if(confirmedDate!=pair.Settlement || sequence<=0 || foreignCost<=0 || yenCost<=0 ||
+        if(confirmedDate!=pair.Settlement || (pair.Out.TradeDate.HasValue&&pair.Out.TradeDate!=confirmedDate) ||
+            (pair.In.TradeDate.HasValue&&pair.In.TradeDate!=confirmedDate) || sequence<=0 || foreignCost<=0 || yenCost<=0 ||
             (pair.Out.Currency=="JPY"&&foreignCost!=yenCost) || string.IsNullOrWhiteSpace(basisEvidence) || basisEvidence!=basisEvidence.Trim())
             throw new InvalidDataException("移管日・順序・取得費・根拠資料を確認してください。");
         string Evidence(NativeTrade t)=>$"{NativeLedger.Integrated} / {t.Source} / p.{t.Page} / row {t.Row}";

@@ -1,0 +1,2591 @@
+[
+  {
+    "enc": "UTF-8",
+    "table": "fx_review_head_v1",
+    "spelling": "canonical",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "fx_review_head_v1",
+    "spelling": "canonical",
+    "object": "trigger",
+    "actual_tbl_name": "fx_review_head_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "fx_review_head_v1",
+    "spelling": "canonical",
+    "object": "index",
+    "actual_tbl_name": "fx_review_head_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "fx_review_head_v1",
+    "spelling": "upper",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "fx_review_head_v1",
+    "spelling": "upper",
+    "object": "trigger",
+    "actual_tbl_name": "FX_REVIEW_HEAD_V1",
+    "old": true,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "fx_review_head_v1",
+    "spelling": "upper",
+    "object": "index",
+    "actual_tbl_name": "fx_review_head_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "fx_review_head_v1",
+    "spelling": "mixed",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "fx_review_head_v1",
+    "spelling": "mixed",
+    "object": "trigger",
+    "actual_tbl_name": "fX_ReViEw_hEaD_V1",
+    "old": true,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "fx_review_head_v1",
+    "spelling": "mixed",
+    "object": "index",
+    "actual_tbl_name": "fx_review_head_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "fx_review_log_v1",
+    "spelling": "canonical",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "fx_review_log_v1",
+    "spelling": "canonical",
+    "object": "trigger",
+    "actual_tbl_name": "fx_review_log_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "fx_review_log_v1",
+    "spelling": "canonical",
+    "object": "index",
+    "actual_tbl_name": "fx_review_log_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "fx_review_log_v1",
+    "spelling": "upper",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "fx_review_log_v1",
+    "spelling": "upper",
+    "object": "trigger",
+    "actual_tbl_name": "FX_REVIEW_LOG_V1",
+    "old": true,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "fx_review_log_v1",
+    "spelling": "upper",
+    "object": "index",
+    "actual_tbl_name": "fx_review_log_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "fx_review_log_v1",
+    "spelling": "mixed",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "fx_review_log_v1",
+    "spelling": "mixed",
+    "object": "trigger",
+    "actual_tbl_name": "fX_ReViEw_lOg_v1",
+    "old": true,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "fx_review_log_v1",
+    "spelling": "mixed",
+    "object": "index",
+    "actual_tbl_name": "fx_review_log_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "ordinary_scope",
+    "spelling": "canonical",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "ordinary_scope",
+    "spelling": "canonical",
+    "object": "trigger",
+    "actual_tbl_name": "ordinary_scope",
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "ordinary_scope",
+    "spelling": "canonical",
+    "object": "index",
+    "actual_tbl_name": "ordinary_scope",
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "ordinary_scope",
+    "spelling": "upper",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "ordinary_scope",
+    "spelling": "upper",
+    "object": "trigger",
+    "actual_tbl_name": "ORDINARY_SCOPE",
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "ordinary_scope",
+    "spelling": "upper",
+    "object": "index",
+    "actual_tbl_name": "ordinary_scope",
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "ordinary_scope",
+    "spelling": "mixed",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "ordinary_scope",
+    "spelling": "mixed",
+    "object": "trigger",
+    "actual_tbl_name": "oRdInArY_ScOpE",
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-8",
+    "table": "ordinary_scope",
+    "spelling": "mixed",
+    "object": "index",
+    "actual_tbl_name": "ordinary_scope",
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "fx_review_head_v1",
+    "spelling": "canonical",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "fx_review_head_v1",
+    "spelling": "canonical",
+    "object": "trigger",
+    "actual_tbl_name": "fx_review_head_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "fx_review_head_v1",
+    "spelling": "canonical",
+    "object": "index",
+    "actual_tbl_name": "fx_review_head_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "fx_review_head_v1",
+    "spelling": "upper",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "fx_review_head_v1",
+    "spelling": "upper",
+    "object": "trigger",
+    "actual_tbl_name": "FX_REVIEW_HEAD_V1",
+    "old": true,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "fx_review_head_v1",
+    "spelling": "upper",
+    "object": "index",
+    "actual_tbl_name": "fx_review_head_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "fx_review_head_v1",
+    "spelling": "mixed",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "fx_review_head_v1",
+    "spelling": "mixed",
+    "object": "trigger",
+    "actual_tbl_name": "fX_ReViEw_hEaD_V1",
+    "old": true,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "fx_review_head_v1",
+    "spelling": "mixed",
+    "object": "index",
+    "actual_tbl_name": "fx_review_head_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "fx_review_log_v1",
+    "spelling": "canonical",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "fx_review_log_v1",
+    "spelling": "canonical",
+    "object": "trigger",
+    "actual_tbl_name": "fx_review_log_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "fx_review_log_v1",
+    "spelling": "canonical",
+    "object": "index",
+    "actual_tbl_name": "fx_review_log_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "fx_review_log_v1",
+    "spelling": "upper",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "fx_review_log_v1",
+    "spelling": "upper",
+    "object": "trigger",
+    "actual_tbl_name": "FX_REVIEW_LOG_V1",
+    "old": true,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "fx_review_log_v1",
+    "spelling": "upper",
+    "object": "index",
+    "actual_tbl_name": "fx_review_log_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "fx_review_log_v1",
+    "spelling": "mixed",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "fx_review_log_v1",
+    "spelling": "mixed",
+    "object": "trigger",
+    "actual_tbl_name": "fX_ReViEw_lOg_v1",
+    "old": true,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "fx_review_log_v1",
+    "spelling": "mixed",
+    "object": "index",
+    "actual_tbl_name": "fx_review_log_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "ordinary_scope",
+    "spelling": "canonical",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "ordinary_scope",
+    "spelling": "canonical",
+    "object": "trigger",
+    "actual_tbl_name": "ordinary_scope",
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "ordinary_scope",
+    "spelling": "canonical",
+    "object": "index",
+    "actual_tbl_name": "ordinary_scope",
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "ordinary_scope",
+    "spelling": "upper",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "ordinary_scope",
+    "spelling": "upper",
+    "object": "trigger",
+    "actual_tbl_name": "ORDINARY_SCOPE",
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "ordinary_scope",
+    "spelling": "upper",
+    "object": "index",
+    "actual_tbl_name": "ordinary_scope",
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "ordinary_scope",
+    "spelling": "mixed",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "ordinary_scope",
+    "spelling": "mixed",
+    "object": "trigger",
+    "actual_tbl_name": "oRdInArY_ScOpE",
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16le",
+    "table": "ordinary_scope",
+    "spelling": "mixed",
+    "object": "index",
+    "actual_tbl_name": "ordinary_scope",
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "fx_review_head_v1",
+    "spelling": "canonical",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "fx_review_head_v1",
+    "spelling": "canonical",
+    "object": "trigger",
+    "actual_tbl_name": "fx_review_head_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "fx_review_head_v1",
+    "spelling": "canonical",
+    "object": "index",
+    "actual_tbl_name": "fx_review_head_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "fx_review_head_v1",
+    "spelling": "upper",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "fx_review_head_v1",
+    "spelling": "upper",
+    "object": "trigger",
+    "actual_tbl_name": "FX_REVIEW_HEAD_V1",
+    "old": true,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "fx_review_head_v1",
+    "spelling": "upper",
+    "object": "index",
+    "actual_tbl_name": "fx_review_head_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "fx_review_head_v1",
+    "spelling": "mixed",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "fx_review_head_v1",
+    "spelling": "mixed",
+    "object": "trigger",
+    "actual_tbl_name": "fX_ReViEw_hEaD_V1",
+    "old": true,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "fx_review_head_v1",
+    "spelling": "mixed",
+    "object": "index",
+    "actual_tbl_name": "fx_review_head_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "fx_review_log_v1",
+    "spelling": "canonical",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "fx_review_log_v1",
+    "spelling": "canonical",
+    "object": "trigger",
+    "actual_tbl_name": "fx_review_log_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "fx_review_log_v1",
+    "spelling": "canonical",
+    "object": "index",
+    "actual_tbl_name": "fx_review_log_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "fx_review_log_v1",
+    "spelling": "upper",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "fx_review_log_v1",
+    "spelling": "upper",
+    "object": "trigger",
+    "actual_tbl_name": "FX_REVIEW_LOG_V1",
+    "old": true,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "fx_review_log_v1",
+    "spelling": "upper",
+    "object": "index",
+    "actual_tbl_name": "fx_review_log_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "fx_review_log_v1",
+    "spelling": "mixed",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "fx_review_log_v1",
+    "spelling": "mixed",
+    "object": "trigger",
+    "actual_tbl_name": "fX_ReViEw_lOg_v1",
+    "old": true,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "trigger",
+        "synthetic_noop"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "fx_review_log_v1",
+    "spelling": "mixed",
+    "object": "index",
+    "actual_tbl_name": "fx_review_log_v1",
+    "old": false,
+    "new": false,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ],
+      [
+        "index",
+        "synthetic_extra"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "ordinary_scope",
+    "spelling": "canonical",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "ordinary_scope",
+    "spelling": "canonical",
+    "object": "trigger",
+    "actual_tbl_name": "ordinary_scope",
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "ordinary_scope",
+    "spelling": "canonical",
+    "object": "index",
+    "actual_tbl_name": "ordinary_scope",
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "ordinary_scope",
+    "spelling": "upper",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "ordinary_scope",
+    "spelling": "upper",
+    "object": "trigger",
+    "actual_tbl_name": "ORDINARY_SCOPE",
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "ordinary_scope",
+    "spelling": "upper",
+    "object": "index",
+    "actual_tbl_name": "ordinary_scope",
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "ordinary_scope",
+    "spelling": "mixed",
+    "object": "none",
+    "actual_tbl_name": null,
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "ordinary_scope",
+    "spelling": "mixed",
+    "object": "trigger",
+    "actual_tbl_name": "oRdInArY_ScOpE",
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  },
+  {
+    "enc": "UTF-16be",
+    "table": "ordinary_scope",
+    "spelling": "mixed",
+    "object": "index",
+    "actual_tbl_name": "ordinary_scope",
+    "old": true,
+    "new": true,
+    "old_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ],
+    "new_seen": [
+      [
+        "table",
+        "fx_review_head_v1"
+      ],
+      [
+        "table",
+        "fx_review_log_v1"
+      ]
+    ]
+  }
+]

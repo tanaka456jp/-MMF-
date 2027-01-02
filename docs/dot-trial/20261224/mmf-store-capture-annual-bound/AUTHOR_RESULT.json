@@ -1,0 +1,168 @@
+{
+  "scope": "SOURCE_ORDER + INDEPENDENT_SYNTHETIC_SQLITE_MODEL_ONLY; C# NOT_RUN",
+  "base": "6ab3a954bfd96aeaab406061f85958a28fd12ca1",
+  "pins": {
+    "desktop/Mmf.Core/WorkStore.cs": [
+      "66c3b9dcc096c9bc6c28d2e1486bb879beefa063",
+      "e7d19788e88e837077a3c91ea0845c047db4ccc9"
+    ],
+    "desktop/Mmf.Core/ExternalStore.cs": [
+      "e766e56af86a666ce6250291254c6bd8facf49af",
+      "f0f11657168a65b75584cbd95dbb1a81186b6122"
+    ],
+    "desktop/Mmf.Core/InternalStore.cs": [
+      "9dd529e72736bc3b3bb62a9fd009ad261ebe1ba8",
+      "07e9bd3384d3d0621c717ef44004a0e6eb1f5385"
+    ],
+    "desktop/Mmf.Tests/Program.cs": [
+      "b19d03e71ef6c2d4dbf721b6feb551b801f44331",
+      "64823c38941333c8dffc9e9267e77abcf421368c"
+    ],
+    "desktop/Mmf.Tests/WorkStoreCaptureFixture.cs": [
+      null,
+      "99afa6cc9b46c4873e56340a34816b36d8970d37"
+    ]
+  },
+  "cases": 870,
+  "stable_bytes_metadata_digest_equal": 138,
+  "old_inserted_unreadable": 456,
+  "new_inserted_unreadable": 0,
+  "discriminating_variants": 456,
+  "both_load_ok": 276,
+  "toy_capacity_bound_cases": 9,
+  "rows": [
+    {
+      "kind": "External",
+      "mode": "alternate_valid",
+      "old": "LOAD_OK",
+      "new": "LOAD_OK",
+      "count": 48
+    },
+    {
+      "kind": "External",
+      "mode": "captured_audit_bad",
+      "old": "INSERTED_UNREADABLE",
+      "new": "REJECT",
+      "count": 48
+    },
+    {
+      "kind": "External",
+      "mode": "captured_empty_bad",
+      "old": "INSERTED_UNREADABLE",
+      "new": "REJECT",
+      "count": 48
+    },
+    {
+      "kind": "External",
+      "mode": "captured_good_meta_bad",
+      "old": "INSERTED_UNREADABLE",
+      "new": "LOAD_OK",
+      "count": 48
+    },
+    {
+      "kind": "External",
+      "mode": "reverse_good",
+      "old": "REJECT",
+      "new": "LOAD_OK",
+      "count": 48
+    },
+    {
+      "kind": "External",
+      "mode": "stable",
+      "old": "LOAD_OK",
+      "new": "LOAD_OK",
+      "count": 48
+    },
+    {
+      "kind": "Internal",
+      "mode": "alternate_valid",
+      "old": "LOAD_OK",
+      "new": "LOAD_OK",
+      "count": 48
+    },
+    {
+      "kind": "Internal",
+      "mode": "captured_audit_bad",
+      "old": "INSERTED_UNREADABLE",
+      "new": "REJECT",
+      "count": 48
+    },
+    {
+      "kind": "Internal",
+      "mode": "captured_empty_bad",
+      "old": "INSERTED_UNREADABLE",
+      "new": "REJECT",
+      "count": 48
+    },
+    {
+      "kind": "Internal",
+      "mode": "captured_good_meta_bad",
+      "old": "INSERTED_UNREADABLE",
+      "new": "LOAD_OK",
+      "count": 48
+    },
+    {
+      "kind": "Internal",
+      "mode": "reverse_good",
+      "old": "REJECT",
+      "new": "LOAD_OK",
+      "count": 48
+    },
+    {
+      "kind": "Internal",
+      "mode": "stable",
+      "old": "LOAD_OK",
+      "new": "LOAD_OK",
+      "count": 48
+    },
+    {
+      "kind": "Ordinary",
+      "mode": "alternate_valid",
+      "old": "LOAD_OK",
+      "new": "LOAD_OK",
+      "count": 42
+    },
+    {
+      "kind": "Ordinary",
+      "mode": "captured_audit_bad",
+      "old": "INSERTED_UNREADABLE",
+      "new": "REJECT",
+      "count": 42
+    },
+    {
+      "kind": "Ordinary",
+      "mode": "captured_empty_bad",
+      "old": "INSERTED_UNREADABLE",
+      "new": "REJECT",
+      "count": 42
+    },
+    {
+      "kind": "Ordinary",
+      "mode": "captured_good_meta_bad",
+      "old": "INSERTED_UNREADABLE",
+      "new": "LOAD_OK",
+      "count": 42
+    },
+    {
+      "kind": "Ordinary",
+      "mode": "parent_inconsistent",
+      "old": "INSERTED_UNREADABLE",
+      "new": "REJECT",
+      "count": 42
+    },
+    {
+      "kind": "Ordinary",
+      "mode": "reverse_good",
+      "old": "REJECT",
+      "new": "LOAD_OK",
+      "count": 42
+    },
+    {
+      "kind": "Ordinary",
+      "mode": "stable",
+      "old": "LOAD_OK",
+      "new": "LOAD_OK",
+      "count": 42
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+"""Independent synthetic workbook field/selection projection; not native C# execution."""
+import json, itertools, random
+from pathlib import Path
+from io import BytesIO
+from collections import Counter
+from datetime import datetime
+from openpyxl import Workbook,load_workbook
+from fractions import Fraction
+from hashlib import sha1
+root=Path(__file__).parent
+b=root.parent/'mmf-30-1405-fx-b2'
+cs='desktop/Mmf.Core/NativeCalculation.cs'
+target=b/'new'/cs
+old=(b/'old'/cs).read_text();new=target.read_text(); src=(b/'NativeLedger.cs').read_text()
+def gitblob(path):
+ d=path.read_bytes();return sha1(b'blob '+str(len(d)).encode()+b'\0'+d).hexdigest()
+hashes={p.name:gitblob(p) for p in (b/'new'/'desktop').glob('*/*.cs')}
+assert hashes=={'NativeCalculation.cs':'ce8c71001d25510bc755d21b786a8b929a9614fb','ManualFxReferenceReplayTests.cs':'0eab5589a8927f7d5c568b7e0bde7210f657501f','NoTradeCutoffNameFixture.cs':'157c135196891ee848713a10ee5f67ebc085b057'}
+from difflib import SequenceMatcher
+ops=[o for o in SequenceMatcher(a=old.splitlines(),b=new.splitlines(),autojunk=False).get_opcodes() if o[0]!='equal']
+assert len(ops)==1 and ops[0][0]=='insert'
+_,l,r,u,v=ops[0];block=new.splitlines()[u:v]
+assert len(block)==4 and 'holdings[0].Name,s.Name,StringComparison.Ordinal' in block[2] and 'throw new InvalidDataException' in block[3]
+assert 'if(holdings.Length!=1||holdings[0].Quantity!=s.Opening)' in old.splitlines()[l-2] and 's.TradeCount==0' in new.split('foreach(var day in dates)')[0] and 'OriginalName' not in block[2]
+for t in ['row.Required("銘柄名（最終確認名）")','new(day.Value,code,row.Required("銘柄名"),qty!.Value,row.Text("原本数量"),row.Text("原本銘柄名")','return cell.GetString().Trim();']:assert t in src
+s0='架空 Ω USD MMF';case='架空 Ω usd mmf';other='架空別 EUR MMF';alias='架空旧称 α';equiv='架空 Ω USD MMF' # OHM SIGN not same ordinal glyph
+days=[datetime(2025,12,31),datetime(2026,2,28),datetime(2026,9,30),datetime(2026,12,31)]
+derived_states=Counter(); groups=Counter(); columns=('基準日','銘柄コード','銘柄名','保有数量','原本数量','原本銘柄名','原本記載（参考）','出典PDF','PDF頁')
+def simulate(mode,pos,orig,flip):
+ w=Workbook(); idx=w.active;idx.title='銘柄一覧';idx.append(['銘柄コード','銘柄名（最終確認名）','期首数量','期末数量'])
+ index=s0 if mode!='renamed_all_after_prior' else other
+ idx.append(['X',index,17,17]);idx.append(['Y','架空別',31,31])
+ h=w.create_sheet('残高明細');h.append(list(columns))
+ rows=[]
+ for j,d in enumerate(days):
+  nm=index;q=17; mrk=j==pos
+  if mrk:
+   nm={'different':other,'case':case,'glyph':equiv,'raw_alias_in_canonical':alias,'empty':'','boundary_space':'  '+s0+'  '}.get(mode,nm)
+   if mode=='quantity_mismatch':q=18
+  row=[d,'X',nm,q,'',orig,'','架空原本',str(j+1)]
+  if not(mrk and mode=='missing'):rows.append(row)
+  if mrk and mode=='duplicate':rows.append(row)
+  rows.append([d,'Y',other if flip else '架空別',31,'',s0,'','架空原本',str(j+1)])
+ random.Random(551+pos+flip).shuffle(rows)
+ for row in rows:h.append(row)
+ buff=BytesIO();w.save(buff)
+ book=load_workbook(BytesIO(buff.getvalue()),read_only=True,data_only=False)
+ ii=list(book['銘柄一覧'].values);hh=list(book['残高明細'].values);book.close()
+ index=ii[1][1]; ix={k:i for i,k in enumerate(hh[0])}
+ select=lambda key:[(r[ix['基準日']],(r[ix['銘柄名']] or '').strip(),r[ix['保有数量']],r[ix['原本銘柄名']]) for r in hh[1:] if r[ix['銘柄コード']]==key]
+ sels=select('X');dates=sorted({r[0] for r in hh[1:]}); assert len(dates)==4
+ # Two independent representations of expected name binding: per-date filter vs keyed multiset.
+ bydate={d:[(n,q) for day,n,q,_ in sels if day==d] for d in dates}
+ base=all(len(t)==1 and t[0][1]==17 and t[0][0] for t in bydate.values()) and index==s0
+ candidate=base and all(bydate[d][0][0]==index for d in dates)
+ canonical_multiset=Counter((day,index,17) for day in dates)
+ spec=(Counter(row[:3] for row in sels)==canonical_multiset and index==s0)
+ assert bool(candidate)==spec
+ should=mode in ('normal','boundary_space'); assert should==spec,(mode,pos)
+ if mode=='empty': assert not base # required in reader
+ if mode=='renamed_all_after_prior': assert not base # identity checks prior, no implicit rename
+ if candidate:
+  # Four arbitrary independent account splits; carry uses previous results, not valuation.
+  for qA in (Fraction(0),Fraction(3,2),Fraction(343,100),Fraction(17)):
+   accounts=tuple((q,q*Fraction(909,17),q*Fraction(32003,17)) for q in (qA,17-qA))
+   assert tuple(map(sum,zip(*accounts)))==(17,909,32003)
+ derived_states[(bool(base),bool(candidate))]+=1
+ groups[mode]+=1
+ return buff.getvalue()
+for mode in ('normal','different','case','glyph','raw_alias_in_canonical','boundary_space','empty','missing','duplicate','quantity_mismatch','renamed_all_after_prior'):
+ for pos,orig,flip in itertools.product(range(4),('','架空略記',s0,other),(False,True)):
+  raw=simulate(mode,pos,orig,flip)
+  if mode=='different' and (pos,orig,flip)==(1,s0,True):
+   (root/'sample.xlsx').write_bytes(raw)
+print(json.dumps({'scope':'Linux synthetic OOXML projection of prior-vs-candidate no-trade identity; not C# or Windows','hashes':hashes,'books':sum(groups.values()),'groups':groups,'old_pass_new_hold':derived_states[(True,False)],'old_and_new_hold':derived_states[(False,False)],'old_and_new_pass':derived_states[(True,True)],'old_hold_new_pass':derived_states[(False,True)],'admitted_account_split_controls':4*derived_states[(True,True)],'note':'input missing name assumed rejected by required NativeLedger text; workbooks are projections, not complete native-import fixtures; synthetic isolated source strings only'},ensure_ascii=False,indent=2))

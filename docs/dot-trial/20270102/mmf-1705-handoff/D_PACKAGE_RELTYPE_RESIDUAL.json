@@ -1,0 +1,62 @@
+{
+  "normal": {
+    "delivery": [
+      0,
+      "",
+      "2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ]
+  },
+  "reserved-style": {
+    "delivery": [
+      0,
+      "",
+      "2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ]
+  },
+  "reserved-unknown": {
+    "delivery": [
+      0,
+      "",
+      "2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ]
+  },
+  "ordinary-style": {
+    "delivery": [
+      0,
+      "",
+      "2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ]
+  },
+  "ordinary-unknown": {
+    "delivery": [
+      0,
+      "",
+      "2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ]
+  }
+}

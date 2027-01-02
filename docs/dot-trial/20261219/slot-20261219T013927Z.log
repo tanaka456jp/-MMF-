@@ -1,0 +1,15 @@
+2026-12-19T01:39:31Z
+Before: validator rejected mismatched template metadata but the named file was present.
+test_duplicate_trade (__main__.ExchangeContract.test_duplicate_trade) ... ok
+test_existing_delivery_is_never_overwritten (__main__.ExchangeContract.test_existing_delivery_is_never_overwritten) ... ok
+test_explicit_issue_only_remains_format_only (__main__.ExchangeContract.test_explicit_issue_only_remains_format_only) ... ok
+test_incorrect_date_syntax (__main__.ExchangeContract.test_incorrect_date_syntax) ... ok
+test_invalid_template_does_not_leave_named_delivery (__main__.ExchangeContract.test_invalid_template_does_not_leave_named_delivery) ... ok
+test_request_id_mismatch (__main__.ExchangeContract.test_request_id_mismatch) ... ok
+test_synthetic_format_roundtrip_is_not_tax_acceptance (__main__.ExchangeContract.test_synthetic_format_roundtrip_is_not_tax_acceptance) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 2.243s
+
+OK
+2026-12-19T01:39:37Z

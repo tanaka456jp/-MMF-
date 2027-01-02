@@ -1,0 +1,13 @@
+{
+  "old_scope_admission": false,
+  "fixture_selection_end": "2025-01-09",
+  "reconciled_report_cutoff": "2025-09-30",
+  "new_scope_date_admission_model": true,
+  "transaction_count": 3,
+  "total_closing_quantity": "250",
+  "general_reference_yen_unit": "150",
+  "CLR": "NOT_RUN",
+  "Windows": "NOT_RUN",
+  "Excel": "NOT_RUN",
+  "PDF": "NOT_RUN"
+}

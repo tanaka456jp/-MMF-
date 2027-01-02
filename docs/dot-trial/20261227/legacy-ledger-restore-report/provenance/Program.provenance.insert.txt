@@ -1,0 +1,52 @@
+// Detached source fixture: insert directly after the existing bondStoreDir
+// fixture (not approved for use on customer databases or registered in CI).
+var provOldNative=WorkSnapshot.Capture("synthetic-provenance",candidate,candidateSelection,candidateOpening,[],new Dictionary<(string,int),FxOverride>());
+Check(WorkStore.VerifyMemoryRoundTrip(provOldNative),"prepared native ordinary snapshot remains replayable");
+var provBond=WorkSnapshot.Capture("synthetic-provenance",bondPreview,bondSelection,bondOpen,bondQuotes,bondOverrides);
+Check(WorkStore.VerifyMemoryRoundTrip(provBond),"prepared bond snapshot remains replayable");
+var provDay=new DateOnly(2025,4,1);var provKey=new SecurityKey("synthetic ordinary import","JPY");
+var provTrade=new Trade(provKey.Name,provKey.Currency,Account.General,provDay,Kind.Buy,1,100,100,null,"synthetic ledger",1){Receipt=provDay};
+var provGeneric=new Preview([provTrade],[]){References=[Scope.Reconcile(provKey,[provTrade],[new(provKey,provDay,1,0,1,0)])]};
+var provSelection=Scope.Select(provGeneric,provDay,provDay,[provKey]);
+var provOpen=new Dictionary<AccountKey,Opening>{{new(provKey,Account.General),new(0,0,0)},{new(provKey,Account.Specific),new(0,0,0)}};
+var provSnapshot=WorkSnapshot.Capture("synthetic-provenance-generic",provGeneric,provSelection,provOpen,[],new Dictionary<(string,int),FxOverride>());
+Check(WorkStore.VerifyMemoryRoundTrip(provSnapshot)&&ReferenceReports.Build(provSnapshot.CustomerCode,provDay,provDay,provSnapshot.Replay()).Pages.Count>0,"ordinary independent ledger and reference report remain available");
+var provMissingNative=provOldNative with {Preview=candidate with {NativeEvidence=null}};
+var provMissingBond=provBond with {Preview=bondPreview with {Bond=null}};
+Reject(()=>provMissingNative.Replay(),"native subset without stored proof must not recalculate as ordinary");
+Reject(()=>provMissingBond.Replay(),"bond subset without stored proof must not recalculate as ordinary");
+Reject(()=>WorkSnapshot.Capture("synthetic-provenance",provMissingNative.Preview,candidateSelection,candidateOpening,[],new Dictionary<(string,int),FxOverride>()),"missing provenance blocked before new capture");
+Reject(()=>WorkSnapshot.Capture("synthetic-provenance",provMissingBond.Preview,bondSelection,bondOpen,bondQuotes,bondOverrides),"missing bond blocked before new capture");
+Reject(()=>(provOldNative with {Preview=candidate with {IsNativeSubset=false}}).Replay(),"retained native proof contradicts ordinary marker");
+Reject(()=>(provBond with {Preview=bondPreview with {IsNativeSubset=false}}).Replay(),"retained bond proof contradicts ordinary marker");
+Reject(()=>(provOldNative with {Preview=candidate with {Bond=bondPreview.Bond}}).Replay(),"conflicting native and bond proof rejected");
+Reject(()=>(provOldNative with {Preview=candidate with {Native=candidatePreview}}).Replay(),"raw native input rejected even with coherent prepared rows");
+// Test an actual old-shaped persisted row by editing only a disposable synthetic DB fixture.
+// Digest and metadata match these exact serialized bytes; a hash does not prove origin.
+var provFolder=Path.Combine(Path.GetTempPath(),"mmf-provenance-"+Guid.NewGuid());
+try
+{
+    Directory.CreateDirectory(provFolder);
+    var provDb=Path.Combine(provFolder,"only-synthetic.sqlite");
+    var provStore=new WorkStore(provDb);
+    var provRow=provStore.Save(provOldNative);
+    Reject(()=>provStore.Save(provMissingNative),"no new saved row without native proof");
+    Reject(()=>provStore.Save(provMissingBond),"no new saved row without bond proof");
+    var missingBytes=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(provMissingNative);
+    using(var conn=new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder{DataSource=provDb,Pooling=false}.ToString()))
+    {
+        conn.Open();using var cmd=conn.CreateCommand();
+        cmd.CommandText="UPDATE work SET payload=$b,digest=$d WHERE id=$i";
+        cmd.Parameters.Add("$b",Microsoft.Data.Sqlite.SqliteType.Blob).Value=missingBytes;
+        cmd.Parameters.AddWithValue("$d",Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(missingBytes)));
+        cmd.Parameters.AddWithValue("$i",provRow.Id.ToString("D"));
+        Check(cmd.ExecuteNonQuery()==1,"synthetic legacy record stored with coherent digest");
+    }
+    Reject(()=>provStore.Load(provRow.Id,provRow.CustomerCode),"legacy flagged subset needs source re-import; not generic replay");
+    Check(provStore.List().Single()==provRow,"blocked legacy history metadata remains stored");
+    var provSheet=Path.Combine(provFolder,"not-created.xlsx");
+    Reject(()=>OpeningEvidenceSheet.Export(provMissingNative.Preview,candidateSelection,provSheet),"opening evidence sheet cannot legitimize missing native provenance");
+    Check(!File.Exists(provSheet),"blocked opening evidence sheet does not create output");
+    Reject(()=>AnnualContinuation.Prepare(provSnapshot,candidate with {IsNativeSubset=false}),"annual-next planning cannot reinterpret retained native proof as generic");
+}
+finally{if(Directory.Exists(provFolder))Directory.Delete(provFolder,true);}

@@ -1,0 +1,39 @@
+{
+  "synth_xlsx_xml_and_gate_model": {
+    "admit": 82,
+    "reject": 49,
+    "n": 131
+  },
+  "actual_sqlite_six_source_queries": {
+    "hold": 96,
+    "admit": 42,
+    "total": 138,
+    "unchanged_db_images": 3
+  },
+  "sourcebound_sequential_canonical_page_model": {
+    "reject": 90,
+    "allow": 180,
+    "total": 270,
+    "arbitrary_aliases_not_certified": true
+  },
+  "wpf_source_event_model": {
+    "blocked": 1956,
+    "shown": 1169,
+    "n": 3125,
+    "actual_WPF": false
+  },
+  "combined_hooks": "all three B hooks present",
+  "pins": {
+    "Mmf.Core/InternalStore.cs": "3753ea6758654ae7e31b8f4b6c0b5c3e09557084",
+    "Mmf.Core/WorkStore.cs": "29316edfd17ee95fab0124f326e89a3e9eebe746",
+    "Mmf.Core/ExternalStore.cs": "174f63b9ef3e92f0bbbe051d74d49cb68ee1a4e0",
+    "Mmf.Core/FxProductPeriodReplay.cs": "ae98ec8dff90be1fba1ca644fdc2b6833846863d",
+    "Mmf.Core/NativeLedger.cs": "0be550c470c5736cc07b641bea7a52f2063889a5",
+    "Mmf.Tests/NativeNumberCellFixture.cs": "5e2fcb6bfd80b39cfa86d1b7a4ff8ff485b112b7",
+    "Mmf.Tests/Program.cs": "716cd37a23dd0e65dd605b1f22f47319c133be83",
+    "Mmf.Tests/FxSequentialConfirmationPageTests.cs": "1f296cd450f7e1e32dd9c9d0f96f1b43547b496f",
+    "Mmf.Tests/StoredTradeCountFixture.cs": "0d8ff82ef8171fb84381349e3d655cbc61862137",
+    "Mmf.Tests/FxProductPeriodTests.cs": "44a0c0d64bffac5375f011d5e5737ea86e9350a3",
+    "Mmf.App/Program.cs": "0bb0bcb1e1225a1b80d2497eb21bfda3f0e7d77b"
+  }
+}

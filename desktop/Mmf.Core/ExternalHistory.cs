@@ -37,6 +37,10 @@ public static class ExternalHistory
         IEnumerable<ExternalBasis> confirmedLegs,bool confirmed,FxTable table,bool legacy,IEnumerable<ExternalRateOverride>? overrides=null)
     {
         void Need(bool ok,string message){if(!ok)throw new InvalidDataException(message);}
+        // Use a single array snapshot for source checks and subsequent replay.
+        // Legacy JPY snapshots remain on their historical reference route.
+        if(!legacy)p=p with {Securities=p.Securities.ToArray(),Rows=p.Rows.ToArray(),Holdings=p.Holdings.ToArray(),
+            Checks=p.Checks.ToArray(),CheckIssues=p.CheckIssues.ToArray()};
         Need(confirmed && p.CheckComplete && p.CheckIssues.Count==0 && p.Checks.All(x=>x.Matches),"原本数量・金額・手数料・日付・同日順序を確認してください。");
         var securities=p.Securities.Where(s=>s.Code==code).ToArray();
         Need(securities.Length==1,"銘柄コードを確認してください。");
@@ -52,6 +56,9 @@ public static class ExternalHistory
         if(!legacy)Need(rows.All(t=>t.Row>0&&!string.IsNullOrWhiteSpace(t.Source)&&!string.IsNullOrWhiteSpace(t.Page)),"原本行・出典を確認してください。");
         Need(s.Opening.HasValue && s.Closing.HasValue && general.Quantity+specific.Quantity==s.Opening,
             "原本期首数量と口座別入力の合計が一致しません。");
+        if(!legacy)Need(WorkStore.InventoryChain(securities,rows,p.Holdings.Where(h=>h.Code==code).ToArray(),
+            p.Checks.Where(c=>c.Code==code).ToArray(),dates),
+            "原本基準日ごとの残高明細と取引・照合結果が一致しません。");
         var legRows=rows.Where(t=>t.Kind is "お預り" or "お引出し").Select(t=>t.Row).ToHashSet();
         Need(legRows.Count>0,"外部入出庫の明細がありません。");
         var input=confirmedLegs.ToArray();

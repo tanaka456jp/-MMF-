@@ -1,0 +1,10 @@
+{
+  "scope": "SQLite synthetic metadata/digest and reduced discriminatory JSON model; all 5 observations are limitations or shape conditions, not C#/Windows tests",
+  "checks": {
+    "prepared_native_shape_admits": true,
+    "known_old_missing_proof_shape_held": true,
+    "coherent_proof_only_removal_shape_held": true,
+    "generic_equivalent_shape_still_admits": true,
+    "coherent_complete_proof_and_flag_removal_indistinguishable": true
+  }
+}

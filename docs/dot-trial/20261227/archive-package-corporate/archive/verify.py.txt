@@ -1,0 +1,118 @@
+"""Real sqlite3 rollback-journal test, synthetic only. C# row SQL verbatim; Python projection and UI ticket analogue, NOT CLR."""
+import datetime as dt,hashlib,json,sqlite3,tempfile,re,uuid,copy
+from pathlib import Path
+
+src=(Path(__file__).parent/'candidate/desktop/Mmf.Core/NativeArchiveReadback.cs').read_text()
+def const(name):return re.search(r'const string '+name+r'="([^"]+)";',src).group(1)
+DDL,SCOPE,HDR=map(const,['OrdinaryWork','RowScope','Headers'])
+sha=lambda b:hashlib.sha256(b).hexdigest().upper()
+class Hold(Exception):pass
+def chk(b):
+ if not b:raise Hold()
+def day(v):
+ chk(type(v) is str and re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}',v));dt.date.fromisoformat(v);return v
+def one(xs):xs=list(xs);chk(len(xs)==1);return xs[0]
+def pairs(p):
+ d={}
+ for k,v in p:chk(k not in d);d[k]=v
+ return d
+ID='11111111-1111-1111-1111-111111111111';peer='22222222-2222-2222-2222-222222222222'
+stamp='2026-01-02T01:02:03.1234567+00:00';lo='2025-01-01';hi='2025-12-31';K={'Name':'模型 [X]','Currency':'JPY'}
+def h(d,n,code='X'):
+ return dict(Code=code,Date=d,Name='模型',OriginalName='旧称',Quantity=4,OriginalQuantity='4（注）',Source='架空資料',Page='1',Note=n)
+def payload(tag):
+ return dict(Version=1,CustomerCode='FAKE',Start=lo,End=hi,Keys=[K],Result=dict(Details=[],Accounts=['never expose computed cost']),Preview={'IsNativeSubset':True,'NativeEvidence':dict(Identities=[{'Code':'X','Key':K}],Source={'Securities':[{'Code':'X','Name':'模型'}],'Holdings':[h('2024-12-31','prior'),h(lo,tag),h(hi,'end'),h('2026-01-01','next'),h(lo,'other security','Y')]})})
+def encode(v):return json.dumps(v,ensure_ascii=False,separators=(',',':')).encode()
+def add(db,id,doc,owner='FAKE',change=None):
+ b=encode(doc);r=dict(zip('id customer saved_at start_day end_day trade_count payload digest'.split(),[id,owner,stamp,lo,hi,0,b,sha(b)]));r.update(change or {});db.execute('INSERT INTO work VALUES (?,?,?,?,?,?,?,?)',tuple(r.values()))
+def build(path,tag):
+ with sqlite3.connect(path) as w:
+  w.execute(DDL);w.execute('CREATE INDEX work_customer ON work(customer,saved_at)');w.execute('PRAGMA user_version=1')
+  for i,t in [(ID,tag),(peer,'separate')]:add(w,i,payload(t))
+ w.close()
+class Session:
+ def __init__(self,path,owner,confirmed=None):
+  confirmed=path if confirmed is None else confirmed
+  self.db=sqlite3.connect(path.as_uri()+'?mode=ro&cache=private',uri=True,timeout=0);self.owner=owner;self.choice=None
+  try:
+   chk(owner and owner.strip()==owner and len(owner)<=80 and not any(ord(c)<32 for c in owner))
+   self.db.execute('BEGIN');chk(self.db.execute('pragma database_list').fetchall()==[(0,'main',str(confirmed))] and confirmed.is_absolute() and path==confirmed)
+   chk(self.db.execute('pragma main.journal_mode').fetchone()[0]=='delete');chk(self.db.execute('pragma main.user_version').fetchone()==(1,))
+   chk(self.db.execute("select sql from main.sqlite_schema where name='work' collate binary and type='table' and rootpage>0").fetchone()==(DDL,))
+  except: self.db.close();raise
+ def close(self): self.choice=None;self.db.close()
+ def read(self,id,has):
+  chk(str(uuid.UUID(id))==id and uuid.UUID(id).int);r=one(self.db.execute('SELECT '+HDR+(',payload' if has else '')+SCOPE,{'id':id,'cust':self.owner}))
+  chk(r[0]==id and r[1]==self.owner and re.fullmatch(r'[0-9]{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{7}\+00:00',r[2]) and dt.datetime.fromisoformat(r[2]).utcoffset()==dt.timedelta(0))
+  chk(day(r[3])<=day(r[4]) and re.fullmatch('[0-9A-F]{64}',r[6]));return r
+ def choose(self,id):
+  self.choice=None;r=self.read(id,False);self.choice=(object(),r);return self.choice
+ def inspect(self,token,code):
+  chk(token is self.choice and self.choice is not None and code.strip());saved=self.choice[1];r=self.read(saved[0],True);chk(r[:-1]==saved and sha(r[-1])==r[6])
+  p=json.loads(r[-1],object_pairs_hook=pairs);chk(type(p['Version']) is int and p['Version']==1 and (p['CustomerCode'],p['Start'],p['End'],len(p['Result']['Details']))==(r[1],r[3],r[4],r[5]))
+  v=p['Preview'];chk(v['IsNativeSubset'] is True);ev=v['NativeEvidence'];ids=ev['Identities'];key=one(x['Key'] for x in ids if x['Code']==code);one(x for x in ids if x['Key']==key);one(k for k in p['Keys'] if k==key);s=ev['Source'];sc=one(x for x in s['Securities'] if x['Code']==code);chk(key['Name']==sc['Name']+' ['+code+']')
+  rows=[];days=set()
+  for holding in s['Holdings']:
+   if holding['Code']!=code:continue
+   date=day(holding['Date']);chk(date not in days);days.add(date)
+   if not r[3]<=date<=r[4]:continue
+   chk(type(holding['Quantity']) in (int,float))
+   rows.append(tuple(holding[k] for k in ['Date','Code','Name','OriginalName','Quantity','OriginalQuantity','Note','Source','Page']))
+  return r[0],r[3],r[4],tuple(rows)
+R={}
+def t(k,callback,accept=True):
+ try: ok=bool(callback())
+ except (Hold,ValueError,sqlite3.Error,TypeError,KeyError):ok=False
+ assert ok==accept,(k,ok,accept); R[k]='VIEW/expected' if accept else 'HOLD/expected'
+def same(b):return {p.name:sha(p.read_bytes()) for p in b.iterdir() if p.is_file()}
+def get(s,i=ID,c='X'):return s.inspect(s.choose(i),c)
+with tempfile.TemporaryDirectory() as dir:
+ root=Path(dir);a=root/'a.sqlite';b=root/'b.sqlite';build(a,'first');build(b,'second');n=root/'no-file'
+ t('missing DB not created',lambda:Session(n,'FAKE'),False);t('no file left',lambda:not n.exists())
+ with sqlite3.connect(a) as w:
+  def put(i,fn=lambda p:None,change=None,owner='FAKE'):
+   p=payload('v');fn(p);key=str(uuid.UUID(int=i+100));add(w,key,p,owner,change);return key
+  def hs(p):return p['Preview']['NativeEvidence']['Source']['Holdings']
+  fail={}
+  for col,v in [('trade_count',0.75),('trade_count',-1),('trade_count',2**31),('trade_count',0.0),('saved_at','invalid'),('saved_at',stamp+'\0'+'X'*1000),('start_day','2025-02-30'),('end_day','2024-12-31'),('payload','{}'),('payload',b''),('digest','0'*64),('digest','a'*64),('digest',b'0'*64)]:
+   # SQLite integer affinity stores exact 0.0 as INTEGER 0 -> explicitly test below
+   if col=='trade_count' and v==0.0:continue
+   k=col+':'+str(v)[:15]+str(len(fail));fail[k]=put(len(fail),change={col:v})
+  for name,mut in [('owner mismatch',lambda p:p.update(CustomerCode='OTHER')),('tampered period',lambda p:p.update(Start='2024-01-01')),('duplicate date',lambda p:hs(p).append(h(lo,'dup'))),('malformed date',lambda p:hs(p)[0].update(Date='?')),('identity ambiguity',lambda p:p['Preview']['NativeEvidence']['Identities'].append({'Code':'X','Key':K})),('unknown key',lambda p:p.update(Keys=[]))]:
+   fail[name]=put(len(fail),mut)
+  outside=put(40,lambda p:p['Preview']['NativeEvidence']['Source'].update(Holdings=[h('2024-12-31','past')]))
+  other=put(41,owner='OTHER')
+ w.close();before=same(root)
+ t('trusted A path and already open B connection disagree before listing',lambda:Session(b,'FAKE',confirmed=a),False)
+ sa=Session(a,'FAKE');sb=Session(b,'FAKE');ta=sa.choose(ID);tb=sb.choose(ID)
+ t('ID from chosen DB A; exact inclusive boundary dates, neighbor withheld',lambda:sa.inspect(ta,'X')[:3]==(ID,lo,hi) and [q[6] for q in sa.inspect(ta,'X')[3]]==['first','end'])
+ t('same GUID and metadata in legitimately chosen DB B returns B, never A',lambda:sb.inspect(tb,'X')[3][0][6]=='second')
+ t('A ticket at B rejected',lambda:sb.inspect(ta,'X'),False);t('B ticket at A rejected',lambda:sa.inspect(tb,'X'),False)
+ t('reconstructed equivalent metadata ticket rejected',lambda:sa.inspect((object(),ta[1]),'X'),False)
+ u=sa.choose(peer);t('superseded selection rejected',lambda:sa.inspect(ta,'X'),False);t('peer ID selects peer only',lambda:sa.inspect(u,'X')[3][0][6]=='separate')
+ t('unauthorized customer ID cannot select',lambda:sa.choose(other),False)
+ t('failed selection invalidates formerly valid ticket',lambda:sa.inspect(u,'X'),False)
+ t('no ancestor fallback on missing ID',lambda:get(sa,str(uuid.UUID(int=9999))),False)
+ t('unselected security withheld',lambda:get(sa,ID,'Y'),False)
+ t('entirely outside dates returns explicit period and zero matching rows',lambda:get(sa,outside)==(outside,lo,hi,()))
+ for label,i in fail.items():t('bad '+label,lambda i=i:get(sa,i),False)
+ ta=sa.choose(ID)
+ w=sqlite3.connect(a,timeout=0)
+ alt=encode(payload('late change'));w.execute('update work set payload=?,digest=? where id=?',(alt,sha(alt),ID))
+ t('reader sees pinned metadata+payload while independent writer has pending update',lambda:sa.inspect(ta,'X')[3][0][6]=='first')
+ try:w.commit();raise AssertionError('writer replaced pinned snapshot unexpectedly')
+ except sqlite3.OperationalError as ex:assert 'locked' in str(ex).lower()
+ R['writer cannot commit changed row into live rollback read txn']='BUSY expected';w.rollback();w.close()
+ t('DB read-only, direct update impossible',lambda:sa.db.execute("update work set digest='bad'"),False)
+ sa.close();t('closed ticket invalid',lambda:sa.inspect(ta,'X'),False);sb.close()
+ t('every test left source DB and sidecars unchanged',lambda:same(root)==before)
+ # Independent temporal trust boundary: this is expected to see pre-session rewrites of BOTH values.
+ with sqlite3.connect(b) as w:w.execute('update work set payload=?,digest=? where id=?',(alt,sha(alt),ID))
+ w.close();sx=Session(b,'FAKE');t('pre-selection coherent DB rewrite cannot be authenticated (documented limit)',lambda:get(sx)[3][0][6]=='late change');sx.close()
+ for variant,ddl in [('view','create table src (a int);create view work as select * from src'),('wrong table','create table work(id text)'),('lookalike','create table work(id TEXT PRIMARY KEY, customer TEXT, payload BLOB)')]:
+  f=root/(variant+'.sqlite')
+  with sqlite3.connect(f) as w:w.executescript(ddl+';pragma user_version=1;')
+  w.close();t(variant+' withheld',lambda:Session(f,'FAKE'),False)
+ z=root/'wal.sqlite';build(z,'w');w=sqlite3.connect(z);w.execute('pragma journal_mode=wal')
+ t('WAL not admitted',lambda:Session(z,'FAKE'),False);w.close()
+print(json.dumps({'scope':'actual CPython sqlite3 on synthetic private files; exact C# for row SQL only; separate Python projection; not .NET or Windows','sqlite':sqlite3.sqlite_version,'total':len(R),'results':R},ensure_ascii=False,indent=2))

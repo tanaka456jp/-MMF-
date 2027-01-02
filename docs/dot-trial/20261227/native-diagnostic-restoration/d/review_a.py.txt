@@ -1,0 +1,67 @@
+from pathlib import Path
+import re, hashlib, itertools, json
+r=Path(__file__).resolve().parents[1]
+h=lambda p: hashlib.sha1(b'blob '+str(len(p.read_bytes())).encode()+b'\0'+p.read_bytes()).hexdigest() if p.exists() else '-'
+m={
+'Mmf.Core/OfflineAudit.cs': ('0a501893','3e9922b4','2d7fdc94'),
+'Mmf.Core/OfflineFxAudit.cs': ('d0a0a773','27de7684','27de7684'),
+'Mmf.Core/PublicFxIntegration.cs': ('cfd253b8','6c1d41a5','cfd253b8'),
+'Mmf.Tests/InlineAmountRoundTripRegression.cs':('73296b1b','-','73296b1b'),
+'Mmf.Tests/Program.cs': ('259f47fc','dbd2ce94','79be7398'),
+'parity/review_stacked_amount.py': ('fd2b4a58','36702b05','fd2b4a58'),
+'parity/test_review_stacked_amount_exact.py': ('8214a8ec','-','8214a8ec')
+}
+def paths(k):
+   old=r/'a/old/desktop'/k; fail=r/'a/base/desktop'/k
+   cand=r/'a/candidate/desktop'/k
+   if not cand.exists(): cand=r/'root'/k if k.startswith('parity/') else fail
+   return old,fail,cand
+hashmap={k:list(map(h,paths(k))) for k in m}
+for k,s in hashmap.items():
+   assert all(y.startswith(x) for x,y in zip(m[k],s)),(k,s)
+for k in ['Mmf.Core/PublicFxIntegration.cs','Mmf.Tests/InlineAmountRoundTripRegression.cs','parity/review_stacked_amount.py','parity/test_review_stacked_amount_exact.py']:
+   old,fail,cand=paths(k)
+   assert cand.read_bytes()==old.read_bytes()
+old,fail,cand=paths('Mmf.Core/OfflineAudit.cs')
+read=lambda p:p.read_text()
+s=read(cand)
+oldbody=read(old)[read(old).index('    internal static bool CheckExcel'):read(old).index('    // Explicitly opt-in only')]
+begin=s.index('    internal static bool CheckExcel(ReportBook book,out string diagnostic)')
+end=s.index('    // Explicitly opt-in only')
+# Removing ONLY instrumentation exactly reconstitutes old accepted implementation.
+reverted=s[begin:end].replace('ReportBook book,out string diagnostic','ReportBook book').replace('        diagnostic="EXPORT_OR_REOPEN";\n','')
+reverted=re.sub(r'\{diagnostic="(?:PAGE_COUNT|PAGE_SETUP_OR_WARNING|HEADER|DATA_CELL)";return false;\}', 'return false;',reverted)
+reverted=reverted.replace('diagnostic="PASS";return true;', 'return true;')
+assert reverted==oldbody
+assert s[:s.index('    internal static bool CheckExcel')]==read(old)[:read(old).index('    internal static bool CheckExcel')]
+assert s[end:]==read(old)[read(old).index('    // Explicitly opt-in only'):]
+assert '=> CheckExcel(book,out _);' in s
+fx=read(paths('Mmf.Core/OfflineFxAudit.cs')[2])
+assert re.findall(r'reportDiagnostic\?\.Invoke\((.*?)\);',fx)==['reportCode','"REPLAY_OR_EXPORT_EXCEPTION"']
+codes=sorted(set(re.findall(r'diagnostic="([A-Z_]+)"',s))|{'REPLAY_OR_EXPORT_EXCEPTION'})
+prog=read(paths('Mmf.Tests/Program.cs')[2]); oldp=read(paths('Mmf.Tests/Program.cs')[0])
+assert prog.replace('OfflineFxAudit.RunDiagnostic(e2ePath,e2eDir,code=>Console.WriteLine("FX_WORKBOOK_DIAGNOSTIC="+code))','OfflineFxAudit.Run(e2ePath,e2eDir)')==oldp
+# Independent source-contract model: vary ONE factor across layouts/newlines; expected results are known a priori.
+def audit(m):
+    if m['formula'] or m['observed']!=m['expected_actual']:return False
+    if not m['registered']:return True
+    return (m['wrap'] and not m['shrink'] and m['h']=='right' and m['v']=='center' and m['rich'] and
+            m['rowspec']==m['expected_logical'] and m['runs']==m['expected_runs'])
+counts={'good':0,'reject':0}
+for nl,fx,plain in itertools.product(['\n','\r\n'], ['(3.14)','(0)',None],['300','0','—']):
+    top=fx+nl if fx is not None else ''; pred=top+plain; logical=(fx+'\n' if fx else '')+plain
+    rx=([(top,8,False)] if fx else [])+[(plain,11,True)]
+    x=dict(formula=False,observed=pred,expected_actual=pred,registered=True,wrap=True,shrink=False,h='right',v='center',rich=True,rowspec=logical,expected_logical=logical,runs=rx,expected_runs=rx)
+    assert audit(x);counts['good']+=1
+    mutants={'formula':[True],'observed':[pred+' '],'wrap':[False],'shrink':[True],'h':['center'],'v':['top'],'rich':[False],'rowspec':[logical+' '],'runs':[[],rx+rx,[(t+' ',a,b) for t,a,b in rx],[(t,a+1,b) for t,a,b in rx],[(t,a,not b) for t,a,b in rx]]}
+    if fx:mutants['observed'] += [fx+('\n' if nl=='\r\n' else '\r\n')+plain]
+    for k,values in mutants.items():
+       for val in values:
+          assert not audit(x|{k:val}),(k,val);counts['reject']+=1
+for original in ['=literal\n (1) ','甲\r\n乙','表示 (0) ']:
+    x=dict(registered=False,formula=False,expected_actual=original,observed=original)
+    assert audit(x);counts['good']+=1
+    for val in (x|{'formula':True}, x|{'observed':original+' '}):
+       assert not audit(val);counts['reject']+=1
+out=dict(verdict='LIMITED_REVIEWED',seven_source_blob_triples=hashmap,unchanged_renderer=h(r/'a/old/desktop/Mmf.Core/ReferenceReports.cs'),diagnostic_codes=codes,source_model=counts,native='NOT_RUN',unproven='prior DATA_CELL cause, Windows/E2E/Excel/PDF, not all workbook-level invariants')
+print(json.dumps(out,indent=2))

@@ -1,0 +1,33 @@
+{
+  "scheduled_for": "2026-12-19T06:39:27Z",
+  "outcome": "COMPLETED",
+  "source_parent": "0c9fa01f5e34e7258eb76e06e9333d83de51e361",
+  "actual_work_started_utc": "2026-12-19T06:39:34.561Z",
+  "prepublish_verified_through_utc": "2026-12-19T06:41:49.473Z",
+  "elapsed_metric_note": "Wall clock includes a separate report-schedule update; active-only time not measured. Do not add it to active time.",
+  "completed_stages": 3,
+  "stages": [
+    "Reproduced UTF-16 length mismatch and four unclear invalid extraction diagnostics",
+    "Added safe input validation and field-only preview counts aligned with fixed C# source",
+    "Verified two-source request→delivery→readback preserves original order and blank quantities; checked current native branch route"
+  ],
+  "linux_regression_passed": 31,
+  "baseline_negative_cases": 6,
+  "windows": "NOT_RUN",
+  "csharp": "NOT_RUN",
+  "balance_reconciliation": "NOT_RUN",
+  "tax": "NOT_VERIFIED",
+  "product": "HOLD",
+  "runner_authority": "NONE",
+  "actions_dispatched": 0,
+  "work_codex_delegation_count": 0,
+  "ten_minute_elapsed_goal": "NOT_REACHED",
+  "twenty_minute_elapsed_goal": "NOT_REACHED",
+  "early_stop_reason": "Independent synthetic end-to-end items complete; C# native route excludes this branch. No bound synthetic proof can substitute for the original C# acceptance run.",
+  "next": "Resume a distinct Windows-independent comparison of request template handling; do not enter native acceptance, run C#, or change Runner settings on this branch.",
+  "native_route_review": {
+    "exact_candidate": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8",
+    "workflow_blob": "3ad39036bf7790e9985eebb6110587037fc5873b",
+    "independent_branch_allowed": false
+  }
+}

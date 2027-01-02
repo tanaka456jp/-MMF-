@@ -1,0 +1,722 @@
+[
+  {
+    "mode": "empty",
+    "type": "table",
+    "name": "FX9REVIEWaDATA",
+    "attached": false,
+    "old": "HOLD",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "table",
+    "name": "fx_review9index",
+    "attached": false,
+    "old": "HOLD",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "table",
+    "name": "fx8review_名",
+    "attached": false,
+    "old": "HOLD",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "table",
+    "name": "fx_review_items",
+    "attached": false,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "empty",
+    "type": "table",
+    "name": "Fx_ReViEw_log_EXTRA",
+    "attached": false,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "empty",
+    "type": "table",
+    "name": "fx_review",
+    "attached": false,
+    "old": "EMPTY",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "table",
+    "name": "ordinary-仮",
+    "attached": false,
+    "old": "EMPTY",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "table",
+    "name": "ｆｘ_review_items",
+    "attached": false,
+    "old": "EMPTY",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "table",
+    "name": "fx-review-data",
+    "attached": false,
+    "old": "HOLD",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "index",
+    "name": "FX9REVIEWaDATA",
+    "attached": false,
+    "old": "HOLD",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "index",
+    "name": "fx_review9index",
+    "attached": false,
+    "old": "HOLD",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "index",
+    "name": "fx8review_名",
+    "attached": false,
+    "old": "HOLD",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "index",
+    "name": "fx_review_items",
+    "attached": false,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "empty",
+    "type": "index",
+    "name": "Fx_ReViEw_log_EXTRA",
+    "attached": false,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "empty",
+    "type": "index",
+    "name": "fx_review",
+    "attached": false,
+    "old": "EMPTY",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "index",
+    "name": "ordinary-仮",
+    "attached": false,
+    "old": "EMPTY",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "index",
+    "name": "ｆｘ_review_items",
+    "attached": false,
+    "old": "EMPTY",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "index",
+    "name": "fx-review-data",
+    "attached": false,
+    "old": "HOLD",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "trigger",
+    "name": "FX9REVIEWaDATA",
+    "attached": false,
+    "old": "HOLD",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "trigger",
+    "name": "fx_review9index",
+    "attached": false,
+    "old": "HOLD",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "trigger",
+    "name": "fx8review_名",
+    "attached": false,
+    "old": "HOLD",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "trigger",
+    "name": "fx_review_items",
+    "attached": false,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "empty",
+    "type": "trigger",
+    "name": "Fx_ReViEw_log_EXTRA",
+    "attached": false,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "empty",
+    "type": "trigger",
+    "name": "fx_review",
+    "attached": false,
+    "old": "EMPTY",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "trigger",
+    "name": "ordinary-仮",
+    "attached": false,
+    "old": "EMPTY",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "trigger",
+    "name": "ｆｘ_review_items",
+    "attached": false,
+    "old": "EMPTY",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "trigger",
+    "name": "fx-review-data",
+    "attached": false,
+    "old": "HOLD",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "view",
+    "name": "FX9REVIEWaDATA",
+    "attached": false,
+    "old": "HOLD",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "view",
+    "name": "fx_review9index",
+    "attached": false,
+    "old": "HOLD",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "view",
+    "name": "fx8review_名",
+    "attached": false,
+    "old": "HOLD",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "view",
+    "name": "fx_review_items",
+    "attached": false,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "empty",
+    "type": "view",
+    "name": "Fx_ReViEw_log_EXTRA",
+    "attached": false,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "empty",
+    "type": "view",
+    "name": "fx_review",
+    "attached": false,
+    "old": "EMPTY",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "view",
+    "name": "ordinary-仮",
+    "attached": false,
+    "old": "EMPTY",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "view",
+    "name": "ｆｘ_review_items",
+    "attached": false,
+    "old": "EMPTY",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "empty",
+    "type": "view",
+    "name": "fx-review-data",
+    "attached": false,
+    "old": "HOLD",
+    "new": "EMPTY"
+  },
+  {
+    "mode": "ready",
+    "type": "table",
+    "name": "FX9REVIEWaDATA",
+    "attached": false,
+    "old": "HOLD",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "table",
+    "name": "fx_review9index",
+    "attached": false,
+    "old": "HOLD",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "table",
+    "name": "fx8review_名",
+    "attached": false,
+    "old": "HOLD",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "table",
+    "name": "fx_review_items",
+    "attached": false,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "table",
+    "name": "Fx_ReViEw_log_EXTRA",
+    "attached": false,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "table",
+    "name": "fx_review",
+    "attached": false,
+    "old": "READY",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "table",
+    "name": "ordinary-仮",
+    "attached": false,
+    "old": "READY",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "table",
+    "name": "ｆｘ_review_items",
+    "attached": false,
+    "old": "READY",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "table",
+    "name": "fx-review-data",
+    "attached": false,
+    "old": "HOLD",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "index",
+    "name": "FX9REVIEWaDATA",
+    "attached": false,
+    "old": "HOLD",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "index",
+    "name": "FX9REVIEWaDATA",
+    "attached": true,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "index",
+    "name": "fx_review9index",
+    "attached": false,
+    "old": "HOLD",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "index",
+    "name": "fx_review9index",
+    "attached": true,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "index",
+    "name": "fx8review_名",
+    "attached": false,
+    "old": "HOLD",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "index",
+    "name": "fx8review_名",
+    "attached": true,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "index",
+    "name": "fx_review_items",
+    "attached": false,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "index",
+    "name": "fx_review_items",
+    "attached": true,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "index",
+    "name": "Fx_ReViEw_log_EXTRA",
+    "attached": false,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "index",
+    "name": "Fx_ReViEw_log_EXTRA",
+    "attached": true,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "index",
+    "name": "fx_review",
+    "attached": false,
+    "old": "READY",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "index",
+    "name": "fx_review",
+    "attached": true,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "index",
+    "name": "ordinary-仮",
+    "attached": false,
+    "old": "READY",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "index",
+    "name": "ordinary-仮",
+    "attached": true,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "index",
+    "name": "ｆｘ_review_items",
+    "attached": false,
+    "old": "READY",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "index",
+    "name": "ｆｘ_review_items",
+    "attached": true,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "index",
+    "name": "fx-review-data",
+    "attached": false,
+    "old": "HOLD",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "index",
+    "name": "fx-review-data",
+    "attached": true,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "trigger",
+    "name": "FX9REVIEWaDATA",
+    "attached": false,
+    "old": "HOLD",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "trigger",
+    "name": "FX9REVIEWaDATA",
+    "attached": true,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "trigger",
+    "name": "fx_review9index",
+    "attached": false,
+    "old": "HOLD",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "trigger",
+    "name": "fx_review9index",
+    "attached": true,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "trigger",
+    "name": "fx8review_名",
+    "attached": false,
+    "old": "HOLD",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "trigger",
+    "name": "fx8review_名",
+    "attached": true,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "trigger",
+    "name": "fx_review_items",
+    "attached": false,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "trigger",
+    "name": "fx_review_items",
+    "attached": true,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "trigger",
+    "name": "Fx_ReViEw_log_EXTRA",
+    "attached": false,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "trigger",
+    "name": "Fx_ReViEw_log_EXTRA",
+    "attached": true,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "trigger",
+    "name": "fx_review",
+    "attached": false,
+    "old": "READY",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "trigger",
+    "name": "fx_review",
+    "attached": true,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "trigger",
+    "name": "ordinary-仮",
+    "attached": false,
+    "old": "READY",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "trigger",
+    "name": "ordinary-仮",
+    "attached": true,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "trigger",
+    "name": "ｆｘ_review_items",
+    "attached": false,
+    "old": "READY",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "trigger",
+    "name": "ｆｘ_review_items",
+    "attached": true,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "trigger",
+    "name": "fx-review-data",
+    "attached": false,
+    "old": "HOLD",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "trigger",
+    "name": "fx-review-data",
+    "attached": true,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "view",
+    "name": "FX9REVIEWaDATA",
+    "attached": false,
+    "old": "HOLD",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "view",
+    "name": "fx_review9index",
+    "attached": false,
+    "old": "HOLD",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "view",
+    "name": "fx8review_名",
+    "attached": false,
+    "old": "HOLD",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "view",
+    "name": "fx_review_items",
+    "attached": false,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "view",
+    "name": "Fx_ReViEw_log_EXTRA",
+    "attached": false,
+    "old": "HOLD",
+    "new": "HOLD"
+  },
+  {
+    "mode": "ready",
+    "type": "view",
+    "name": "fx_review",
+    "attached": false,
+    "old": "READY",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "view",
+    "name": "ordinary-仮",
+    "attached": false,
+    "old": "READY",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "view",
+    "name": "ｆｘ_review_items",
+    "attached": false,
+    "old": "READY",
+    "new": "READY"
+  },
+  {
+    "mode": "ready",
+    "type": "view",
+    "name": "fx-review-data",
+    "attached": false,
+    "old": "HOLD",
+    "new": "READY"
+  }
+]

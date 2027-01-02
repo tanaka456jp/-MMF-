@@ -1,0 +1,258 @@
+[
+  {
+    "id": 161463331693,
+    "name": "fixture",
+    "conclusion": "success",
+    "steps": [
+      {
+        "name": "Set up job",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/checkout@v4",
+        "conclusion": "success"
+      },
+      {
+        "name": "Verify fixed synthetic candidate",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/setup-dotnet@v4",
+        "conclusion": "success"
+      },
+      {
+        "name": "Generate synthetic CSharp comparison values",
+        "conclusion": "success"
+      },
+      {
+        "name": "Generate synthetic print workbook",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/upload-artifact@v4",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/upload-artifact@v4",
+        "conclusion": "success"
+      },
+      {
+        "name": "Post Run actions/setup-dotnet@v4",
+        "conclusion": "success"
+      },
+      {
+        "name": "Post Run actions/checkout@v4",
+        "conclusion": "success"
+      },
+      {
+        "name": "Complete job",
+        "conclusion": "success"
+      }
+    ]
+  },
+  {
+    "id": 161463332287,
+    "name": "core-and-build",
+    "conclusion": "failure",
+    "steps": [
+      {
+        "name": "Set up job",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/checkout@v4",
+        "conclusion": "success"
+      },
+      {
+        "name": "Verify fixed synthetic candidate",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/setup-dotnet@v4",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run dotnet run --project desktop/Mmf.Tests -c Release",
+        "conclusion": "failure"
+      },
+      {
+        "name": "Run actions/setup-python@v5",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run python -m pip install openpyxl==3.1.5",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "ChatGPT request package round trip (synthetic only)",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Windows isolated disk audit (synthetic only)",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run actions/upload-artifact@v4",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run dotnet build desktop/Mmf.App -c Release",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "WPF navigation smoke",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "WPF fixed-document serialization (synthetic only, no printer)",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run python desktop/parity/check_xps.py synthetic-wpf.xps",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run actions/upload-artifact@v4",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run dotnet publish desktop/Mmf.App -c Release -r win-x64 --self-contained true -o desktop-candidate",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Smoke test the published self-contained app",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Add preview instructions and build manifest",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run actions/upload-artifact@v4",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Post Run actions/setup-dotnet@v4",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Post Run actions/checkout@v4",
+        "conclusion": "success"
+      },
+      {
+        "name": "Complete job",
+        "conclusion": "success"
+      }
+    ]
+  },
+  {
+    "id": 161463772494,
+    "name": "excel",
+    "conclusion": "success",
+    "steps": [
+      {
+        "name": "Set up job",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/checkout@v4",
+        "conclusion": "success"
+      },
+      {
+        "name": "Verify fixed synthetic candidate",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/checkout@v4",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/download-artifact@v4",
+        "conclusion": "success"
+      },
+      {
+        "name": "Check isolated Excel readiness",
+        "conclusion": "success"
+      },
+      {
+        "name": "Compare actual VBA and Excel ROUND to CSharp",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/download-artifact@v4",
+        "conclusion": "success"
+      },
+      {
+        "name": "Export synthetic CSharp Excel report as PDF",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/upload-artifact@v4",
+        "conclusion": "success"
+      },
+      {
+        "name": "Post Run actions/checkout@v4",
+        "conclusion": "success"
+      },
+      {
+        "name": "Post Run actions/checkout@v4",
+        "conclusion": "success"
+      },
+      {
+        "name": "Complete job",
+        "conclusion": "success"
+      }
+    ]
+  },
+  {
+    "id": 161464899399,
+    "name": "pdf-structure",
+    "conclusion": "success",
+    "steps": [
+      {
+        "name": "Set up job",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/checkout@v4",
+        "conclusion": "success"
+      },
+      {
+        "name": "Verify fixed synthetic candidate",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/download-artifact@v4",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/setup-python@v5",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run python -m pip install pymupdf==1.26.5",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run python desktop/parity/check_pdf.py print-input/synthetic-print.pdf print-pages",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/upload-artifact@v4",
+        "conclusion": "success"
+      },
+      {
+        "name": "Post Run actions/setup-python@v5",
+        "conclusion": "success"
+      },
+      {
+        "name": "Post Run actions/checkout@v4",
+        "conclusion": "success"
+      },
+      {
+        "name": "Complete job",
+        "conclusion": "success"
+      }
+    ]
+  }
+]

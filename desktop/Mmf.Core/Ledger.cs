@@ -1,4 +1,5 @@
 using ClosedXML.Excel;
+using System.Globalization;
 namespace Mmf.Core;
 public enum Account { General, Specific }
 public enum Kind { Buy, Reinvest, Sell }
@@ -66,6 +67,138 @@ public static class LedgerReader
 {
     static readonly string[] Headers = ["約定日","取引区分","買付数量","買付単価","売付数量","外貨約定額","円貨約定額","受渡日","原本の金額欄","備考","出典PDF","PDF頁"];
     static readonly HashSet<string> Skip = ["取引一覧（統合）","分配金（参考）","残高照合","資料収録状況","原本検証","集計・注記"];
+    // Percent and fraction are distinct numeric display meanings: a stored
+    // 1.0 displayed as 100% is not documented evidence of one unit/currency.
+    // ClosedXML 0.105 returns an empty Format for predefined formats, so
+    // check the stable built-in IDs as well as semantic custom tokens.
+    // Per-import snapshot of supported worksheet-local differential number formats.
+    // Never evaluates conditional formulas or expands a range into individual cells.
+    internal sealed class ConditionalNumberStyles
+    {
+        readonly List<(int Left,int Right,int Top,int Bottom)> rectangles=[];
+        readonly Dictionary<int,List<(int Top,int Bottom)>> columns=[];
+        internal ConditionalNumberStyles(IXLWorksheet sheet)
+        {
+            foreach(var rule in sheet.ConditionalFormats)
+            {
+                if(!AmbiguousNumberFormat(rule.Style.NumberFormat))continue;
+                foreach(var range in rule.Ranges)
+                {
+                    var addr=range.RangeAddress;
+                    rectangles.Add((addr.FirstAddress.ColumnNumber,addr.LastAddress.ColumnNumber,
+                        addr.FirstAddress.RowNumber,addr.LastAddress.RowNumber));
+                }
+            }
+        }
+        internal bool MayChange(IXLCell cell)
+        {
+            if(rectangles.Count==0)return false;
+            int col=cell.Address.ColumnNumber,row=cell.Address.RowNumber;
+            if(!columns.TryGetValue(col,out var intervals))
+            {
+                intervals=[];
+                foreach(var r in rectangles.Where(x=>x.Left<=col && col<=x.Right).OrderBy(x=>x.Top))
+                {
+                    if(intervals.Count==0 || intervals[^1].Bottom+1<r.Top)intervals.Add((r.Top,r.Bottom));
+                    else if(r.Bottom>intervals[^1].Bottom)intervals[^1]=(intervals[^1].Top,r.Bottom);
+                }
+                columns.Add(col,intervals);
+            }
+            int lo=0,hi=intervals.Count-1;
+            while(lo<=hi)
+            {
+                int mid=lo+(hi-lo)/2;var x=intervals[mid];
+                if(row<x.Top)hi=mid-1;else if(row>x.Bottom)lo=mid+1;else return true;
+            }
+            return false;
+        }
+    }
+    internal static bool LegacyAmbiguousNumericStyle(IXLCell cell,ConditionalNumberStyles conditional)
+        =>AmbiguousNumberFormat(cell.Style.NumberFormat) || conditional.MayChange(cell);
+    static bool AmbiguousNumberFormat(IXLNumberFormat format)
+    {
+        // 67-70 are the localized Thai percentage/fraction IDs in OOXML.
+        if(format.NumberFormatId is 9 or 10 or 12 or 13 or 67 or 68 or 69 or 70)return true;
+        var code=format.Format;
+        if(string.IsNullOrEmpty(code))return false;
+        if(code.Length>2048)return true;
+        var tokens=new System.Text.StringBuilder(code.Length);
+        int section=0;
+        for(int i=0;i<code.Length;i++)
+        {
+            char ch=code[i];
+            if(ch is '"' or '[')
+            {
+                char end=ch=='"'?'"':']';
+                while(++i<code.Length&&code[i]!=end){}
+                if(i==code.Length)return true;
+                tokens.Append('|'); // a literal/condition cannot connect format tokens
+                continue;
+            }
+            if(ch is '\\' or '_' or '*')
+            {
+                if(++i==code.Length)return true;
+                tokens.Append('|');
+                continue;
+            }
+            if(ch==';')
+            {
+                // Validate section structure through the text-only fourth
+                // section, but ignore its numeric display semantics.
+                if(++section>=4)return true;
+                tokens.Append('|');
+                continue;
+            }
+            if(section==3)continue;
+            if(ch=='%')return true;
+            tokens.Append(ch);
+        }
+        // An unescaped comma following a digit placeholder can scale by
+        // 1,000 (or its powers). A comma between digit placeholders is
+        // ordinary grouping. Inspect numeric sections only; literal commas
+        // have already become separators in the token buffer.
+        // https://support.microsoft.com/en-us/excel/review-guidelines-for-customizing-a-number-format
+        return System.Text.RegularExpressions.Regex.IsMatch(tokens.ToString(),
+            @"[0#?] */ *[0-9#?]|[0#?],(?![0#?])");
+    }
+    // The ordinary legacy reader must not let ClosedXML's generic conversion
+    // reinterpret Boolean/date/time cells or percentage/fraction text as quantities.
+    internal static decimal? LegacyNumber(IXLCell cell,ConditionalNumberStyles conditional)
+    {
+        if(cell.HasFormula)throw new InvalidDataException();
+        if(cell.IsEmpty())return null;
+        if(cell.DataType==XLDataType.Number)
+        {
+            if(LegacyAmbiguousNumericStyle(cell,conditional))throw new InvalidDataException();
+            if(!cell.TryGetValue<double>(out var raw)||!double.IsFinite(raw)||
+                !cell.TryGetValue<decimal>(out var n)||(raw!=0d&&n==0m))throw new InvalidDataException();
+            return n;
+        }
+        if(cell.DataType!=XLDataType.Text)throw new InvalidDataException();
+        var text=cell.GetText().Trim();
+        if(text.Contains(','))
+        {
+            if(!System.Text.RegularExpressions.Regex.IsMatch(text,@"\A[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?\z"))
+                throw new InvalidDataException();
+            text=text.Replace(",","",StringComparison.Ordinal);
+        }
+        return AcceptancePresentation.ParseExact(text);
+    }
+    static DateOnly LegacyDay(IXLCell cell,ConditionalNumberStyles conditional)
+    {
+        if(cell.HasFormula||cell.IsEmpty())throw new InvalidDataException();
+        if(cell.DataType is XLDataType.Number or XLDataType.DateTime)
+            if(LegacyAmbiguousNumericStyle(cell,conditional))throw new InvalidDataException();
+        if(cell.DataType==XLDataType.DateTime&&cell.TryGetValue<DateTime>(out var dt)&&dt.TimeOfDay==TimeSpan.Zero)
+            return DateOnly.FromDateTime(dt);
+        if(cell.DataType==XLDataType.Number&&cell.TryGetValue<double>(out var serial)&&
+            serial>=61&&serial<=80000&&Math.Truncate(serial)==serial)
+            return DateOnly.FromDateTime(DateTime.FromOADate(serial));
+        if(cell.DataType==XLDataType.Text&&DateOnly.TryParseExact(cell.GetText(),
+            ["yyyy-MM-dd","yyyy/MM/dd","yyyy/M/d"],CultureInfo.InvariantCulture,DateTimeStyles.None,out var day))
+            return day;
+        throw new InvalidDataException();
+    }
     public static Preview Read(string path,RequestReference? expected=null)
     {
         if (!string.Equals(Path.GetExtension(path), ".xlsx", StringComparison.OrdinalIgnoreCase))
@@ -76,6 +209,7 @@ public static class LedgerReader
         if(LedgerExchange.HasReservedSheets(wb)) return LedgerExchange.Read(wb,expected);
         if(expected!=null) return new Preview([], ["依頼ZIPの納品台帳に共通規格がありません。再作成してください。"]);
         if(NativeLedger.Recognizes(wb)) return NativeLedger.Read(wb);
+        if(wb.Use1904DateSystem)return new Preview([],["1904日付方式の原本は未対応です。"]);
         var trades = new List<Trade>(); var issues = new List<string>(); var catalog=new HashSet<SecurityKey>();
         foreach(var ws in wb.Worksheets)
         {
@@ -89,18 +223,18 @@ public static class LedgerReader
             catalog.Add(new(ws.Name,meta[1].Trim()));
             var last = ws.LastRowUsed()?.RowNumber() ?? 5;
             if (last > 100005) throw new InvalidDataException("明細が上限を超えています。");
+            var conditional=new ConditionalNumberStyles(ws);
             for(int r=6;r<=last;r++)
             {
                 try
                 {
                     if (Enumerable.Range(1,12).Any(c=>ws.Cell(r,c).HasFormula)) throw new InvalidDataException();
                     if (Enumerable.Range(1,12).All(c=>ws.Cell(r,c).IsEmpty())) continue;
-                    var dateCell = ws.Cell(r,1);
-                    DateOnly day = dateCell.TryGetValue<DateTime>(out var dt) ? DateOnly.FromDateTime(dt) : throw new InvalidDataException();
+                    DateOnly day=LegacyDay(ws.Cell(r,1),conditional);
                     var kind = ws.Cell(r,2).GetString() switch {
                         "買" or "買付" => Kind.Buy, "累投" or "再投資" => Kind.Reinvest,
                         "売" or "売付" or "売却" => Kind.Sell, _ => throw new InvalidDataException() };
-                    decimal Num(int c) => ws.Cell(r,c).IsEmpty() ? 0 : ws.Cell(r,c).TryGetValue<decimal>(out var n) ? n : throw new InvalidDataException();
+                    decimal Num(int c) => LegacyNumber(ws.Cell(r,c),conditional)??0;
                     var buy=Num(3); var sell=Num(5); var amount=Num(6); var yen=Num(7);
                     if (buy<0 || sell<0 || amount<=0 || yen<0 || (kind==Kind.Sell ? sell<=0 || buy!=0 : buy<=0 || sell!=0)) throw new InvalidDataException();
                     var note=ws.Cell(r,10).GetString();
@@ -111,8 +245,7 @@ public static class LedgerReader
                     DateOnly? receipt=null;
                     if(!ws.Cell(r,8).IsEmpty())
                     {
-                        if(!ws.Cell(r,8).TryGetValue<DateTime>(out var received))throw new InvalidDataException();
-                        receipt=DateOnly.FromDateTime(received);
+                        receipt=LegacyDay(ws.Cell(r,8),conditional);
                         if(receipt<day)throw new InvalidDataException();
                     }
                     trades.Add(new(ws.Name,meta[1].Trim(),account,day,kind,kind==Kind.Sell?sell:buy,amount,yen==0?null:yen,null,ws.Name,r){Receipt=receipt});
@@ -132,23 +265,23 @@ public static class LedgerReader
                 var checkpoints = new List<Checkpoint>();
                 int last = balance.LastRowUsed()?.RowNumber() ?? 5;
                 if(last>100005) throw new InvalidDataException("残高照合表が上限を超えています。");
+                var conditional=new ConditionalNumberStyles(balance);
                 for(int row=6;row<=last;row++)
                 {
                     if(Enumerable.Range(1,7).All(c=>balance.Cell(row,c).IsEmpty())) continue;
-                    if(Enumerable.Range(1,7).Any(c=>balance.Cell(row,c).HasFormula) ||
-                        !balance.Cell(row,1).TryGetValue<DateTime>(out var day) ||
-                        !balance.Cell(row,4).TryGetValue<decimal>(out var closing) ||
-                        !balance.Cell(row,6).TryGetValue<decimal>(out var buys) ||
-                        !balance.Cell(row,7).TryGetValue<decimal>(out var sells))
-                    { issues.Add("残高照合表 "+row+"行：原本の数値を確認してください。"); continue; }
-                    var key = new SecurityKey(balance.Cell(row,2).GetString(),balance.Cell(row,3).GetString());
-                    decimal? prior = null;
-                    if(!balance.Cell(row,5).IsEmpty())
+                    try
                     {
-                        if(!balance.Cell(row,5).TryGetValue<decimal>(out var n)) { issues.Add("残高照合表 "+row+"行：前期残高を確認してください。"); continue; }
-                        prior=n;
+                        if(Enumerable.Range(1,7).Any(c=>balance.Cell(row,c).HasFormula))throw new InvalidDataException();
+                        var day=LegacyDay(balance.Cell(row,1),conditional);
+                        var closing=LegacyNumber(balance.Cell(row,4),conditional)??throw new InvalidDataException();
+                        var buys=LegacyNumber(balance.Cell(row,6),conditional)??throw new InvalidDataException();
+                        var sells=LegacyNumber(balance.Cell(row,7),conditional)??throw new InvalidDataException();
+                        var key=new SecurityKey(balance.Cell(row,2).GetString(),balance.Cell(row,3).GetString());
+                        var prior=LegacyNumber(balance.Cell(row,5),conditional);
+                        checkpoints.Add(new(key,day,closing,prior,buys,sells));
                     }
-                    checkpoints.Add(new(key,DateOnly.FromDateTime(day),closing,prior,buys,sells));
+                    catch(Exception ex) when(ex is InvalidDataException or FormatException or OverflowException or InvalidCastException)
+                    {issues.Add("残高照合表 "+row+"行：原本の日付・数値を確認してください。");}
                 }
                 if(issues.Count==0)
                     foreach(var key in catalog)

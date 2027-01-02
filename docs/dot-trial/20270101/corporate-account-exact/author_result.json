@@ -1,0 +1,1 @@
+{"xlsx_fixtures": 640, "type_count_old_accepted_new_accepted": {"clean": [160, 160, 160], "misbound": [160, 64, 0], "full-transfer": [160, 160, 160], "false-full-transfer": [160, 64, 0]}, "old_false_accept": 128, "new_false_accept": 0, "CLR": "NOT_RUN", "Windows": "NOT_RUN"}

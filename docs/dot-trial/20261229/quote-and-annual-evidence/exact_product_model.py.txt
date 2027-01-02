@@ -1,0 +1,51 @@
+"""Synthetic exact integer coefficient comparison, not executed CLR multiplication."""
+from fractions import Fraction
+from decimal import Decimal
+from itertools import product
+from pathlib import Path
+from hashlib import sha1
+MAX=2**96-1
+def source(s):
+    d=Decimal(s);t=d.as_tuple();assert not t.sign
+    c=int(''.join(map(str,t.digits)) or 0);scale=-t.exponent
+    if scale<0:c*=10**(-scale);scale=0
+    assert 0<c<=MAX and 0<=scale<=28
+    return c,scale
+def round_even(n,d):
+    q,r=divmod(n,d)
+    return q+(r*2>d or (r*2==d and q%2))
+def prior_model(a,b):
+    c=a[0]*b[0];s=a[1]+b[1]
+    for t in range(min(28,s),-1,-1):
+        v=round_even(c,10**(s-t))
+        if v<=MAX:return v,t
+    return None
+def gate(a,b,previous):
+    if previous is None:return False
+    v,sv=previous;c,sa=a;d,sb=b
+    return v>0 and c*d*10**sv==v*10**(sa+sb)
+def oracle(a,b):
+    f=Fraction(a[0]*b[0],10**(a[1]+b[1]))
+    return any((f*10**s).denominator==1 and (f*10**s).numerator<=MAX for s in range(29)),f
+vals=['0.0000000000000000000000000001','0.00000000000001','0.1','0.125','0.25','0.5','0.9999999999999999999999999999','1','1.0000000000000000000000000001','1.0000000000000000000000000002','1.4999999999999999999999999997','1.5','1.125','2','12.5000','100','150.25','151','999999999999999','79228162514264337593543950335']
+# Include every pair of representable positive boundary input values.
+counts={'exact':0,'hold':0,'old_inexact_positive':0,'old_zero':0,'overflow':0,'half_or_truncate_changed':0}
+for a,b in product(map(source,vals),repeat=2):
+    p=prior_model(a,b);allowed,exact=oracle(a,b)
+    assert gate(a,b,p)==allowed
+    if allowed:counts['exact']+=1;assert Fraction(p[0],10**p[1])==exact
+    else:
+        counts['hold']+=1
+        if p is None:counts['overflow']+=1
+        elif not p[0]:counts['old_zero']+=1
+        else:
+            counts['old_inexact_positive']+=1
+            approx=Fraction(p[0],10**p[1])
+            if int(exact)!=int(approx) or int(exact+Fraction(1,2))!=int(approx+Fraction(1,2)):counts['half_or_truncate_changed']+=1
+# A family of arbitrarily small deviations below half, all inputs fit decimal.
+for n in range(2,202,2):
+    a=(10**28+n,28);b=(15*10**27-(3*n)//2,28);p=prior_model(a,b);truth=oracle(a,b)[1]
+    assert truth<Fraction(3,2) and Fraction(p[0],10**p[1])==Fraction(3,2)
+    assert int(truth+Fraction(1,2))==1 and int(Fraction(p[0],10**p[1])+Fraction(1,2))==2
+    assert not gate(a,b,p)
+print(counts,'additional exact-below-midpoint cases: 100/100 held')

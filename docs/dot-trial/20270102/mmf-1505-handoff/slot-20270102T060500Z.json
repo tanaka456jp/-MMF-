@@ -1,0 +1,36 @@
+{
+  "scheduled_for": "2027-01-02T06:05:00Z",
+  "activity": "2027-01-02T06:09:53Z",
+  "technical_end_approx": "2027-01-02T06:15:00Z",
+  "start_exact": null,
+  "net_seconds": null,
+  "product": {
+    "sha": "bcda3626a0d607d6339d708c5d6d431d5e76089d",
+    "tree": "16745b143623af63de265d0dcad287d78507b486",
+    "paths": [
+      "desktop/Mmf.Core/ReferenceReports.cs",
+      "desktop/Mmf.Tests/Program.cs",
+      "desktop/Mmf.Tests/OrdinaryReportBindingFixture.cs"
+    ]
+  },
+  "formal_detached": {
+    "sha": "e068a77f5c380755108d1eb1f48f9110055d95a3",
+    "tree": "e9c4065ca0d58b3b6166235866920b6beb24e0d8",
+    "paths": [
+      "desktop/Mmf.Core/ReferenceReports.cs",
+      "desktop/Mmf.Tests/Program.cs",
+      "desktop/Mmf.Tests/OrdinaryReportBindingFixture.cs"
+    ]
+  },
+  "independent": "LIMITED_REVIEWED",
+  "python_pass": 26,
+  "windows": "NOT_RUN",
+  "formal_delivery": "HOLD",
+  "internal_agents": 4,
+  "actual_backend": "UNVERIFIED",
+  "shared_quota": "UNVERIFIED",
+  "external": 0,
+  "runner": 0,
+  "actions": 0,
+  "added_charge_operations": 0
+}

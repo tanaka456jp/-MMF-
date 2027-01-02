@@ -1,0 +1,9 @@
+object?[] AnnualDateInput(object? cell){var row=Daily(new(2025,1,7));row[0]=cell;return row;}
+var midnightAnnual=new DateTime(2025,1,7);
+foreach(var good in new object[]{midnightAnnual,midnightAnnual.ToOADate(),"2025/1/7","2025/01/07","2025-01-07","2025年1月7日"})
+    Check(MurcAnnual.Parse([CurrencyHeader(),RateHeader(),AnnualDateInput(good)],2025).All(x=>x.Date==new DateOnly(2025,1,7)),"annual supported full date");
+foreach(var invalid in new object?[]{null,"", "00:00","1/7","2025/01","2025/01/07 25:00","2025/01/07 00:00","2025/01/07Z",TimeSpan.Zero,midnightAnnual.AddTicks(1),Math.BitIncrement(midnightAnnual.ToOADate()),Math.BitDecrement(midnightAnnual.ToOADate()),double.NaN,0d})
+    Reject(()=>MurcAnnual.Parse([CurrencyHeader(),RateHeader(),Daily(new(2025,1,6)),AnnualDateInput(invalid)],2025),"annual date missing or unsupported with rates HOLD");
+Check(MurcAnnual.Parse([CurrencyHeader(),RateHeader(),Daily(new(2025,1,6)),[null,null],[null,""]],2025).Count==2,"annual truly empty row safe");
+Check(MurcAnnual.Parse([CurrencyHeader(),RateHeader(),Daily(new(2025,12,31)),["年間平均",null,151,149,150,98,94,96]],2025).Count==2,"annual explicit year end average excluded");
+Reject(()=>MurcAnnual.Parse([CurrencyHeader(),RateHeader(),Daily(new(2025,1,6)),["年間平均",null,151,149,150,98,94,96]],2025),"annual premature average blocked");

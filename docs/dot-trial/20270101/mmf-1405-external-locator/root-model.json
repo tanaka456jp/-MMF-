@@ -1,0 +1,408 @@
+{
+  "cases": 40,
+  "old_false": 22,
+  "normal": 10,
+  "prior_hold": 8,
+  "results": [
+    {
+      "currency": "JPY",
+      "old": false,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "合成資料 P.1 原価欄"
+      ]
+    },
+    {
+      "currency": "JPY",
+      "old": false,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 相手欄"
+      ]
+    },
+    {
+      "currency": "JPY",
+      "old": false,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100"
+      ]
+    },
+    {
+      "currency": "JPY",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "合成資料 P.1 原価欄"
+      ]
+    },
+    {
+      "currency": "JPY",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 相手欄"
+      ]
+    },
+    {
+      "currency": "JPY",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100"
+      ]
+    },
+    {
+      "currency": "JPY",
+      "old": false,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "合成資料 P.1 原価欄"
+      ]
+    },
+    {
+      "currency": "JPY",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 相手欄"
+      ]
+    },
+    {
+      "currency": "JPY",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100"
+      ]
+    },
+    {
+      "currency": "JPY",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "合成資料 P.1 原価欄"
+      ]
+    },
+    {
+      "currency": "JPY",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 相手欄"
+      ]
+    },
+    {
+      "currency": "JPY",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100"
+      ]
+    },
+    {
+      "currency": "JPY",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        null
+      ]
+    },
+    {
+      "currency": "JPY",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        null,
+        "合成資料 P.1 相手欄"
+      ]
+    },
+    {
+      "currency": "JPY",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        null
+      ]
+    },
+    {
+      "currency": "USD",
+      "old": false,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "合成資料 P.1 原価欄"
+      ]
+    },
+    {
+      "currency": "USD",
+      "old": false,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 相手欄"
+      ]
+    },
+    {
+      "currency": "USD",
+      "old": false,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100"
+      ]
+    },
+    {
+      "currency": "USD",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "合成資料 P.1 原価欄"
+      ]
+    },
+    {
+      "currency": "USD",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 相手欄"
+      ]
+    },
+    {
+      "currency": "USD",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100"
+      ]
+    },
+    {
+      "currency": "USD",
+      "old": false,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "合成資料 P.1 原価欄"
+      ]
+    },
+    {
+      "currency": "USD",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 相手欄"
+      ]
+    },
+    {
+      "currency": "USD",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100"
+      ]
+    },
+    {
+      "currency": "USD",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "合成資料 P.1 原価欄"
+      ]
+    },
+    {
+      "currency": "USD",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 相手欄"
+      ]
+    },
+    {
+      "currency": "USD",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100"
+      ]
+    },
+    {
+      "currency": "USD",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        null
+      ]
+    },
+    {
+      "currency": "USD",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        null,
+        "合成資料 P.1 相手欄"
+      ]
+    },
+    {
+      "currency": "USD",
+      "old": true,
+      "new": false,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        null
+      ]
+    },
+    {
+      "currency": "JPY",
+      "old": true,
+      "new": true,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "合成資料 P.1 相手欄"
+      ]
+    },
+    {
+      "currency": "JPY",
+      "old": true,
+      "new": true,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "合成資料 P.1 相手欄"
+      ]
+    },
+    {
+      "currency": "JPY",
+      "old": true,
+      "new": true,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "合成資料 P.1 相手欄"
+      ]
+    },
+    {
+      "currency": "JPY",
+      "old": true,
+      "new": true,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.2 原価欄",
+        "合成資料 P.2 相手欄"
+      ]
+    },
+    {
+      "currency": "JPY",
+      "old": true,
+      "new": true,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "A",
+        "B"
+      ]
+    },
+    {
+      "currency": "USD",
+      "old": true,
+      "new": true,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "合成資料 P.1 相手欄"
+      ]
+    },
+    {
+      "currency": "USD",
+      "old": true,
+      "new": true,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "合成資料 P.1 相手欄"
+      ]
+    },
+    {
+      "currency": "USD",
+      "old": true,
+      "new": true,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.1 原価欄",
+        "合成資料 P.1 相手欄"
+      ]
+    },
+    {
+      "currency": "USD",
+      "old": true,
+      "new": true,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "合成資料 P.2 原価欄",
+        "合成資料 P.2 相手欄"
+      ]
+    },
+    {
+      "currency": "USD",
+      "old": true,
+      "new": true,
+      "key": [
+        "統合取引台帳 / 合成PDF / P.1 / ROW 100",
+        "A",
+        "B"
+      ]
+    }
+  ]
+}

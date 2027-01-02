@@ -1,0 +1,49 @@
+from pathlib import Path
+from itertools import product
+import json,subprocess,shutil,hashlib
+from collections import Counter
+P=Path(__file__).resolve().parent
+def blob(p):
+ b=p.read_bytes()
+ return hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()
+core='desktop/Mmf.Core/NativeCalculation.cs';tests='desktop/Mmf.Tests/Program.cs'
+assert blob(P/'base'/core)=='12b5eac7a00cddc250a37e2947070867a59f5c65'
+assert blob(P/'base'/tests)=='716cd37a23dd0e65dd605b1f22f47319c133be83'
+# Use isolated scratch, not a worktree or a clone; never stage or push to any branch.
+ap=P/'applied'
+if not ap.exists():
+ shutil.copytree(P/'base',ap)
+ subprocess.run(['patch','--batch','--forward','--fuzz=0','-p1','-i',str(P/'NO_TRADE_HOLDING_NOTE_V2.patch')],cwd=ap,check=True)
+assert blob(ap/core)==blob(P/'candidate'/core)
+assert (ap/tests).read_bytes()==(P/'candidate'/tests).read_bytes()
+assert (ap/'desktop/Mmf.Tests/NoTradeHoldingNoteFixture.cs').read_bytes()==(P/'candidate/desktop/Mmf.Tests/NoTradeHoldingNoteFixture.cs').read_bytes()
+assert (ap/tests).read_text().count('NoTradeHoldingNoteFixture.Initial(')==1 and (ap/tests).read_text().count('NoTradeHoldingNoteFixture.Annual(')==1
+old=(P/'base'/core).read_text();new=(ap/core).read_text()
+start='foreach(var day in dates)';end='foreach(var day in dates.Skip(1))'
+assert '.Note' not in old.split(start,1)[1].split(end,1)[0] and 'holdings[0].Note is not string note||!string.IsNullOrWhiteSpace(note)' in new.split(start,1)[1].split(end,1)[0]
+assert 'if(s.TradeCount==0)' in old and '(s.TradeCount==0)' in new
+def oldgate(rows, selected, initial, checks):
+ return checks and all([r[1] for r in rows if r[0]==selected].count(d)==1 and next(r[2] for r in rows if r[0]==selected and r[1]==d)==initial for d in range(3))
+def newgate(rows,selected,initial,checks):
+ return oldgate(rows,selected,initial,checks) and all(n is not None and n.strip()=='' for s,d,q,n in rows if s==selected)
+# Economic/evidence oracle: a dated documented cost change in a trade-free account changes book
+# value without changing share count; do not infer a filing amount. Free text also lacks clearance.
+normal=['',' ','\t','　']; uncertain=['元本払戻金 80','資本の払戻し','取得価額調整あり','未分類の原本注記','0円と記載・要確認','\u200b',None]
+counts=Counter(); mixed_cases=0
+for chosen,when,which,amount,checks,note,other in product(['X','Y'],range(3),['selected','other'],[0,4,100],[False,True],normal+uncertain,['equal','mismatch','duplicate','missing']):
+ affected=chosen if which=='selected' else ('Y' if chosen=='X' else 'X')
+ rows=[(s,d,amount,note if (s,d)==(affected,when) else '') for s in ['X','Y'] for d in range(3)]
+ if other=='mismatch': rows=[(s,d,q+int(s==chosen and d==1),n) for s,d,q,n in rows]
+ if other=='duplicate': rows.append(next(r for r in rows if r[0]==chosen and r[1]==1))
+ if other=='missing': rows=[r for r in rows if not (r[0]==chosen and r[1]==1)]
+ expected=bool(checks and other=='equal' and (affected!=chosen or note in normal))
+ baseline=oldgate(rows,chosen,amount,checks);candidate=newgate(rows,chosen,amount,checks)
+ assert candidate==expected
+ counts['all']+=1;counts['old_false_clear']+=baseline and not expected;counts['new_false_clear']+=candidate and not expected;counts['old_valid_preserved']+=candidate and baseline;counts['prior_holds_preserved']+=not baseline and not candidate
+# Separate economic counterexamples with a signed/documented basis reduction; no law/rate assumed.
+for qty,cost,adjust,day in product([1,4,100],[100,400,4000], [1,20,80],range(3)):
+ rows=[('X',d,qty,'原本注記：簿価減額の記載あり' if day==d else '') for d in range(3)]
+ assert oldgate(rows,'X',qty,True) and cost!=cost-adjust and not newgate(rows,'X',qty,True)
+ mixed_cases+=1
+result={'semantic_model':dict(counts),'explicit_cost_change_counterexamples':mixed_cases,'prior_dedicated':'18c7fc76f18c1316ffb91592cfe4b5bdf043a124','base_product':blob(P/'base'/core),'candidate_product':blob(ap/core),'base_test':blob(P/'base'/tests),'candidate_test':blob(ap/tests),'candidate_fixture':blob(ap/'desktop/Mmf.Tests/NoTradeHoldingNoteFixture.cs'),'patch_sha256':hashlib.sha256((P/'NO_TRADE_HOLDING_NOTE_V2.patch').read_bytes()).hexdigest(),'scope':'no-trade reference only; application C#, Windows, tax correctness, real evidence NOT_RUN; no account values or filing authority are inferred; no data, PC, network or CI used by test.'}
+print(json.dumps(result,ensure_ascii=False,indent=2))

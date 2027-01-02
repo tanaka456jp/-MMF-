@@ -1,0 +1,36 @@
+--- a/desktop/Mmf.Core/PrimarySummaryProjection.cs
++++ b/desktop/Mmf.Core/PrimarySummaryProjection.cs
+@@ -23,6 +23,24 @@
+         var events=result.Details.Where(x=>x.Security==key.Name&&x.Currency==key.Currency).ToArray();
+         if(events.Any(x=>x.Date<start||x.Date>confirmedEnd))
+             throw new System.IO.InvalidDataException("確認期間外の取引");
++        // ReferenceCalculation emits already-calculated histories by account,
++        // not a single global timeline. Validate each input history before
++        // merging dates. Stable ordering preserves same-day order per account.
++        if(events.Any(x=>x.Fx.Trade.Account is not (Account.General or Account.Specific)))
++            throw new System.IO.InvalidDataException("口座不明");
++        if(events.Select(x=>(x.Fx.Trade.Source,x.Fx.Trade.Row)).Distinct().Count()!=events.Length)
++            throw new System.IO.InvalidDataException("取引識別情報が重複しています。");
++        foreach(var accountEvents in events.GroupBy(x=>x.Fx.Trade.Account))
++        {
++            DateOnly? last=null;
++            int lastRow=0;
++            foreach(var x in accountEvents)
++            {
++                if(last.HasValue&&(x.Date<last.Value||(x.Date==last.Value&&x.Fx.Trade.Row<lastRow)))
++                    throw new System.IO.InvalidDataException("取引順序不一致");
++                last=x.Date;lastRow=x.Fx.Trade.Row;
++            }
++        }
+         DateOnly? previous=null;
+         DateOnly? firstBuy=null,lastBuy=null;
+         decimal buyG=0,buyS=0;
+@@ -42,7 +60,7 @@
+                 year++;
+             }
+         }
+-        foreach(var x in events)
++        foreach(var x in events.OrderBy(x=>x.Date))
+         {
+             if(previous.HasValue&&x.Date<previous.Value)
+                 throw new System.IO.InvalidDataException("取引順序不一致");

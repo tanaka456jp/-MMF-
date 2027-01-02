@@ -45,7 +45,12 @@ public static class LedgerExchange
     }
     public static Guid CreatePackage(string destination,IEnumerable<string> inputs)
     {
-        var sources=inputs.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var sources=inputs.Select(Path.GetFullPath).Distinct(StringComparer.Ordinal).ToArray();
+        // Windows directories can be case-sensitive. Never silently discard a selected
+        // statement: aliases on insensitive volumes and distinct originals on sensitive
+        // volumes cannot be distinguished from just their supplied path text.
+        if(sources.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=sources.Length)
+            throw new InvalidDataException("大文字・小文字だけが異なる原本パスが複数選択されています。同じ原本なら1件だけ選択し、別原本なら区別できる名前の作業用コピーを選択してください。");
         var target=Path.GetFullPath(destination);
         if(!target.EndsWith(".zip",StringComparison.OrdinalIgnoreCase) || sources.Length==0 || sources.Length>100 ||
            sources.Contains(target,StringComparer.OrdinalIgnoreCase) || File.Exists(target))
@@ -166,6 +171,11 @@ public static class LedgerExchange
             var day=Day(row["trade_date"]); DateOnly? receipt=row["settlement_date"]==""?null:Day(row["settlement_date"]);
             var qty=Number(row["quantity"]); var amount=Number(row["foreign_amount"]); var yen=Number(row["yen_amount"]);
             var ff=Number(row["fee_foreign"]); var fy=Number(row["fee_yen"]);
+            // A supplied settlement date may not precede its contract date.
+            // Keep unknown (blank) settlement dates unknown; never replace
+            // contradictory date evidence with the trade date or infer an amount.
+            if(receipt.HasValue && receipt.Value<day)
+            { issues.Add($"共通取引 {line}行：受渡日が約定日より前です。原本の日付を確認してください。"); continue; }
             if(type!="MMF" || key.Currency is not ("USD" or "AUD") || account is not ("GENERAL" or "SPECIFIC") ||
                kind is not ("BUY" or "SELL" or "REINVEST") || qty is null or <=0 || amount is null or <=0 || yen is <=0 || ff!=0 || fy!=0)
             { issues.Add($"共通取引 {line}行：未対応商品・特殊取引・口座・数量・手数料等を確認してください。"); continue; }

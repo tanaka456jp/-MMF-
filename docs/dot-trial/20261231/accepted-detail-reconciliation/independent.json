@@ -1,0 +1,36 @@
+{
+  "report": {
+    "sha": "e7295b891e84ca8a603f6f609ca9a8c7d7929a14",
+    "ours_edit_lines": 139,
+    "theirs_edit_lines": 53
+  },
+  "program": {
+    "sha": "4e798f4d77dfd01b2dc532c4909297c972373d6b",
+    "ours_edit_lines": 118,
+    "theirs_edit_lines": 23
+  },
+  "fixture": {
+    "sha": "ac1fb1a35d75277d8c150a4c20d3ef851246479a",
+    "reject_sites": 12,
+    "literal_separators": {
+      "2": [
+        2,
+        5
+      ],
+      "3": [
+        2,
+        47
+      ]
+    },
+    "rate": 150,
+    "foreign": "1.01",
+    "exact": "151.5",
+    "rounded": 152
+  },
+  "page_and_ordinal_model": {
+    "cases": 1440,
+    "allowed": 816,
+    "held": 624
+  },
+  "scope": "exact source delta + offline synthetic model only; C#/Windows/Excel/visual NOT_RUN"
+}

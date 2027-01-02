@@ -1,0 +1,47 @@
+{
+  "CSharp_Windows_Excel_PDF": "NOT_RUN",
+  "PC_accepted_changes_applied_exactly": {
+    "additions": 12,
+    "deletions": 11
+  },
+  "blobs": {
+    "6331": "07561c94fd1239eecdd912a7cd684bce664c385c",
+    "ComparisonReportBindingFixture": "ac1fb1a35d75277d8c150a4c20d3ef851246479a",
+    "Program": "4e798f4d77dfd01b2dc532c4909297c972373d6b",
+    "ancestor": "aa9987e7b93916e20ccc5aafd9e4009c316ed3a0",
+    "fixture-base": "842ad8ba7364c3066592f049bae0f7e0698911f7",
+    "other": "99ca7db3e91b817871371e7e70c5f256c42518c4",
+    "ours": "261689935f8b23ea1ce646581d3d8683b1f94531"
+  },
+  "offline_literal_gate_model": {
+    "accept": 4,
+    "conditions": 288,
+    "reject": 284
+  },
+  "old_fixture_check_or_reject_labels_preserved": true,
+  "other_CSharp_test_files_differ_from_644": 21,
+  "prior_cumulative_lines_carried_into_accepted_program": 118,
+  "prior_cumulative_lines_dropped": 0,
+  "program_static_call_tokens": {
+    "6331": {
+      "Check": 500,
+      "Reject": 278,
+      "Run": 89
+    },
+    "Program": {
+      "Check": 512,
+      "Reject": 282,
+      "Run": 103
+    },
+    "other": {
+      "Check": 500,
+      "Reject": 278,
+      "Run": 89
+    },
+    "ours": {
+      "Check": 512,
+      "Reject": 282,
+      "Run": 103
+    }
+  }
+}

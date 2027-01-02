@@ -1,0 +1,131 @@
+"""Synthetic XLSX + reference model, not a ClosedXML or CLR run."""
+import datetime as dt, hashlib, io, re
+from decimal import Decimal
+from itertools import product
+from openpyxl import Workbook, load_workbook
+from openpyxl.utils.datetime import to_excel, from_excel, CALENDAR_MAC_1904
+from fractions import Fraction
+
+DAY=dt.datetime(2026,1,6)
+RECEIPT=dt.datetime(2026,1,8)
+END=dt.datetime(2026,12,31)
+HEAD=["約定日","取引区分","買付数量","買付単価","売付数量","外貨約定額","円貨約定額","受渡日","原本の金額欄","備考","出典PDF","PDF頁"]
+BH=["基準日","銘柄","通貨","期末数量（原本）","前期末数量","当期買付数量","当期売付数量"]
+NUM=re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)\Z")
+GROUP=re.compile(r"[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?\Z")
+
+def exact_num(v):
+    if v is None:return None
+    if type(v) in (int,float):
+        if 0<abs(v)<1e-29:raise ValueError("nonzero underflow")
+        return Decimal(str(v))
+    if type(v) is not str:raise ValueError("type")
+    text=v.strip()
+    if "," in text:
+        if not GROUP.fullmatch(text):raise ValueError("group")
+        text=text.replace(",","")
+    if len(text)>50 or not NUM.fullmatch(text):raise ValueError("syntax")
+    n=Decimal(text)
+    if len(n.normalize().as_tuple().digits)>29 or n.normalize().as_tuple().exponent < -28:
+        raise ValueError("not exact representable")
+    return n
+
+def old_num(v):
+    # Scope model of the previously established ClosedXML conversions;
+    # not a universal Windows/culture simulation.
+    if v is None:return None
+    if type(v) is bool:return Decimal(int(v))
+    if isinstance(v,(dt.datetime,dt.time,dt.timedelta)):
+        if isinstance(v,dt.timedelta):return Decimal(str(v.total_seconds()/86400))
+        return Decimal(str(to_excel(v)))
+    if type(v) in (int,float):return Decimal(0) if 0<abs(v)<1e-29 else Decimal(str(v))
+    if type(v) is str:
+        t=v.strip()
+        if t.endswith("%"):return Decimal(t[:-1])/100
+        if "/" in t:
+            f=Fraction(t);return Decimal(f.numerator)/Decimal(f.denominator)
+        return Decimal(t.replace(",",""))
+    raise ValueError("type")
+
+def day(v,new):
+    if isinstance(v,dt.datetime):
+        if new and v.time()!=dt.time():raise ValueError("time")
+        return v.date()
+    if type(v) in (int,float):
+        if new and (not 61<=v<=80000 or int(v)!=v):raise ValueError("serial")
+        d=from_excel(v)
+        if not isinstance(d,dt.datetime):raise ValueError("not date")
+        return d.date()
+    if type(v) is str:
+        # only model strongly known ISO representation and explicit timestamp
+        d=dt.datetime.fromisoformat(v.replace("/","-"))
+        if new and ("T" in v or " " in v or d.time()!=dt.time()):raise ValueError("time text")
+        return d.date()
+    raise ValueError("type")
+
+def workbook(mode="buy"):
+    w=Workbook();s=w.active;s.title="Synthetic Legacy MMF";s["A2"]="synthetic｜USD｜fixture"
+    for i,x in enumerate(HEAD,1):s.cell(5,i,x)
+    for i,x in enumerate([DAY,"買" if mode=="buy" else "売",1 if mode=="buy" else 0,None,0 if mode=="buy" else 1,1,1,RECEIPT,None,"一般口座"],1):
+        if x is not None:s.cell(6,i,x)
+    b=w.create_sheet("残高照合")
+    for i,x in enumerate(BH,1):b.cell(5,i,x)
+    for i,x in enumerate([END,s.title,"USD",1 if mode=="buy" else 0,0 if mode=="buy" else 1,1 if mode=="buy" else 0,0 if mode=="buy" else 1],1):b.cell(6,i,x)
+    return w,s,b
+
+def inspect(raw,new):
+    w=load_workbook(io.BytesIO(raw));s,b=w.worksheets
+    try:
+        if new and w.epoch==CALENDAR_MAC_1904:return False
+        for sheet,cols in [(s,range(1,13)),(b,range(1,8))]:
+            if any(sheet.cell(6,c).data_type=="f" for c in cols):return False
+        conv=exact_num if new else old_num
+        trade,settle,closing_day=[day(c.value,new) for c in [s.cell(6,1),s.cell(6,8),b.cell(6,1)]]
+        if not trade<=settle or trade>closing_day:return False
+        buy,sell,foreign,yen=[conv(s.cell(6,c).value) or Decimal(0) for c in (3,5,6,7)]
+        closing,prior,buys,sells=[conv(b.cell(6,c).value) for c in (4,5,6,7)]
+        valid=(foreign>0 and yen>=0 and ((s.cell(6,2).value=="買" and buy>0 and sell==0) or (s.cell(6,2).value=="売" and sell>0 and buy==0))
+               and prior is not None and closing is not None and buys==buy and sells==sell and min(closing,prior,buys,sells)>=0 and prior+buy-sell==closing)
+        return bool(valid)
+    except (ValueError,ArithmeticError,TypeError,OverflowError):return False
+
+def save(w):
+    stream=io.BytesIO();w.save(stream);return stream.getvalue()
+
+def main():
+    controls=0;old_false=0;new_false=0;total=0
+    for label,value in [("boolean",True),("fraction text","2/2"),("percent text","100%"),("invalid group","0,01")]:
+        for target in ("buy","sell","foreign","yen","balance-buy","balance-closing","balance-prior","balance-sell"):
+            mode="sell" if target in ("sell","balance-prior","balance-sell") else "buy"
+            w,s,b=workbook(mode)
+            sheet,col={"buy":(s,3),"sell":(s,5),"foreign":(s,6),"yen":(s,7),"balance-buy":(b,6),"balance-closing":(b,4),"balance-prior":(b,5),"balance-sell":(b,7)}[target]
+            sheet.cell(6,col).value=value
+            raw=save(w);original=hashlib.sha256(raw).digest()
+            old=inspect(raw,False);new=inspect(raw,True)
+            assert old,(label,target)
+            assert not new,(label,target)
+            assert hashlib.sha256(raw).digest()==original
+            old_false+=old;new_false+=new;total+=1
+    for v in (1e-40,-1e-40):
+        for target in ("trade-sell-blank","trade-yen","balance-prior","balance-sell"):
+            w,s,b=workbook()
+            sheet,col={"trade-sell-blank":(s,5),"trade-yen":(s,7),"balance-prior":(b,5),"balance-sell":(b,7)}[target]
+            sheet.cell(6,col).value=v
+            raw=save(w);assert inspect(raw,False) and not inspect(raw,True),(target,v)
+            total+=1;old_false+=1
+    for role,d in [("trade",DAY),("receipt",RECEIPT),("checkpoint",END)]:
+        for v in (d+dt.timedelta(hours=12),to_excel(d)+0.5,(d+dt.timedelta(hours=12)).isoformat()):
+            w,s,b=workbook();sheet,c={"trade":(s,1),"receipt":(s,8),"checkpoint":(b,1)}[role];sheet.cell(6,c).value=v
+            raw=save(w);assert inspect(raw,False) and not inspect(raw,True),(role,v)
+            total+=1;old_false+=1
+    for mode in ("buy","sell"):
+        for v in (1,"1","1.000","0,001"):
+            # "0,001" has coherent grouping and exact value 1, no silent conversion.
+            w,s,b=workbook(mode)
+            s.cell(6,3 if mode=="buy" else 5).value=v
+            b.cell(6,6 if mode=="buy" else 7).value=v
+            raw=save(w);assert inspect(raw,True),(mode,v)
+            total+=1;controls+=1
+    print(f"synthetic actual XLSX round trips={total}; modeled old false complete={old_false}; modeled new false complete={new_false}; valid controls={controls}")
+    print("ClosedXML/native C#/Windows NOT_RUN; model does not prove old library behavior for every textual conversion.")
+if __name__=="__main__":main()

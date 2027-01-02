@@ -1,0 +1,249 @@
+using ClosedXML.Excel;
+using System.Globalization;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using System.Xml;
+
+namespace Mmf.Core;
+
+// Detached, simple-XLSX reference prototype; no paths, writes, original-PDF
+// verification, actual custody proof, calculation, receipt authority or export.
+public sealed record FxWorkbookByteDeclaration(Guid WorkbookId,Guid ParseReceiptId,string Sha256,int Length,
+    int SheetCount,int IntegratedSheetOrdinal,bool SeparatelyRetainedDeclared);
+public sealed record FxWorkbookByteObservation(int Sheets,int Securities,int Trades,int Holdings,int Checks)
+{
+    public string Status=>"SAME_CAPTURE_NATIVE_PROJECTION_MATCH_ONLY";
+    public string Disposition=>"HOLD_EXTERNAL_AUTHENTICITY";
+    public string ExecutionAuthority=>"NONE";
+}
+public static class FxWorkbookByteBinding
+{
+    const int MaxBytes=32*1024*1024,MaxExpanded=64*1024*1024,MaxEntries=256,MaxRows=4096,MaxSheetRow=4108,MaxColumn=80;
+    const string SpreadsheetNs="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    const string RelationshipNs="http://schemas.openxmlformats.org/package/2006/relationships";
+    const string OfficeRelationshipNs="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const string ContentTypesNs="http://schemas.openxmlformats.org/package/2006/content-types";
+    const string PlainWorkbookType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml";
+    static void Need(bool ok,string message){if(!ok)throw new InvalidDataException(message);}
+    static bool UpperSha(string? value)=>value?.Length==64&&value.All(c=>c is >= '0' and <= '9' or >= 'A' and <= 'F');
+    static T[] Capture<T>(IReadOnlyList<T>? input)
+    {
+        Need(input!=null&&input.Count<=MaxRows,"解析明細の上限を超えています。");
+        var a=input!.Take(MaxRows+1).ToArray();
+        Need(a.Length<=MaxRows&&a.All(x=>x is not null),"解析明細の欠落又は上限超過です。");
+        return a;
+    }
+    static NativePreview CaptureProjection(NativePreview p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        Need(p.GetType()==typeof(NativePreview),"解析台帳の型が不正です。");
+        var records=p with {Securities=Capture(p.Securities),Rows=Capture(p.Rows),Holdings=Capture(p.Holdings),
+            Checks=Capture(p.Checks),CheckIssues=Capture(p.CheckIssues)};
+        // Nonsealed native record classes may override virtual Equals.
+        // Do not accept caller subclasses as exact parser scalar evidence.
+        Need(records.Securities.All(x=>x.GetType()==typeof(NativeSecurity))&&
+            records.Rows.All(x=>x.GetType()==typeof(NativeTrade))&&
+            records.Holdings.All(x=>x.GetType()==typeof(NativeHolding))&&
+            records.Checks.All(x=>x.GetType()==typeof(NativeCheck)),"解析明細の型が不正です。");
+        return records;
+    }
+    static bool Match(NativePreview expected,NativePreview observed)=>
+        expected.CheckComplete&&observed.CheckComplete&&expected.CheckIssues.Count==0&&observed.CheckIssues.Count==0&&
+        expected.Securities.SequenceEqual(observed.Securities)&&expected.Rows.SequenceEqual(observed.Rows)&&
+        expected.Holdings.SequenceEqual(observed.Holdings)&&expected.Checks.SequenceEqual(observed.Checks);
+    static bool PathPart(string s)=>s.Length is >0 and <=120&&s!="."&&s!=".."&&s.All(c=>
+        c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '_' or '-' or '.' or '[' or ']');
+    static bool CellPosition(string s,out int row,out int col)
+    {
+        row=0;col=0;
+        var m=Regex.Match(s,@"\A([A-Z]{1,2})([1-9][0-9]{0,4})\z");
+        if(!m.Success||!int.TryParse(m.Groups[2].Value,NumberStyles.None,CultureInfo.InvariantCulture,out row)||row>MaxSheetRow)return false;
+        foreach(char ch in m.Groups[1].Value)col=col*26+ch-'A'+1;
+        return col<=MaxColumn;
+    }
+    static bool Range(string value)
+    {
+        var parts=value.Split(':');
+        if(parts.Length is not (1 or 2)||!CellPosition(parts[0],out int row,out int col))return false;
+        return parts.Length==1||(CellPosition(parts[1],out int endRow,out int endCol)&&endRow>=row&&endCol>=col);
+    }
+    static bool BoundedInt(string? s,int limit)=>int.TryParse(s,NumberStyles.None,CultureInfo.InvariantCulture,out int n)&&n>0&&n<=limit&&
+        n.ToString(CultureInfo.InvariantCulture)==s;
+    static string ResolveTarget(string relationshipPart,string target)
+    {
+        Need(!string.IsNullOrEmpty(target)&&target.Length<=500&&!target.Contains(':')&&!target.Contains('%')&&!target.Contains('\\')&&
+            !target.Contains('?')&&!target.Contains('#')&&!target.Contains("//",StringComparison.Ordinal),"外部又は曖昧な関係先を許可しません。");
+        int marker=relationshipPart.LastIndexOf("_rels/",StringComparison.Ordinal);
+        Need(marker>=0&&(marker==0||relationshipPart[marker-1]=='/'),"関係ファイルの位置が不正です。");
+        var stack=target.StartsWith('/')?new List<string>():relationshipPart[..marker].Split('/',StringSplitOptions.RemoveEmptyEntries).ToList();
+        foreach(var segment in target.TrimStart('/').Split('/'))
+        {
+            if(segment=="..")
+            {
+                Need(stack.Count>0,"パッケージ外の参照先を許可しません。");
+                stack.RemoveAt(stack.Count-1);
+            }
+            else {Need(PathPart(segment),"関係先の表記が不正です。");stack.Add(segment);}
+        }
+        Need(stack.Count>0,"関係先が不正です。");
+        return string.Join("/",stack);
+    }
+    static string[] Preflight(byte[] bytes)
+    {
+        using var zip=new ZipArchive(new MemoryStream(bytes,writable:false),ZipArchiveMode.Read);
+        Need(zip.Entries.Count is >0 and <=MaxEntries,"単純XLSXの部品数を確認してください。");
+        var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var files=new HashSet<string>(StringComparer.Ordinal);
+        long declared=0,expanded=0;int nodes=0;bool mainType=false;int workbookRoot=0;
+        var sheetNames=new List<string>();var sheetIds=new HashSet<string>(StringComparer.Ordinal);
+        var sheetRelationships=new List<string>();
+        var workbookRelationships=new Dictionary<string,(string Type,string Target)>(StringComparer.Ordinal);
+        var typeParts=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var typeExtensions=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var entry in zip.Entries)
+        {
+            var name=entry.FullName;bool dir=name.EndsWith('/');
+            Need(name.Length is >0 and <=500&&!name.Contains("//",StringComparison.Ordinal)&&name.TrimEnd('/').Split('/').All(PathPart)&&
+                names.Add(name.TrimEnd('/'))&&(entry.ExternalAttributes>>16&0xf000)!=0xa000,
+                "部品名、重複またはリンクが不正です。");
+            Need(entry.Length>=0&&entry.Length<=MaxExpanded&&(declared+=entry.Length)<=MaxExpanded,
+                "展開後の資料容量を超えています。");
+            if(dir){Need(entry.Length==0,"ディレクトリ部品が不正です。");continue;}
+            Need(name.EndsWith(".xml",StringComparison.Ordinal)||name.EndsWith(".rels",StringComparison.Ordinal),
+                "単純なXML資料だけを受け付けます。バイナリ、マクロ等は対象外です。");
+            Need(!name.Contains("externalLink",StringComparison.OrdinalIgnoreCase)&&!name.Contains("vba",StringComparison.OrdinalIgnoreCase)&&
+                !name.Contains("activeX",StringComparison.OrdinalIgnoreCase)&&!name.Contains("embedding",StringComparison.OrdinalIgnoreCase),
+                "外部参照や埋込み部品を許可しません。");
+            files.Add(name);
+        }
+        Need(files.Contains("[Content_Types].xml")&&files.Contains("_rels/.rels")&&files.Contains("xl/workbook.xml")&&
+            files.Contains("xl/_rels/workbook.xml.rels"),"標準XLSXの必須部品がありません。");
+        foreach(var entry in zip.Entries.Where(e=>!e.FullName.EndsWith('/')))
+        {
+            using var input=entry.Open();using var data=new MemoryStream();var buf=new byte[8192];int n;
+            while((n=input.Read(buf,0,buf.Length))!=0)
+            {
+                Need((expanded+=n)<=MaxExpanded&&data.Length+n<=entry.Length,"部品展開容量が宣言を超えました。");
+                data.Write(buf,0,n);
+            }
+            Need(data.Length==entry.Length,"部品の実容量が一致しません。");
+            data.Position=0;
+            var relationIds=new HashSet<string>(StringComparer.Ordinal);
+            var rowIds=new HashSet<string>(StringComparer.Ordinal);
+            var cellIds=new HashSet<string>(StringComparer.Ordinal);int? currentRow=null;
+            using var xml=XmlReader.Create(data,new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,
+                XmlResolver=null,MaxCharactersInDocument=MaxExpanded,MaxCharactersFromEntities=0});
+            while(xml.Read())
+            {
+                Need(++nodes<=300000&&xml.Depth<=64,"XML構造が上限を超えています。");
+                if(xml.NodeType==XmlNodeType.EndElement&&xml.NamespaceURI==SpreadsheetNs&&xml.LocalName=="row")currentRow=null;
+                if(xml.NodeType!=XmlNodeType.Element)continue;
+                if(entry.FullName.EndsWith(".rels",StringComparison.Ordinal)&&xml.LocalName=="Relationship")
+                {
+                    var mode=xml.GetAttribute("TargetMode");
+                    var target=ResolveTarget(entry.FullName,xml.GetAttribute("Target")??"");
+                    var id=xml.GetAttribute("Id")??"";var type=xml.GetAttribute("Type")??"";
+                    Need(xml.NamespaceURI==RelationshipNs&&(mode==null||mode=="Internal")&&files.Contains(target)&&id.Length>0&&relationIds.Add(id),
+                        "外部関係・未知の部品を許可しません。");
+                    if(entry.FullName=="_rels/.rels"&&type==OfficeRelationshipNs+"/officeDocument")
+                    {Need(target=="xl/workbook.xml"&&++workbookRoot==1,"主ブック部品が一意ではありません。");}
+                    if(entry.FullName=="xl/_rels/workbook.xml.rels")
+                        Need(workbookRelationships.TryAdd(id,(type,target)),"シート関係IDが重複しています。");
+                }
+                if(entry.FullName=="[Content_Types].xml"&&xml.LocalName is "Override" or "Default")
+                {
+                    var type=xml.GetAttribute("ContentType")??"";
+                    Need(xml.NamespaceURI==ContentTypesNs&&!type.Contains("macro",StringComparison.OrdinalIgnoreCase)&&
+                        !type.Contains("vba",StringComparison.OrdinalIgnoreCase)&&!type.Contains("externalLink",StringComparison.OrdinalIgnoreCase)&&
+                        !type.Contains("activex",StringComparison.OrdinalIgnoreCase),"マクロ・外部資料形式は対象外です。");
+                    Need(type.Length>0,"部品形式の宣言が空です。");
+                    if(xml.LocalName=="Override")
+                    {
+                        var part=xml.GetAttribute("PartName")??"";
+                        Need(part.StartsWith('/')&&!part.StartsWith("//",StringComparison.Ordinal)&&
+                            files.Contains(part[1..])&&typeParts.Add(part),"部品形式宣言が重複又は存在しません。");
+                    }
+                    else
+                    {
+                        var ext=xml.GetAttribute("Extension")??"";
+                        Need(PathPart(ext)&&typeExtensions.Add(ext),"拡張子形式宣言が不正又は重複です。");
+                    }
+                    if(xml.GetAttribute("PartName")=="/xl/workbook.xml")
+                    {Need(!mainType&&type==PlainWorkbookType,"通常XLSXの主部品形式が一致しません。");mainType=true;}
+                }
+                if(xml.NamespaceURI==SpreadsheetNs)
+                {
+                    if(entry.FullName=="xl/workbook.xml"&&xml.LocalName=="sheet")
+                    {
+                        var sheet=xml.GetAttribute("name")??"";var sheetId=xml.GetAttribute("sheetId")??"";
+                        var relation=xml.GetAttribute("id",OfficeRelationshipNs)??"";
+                        Need(sheet.Length is >0 and <=31&&sheetIds.Add(sheetId)&&BoundedInt(sheetId,int.MaxValue)&&relation.Length>0&&
+                            !sheetRelationships.Contains(relation)&&!sheetNames.Contains(sheet,StringComparer.OrdinalIgnoreCase)&&sheetNames.Count<64,
+                            "シート宣言が一意ではありません。");
+                        sheetNames.Add(sheet);sheetRelationships.Add(relation);
+                    }
+                    Need(xml.LocalName is not ("mergeCell" or "conditionalFormatting" or "dataValidation" or "tablePart" or "drawing"
+                        or "legacyDrawing" or "pivotTable" or "extLst" or "hyperlink" or "oleObject" or "control" or "definedName"),
+                        "計算外の複雑なワークブック構造は対象外です。");
+                    if(xml.LocalName=="row")
+                    {
+                        var row=xml.GetAttribute("r")??"";
+                        Need(currentRow==null&&BoundedInt(row,MaxSheetRow)&&rowIds.Add(row),"行位置が不正又は重複です。");
+                        currentRow=xml.IsEmptyElement?null:int.Parse(row,CultureInfo.InvariantCulture);
+                    }
+                    if(xml.LocalName=="c")
+                    {
+                        var cell=xml.GetAttribute("r")??"";
+                        Need(CellPosition(cell,out int row,out _)&&currentRow==row&&cellIds.Add(cell),"セル位置が不正又は重複です。");
+                    }
+                    if(xml.LocalName=="col")
+                    {
+                        var min=xml.GetAttribute("min");var max=xml.GetAttribute("max");
+                        Need(BoundedInt(min,MaxColumn)&&BoundedInt(max,MaxColumn)&&
+                            int.Parse(min!,CultureInfo.InvariantCulture)<=int.Parse(max!,CultureInfo.InvariantCulture),"列位置が不正です。");
+                    }
+                    if(xml.LocalName is "dimension" or "autoFilter")Need(Range(xml.GetAttribute("ref")??""),"シート参照範囲が上限を超えています。");
+                    if(xml.GetAttribute("sqref") is string ranges)
+                        Need(!string.IsNullOrWhiteSpace(ranges)&&ranges.Length<=1000&&ranges.Split(' ',StringSplitOptions.RemoveEmptyEntries).All(Range),"参照範囲が上限を超えています。");
+                }
+            }
+        }
+        Need(mainType&&workbookRoot==1&&sheetNames.Count>=4&&sheetRelationships.All(id=>
+            workbookRelationships.TryGetValue(id,out var rel)&&rel.Type==OfficeRelationshipNs+"/worksheet"),
+            "通常XLSXのワークシート宣言が一致しません。");
+        Need(sheetRelationships.Select(id=>workbookRelationships[id].Target).Distinct(StringComparer.Ordinal).Count()==sheetNames.Count,
+            "ワークシートの物理部品が重複しています。");
+        return sheetNames.ToArray();
+    }
+    public static FxWorkbookByteObservation Check(byte[] workbookBytes,FxWorkbookByteDeclaration expected,NativePreview expectedProjection)
+    {
+        try
+        {
+            Need(expected!=null&&expected.SeparatelyRetainedDeclared&&expected.WorkbookId!=Guid.Empty&&
+                expected.ParseReceiptId!=Guid.Empty&&expected.WorkbookId!=expected.ParseReceiptId&&UpperSha(expected.Sha256)&&
+                workbookBytes!=null&&workbookBytes.Length is >0 and <=MaxBytes&&expected.Length==workbookBytes.Length&&
+                expected.SheetCount is >=4 and <=64&&expected.IntegratedSheetOrdinal>=1&&expected.IntegratedSheetOrdinal<=expected.SheetCount,
+                "別保管した原本・解析宣言が不足しています。");
+            // Hash, archive preflight and actual parser all consume the same
+            // detached bytes, never re-open a path or re-read caller-owned data.
+            var bytes=workbookBytes!.ToArray();
+            Need(Convert.ToHexString(SHA256.HashData(bytes))==expected!.Sha256,"原本バイト固定値が一致しません。");
+            var declared=CaptureProjection(expectedProjection);
+            var declaredSheets=Preflight(bytes);
+            using var stream=new MemoryStream(bytes,writable:false);
+            using var book=new XLWorkbook(stream);
+            var sheets=book.Worksheets.ToArray();
+            Need(sheets.Length==expected.SheetCount&&sheets.Select(s=>s.Name).SequenceEqual(declaredSheets)&&
+                sheets[expected.IntegratedSheetOrdinal-1].Name==NativeLedger.Integrated,
+                "統合取引シートの実位置・全シート数が一致しません。");
+            var parsed=NativeLedger.Read(book);
+            Need(parsed.Native!=null&&parsed.Issues.Count==0,"実際の原本解析・独立残高照合が完了していません。");
+            var observed=CaptureProjection(parsed.Native!);
+            Need(Match(declared,observed),"同一原本から再解析した全統合台帳と別保管の解析結果が一致しません。");
+            return new(sheets.Length,observed.Securities.Count,observed.Rows.Count,observed.Holdings.Count,observed.Checks.Count);
+        }
+        catch(Exception ex) when(ex is IOException or ArgumentException or XmlException or InvalidOperationException or NotSupportedException or FormatException or OverflowException)
+        {throw new InvalidDataException("単純XLSXの同一バイト解析照合は保留です。");}
+    }
+}

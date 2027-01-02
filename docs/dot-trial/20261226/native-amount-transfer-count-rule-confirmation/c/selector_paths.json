@@ -1,0 +1,9 @@
+{
+  "scope": "4 explicit selector/affirm/revoke/calculate operations, Nomura/SBI USD specific with known original yen amount, model only",
+  "result": {
+    "paths": 33790,
+    "old_recalculated_without_current_confirmation": 5334,
+    "new_recalculated_without_current_confirmation": 0
+  },
+  "C#/WPF": "NOT_RUN"
+}

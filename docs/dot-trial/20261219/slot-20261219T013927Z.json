@@ -1,0 +1,25 @@
+{
+  "scheduled_for": "2026-12-19T01:39:27Z",
+  "linux_test_started_at": "2026-12-19T01:39:31Z",
+  "linux_test_ended_at": "2026-12-19T01:39:37Z",
+  "outcome": "COMPLETED",
+  "operation": "validate-exchange-workbook-before-delivery",
+  "source_ref": "d52b5ed5739464f83954b697c9fce3bd1bd086b1",
+  "source_pr_head": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8",
+  "problem": "Python generator used to leave a named XLSX when the workbook stage failed validation.",
+  "change": "Validate the serialized workbook in temporary storage, then create the delivery path exclusively. Keep format-only status.",
+  "tests": {
+    "linux_synthetic_pass": 7,
+    "old_invalid_template_retained_named_file": true,
+    "preserves_existing_destination": true
+  },
+  "limitations": [
+    "No C# execution, Windows, customer file, actual tax calculation, or release.",
+    "Not a crash-atomic publish guarantee during the final validated copy."
+  ],
+  "windows": "NOT_RUN",
+  "tax_acceptance": "NOT_RUN",
+  "release": "HOLD",
+  "actions_dispatched": 0,
+  "next": "Check remaining synthetic exchange requirements against current C# PR; preserve original-read and tax barriers."
+}

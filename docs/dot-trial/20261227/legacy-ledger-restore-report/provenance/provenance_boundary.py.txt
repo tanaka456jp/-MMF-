@@ -1,0 +1,35 @@
+"""Small targeted SQLite/serialized-shape boundary experiment; NOT C#/product replay."""
+import copy,hashlib,json,sqlite3
+# The exact V1 WorkStore columns lack an independent source-kind field.
+DDL="CREATE TABLE work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL)"
+db=sqlite3.connect(':memory:');db.execute(DDL);db.execute('PRAGMA user_version=1')
+# Reduced toy JSON only represents the discriminator, not a runnable WorkSnapshot.
+body={'Version':1,'CustomerCode':'SYNTH','Start':'2025-01-01','End':'2025-12-31','Preview':{'Trades':[{'Code':'SYNTH','Quantity':1}],'IsNativeSubset':True,'NativeEvidence':{'Source':'synthetic native evidence'},'Bond':None,'Native':None}}
+metadata=('00000000-0000-0000-0000-000000000001','SYNTH','2026-01-01T00:00:00.0000000+00:00','2025-01-01','2025-12-31',1)
+def write(doc,create=False):
+ wire=json.dumps(doc,sort_keys=True,separators=(',',':')).encode();digest=hashlib.sha256(wire).hexdigest().upper()
+ if create:db.execute('INSERT INTO work VALUES(?,?,?,?,?,?,?,?)',(*metadata,wire,digest))
+ else:db.execute('UPDATE work SET payload=?,digest=? WHERE id=?',(wire,digest,metadata[0]))
+ row=db.execute('SELECT * FROM work WHERE id=? AND customer=?',metadata[:2]).fetchone();assert row[:6]==metadata and hashlib.sha256(row[6]).hexdigest().upper()==row[7]
+ return json.loads(row[6])
+def shape(p):
+ n=p.get('NativeEvidence') is not None;b=p.get('Bond') is not None
+ return not(p.get('Native') is not None or (n and b) or bool(p.get('IsNativeSubset',False))!=(n or b))
+native=write(body,True)
+a=copy.deepcopy(body);a['Preview'].pop('NativeEvidence');legacy=write(a)
+# Modern evidence removal and a historical missing field have same normalized shape.
+b=copy.deepcopy(body);b['Preview']['NativeEvidence']=None;modern_proof_lost=write(b)
+# Native proof AND marker stripped; same normalized/serialized shape as a generic DTO.
+c=copy.deepcopy(b);c['Preview']['IsNativeSubset']=False;all_lost=write(c)
+generic_equivalent={'Version':1,'CustomerCode':'SYNTH','Start':'2025-01-01','End':'2025-12-31','Preview':{'Trades':[{'Code':'SYNTH','Quantity':1}],'IsNativeSubset':False,'NativeEvidence':None,'Bond':None,'Native':None}}
+assert generic_equivalent==all_lost
+checks={
+ 'prepared_native_shape_admits':shape(native['Preview']),
+ 'known_old_missing_proof_shape_held':not shape(legacy['Preview']),
+ 'coherent_proof_only_removal_shape_held':not shape(modern_proof_lost['Preview']),
+ 'generic_equivalent_shape_still_admits':shape(generic_equivalent['Preview']),
+ 'coherent_complete_proof_and_flag_removal_indistinguishable':all_lost==generic_equivalent,
+}
+assert all(checks.values())
+print(json.dumps({'scope':'SQLite synthetic metadata/digest and reduced discriminatory JSON model; all 5 observations are limitations or shape conditions, not C#/Windows tests','checks':checks},indent=2))
+db.close()

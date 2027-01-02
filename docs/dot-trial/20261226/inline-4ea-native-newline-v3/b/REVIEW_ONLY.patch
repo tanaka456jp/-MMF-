@@ -1,0 +1,61 @@
+--- a/desktop/Mmf.Core/ReferenceReports.cs
++++ b/desktop/Mmf.Core/ReferenceReports.cs
+@@ -22,7 +22,7 @@
+         try
+         {
+             var value=balance.YenCost/balance.Quantity;
+-            return value==0&&balance.YenCost>0?"表示精度未満":N(value);
++            return value==0&&balance.YenCost!=0?"表示精度未満":N(value);
+         }
+         catch(OverflowException){return "表示範囲超過";}
+     }
+--- a/desktop/Mmf.Tests/Program.cs
++++ b/desktop/Mmf.Tests/Program.cs
+@@ -1419,6 +1419,47 @@
+         OrdinaryUnitBoundary(acct,0.1m,decimal.MaxValue,"表示範囲超過");
+         OrdinaryUnitBoundary(acct,8m,12345m,"1,543.125");
+     }
++    // Signed display checks use synthetic balances; they are not new valid opening rules.
++    const decimal signedTick=0.0000000000000000000000000001m;
++    Check(ReferenceReports.PerQuantityYen(new(2m,2m,-signedTick))=="表示精度未満"&&
++        ReferenceReports.PerQuantityYen(new(1m,1m,-signedTick))==ReferenceReports.N(-signedTick)&&
++        ReferenceReports.PerQuantityYen(new(2m,2m,0m))=="0"&&
++        ReferenceReports.PerQuantityYen(new(0.1m,1m,decimal.MinValue))=="表示範囲超過",
++        "signed underflow, representable negative, exact zero and negative overflow remain distinct");
++    var decimalNegativeZero=new decimal(0,0,0,true,28);
++    Check(decimalNegativeZero==0m &&
++        ReferenceReports.PerQuantityYen(new(1m,1m,decimalNegativeZero))==ReferenceReports.N(decimalNegativeZero/1m) &&
++        ReferenceReports.PerQuantityYen(new(0m,1m,-signedTick))=="—" &&
++        ReferenceReports.PerQuantityYen(new(4m,1m,-2m*signedTick))=="表示精度未満" &&
++        ReferenceReports.PerQuantityYen(new(4m,1m,-3m*signedTick))==ReferenceReports.N(-signedTick) &&
++        ReferenceReports.PerQuantityYen(new(4m,1m,3m*signedTick))==ReferenceReports.N(signedTick),
++        "true negative zero, missing denominator and both sides of one half tick");
++    // Valid positive trade inputs; do not canonise a negative cost as a correct basis.
++    foreach(var signedAcct in new[]{Account.General,Account.Specific})
++    {
++        var signedDay=new DateOnly(2025,2,1);
++        Trade SignedTrade(int ix,Kind k,decimal qty,decimal yen)
++            =>new(refKey.Name,refKey.Currency,signedAcct,signedDay.AddDays(ix),k,qty,1m,yen,null,"s",ix){Receipt=signedDay.AddDays(ix)};
++        Trade[] signedTrades=[SignedTrade(1,Kind.Buy,0.1m,6m*signedTick),SignedTrade(2,Kind.Sell,0.09m,1m),SignedTrade(3,Kind.Buy,10m,signedTick)];
++        var signedPreview=new Preview(signedTrades,[]){References=[Scope.Reconcile(refKey,signedTrades,[new(refKey,signedDay.AddDays(3),10.01m,0,10.1m,0.09m)])]};
++        var signedSelection=Scope.Select(signedPreview,signedDay.AddDays(1),signedDay.AddDays(3),[refKey]);
++        var signedOpenings=Scope.Requirements(signedPreview,signedSelection).ToDictionary(r=>r.Key,_=>new Opening(0,0,0));
++        var signedResult=ReferenceCalculation.Run(signedPreview,signedSelection,signedOpenings,new FxTable([]),new Dictionary<(string,int),FxOverride>());
++        var signedLast=signedResult.Details.Last();var signedRaw=signedLast.YenCost/signedLast.Quantity;
++        string signedUnit=signedLast.YenCost!=0&&signedRaw==0?"表示精度未満":ReferenceReports.N(signedRaw);
++        var signedBook=ReferenceReports.Build("synthetic",signedSelection.Start,signedSelection.End,signedResult);
++        var signedUnits=signedBook.Pages[0].Rows.Single(r=>r[0]=="1数量単位あたり参考単価（円）");
++        var signedDetail=signedBook.Pages.Skip(1)
++            .SelectMany(pg=>pg.Rows.Select((row,ix)=>(page:pg,row,ix)))
++            .Single(item=>item.row[3].EndsWith("\ns\n原本行 3",StringComparison.Ordinal));
++        int signedCol=signedAcct==Account.General?1:2;
++        Check(signedLast.Quantity==10.01m&&signedUnits[signedCol]==signedUnit&&signedUnits[3-signedCol]=="—"&&signedDetail.row[3].Split('\n').Contains("参考単価 "+signedUnit)
++            &&signedDetail.page.Amounts is { } signedCells
++            &&signedCells.TryGetValue((signedDetail.ix,2),out var signedAmt)
++            &&signedAmt.Yen==signedLast.YenCost&&signedAmt.Foreign==signedLast.Balance.ForeignCost
++            &&signedDetail.row[2]=="("+ReferenceReports.N(signedLast.Balance.ForeignCost)+")\n"+ReferenceReports.N(signedLast.YenCost),
++            "signed residual never silently shown as zero; signed source balance preserved: "+signedAcct);
++    }
+     var longSource=new string('根',100);
+     var pagedDetails=OrdinaryLongUnitRows(longSource).Pages.Skip(1).ToArray();
+     var outputRows=pagedDetails.SelectMany(p=>p.Rows).ToArray();

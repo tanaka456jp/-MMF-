@@ -1,0 +1,169 @@
+{
+  "scope": "openpyxl actual synthetic XLSX type readback + source-bound strict text/typed gate model only",
+  "cases": 32,
+  "hold": 19,
+  "raw_number_double_conversion": "NOT_TESTED",
+  "csharp": "NOT_RUN",
+  "rows": [
+    {
+      "i": 1,
+      "type": "b",
+      "result": "HOLD"
+    },
+    {
+      "i": 2,
+      "type": "b",
+      "result": "HOLD"
+    },
+    {
+      "i": 3,
+      "type": "d",
+      "result": "HOLD"
+    },
+    {
+      "i": 4,
+      "type": "d",
+      "result": "HOLD"
+    },
+    {
+      "i": 5,
+      "type": "d",
+      "result": "HOLD"
+    },
+    {
+      "i": 6,
+      "type": "s",
+      "result": "HOLD"
+    },
+    {
+      "i": 7,
+      "type": "s",
+      "result": "HOLD"
+    },
+    {
+      "i": 8,
+      "type": "s",
+      "result": "HOLD"
+    },
+    {
+      "i": 9,
+      "type": "s",
+      "result": "HOLD"
+    },
+    {
+      "i": 10,
+      "type": "s",
+      "result": "HOLD"
+    },
+    {
+      "i": 11,
+      "type": "s",
+      "result": "HOLD"
+    },
+    {
+      "i": 12,
+      "type": "s",
+      "result": "HOLD"
+    },
+    {
+      "i": 13,
+      "type": "s",
+      "result": "HOLD"
+    },
+    {
+      "i": 14,
+      "type": "s",
+      "result": "HOLD"
+    },
+    {
+      "i": 15,
+      "type": "s",
+      "result": "HOLD"
+    },
+    {
+      "i": 16,
+      "type": "s",
+      "result": "HOLD"
+    },
+    {
+      "i": 17,
+      "type": "s",
+      "result": "HOLD"
+    },
+    {
+      "i": 18,
+      "type": "s",
+      "result": "HOLD"
+    },
+    {
+      "i": 19,
+      "type": "s",
+      "result": "HOLD"
+    },
+    {
+      "i": 20,
+      "type": "s",
+      "result": "EXACT_OR_NUMERIC_MODEL"
+    },
+    {
+      "i": 21,
+      "type": "s",
+      "result": "EXACT_OR_NUMERIC_MODEL"
+    },
+    {
+      "i": 22,
+      "type": "s",
+      "result": "EXACT_OR_NUMERIC_MODEL"
+    },
+    {
+      "i": 23,
+      "type": "s",
+      "result": "EXACT_OR_NUMERIC_MODEL"
+    },
+    {
+      "i": 24,
+      "type": "s",
+      "result": "EXACT_OR_NUMERIC_MODEL"
+    },
+    {
+      "i": 25,
+      "type": "s",
+      "result": "EXACT_OR_NUMERIC_MODEL"
+    },
+    {
+      "i": 26,
+      "type": "s",
+      "result": "EXACT_OR_NUMERIC_MODEL"
+    },
+    {
+      "i": 27,
+      "type": "s",
+      "result": "EXACT_OR_NUMERIC_MODEL"
+    },
+    {
+      "i": 28,
+      "type": "s",
+      "result": "EXACT_OR_NUMERIC_MODEL"
+    },
+    {
+      "i": 29,
+      "type": "s",
+      "result": "EXACT_OR_NUMERIC_MODEL"
+    },
+    {
+      "i": 30,
+      "type": "n",
+      "result": "EXACT_OR_NUMERIC_MODEL"
+    },
+    {
+      "i": 31,
+      "type": "n",
+      "result": "EXACT_OR_NUMERIC_MODEL"
+    },
+    {
+      "i": 32,
+      "type": "blank",
+      "result": "BLANK"
+    }
+  ]
+}

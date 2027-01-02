@@ -1,0 +1,496 @@
+{
+  "counts": {
+    "unique-customer-collation": 4,
+    "unique-expression": 4,
+    "unique-partial": 4,
+    "unique-saved-at": 4,
+    "redundant-id": 4,
+    "nonunique": 4,
+    "nonunique-partial": 4,
+    "unrelated-unique": 4,
+    "missing-optional": 4,
+    "plain": 4
+  },
+  "cases": [
+    {
+      "table": "work",
+      "kind": "unique-customer-collation",
+      "old": [
+        true,
+        false
+      ],
+      "new": [
+        false,
+        null
+      ]
+    },
+    {
+      "table": "work",
+      "kind": "unique-expression",
+      "old": [
+        true,
+        false
+      ],
+      "new": [
+        false,
+        null
+      ]
+    },
+    {
+      "table": "work",
+      "kind": "unique-partial",
+      "old": [
+        true,
+        false
+      ],
+      "new": [
+        false,
+        null
+      ]
+    },
+    {
+      "table": "work",
+      "kind": "unique-saved-at",
+      "old": [
+        true,
+        false
+      ],
+      "new": [
+        false,
+        null
+      ]
+    },
+    {
+      "table": "work",
+      "kind": "redundant-id",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        false,
+        null
+      ]
+    },
+    {
+      "table": "work",
+      "kind": "nonunique",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        true,
+        true
+      ]
+    },
+    {
+      "table": "work",
+      "kind": "nonunique-partial",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        true,
+        true
+      ]
+    },
+    {
+      "table": "work",
+      "kind": "unrelated-unique",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        true,
+        true
+      ]
+    },
+    {
+      "table": "work",
+      "kind": "missing-optional",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        true,
+        true
+      ]
+    },
+    {
+      "table": "work",
+      "kind": "plain",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        true,
+        true
+      ]
+    },
+    {
+      "table": "internal_work",
+      "kind": "unique-customer-collation",
+      "old": [
+        true,
+        false
+      ],
+      "new": [
+        false,
+        null
+      ]
+    },
+    {
+      "table": "internal_work",
+      "kind": "unique-expression",
+      "old": [
+        true,
+        false
+      ],
+      "new": [
+        false,
+        null
+      ]
+    },
+    {
+      "table": "internal_work",
+      "kind": "unique-partial",
+      "old": [
+        true,
+        false
+      ],
+      "new": [
+        false,
+        null
+      ]
+    },
+    {
+      "table": "internal_work",
+      "kind": "unique-saved-at",
+      "old": [
+        true,
+        false
+      ],
+      "new": [
+        false,
+        null
+      ]
+    },
+    {
+      "table": "internal_work",
+      "kind": "redundant-id",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        false,
+        null
+      ]
+    },
+    {
+      "table": "internal_work",
+      "kind": "nonunique",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        true,
+        true
+      ]
+    },
+    {
+      "table": "internal_work",
+      "kind": "nonunique-partial",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        true,
+        true
+      ]
+    },
+    {
+      "table": "internal_work",
+      "kind": "unrelated-unique",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        true,
+        true
+      ]
+    },
+    {
+      "table": "internal_work",
+      "kind": "missing-optional",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        true,
+        true
+      ]
+    },
+    {
+      "table": "internal_work",
+      "kind": "plain",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        true,
+        true
+      ]
+    },
+    {
+      "table": "external_work",
+      "kind": "unique-customer-collation",
+      "old": [
+        true,
+        false
+      ],
+      "new": [
+        false,
+        null
+      ]
+    },
+    {
+      "table": "external_work",
+      "kind": "unique-expression",
+      "old": [
+        true,
+        false
+      ],
+      "new": [
+        false,
+        null
+      ]
+    },
+    {
+      "table": "external_work",
+      "kind": "unique-partial",
+      "old": [
+        true,
+        false
+      ],
+      "new": [
+        false,
+        null
+      ]
+    },
+    {
+      "table": "external_work",
+      "kind": "unique-saved-at",
+      "old": [
+        true,
+        false
+      ],
+      "new": [
+        false,
+        null
+      ]
+    },
+    {
+      "table": "external_work",
+      "kind": "redundant-id",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        false,
+        null
+      ]
+    },
+    {
+      "table": "external_work",
+      "kind": "nonunique",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        true,
+        true
+      ]
+    },
+    {
+      "table": "external_work",
+      "kind": "nonunique-partial",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        true,
+        true
+      ]
+    },
+    {
+      "table": "external_work",
+      "kind": "unrelated-unique",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        true,
+        true
+      ]
+    },
+    {
+      "table": "external_work",
+      "kind": "missing-optional",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        true,
+        true
+      ]
+    },
+    {
+      "table": "external_work",
+      "kind": "plain",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        true,
+        true
+      ]
+    },
+    {
+      "table": "special_annual",
+      "kind": "unique-customer-collation",
+      "old": [
+        true,
+        false
+      ],
+      "new": [
+        false,
+        null
+      ]
+    },
+    {
+      "table": "special_annual",
+      "kind": "unique-expression",
+      "old": [
+        true,
+        false
+      ],
+      "new": [
+        false,
+        null
+      ]
+    },
+    {
+      "table": "special_annual",
+      "kind": "unique-partial",
+      "old": [
+        true,
+        false
+      ],
+      "new": [
+        false,
+        null
+      ]
+    },
+    {
+      "table": "special_annual",
+      "kind": "unique-saved-at",
+      "old": [
+        true,
+        false
+      ],
+      "new": [
+        false,
+        null
+      ]
+    },
+    {
+      "table": "special_annual",
+      "kind": "redundant-id",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        false,
+        null
+      ]
+    },
+    {
+      "table": "special_annual",
+      "kind": "nonunique",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        true,
+        true
+      ]
+    },
+    {
+      "table": "special_annual",
+      "kind": "nonunique-partial",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        true,
+        true
+      ]
+    },
+    {
+      "table": "special_annual",
+      "kind": "unrelated-unique",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        true,
+        true
+      ]
+    },
+    {
+      "table": "special_annual",
+      "kind": "missing-optional",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        true,
+        true
+      ]
+    },
+    {
+      "table": "special_annual",
+      "kind": "plain",
+      "old": [
+        true,
+        true
+      ],
+      "new": [
+        true,
+        true
+      ]
+    }
+  ]
+}

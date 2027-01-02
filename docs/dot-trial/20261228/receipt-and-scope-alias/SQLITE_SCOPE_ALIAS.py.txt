@@ -1,0 +1,99 @@
+"""Independent synthetic SQLite scope-type predicate audit (not CLR, Windows or tax acceptance)."""
+import hashlib
+import itertools
+import json
+import re
+import sqlite3
+import sys
+
+def specs(src):
+    def constant(name):
+        pattern=r'const string '+name+r'="([^"]+)";'
+        found=re.search(pattern,src)
+        assert found is not None,name
+        return found.group(1)
+    scope,common=constant("scope"),constant("common")
+    return (constant("FxHeadSql"),constant("FxLogSql"),
+        "SELECT EXISTS(SELECT 1 FROM fx_review_head_v1 WHERE "+scope+" AND ("+common+" OR typeof(ledger)<>'text')) OR EXISTS(SELECT 1 FROM fx_review_log_v1 WHERE "+scope+" AND ("+common+" OR typeof(operation)<>'text' OR typeof(body)<>'blob'))")
+
+def test(base,candidate):
+    h,l,old=specs(base);hn,ln,new=specs(candidate)
+    assert (h,l)==(hn,ln)
+    owner="合成所有者"; code="FX-SYN-口"
+    options=(None,"utf-8","utf-16le","utf-16be")
+    val=lambda s,e:s if e is None else s.encode(e)
+    params=dict(u=owner,c=code)
+    for key,txt in [("u",owner),("c",code)]:
+        for short,enc in zip(("8","le","be"),options[1:]):
+            params[key+short]=txt.encode(enc)
+    tally={"scoped_cases":0,"old_missed":0,"new_missed":0,"controls":0}
+    for enc in ("UTF-8","UTF-16le","UTF-16be"):
+        for coexist in (False,True):
+            for table in ("head","log"):
+                for ue,ce in itertools.product(options,repeat=2):
+                    if ue is ce is None:continue
+                    db=sqlite3.connect(":memory:")
+                    db.execute("PRAGMA encoding='"+enc+"'")
+                    db.execute(h);db.execute(l)
+                    def insert(t,u,c,op):
+                        if t=="head":db.execute("INSERT INTO fx_review_head_v1 VALUES(?,?,?,1,?)",(u,c,"a"*64,"b"*64))
+                        else:db.execute("INSERT INTO fx_review_log_v1 VALUES(?,?,1,?,?,?)",(u,c,op,b"synthetic", "b"*64))
+                    if coexist:
+                        insert("head",owner,code,"")
+                        insert("log",owner,code,"00000000-0000-0000-0000-000000000011")
+                    insert(table,val(owner,ue),val(code,ce),"00000000-0000-0000-0000-000000000012")
+                    db.commit();snap=db.serialize()
+                    result=[db.execute(q,params).fetchone()[0] for q in (old,new)]
+                    tally["scoped_cases"]+=1
+                    tally["old_missed"]+=not result[0]
+                    tally["new_missed"]+=not result[1]
+                    assert db.serialize()==snap
+                    db.close()
+        # Canonical valid type controls and unrelated (one dimension unequal) byte aliases.
+        for other in ("none","different_owner","different_code"):
+            for ue,ce in itertools.product(options,repeat=2):
+                db=sqlite3.connect(":memory:");db.execute("PRAGMA encoding='"+enc+"'");db.execute(h);db.execute(l)
+                db.execute("INSERT INTO fx_review_head_v1 VALUES(?,?,?,1,?)",(owner,code,"a"*64,"b"*64))
+                db.execute("INSERT INTO fx_review_log_v1 VALUES(?,?,1,?,?,?)",(owner,code,"00000000-0000-0000-0000-000000000011",b"synthetic","b"*64))
+                if other!="none":
+                    x="別の所有者" if other=="different_owner" else owner
+                    y="OTHER-CODE" if other=="different_code" else code
+                    db.execute("INSERT INTO fx_review_head_v1 VALUES(?,?,?,1,?)",(val(x,ue),val(y,ce),"c"*64,"d"*64))
+                    db.execute("INSERT INTO fx_review_log_v1 VALUES(?,?,1,?,?,?)",(val(x,ue),val(y,ce),"00000000-0000-0000-0000-000000000012",b"synthetic","d"*64))
+                db.commit();snap=db.serialize()
+                assert db.execute(old,params).fetchone()==db.execute(new,params).fetchone()==(0,)
+                assert db.serialize()==snap
+                tally["controls"]+=1;db.close()
+    # Model only the guarded SQLite insert, not C# body/evidence adjudication.
+    # Hidden completed journals are represented with hypothetical synthetic metadata.
+    admitted=[0,0]; preserve=[0,0]
+    for ix,q in enumerate((old,new)):
+        for enc in ("UTF-8","UTF-16le","UTF-16be"):
+            for ue,ce in itertools.product(options[1:],repeat=2):
+                db=sqlite3.connect(":memory:");db.execute("PRAGMA encoding='"+enc+"'");db.execute(h);db.execute(l)
+                u,c=val(owner,ue),val(code,ce)
+                db.execute("INSERT INTO fx_review_head_v1 VALUES(?,?,?,1,?)",(u,c,"a"*64,"b"*64))
+                db.execute("INSERT INTO fx_review_log_v1 VALUES(?,?,1,?,?,?)",(u,c,"00000000-0000-0000-0000-000000000011",b"synthetic","b"*64))
+                db.commit();snap=db.serialize()
+                db.execute("BEGIN IMMEDIATE")
+                blocked=db.execute(q,params).fetchone()[0]
+                if blocked:
+                    db.rollback()
+                    assert db.serialize()==snap
+                    preserve[ix]+=1
+                else:
+                    db.execute("INSERT INTO fx_review_head_v1 VALUES(?,?,?,1,?)",(owner,code,"a"*64,"c"*64))
+                    db.execute("INSERT INTO fx_review_log_v1 VALUES(?,?,1,?,?,?)",(owner,code,"00000000-0000-0000-0000-000000000012",b"synthetic-new","c"*64))
+                    db.commit()
+                    assert db.execute("SELECT count(*) FROM fx_review_head_v1").fetchone()==(2,)
+                    assert db.execute("SELECT count(*) FROM fx_review_log_v1").fetchone()==(2,)
+                    admitted[ix]+=1
+                db.close()
+    tally["guarded_insert_cases"]=27;tally["old_parallel_journals"]=admitted[0];tally["new_parallel_journals"]=admitted[1]
+    tally["new_insert_holds_preserve_db"]=preserve[1]
+    assert tally["scoped_cases"]==180 and tally["old_missed"]>0 and tally["new_missed"]==0
+    assert admitted==[24,0] and preserve==[3,27]
+    print(json.dumps(tally,sort_keys=True), "SQLite",sqlite3.sqlite_version)
+
+if __name__=="__main__":
+    test(*json.load(sys.stdin))

@@ -1,0 +1,32 @@
+{
+  "scheduled_for": "2026-12-19T04:09:27Z",
+  "actual_work_started_utc": "2026-12-19T04:09:14.691Z",
+  "prepublish_verified_through_utc": "2026-12-19T04:10:27.978Z",
+  "elapsed_work_to_prepublish_seconds": 73.287,
+  "final_postpublish_end": "Tracked separately in Activity; not inferred from the commit timestamp.",
+  "linux_test_started_at": "2026-12-19T04:10:11.174577778Z",
+  "linux_test_ended_at": "2026-12-19T04:10:15.655283105Z",
+  "linux_test_suite_elapsed_seconds": 4.099,
+  "outcome": "COMPLETED",
+  "operation": "test-two-source-receipt-coverage",
+  "source_ref": "90a63d02e2cb5374ea43011ead44634e04a8412d",
+  "source_pr_head": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8",
+  "change": "Use actual request-archive path shape in synthetic tests; verify a missing second source blocks delivery and an unresolved second source remains an issue instead of becoming an invented transaction.",
+  "tests": {
+    "linux_synthetic_pass": 11,
+    "added_cases": 2
+  },
+  "related_read_only": {
+    "csharp_import_adapter_blob": "8c2bdb9891653e587340f84d12a662bc3a82afc8",
+    "coverage_and_issue_handling_source_reviewed": true,
+    "dotnet_sdk_present": false,
+    "excel_runner_trial_matches_manual_source_condition": false
+  },
+  "windows": "NOT_RUN",
+  "csharp": "NOT_RUN",
+  "tax_acceptance": "NOT_RUN",
+  "release": "HOLD",
+  "actions_dispatched": 0,
+  "early_stop_reason": "New synthetic exchange cases and C# source/approved-route check completed. A separate real C# build and Excel route are not available in this trial scope; do not wait out the target.",
+  "next": "C# request ZIP generation and round-trip at the exact tested ref need a separate approved route. Move to a distinct Linux-only task when there is one."
+}

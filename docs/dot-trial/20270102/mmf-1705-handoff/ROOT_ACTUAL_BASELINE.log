@@ -1,0 +1,385 @@
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+======================================================================
+FAIL: test_delivery (test_ledger_package_binding.PackageBinding.test_delivery) (kind='root_mismatch')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 103, in test_delivery
+    self.f.validate(path,kind in self.controls)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_delivery (test_ledger_package_binding.PackageBinding.test_delivery) (kind='root_dup_doc')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 103, in test_delivery
+    self.f.validate(path,kind in self.controls)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_delivery (test_ledger_package_binding.PackageBinding.test_delivery) (kind='root_dup_id')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 103, in test_delivery
+    self.f.validate(path,kind in self.controls)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_delivery (test_ledger_package_binding.PackageBinding.test_delivery) (kind='root_external')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 103, in test_delivery
+    self.f.validate(path,kind in self.controls)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_delivery (test_ledger_package_binding.PackageBinding.test_delivery) (kind='root_missing')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 103, in test_delivery
+    self.f.validate(path,kind in self.controls)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_delivery (test_ledger_package_binding.PackageBinding.test_delivery) (kind='root_wrapper')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 103, in test_delivery
+    self.f.validate(path,kind in self.controls)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_delivery (test_ledger_package_binding.PackageBinding.test_delivery) (kind='root_dup_unrelated')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 103, in test_delivery
+    self.f.validate(path,kind in self.controls)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_delivery (test_ledger_package_binding.PackageBinding.test_delivery) (kind='manifest_wrapper')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 103, in test_delivery
+    self.f.validate(path,kind in self.controls)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_delivery (test_ledger_package_binding.PackageBinding.test_delivery) (kind='workbook_wrapper')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 103, in test_delivery
+    self.f.validate(path,kind in self.controls)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_delivery (test_ledger_package_binding.PackageBinding.test_delivery) (kind='rels_wrapper')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 103, in test_delivery
+    self.f.validate(path,kind in self.controls)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_delivery (test_ledger_package_binding.PackageBinding.test_delivery) (kind='manifest_second')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 103, in test_delivery
+    self.f.validate(path,kind in self.controls)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_delivery (test_ledger_package_binding.PackageBinding.test_delivery) (kind='manifest_conflict')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 103, in test_delivery
+    self.f.validate(path,kind in self.controls)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_delivery (test_ledger_package_binding.PackageBinding.test_delivery) (kind='manifest_second_type')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 103, in test_delivery
+    self.f.validate(path,kind in self.controls)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_delivery (test_ledger_package_binding.PackageBinding.test_delivery) (kind='manifest_duplicate')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 103, in test_delivery
+    self.f.validate(path,kind in self.controls)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_delivery (test_ledger_package_binding.PackageBinding.test_delivery) (kind='manifest_wrong_extension')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 103, in test_delivery
+    self.f.validate(path,kind in self.controls)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_delivery (test_ledger_package_binding.PackageBinding.test_delivery) (kind='manifest_conflicting_default')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 103, in test_delivery
+    self.f.validate(path,kind in self.controls)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_delivery (test_ledger_package_binding.PackageBinding.test_delivery) (kind='sheet_alias_abs')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 103, in test_delivery
+    self.f.validate(path,kind in self.controls)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_delivery (test_ledger_package_binding.PackageBinding.test_delivery) (kind='sheet_alias_relative')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 103, in test_delivery
+    self.f.validate(path,kind in self.controls)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_delivery (test_ledger_package_binding.PackageBinding.test_delivery) (kind='sheet_alias_dot')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 103, in test_delivery
+    self.f.validate(path,kind in self.controls)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_template (test_ledger_package_binding.PackageBinding.test_template) (kind='root_mismatch')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 114, in test_template
+    self.assertEqual(result.returncode==0,kind in self.controls,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_template (test_ledger_package_binding.PackageBinding.test_template) (kind='root_dup_doc')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 114, in test_template
+    self.assertEqual(result.returncode==0,kind in self.controls,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_template (test_ledger_package_binding.PackageBinding.test_template) (kind='root_dup_id')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 114, in test_template
+    self.assertEqual(result.returncode==0,kind in self.controls,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_template (test_ledger_package_binding.PackageBinding.test_template) (kind='root_external')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 114, in test_template
+    self.assertEqual(result.returncode==0,kind in self.controls,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_template (test_ledger_package_binding.PackageBinding.test_template) (kind='root_missing')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 114, in test_template
+    self.assertEqual(result.returncode==0,kind in self.controls,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_template (test_ledger_package_binding.PackageBinding.test_template) (kind='root_wrapper')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 114, in test_template
+    self.assertEqual(result.returncode==0,kind in self.controls,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_template (test_ledger_package_binding.PackageBinding.test_template) (kind='root_dup_unrelated')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 114, in test_template
+    self.assertEqual(result.returncode==0,kind in self.controls,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_template (test_ledger_package_binding.PackageBinding.test_template) (kind='manifest_wrapper')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 114, in test_template
+    self.assertEqual(result.returncode==0,kind in self.controls,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_template (test_ledger_package_binding.PackageBinding.test_template) (kind='workbook_wrapper')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 114, in test_template
+    self.assertEqual(result.returncode==0,kind in self.controls,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_template (test_ledger_package_binding.PackageBinding.test_template) (kind='rels_wrapper')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 114, in test_template
+    self.assertEqual(result.returncode==0,kind in self.controls,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_template (test_ledger_package_binding.PackageBinding.test_template) (kind='manifest_second')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 114, in test_template
+    self.assertEqual(result.returncode==0,kind in self.controls,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_template (test_ledger_package_binding.PackageBinding.test_template) (kind='manifest_conflict')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 114, in test_template
+    self.assertEqual(result.returncode==0,kind in self.controls,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_template (test_ledger_package_binding.PackageBinding.test_template) (kind='manifest_second_type')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 114, in test_template
+    self.assertEqual(result.returncode==0,kind in self.controls,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_template (test_ledger_package_binding.PackageBinding.test_template) (kind='manifest_duplicate')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 114, in test_template
+    self.assertEqual(result.returncode==0,kind in self.controls,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_template (test_ledger_package_binding.PackageBinding.test_template) (kind='manifest_wrong_extension')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 114, in test_template
+    self.assertEqual(result.returncode==0,kind in self.controls,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_template (test_ledger_package_binding.PackageBinding.test_template) (kind='manifest_conflicting_default')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 114, in test_template
+    self.assertEqual(result.returncode==0,kind in self.controls,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_template (test_ledger_package_binding.PackageBinding.test_template) (kind='sheet_alias_abs')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 114, in test_template
+    self.assertEqual(result.returncode==0,kind in self.controls,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_template (test_ledger_package_binding.PackageBinding.test_template) (kind='sheet_alias_relative')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 114, in test_template
+    self.assertEqual(result.returncode==0,kind in self.controls,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_template (test_ledger_package_binding.PackageBinding.test_template) (kind='sheet_alias_dot')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-1705-root/test_ledger_package_binding.py", line 114, in test_template
+    self.assertEqual(result.returncode==0,kind in self.controls,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+----------------------------------------------------------------------
+Ran 2 tests in 36.791s
+
+FAILED (failures=38)

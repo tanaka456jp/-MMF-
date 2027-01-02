@@ -1,0 +1,370 @@
+diff --git a/desktop/Mmf.Core/ExternalStore.cs b/desktop/Mmf.Core/ExternalStore.cs
+index e766e56..f0f1165 100644
+--- a/desktop/Mmf.Core/ExternalStore.cs
++++ b/desktop/Mmf.Core/ExternalStore.cs
+@@ -56,9 +56,9 @@ public sealed partial class WorkStore
+ {
+     public SavedExternal SaveExternal(ExternalSnapshot snapshot)
+     {
++        var (payload,captured)=CapturePayload(snapshot,"保存容量上限を超えています。");
++        snapshot=captured;
+         var result=snapshot.Replay();
+-        var payload=JsonSerializer.SerializeToUtf8Bytes(snapshot);
+-        if(payload.Length>MaxPayload)throw new InvalidDataException("保存容量上限を超えています。");
+         var item=new SavedExternal(Guid.NewGuid(),snapshot.CustomerCode,result.Key.Name,DateTimeOffset.UtcNow.ToString("O",CultureInfo.InvariantCulture),
+             result.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),result.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),result.Result.Details.Count);
+         using var db=Open();using var tx=db.BeginTransaction();using var cmd=db.CreateCommand();cmd.Transaction=tx;
+diff --git a/desktop/Mmf.Core/InternalStore.cs b/desktop/Mmf.Core/InternalStore.cs
+index 9dd529e..07e9bd3 100644
+--- a/desktop/Mmf.Core/InternalStore.cs
++++ b/desktop/Mmf.Core/InternalStore.cs
+@@ -46,9 +46,9 @@ public sealed partial class WorkStore
+ {
+     public SavedWork SaveInternal(InternalSnapshot snapshot)
+     {
++        var (payload,captured)=CapturePayload(snapshot,"保存データが容量上限を超えています。");
++        snapshot=captured;
+         var result=snapshot.Replay().History;
+-        var payload=JsonSerializer.SerializeToUtf8Bytes(snapshot);
+-        if(payload.Length>MaxPayload)throw new InvalidDataException("保存データが容量上限を超えています。");
+         var item=new SavedWork(Guid.NewGuid(),snapshot.CustomerCode,DateTimeOffset.UtcNow.ToString("O",CultureInfo.InvariantCulture),result.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),result.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),snapshot.Details.Length);
+         using var db=Open();using var tx=db.BeginTransaction();using var cmd=db.CreateCommand();cmd.Transaction=tx;
+         cmd.CommandText="INSERT INTO internal_work(id,customer,saved_at,start_day,end_day,trade_count,payload,digest) VALUES($id,$customer,$saved,$start,$end,$count,$data,$digest)";
+diff --git a/desktop/Mmf.Core/WorkStore.cs b/desktop/Mmf.Core/WorkStore.cs
+index 66c3b9d..5dbb0bf 100644
+--- a/desktop/Mmf.Core/WorkStore.cs
++++ b/desktop/Mmf.Core/WorkStore.cs
+@@ -162,13 +162,28 @@ public sealed partial class WorkStore
+         }
+         catch {connection.Dispose();throw;}
+     }
++    // Capture the caller once; every subsequent validation, persisted metadata and
++    // digest must describe the deserialized form of these exact bytes. Callers may
++    // own mutable collections even in records. This does not authenticate the
++    // original or synchronize multiple writers while the serialization is occurring.
++    static (byte[] Payload,T Snapshot) CapturePayload<T>(T value,string capacityMessage) where T:class
++    {
++        var payload=JsonSerializer.SerializeToUtf8Bytes(value);
++        if(payload.Length>MaxPayload)throw new InvalidDataException(capacityMessage);
++        try
++        {
++            var captured=JsonSerializer.Deserialize<T>(payload)??throw new InvalidDataException("保存データがありません。");
++            return (payload,captured);
++        }
++        catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
++    }
+     public SavedWork Save(WorkSnapshot snapshot)
+     {
++        var (payload,captured)=CapturePayload(snapshot,"保存データが容量上限を超えています。");
++        snapshot=captured;
+         _=snapshot.Replay();
+         if(snapshot.PreviousWorkId is Guid parent)
+-            AnnualContinuation.Verify(Load(parent,snapshot.CustomerCode),snapshot);
+-        var payload=JsonSerializer.SerializeToUtf8Bytes(snapshot);
+-        if(payload.Length>MaxPayload)throw new InvalidDataException("保存データが容量上限を超えています。");
++            AnnualContinuation.Verify(LoadChain(parent,snapshot.CustomerCode,MaxAnnualChain-1),snapshot);
+         var item=new SavedWork(Guid.NewGuid(),snapshot.CustomerCode,DateTimeOffset.UtcNow.ToString("O",CultureInfo.InvariantCulture),
+             snapshot.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),snapshot.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),snapshot.Result.Details.Count);
+         using var db=Open();using var tx=db.BeginTransaction();using var cmd=db.CreateCommand();cmd.Transaction=tx;
+@@ -187,12 +202,14 @@ public sealed partial class WorkStore
+         while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),reader.GetInt32(5)));
+         return items;
+     }
+-    public WorkSnapshot Load(Guid id,string customer)
++    const int MaxAnnualChain=100;
++    public WorkSnapshot Load(Guid id,string customer)=>LoadChain(id,customer,MaxAnnualChain);
++    WorkSnapshot LoadChain(Guid id,string customer,int maximum)
+     {
+         var current=LoadOne(id,customer);var result=current;var seen=new HashSet<Guid>{id};
+         while(current.PreviousWorkId is Guid parent)
+         {
+-            if(!seen.Add(parent)||seen.Count>100)throw new InvalidDataException("年度引継ぎ履歴が循環または上限超過です。");
++            if(!seen.Add(parent)||seen.Count>maximum)throw new InvalidDataException("年度引継ぎ履歴が循環または上限超過です。");
+             var prior=LoadOne(parent,customer);AnnualContinuation.Verify(prior,current);current=prior;
+         }
+         return result;
+diff --git a/desktop/Mmf.Tests/Program.cs b/desktop/Mmf.Tests/Program.cs
+index b19d03e..b3731bf 100644
+--- a/desktop/Mmf.Tests/Program.cs
++++ b/desktop/Mmf.Tests/Program.cs
+@@ -297,6 +297,7 @@ try
+ {
+     var quotes=new FxQuote[]{new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)};
+     var snapshot=WorkSnapshot.Capture("customer-A",refPreview,refSelection,refOpen,quotes,refOverrides);
++    WorkStoreCaptureFixture.Ordinary(snapshot);
+     var store=new WorkStore(storePath);
+     var first=store.Save(snapshot);
+     var second=store.Save(snapshot with {CustomerCode="customer-B"});
+@@ -343,9 +344,11 @@ try
+     var altered=plan.Openings.ToDictionary(x=>x.Key,x=>x.Value);
+     altered[new(refKey,Account.General)]=new(60,60,9100);
+     var changed=WorkSnapshot.Capture("customer-A",nextPreview,plan.Selection,altered,[],new Dictionary<(string,int),FxOverride>()) with {PreviousWorkId=parent.Id};
++    WorkStoreCaptureFixture.Parent(oldSnapshot,child,changed);
+     Reject(()=>carryStore.Save(changed),"carry opening cost alteration rejected");
+     Check(carryStore.List().Count==2,"carry failed save leaves history unchanged");
+ }finally{if(Directory.Exists(carryDir))Directory.Delete(carryDir,true);}
++WorkStoreAnnualBoundTests.Run(Check);
+ 
+ var nativeStart=new DateOnly(2025,1,1);var nativeEnd=new DateOnly(2025,12,31);
+ var candidateSecurities=new NativeSecurity[]{new("X","Synthetic fund","X",2,0,6),new("Y","Synthetic transfer","Y",1,0,1)};
+@@ -1113,6 +1116,7 @@ try
+     var extStore=new WorkStore(Path.Combine(externalStoreDir,"fixture.sqlite"));
+     var normalSaved=extStore.Save(WorkSnapshot.Capture("customer-A",refPreview,refSelection,refOpen,[new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)],refOverrides));
+     var extSnapshot=ExternalSnapshot.Capture("customer-A",externalPreview,"X",g0,new(0,0,0),externalInputs,true);
++    WorkStoreCaptureFixture.External(extSnapshot);
+     var extSaved=extStore.SaveExternal(extSnapshot);
+     var extReopen=new WorkStore(Path.Combine(externalStoreDir,"fixture.sqlite"));
+     Check(extReopen.ListExternal().Count==1 && extReopen.List().Count==1,"external and normal histories separated");
+@@ -1127,6 +1131,7 @@ try
+     var moveSnapshot=InternalSnapshot.Capture("customer-A",missingInternalYen,"X",new(20,20,2000),new(100,100,12000),[internalInputs[0] with {ForeignCost=40}],
+         [new(internalFxDay,"USD",151,149,150),new(internalFxDay.AddDays(5),"USD",160,158,159)],true);
+     Check(moveSnapshot.Quotes.Length==1&&moveSnapshot.Rates.Single().Yen==1490,"internal snapshot only applied date quotes");
++    WorkStoreCaptureFixture.Internal(moveSnapshot);
+     var moveSaved=extStore.SaveInternal(moveSnapshot);
+     var moveLoaded=extReopen.LoadInternal(moveSaved.Id,"customer-A");
+     Check(moveLoaded.Bases.SequenceEqual(moveSnapshot.Bases)&&moveLoaded.Rates.SequenceEqual(moveSnapshot.Rates)&&moveLoaded.Details.SequenceEqual(moveSnapshot.Details)&&moveLoaded.Replay().History.Result.Specific==new Opening(60,60,7200),"internal exact persisted FX and transfer replay");
+diff --git a/desktop/Mmf.Tests/WorkStoreAnnualBoundTests.cs b/desktop/Mmf.Tests/WorkStoreAnnualBoundTests.cs
+new file mode 100644
+index 0000000..4be1a48
+--- /dev/null
++++ b/desktop/Mmf.Tests/WorkStoreAnnualBoundTests.cs
+@@ -0,0 +1,66 @@
++using Mmf.Core;
++using Microsoft.Data.Sqlite;
++using System.Globalization;
++using System.Security.Cryptography;
++using System.Text.Json;
++
++// Synthetic no-trade year histories. The seed uses the existing v1 schema
++// and valid replayable snapshots to avoid thousands of setup connections.
++internal static class WorkStoreAnnualBoundTests
++{
++    const string Customer="synthetic-annual-bound";
++    static WorkSnapshot Year(int year,Guid? previous)
++    {
++        var key=new SecurityKey("synthetic annual bound","JPY");
++        var preview=new Preview([],[]){References=[new QuantityReference(key,new(year,12,31),0){NoTradeYear=year,ExplicitOpeningQuantity=true}]};
++        var selection=Scope.Select(preview,new(year,1,1),new(year,12,31),[key]);
++        var openings=new Dictionary<AccountKey,Opening>{
++            [new(key,Account.General)]=new(0,0,0),[new(key,Account.Specific)]=new(0,0,0)};
++        return WorkSnapshot.Capture(Customer,preview,selection,openings,[],new Dictionary<(string Source,int Row),FxOverride>())
++            with {PreviousWorkId=previous};
++    }
++    public static void Run(Action<bool,string> check)
++    {
++        var dir=Path.Combine(Path.GetTempPath(),"mmf-annual-bound-"+Guid.NewGuid().ToString("N"));
++        Directory.CreateDirectory(dir);
++        try
++        {
++            var path=Path.Combine(dir,"synthetic.sqlite");
++            var store=new WorkStore(path);
++            var first=store.Save(Year(1900,null));
++            var cursor=first.Id;
++            using(var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=path,Pooling=false}.ToString()))
++            {
++                db.Open();using var tx=db.BeginTransaction();
++                for(int year=1901;year<=1998;year++)
++                {
++                    var snapshot=Year(year,cursor);_=snapshot.Replay();
++                    var payload=JsonSerializer.SerializeToUtf8Bytes(snapshot);var id=Guid.NewGuid();
++                    using var cmd=db.CreateCommand();cmd.Transaction=tx;
++                    cmd.CommandText="INSERT INTO work(id,customer,saved_at,start_day,end_day,trade_count,payload,digest) VALUES($id,$c,$saved,$start,$end,$count,$payload,$digest)";
++                    cmd.Parameters.AddWithValue("$id",id.ToString("D"));cmd.Parameters.AddWithValue("$c",Customer);
++                    cmd.Parameters.AddWithValue("$saved",new DateTimeOffset(year,12,31,0,0,0,TimeSpan.Zero).ToString("O",CultureInfo.InvariantCulture));
++                    cmd.Parameters.AddWithValue("$start",snapshot.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture));
++                    cmd.Parameters.AddWithValue("$end",snapshot.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture));
++                    cmd.Parameters.AddWithValue("$count",snapshot.Result.Details.Count);
++                    cmd.Parameters.Add("$payload",SqliteType.Blob).Value=payload;
++                    cmd.Parameters.AddWithValue("$digest",Convert.ToHexString(SHA256.HashData(payload)));
++                    cmd.ExecuteNonQuery();cursor=id;
++                }
++                tx.Commit();
++            }
++            check(store.List().Count==99,"annual-bound synthetic 99 rows");
++            check(store.Load(cursor,Customer).End==new DateOnly(1998,12,31),"annual-bound valid 99 parent chain");
++            var hundred=store.Save(Year(1999,cursor));
++            check(store.List().Count==100&&store.Load(hundred.Id,Customer).PreviousWorkId==cursor,"annual-bound 100 child persists and replays");
++            var before=store.List().ToArray();
++            bool rejected=false;
++            try{_=store.Save(Year(2000,hundred.Id));}
++            catch(InvalidDataException){rejected=true;}
++            check(rejected,"annual-bound 101st child rejected before insert");
++            check(store.List().SequenceEqual(before)&&store.Load(hundred.Id,Customer).End==new DateOnly(1999,12,31),
++                "annual-bound rejected save leaves original chain readable");
++        }
++        finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
++    }
++}
+diff --git a/desktop/Mmf.Tests/WorkStoreCaptureFixture.cs b/desktop/Mmf.Tests/WorkStoreCaptureFixture.cs
+new file mode 100644
+index 0000000..99afa6c
+--- /dev/null
++++ b/desktop/Mmf.Tests/WorkStoreCaptureFixture.cs
+@@ -0,0 +1,167 @@
++using Mmf.Core;
++using Microsoft.Data.Sqlite;
++using System.Collections;
++using System.Diagnostics;
++using System.Runtime.CompilerServices;
++using System.Security.Cryptography;
++using System.Text.Json;
++
++// Adversarial synthetic IReadOnlyList: an input owner may supply a different
++// enumeration to Replay and to JSON. The mechanism is deterministic fault
++// injection (not a race or claim about application ownership/concurrency).
++static class WorkStoreCaptureFixture
++{
++    sealed class SplitView<T>(IReadOnlyList<T> replay,IReadOnlyList<T> capture,Action? captureAction=null):IReadOnlyList<T>
++    {
++        public int LiveReads {get; private set;}
++        public int CaptureReads {get; private set;}
++        [MethodImpl(MethodImplOptions.NoInlining)]
++        IReadOnlyList<T> View()
++        {
++            if(new StackTrace().GetFrames().Any(f=>f.GetMethod()?.DeclaringType?.Assembly==typeof(JsonSerializer).Assembly))
++            {CaptureReads++;captureAction?.Invoke();return capture;}
++            LiveReads++;return replay;
++        }
++        public int Count=>View().Count;
++        public T this[int i]=>View()[i];
++        public IEnumerator<T> GetEnumerator()=>View().GetEnumerator();
++        IEnumerator IEnumerable.GetEnumerator()=>GetEnumerator();
++        public void Reset()=> (LiveReads,CaptureReads)=(0,0);
++    }
++    static void Check(bool value,string name)
++    {if(!value)throw new Exception(name);Console.WriteLine("PASS "+name);}
++    static void Reject(Action save,string path,string kind)
++    {
++        try{save();throw new Exception(kind+": unexpectedly accepted a corrupt captured payload");}
++        catch(InvalidDataException){}
++        Check(!File.Exists(path),kind+" rejects captured mismatch before creating SQLite");
++    }
++    static void VerifyBytes(string path,string table,Guid id,byte[] expected,string name)
++    {
++        // Only constants supplied by these synthetic fixtures select the table.
++        using var db=new SqliteConnection(new SqliteConnectionStringBuilder
++            {DataSource=path,Mode=SqliteOpenMode.ReadOnly,Pooling=false}.ToString());
++        db.Open();using var cmd=db.CreateCommand();
++        cmd.CommandText=$"SELECT payload,digest FROM {table} WHERE id=$id";
++        cmd.Parameters.AddWithValue("$id",id.ToString("D"));
++        using var read=cmd.ExecuteReader();
++        Check(read.Read()&&((byte[])read.GetValue(0)).SequenceEqual(expected)&&
++            read.GetString(1)==Convert.ToHexString(SHA256.HashData(expected)),name+" persisted exact captured bytes and digest");
++    }
++    static void WithStore(Action<string> exercise)
++    {
++        var dir=Path.Combine(Path.GetTempPath(),"mmf-capture-"+Guid.NewGuid());
++        try{exercise(Path.Combine(dir,"fixture.sqlite"));}
++        finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
++    }
++    public static void Ordinary(WorkSnapshot original)
++    {
++        // Old Replay validates the live rows, then captures an empty ledger;
++        // its INSERT produces a digest-good record that Load cannot replay.
++        var valid=original.Preview.Trades.ToArray();
++        var split=new SplitView<Trade>(valid,[]);
++        var draft=original with {Preview=original.Preview with {Trades=split}};
++        var probe=JsonSerializer.Deserialize<WorkSnapshot>(JsonSerializer.SerializeToUtf8Bytes(draft))!;
++        Check(probe.Preview.Trades.Count==0&&split.CaptureReads>0,"ordinary capture mismatch injection reached JSON");
++        _=draft.Replay();Check(split.LiveReads>0,"ordinary live Replay sees validated rows");split.Reset();
++        WithStore(path=>Reject(()=>new WorkStore(path).Save(draft),path,"ordinary Save"));
++        Check(split.CaptureReads>0&&split.LiveReads==0,"ordinary Save never re-reads caller after capture");
++
++        // Inverse split: the captured state is valid even though the live view
++        // is no longer usable. The API must persist the validated capture only.
++        var reverse=new SplitView<Trade>([],valid);
++        var capturedDraft=original with {Preview=original.Preview with {Trades=reverse}};
++        var bytes=JsonSerializer.SerializeToUtf8Bytes(original);
++        reverse.Reset();
++        WithStore(path=>
++        {
++            var store=new WorkStore(path);
++            var item=store.Save(capturedDraft);
++            Check(reverse.CaptureReads>0&&reverse.LiveReads==0,"ordinary valid capture uses no live reads");
++            Check(store.List().Single()==item&&store.Load(item.Id,original.CustomerCode).Result.Details.SequenceEqual(original.Result.Details),"ordinary captured metadata and replay");
++            VerifyBytes(path,"work",item.Id,bytes,"ordinary Save");
++        });
++    }
++    public static void Parent(WorkSnapshot prior,WorkSnapshot valid,WorkSnapshot altered)
++    {
++        WithStore(path=>
++        {
++            var store=new WorkStore(path);
++            var parent=store.Save(prior);
++            // Valid live child; serialization captures an individually replayable
++            // child with changed opening basis and matching recomputed results.
++            // The parent-boundary check, not Replay alone, must catch this.
++            WorkSnapshot Draft()
++            {
++                var openings=valid.Openings.ToArray();
++                var trades=new SplitView<Trade>(valid.Preview.Trades,valid.Preview.Trades,
++                    ()=>Array.Copy(altered.Openings,openings,openings.Length));
++                return valid with {PreviousWorkId=parent.Id,Openings=openings,
++                    Preview=valid.Preview with {Trades=trades},
++                    Result=new ReferenceResult(
++                        new SplitView<AccountSummary>(valid.Result.Accounts,altered.Result.Accounts),
++                        new SplitView<CalculatedTrade>(valid.Result.Details,altered.Result.Details))};
++            }
++            var probe=Draft();
++            _=probe.Replay();AnnualContinuation.Verify(prior,probe);
++            var captured=JsonSerializer.Deserialize<WorkSnapshot>(JsonSerializer.SerializeToUtf8Bytes(probe))!;
++            _=captured.Replay();
++            Check(captured.Openings.SequenceEqual(altered.Openings),"annual capture is independently replayable with altered opening basis");
++            try{AnnualContinuation.Verify(prior,captured);throw new Exception("annual altered capture passed parent verification");}
++            catch(InvalidDataException){}
++            try{_=store.Save(Draft());throw new Exception("annual Save accepted captured opening basis inconsistent with parent");}
++            catch(InvalidDataException){}
++            Check(store.List().Single()==parent&&store.Load(parent.Id,prior.CustomerCode).Result.Details.SequenceEqual(prior.Result.Details),"annual captured parent mismatch does not change existing history");
++            var saved=store.Save(valid with {PreviousWorkId=parent.Id});
++            Check(store.Load(saved.Id,prior.CustomerCode).PreviousWorkId==parent.Id&&store.List().Count==2,"annual valid parent and child still roundtrip");
++        });
++    }
++    public static void External(ExternalSnapshot original)
++    {
++        var valid=original.Preview.Rows.ToArray();
++        var split=new SplitView<NativeTrade>(valid,[]);
++        var draft=original with {Preview=original.Preview with {Rows=split}};
++        var probe=JsonSerializer.Deserialize<ExternalSnapshot>(JsonSerializer.SerializeToUtf8Bytes(draft))!;
++        Check(probe.Preview.Rows.Count==0&&split.CaptureReads>0,"external capture mismatch injection reached JSON");
++        _=draft.Replay();Check(split.LiveReads>0,"external live Replay sees validated rows");split.Reset();
++        WithStore(path=>Reject(()=>new WorkStore(path).SaveExternal(draft),path,"external Save"));
++        Check(split.CaptureReads>0&&split.LiveReads==0,"external Save never re-reads caller after capture");
++
++        var reverse=new SplitView<NativeTrade>([],valid);
++        var capturedDraft=original with {Preview=original.Preview with {Rows=reverse}};
++        var bytes=JsonSerializer.SerializeToUtf8Bytes(original);
++        reverse.Reset();
++        WithStore(path=>
++        {
++            var store=new WorkStore(path);
++            var item=store.SaveExternal(capturedDraft);
++            Check(reverse.CaptureReads>0&&reverse.LiveReads==0,"external valid capture uses no live reads");
++            Check(store.ListExternal().Single()==item&&store.LoadExternal(item.Id,original.CustomerCode).Audit.SequenceEqual(original.Audit),"external captured metadata and replay");
++            VerifyBytes(path,"external_work",item.Id,bytes,"external Save");
++        });
++    }
++    public static void Internal(InternalSnapshot original)
++    {
++        var valid=original.Preview.Rows.ToArray();
++        var split=new SplitView<NativeTrade>(valid,[]);
++        var draft=original with {Preview=original.Preview with {Rows=split}};
++        var probe=JsonSerializer.Deserialize<InternalSnapshot>(JsonSerializer.SerializeToUtf8Bytes(draft))!;
++        Check(probe.Preview.Rows.Count==0&&split.CaptureReads>0,"internal capture mismatch injection reached JSON");
++        _=draft.Replay();Check(split.LiveReads>0,"internal live Replay sees validated rows");split.Reset();
++        WithStore(path=>Reject(()=>new WorkStore(path).SaveInternal(draft),path,"internal Save"));
++        Check(split.CaptureReads>0&&split.LiveReads==0,"internal Save never re-reads caller after capture");
++
++        var reverse=new SplitView<NativeTrade>([],valid);
++        var capturedDraft=original with {Preview=original.Preview with {Rows=reverse}};
++        var bytes=JsonSerializer.SerializeToUtf8Bytes(original);
++        reverse.Reset();
++        WithStore(path=>
++        {
++            var store=new WorkStore(path);
++            var item=store.SaveInternal(capturedDraft);
++            Check(reverse.CaptureReads>0&&reverse.LiveReads==0,"internal valid capture uses no live reads");
++            Check(store.ListInternal().Single()==item&&store.LoadInternal(item.Id,original.CustomerCode).Details.SequenceEqual(original.Details),"internal captured metadata and replay");
++            VerifyBytes(path,"internal_work",item.Id,bytes,"internal Save");
++        });
++    }
++}

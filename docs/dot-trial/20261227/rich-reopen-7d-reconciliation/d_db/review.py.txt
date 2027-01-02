@@ -1,0 +1,47 @@
+"""Independent compatibility observations with disposable synthetic DBs only; not execution of managed code."""
+import sqlite3 as s,tempfile,pathlib,hashlib,sys,json
+root=pathlib.Path(__file__).resolve().parent
+src=(root.parent/'b/candidate/desktop/Mmf.Core/WorkStore.cs').read_text()
+work="CREATE TABLE work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL)"
+ix="CREATE INDEX work_customer ON work(customer,saved_at)"
+standard="CREATE TABLE sqlite_stat1(tbl,idx,stat)"
+assert all(t in src for t in [work,standard,'SELECT EXISTS(SELECT 1 FROM main.sqlite_stat1 NOT INDEXED LIMIT 1)','c.ExecuteScalar() is not long hasRows || hasRows!=0L'])
+catalog={('table','work','work',work),('index','work_customer','work',ix),('index','sqlite_autoindex_work_1','work',None)}
+stats=('table','sqlite_stat1','sqlite_stat1',standard)
+def digest(p):
+ return {ext:hashlib.sha256(pathlib.Path(str(p)+ext).read_bytes()).hexdigest() for ext in ['', '-wal'] if pathlib.Path(str(p)+ext).exists()}
+def records(db): return list(db.execute("SELECT type,name,tbl_name,sql FROM main.sqlite_schema ORDER BY name"))
+def card(db): return db.execute("SELECT EXISTS(SELECT 1 FROM main.sqlite_stat1 NOT INDEXED LIMIT 1)").fetchone()[0]
+def emulate(db):
+ r=records(db)
+ if len(r)!=len(set(r)) or set(r) not in [catalog, catalog|{stats}]: return False
+ if stats not in r:return True
+ x=card(db); return type(x)==int and x==0
+def insert(db,n):
+ db.executemany("INSERT INTO work VALUES(?, 'S', '2026-01-02', '2026-01-01', '2026-01-02', 0, x'00', 'S')",[(str(i),) for i in range(n)])
+cases={'unanalysed':True,'analyse_empty':True,'insert_late':True,'insert_late_index_reanalyse':False,'nonempty_full':False,'nonempty_stats_but_work_cleared':False,'selectively_clear_stats':False,'clear_all_stats':True,'manual_empty_values_row':False,'manual_blob_row':False,'additional_unknown':False,'different_work_index':False}
+rows=[]
+for jmode in ('wal','delete'):
+ for n in (1,17):
+  for case,want in cases.items():
+   with tempfile.TemporaryDirectory() as d:
+    p=pathlib.Path(d)/'scratch.db'; writer=s.connect(p,isolation_level=None); writer.execute("pragma journal_mode="+jmode);writer.execute("pragma wal_autocheckpoint=0")
+    writer.execute(work);writer.execute(ix);writer.execute("pragma user_version=1")
+    if case!='unanalysed':writer.execute("ANALYZE")
+    if case in ('insert_late','insert_late_index_reanalyse','nonempty_full','nonempty_stats_but_work_cleared','selectively_clear_stats','clear_all_stats'):insert(writer,n)
+    if case=='insert_late_index_reanalyse':writer.execute("ANALYZE work_customer")
+    if case in ('nonempty_full','nonempty_stats_but_work_cleared','selectively_clear_stats','clear_all_stats'):writer.execute("ANALYZE main")
+    if case=='nonempty_stats_but_work_cleared':writer.execute('DELETE FROM work')
+    if case=='selectively_clear_stats':writer.execute("DELETE FROM sqlite_stat1 WHERE idx='work_customer'")
+    if case=='clear_all_stats':writer.execute('DELETE FROM sqlite_stat1')
+    if case=='manual_empty_values_row':writer.execute('INSERT INTO sqlite_stat1 VALUES(NULL,NULL,NULL)')
+    if case=='manual_blob_row':writer.execute("INSERT INTO sqlite_stat1 VALUES('x', '', x'00')")
+    if case=='additional_unknown':writer.execute('CREATE TABLE sqliteExtra(x)')
+    if case=='different_work_index':writer.execute('DROP INDEX work_customer');writer.execute('CREATE INDEX work_customer ON work(id,saved_at)')
+    before=digest(p);db=s.connect(p,isolation_level=None);db.execute("BEGIN IMMEDIATE");result=emulate(db)
+    if stats in records(db): cardinality=db.execute('select count(*) from main.sqlite_stat1').fetchone()[0]
+    else:cardinality=None
+    db.rollback();db.close(); after=digest(p);writer.close()
+    assert result==want and before==after,(jmode,case,before,after)
+    rows.append([jmode,n,case,'ADMIT' if result else 'HOLD',cardinality])
+print(json.dumps({'sqlite':s.sqlite_version,'stat4':s.connect(':memory:').execute("select sqlite_compileoption_used('ENABLE_STAT4')").fetchone()[0],'pass':len(rows),'admit':sum(r[3]=='ADMIT' for r in rows),'hold':sum(r[3]=='HOLD' for r in rows),'main_wal_same':len(rows),'rows':rows},indent=2))

@@ -1,0 +1,29 @@
+{
+  "scheduled_for": "2026-12-19T13:09:27Z",
+  "actual_work_started_utc": "2026-12-19T13:10:32.665Z",
+  "prepublish_verified_through_utc": "2026-12-19T13:11:49.450Z",
+  "source_parent": "68fe0763bd641697f3393d0071f9de43700b7c3c",
+  "official_candidate": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8",
+  "outcome": "COMPLETED",
+  "completed_stages": 3,
+  "new_code_this_slot": true,
+  "stages": [
+    "Inspected the actual product's summary: an empty or all-unrun diagnostic had the same headline as a completed check, and an unknown check ID paired with PASS printed a positive row.",
+    "Separated known passes, holds and NOT_RUN in the human readable diagnostic and prevented unknown rows from printing as verified. No change to data, numeric logic or shareable JSON.",
+    "Added four C# regression scenarios and checked lexical structure. The native suite was not compiled or run (no existing .NET SDK attached); official trusted Excel lane still queued."
+  ],
+  "new_csharp_cases_authored": 4,
+  "csharp_execution": "NOT_RUN",
+  "linux_static": "PASS",
+  "linux_regression_this_slot": "NOT_RUN",
+  "windows": "NOT_RUN",
+  "existing_official_excel_run": 50262820941,
+  "existing_official_excel_status": "queued",
+  "tax": "NOT_VERIFIED",
+  "product": "HOLD",
+  "actions_dispatched": 0,
+  "subagents_used": 0,
+  "work_codex_delegation_count": 0,
+  "shared_usage_attribution": "UNCONFIRMED",
+  "early_stop_reason": "Source and independently runnable regression definitions are complete. Native C# execution requires authorized exact-head build; no install, production data or cloud call."
+}

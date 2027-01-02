@@ -1,0 +1,29 @@
+from itertools import product
+from pathlib import Path
+# Exact source contract: validate UTF-16 before serialization, and keep the
+# existing post-capture replay independently. This is a code-unit model,
+# not a .NET serializer run.
+src=Path('WorkStore.cs').read_text()
+assert 'char.IsHighSurrogate(code[i])' in src and 'char.IsLowSurrogate(code[i+1])' in src
+for f in ['WorkStore.cs','ExternalStore.cs','InternalStore.cs']:
+ s=Path(f).read_text()
+ assert s.index('WorkSnapshot.Customer(snapshot.CustomerCode)!=snapshot.CustomerCode')<s.index('var (payload,captured)=CapturePayload(snapshot')
+def paired(units):
+ i=0
+ while i<len(units):
+  c=units[i]
+  if 0xd800<=c<=0xdfff:
+   if not (0xd800<=c<=0xdbff and i+1<len(units) and 0xdc00<=units[i+1]<=0xdfff):return False
+   i+=1
+  i+=1
+ return True
+symbols=[ord('A'),ord('合'),0xD800,0xDBFF,0xDC00,0xDFFF,0xFFFD,0x0301]
+good=bad=0
+for n in range(1,5):
+ for units in product(symbols,repeat=n):
+  raw=b''.join(x.to_bytes(2,'little') for x in units)
+  try:raw.decode('utf-16-le','strict');expected=True
+  except UnicodeDecodeError:expected=False
+  assert paired(units)==expected
+  good+=expected;bad+=not expected
+print(f'ACTUAL CPython UTF16 strict-decoder oracle {good+bad}: {good} well-formed preserved, {bad} malformed rejected before modeled capture. Source invocation ordering 3/3. CLR/SQLite save fixture not executed.')

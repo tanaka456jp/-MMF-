@@ -1,0 +1,88 @@
+"""Source-bound coordinate and independent-decimal model; openpyxl only, not ClosedXML."""
+from decimal import Decimal as D
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import re
+import openpyxl
+
+root=Path(__file__).parent
+src=(root/'AuditFixture.cs').read_text()
+lines=[re.findall(r'"([^"]*)"',x) for x in src.splitlines() if re.match(r'\s*Row\(tx,[678],',x)]
+assert len(lines)==3
+assert all(x[12]=='A' and x[15]=='USD' for x in lines)
+buy,sp,sell=lines
+qg=D(buy[2]); qs=D(sp[2]); saleq=D(sell[4]); rates=D(150),D(153)
+yg=D(buy[5])*rates[0];ys=D(sp[5])*rates[0]
+foreign_sale=D(sell[5]); proceeds=foreign_sale*rates[1]
+cost=saleq*yg/qg; qg-=saleq; yg-=cost
+fg=D(buy[5])-saleq; fsp=D(sp[5]); gain=proceeds-cost
+fmt=lambda n: f'{n:,.0f}'
+values={
+('summary','A3'):'Synthetic USD MMF [A] / USD',('summary','B5'):'一般口座',('summary','C5'):'特定口座',
+('summary','A8'):'期末数量',('summary','B8'):fmt(qg),('summary','C8'):fmt(qs),
+('summary','A9'):'期末取得費（円・外貨）',
+('summary','B9'):'('+fmt(fg)+')\n'+fmt(yg),('summary','C9'):'('+fmt(fsp)+')\n'+fmt(ys),
+('summary','A10'):'1数量単位あたり参考単価（円）',('summary','B10'):fmt(yg/qg),('summary','C10'):fmt(ys/qs),
+('summary','A11'):'期間内売却取得費（円）',('summary','B11'):fmt(cost),('summary','C11'):'0',
+('summary','A12'):'期間内参考損益（円）',('summary','B12'):fmt(gain),('summary','C12'):'0',
+('detail','A3'):'Synthetic USD MMF [A] / USD',
+('detail','A4'):'丸め前参考計算 / 一般口座・参考単価は1数量単位あたりの円額（商品別丸め前・申告不可）',
+('detail','A5'):'約定日・取引',('detail','B5'):'約定額（円・外貨）',('detail','C5'):'残高簿価（円・外貨）',('detail','D5'):'残高数量・単価・損益・為替・出典',
+('detail','A7'):sell[0]+'\n売付\n数量 '+fmt(saleq)+'\n受渡 '+sell[7],
+('detail','B7'):'('+fmt(foreign_sale)+')\n'+fmt(proceeds),
+('detail','C7'):'('+fmt(fg)+')\n'+fmt(yg),
+('detail','D7'):'残高 '+fmt(qg)+'\n参考単価 '+fmt(yg/qg)+'\n売却取得費 '+fmt(cost)+'\n損益 '+fmt(gain)+'\nTTM 153\n指定レート\n取引一覧（統合） / '+sell[10]+' / p.'+sell[11]+'\n原本行 8',
+}
+repro=(root/'ReferenceReports.cs').read_text()
+labels=re.findall(r'(?:Line\(|\[)"([^"]+)"',repro[repro.index('pages.Add(new ReportPage("銘柄別・口座別まとめ表"'):repro.index('foreach(var account in group)')])
+assert labels[-7:]==['期首数量','期首取得費（円・外貨）','期末数量','期末取得費（円・外貨）','1数量単位あたり参考単価（円）','期間内売却取得費（円）','期間内参考損益（円）'],labels
+assert values['summary','A10']==labels[-7:][4] and values['summary','C12']!='150'
+candidate=(root/'Program.cs').read_text()
+start=candidate.index('// Ordinary stacked-amount layout:')
+end=candidate.index('    Check(LocalAcceptance.Inspect(e2ePath)',start)
+candidate=candidate[start:end]
+def cs_unescape(s): return s.replace('\\n','\n').replace('\\r','\r')
+asserts={}
+modes={}
+for mode,page,cell,literal,secondary in re.findall(r'Exact(Text|Stack|Detail)\((summary|detail)\.Cell\("([A-Z]+[0-9]+)"\),"([^"]*)"(?:,"([^"]*)")?\)',candidate):
+    k=page,cell
+    assert k not in asserts
+    asserts[k]=cs_unescape(literal)+(('\n'+cs_unescape(secondary)) if mode=='Stack' else '')
+    modes[k]=mode
+assert asserts==values,(asserts,values)
+def passes(wb):
+    for k,expected in values.items():
+        page,cell=k
+        v=wb[page][cell]
+        if v.data_type=='f':return False
+        options={expected}
+        if modes[k] in ('Stack','Detail'):options.add(expected.replace('\n','\r\n'))
+        if v.value not in options:return False
+    return True
+with TemporaryDirectory() as tmp:
+    path=Path(tmp)/'synthetic.xlsx'
+    wb=openpyxl.Workbook();wb.active.title='summary';wb.create_sheet('detail')
+    for (page,cell),value in values.items():wb[page][cell]=value
+    wb.save(path);wb.close()
+    wb=openpyxl.load_workbook(path)
+    assert passes(wb)
+    assert not (wb['summary']['B10'].value=='150' and wb['summary']['C12'].value=='150')
+    assert not ('原本行 8' in wb['detail']['D7'].value and '指定レート' in wb['detail']['B7'].value)
+    rejects=0
+    for k,old in values.items():
+        target=wb[k[0]][k[1]]
+        for changed in [old+'x','=1+1']:
+            target.value=changed;assert not passes(wb),k;rejects+=1
+        target.value=old
+    for k,old in values.items():
+        if modes[k] in ('Stack','Detail'):
+            target=wb[k[0]][k[1]]
+            target.value=old.replace('\n','\r\n');assert passes(wb)
+            target.value=old.replace('\n','\r');assert not passes(wb);rejects+=1
+            target.value=old
+    for (p,a,b) in [('summary','B9','C9'),('summary','B8','C8'),('summary','B5','C5'),('detail','B7','C7')]:
+        wb[p][a].value,wb[p][b].value=wb[p][b].value,wb[p][a].value
+        assert not passes(wb);rejects+=1
+        wb[p][a].value,wb[p][b].value=wb[p][b].value,wb[p][a].value
+    assert passes(wb);wb.close()
+print(f'Independent Decimal fixture + exact source map: {len(values)} cells. XLSX selected validation 1 normal and {rejects} mutated cases rejected. NOT ClosedXML/Windows.')

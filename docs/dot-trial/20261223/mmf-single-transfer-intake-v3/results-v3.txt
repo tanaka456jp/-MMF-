@@ -1,0 +1,2 @@
+{'source_binding': 35, 'receipt_shape': 637, 'journal_gate': 160, 'one_transfer_axes': 64}
+bounded cutoff cases 8192 accepted 112 malformed overflows rejected 1408 total intake source guards 41

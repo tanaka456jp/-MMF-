@@ -1,0 +1,464 @@
+diff --git a/desktop/Mmf.Core/CustomerGeneralUnits.cs b/desktop/Mmf.Core/CustomerGeneralUnits.cs
+index 00ed230..31f6955 100644
+--- a/desktop/Mmf.Core/CustomerGeneralUnits.cs
++++ b/desktop/Mmf.Core/CustomerGeneralUnits.cs
+@@ -25,7 +25,7 @@ public sealed partial class WorkStore
+     // Independently bind a displayed all-account quantity to the actual
+     // per-code source holdings, trades and reconciliation rows. CheckComplete
+     // is a reported source flag, not a substitute for the quantity chain.
+-    static bool InventoryChain(NativeSecurity[] securities,NativeTrade[] trades,NativeHolding[] holdings,NativeCheck[] checks,DateOnly[] dates)
++    internal static bool InventoryChain(NativeSecurity[] securities,NativeTrade[] trades,NativeHolding[] holdings,NativeCheck[] checks,DateOnly[] dates)
+     {
+         try
+         {
+diff --git a/desktop/Mmf.Core/FxTypedEvidenceManifest.cs b/desktop/Mmf.Core/FxTypedEvidenceManifest.cs
+new file mode 100644
+index 0000000..e664b11
+--- /dev/null
++++ b/desktop/Mmf.Core/FxTypedEvidenceManifest.cs
+@@ -0,0 +1,276 @@
++using System.Globalization;
++using System.Security.Cryptography;
++using System.Text;
++using System.Text.Json;
++
++namespace Mmf.Core;
++
++// Versioned, unattached structural contract; not a source authentication engine.
++// Inputs are byte snapshots and declarations from a separately selected receipt
++// set, never filesystem paths. No parser, DB, calculation or export is invoked.
++// The independently retained declarations are still claims. Even a complete
++// match cannot prove a PDF is genuine, or that the declared parse/row mapping,
++// whole-original custody or source independence actually occurred.
++public enum FxRawArtifactKind { Pdf=1, Xlsx=2 }
++public sealed record FxRawBytesPin(string Sha256,int Length);
++public sealed record FxNativeProjectionPin(string Sha256);
++public sealed record FxTypedMappingPin(string Sha256);
++public sealed record FxExternalMappingDeclaration(Guid ReceiptId,FxTypedMappingPin ExpectedMapping,bool IndependentlyRetainedDeclared);
++public sealed record FxRawOriginalDeclaration(Guid OriginalId,Guid CustodyReceiptId,FxRawArtifactKind Kind,
++    FxRawBytesPin ExpectedBytes,int PhysicalPageCount,int SheetCount,
++    bool WholeOriginalDeclared,bool IndependentlyRetainedDeclared);
++public sealed record FxRawArtifactInput(FxRawOriginalDeclaration Declaration,byte[] Bytes);
++public sealed record FxWholeParseDeclaration(Guid ReceiptId,Guid WorkbookOriginalId,
++    FxRawBytesPin WorkbookBytes,FxNativeProjectionPin ExpectedProjection,int IntegratedSheetOrdinal,
++    bool IndependentWholeParseDeclared);
++public sealed record FxTypedOriginalLocation(Guid OriginalId,int PhysicalPage,int SheetOrdinal,int Row);
++public sealed record FxHoldingLocatorBinding(string Code,DateOnly Date,string RawSourceLabel,
++    FxTypedOriginalLocation PdfLocation,Guid IndependentMappingReceiptId);
++public sealed record FxTradeLocatorBinding(string Code,int IntegratedRow,string RawSourceLabel,
++    FxTypedOriginalLocation PdfLocation,FxTypedOriginalLocation WorkbookLocation,Guid IndependentMappingReceiptId);
++public enum FxTypedProofRole
++{
++    ProductTerms=1,CustodyHeader,GlobalHeadReceipt,EffectiveMoveReceipt,MoveInventory,
++    TransferDebit,TransferCredit,CarryBasis,Continuity,CutQuantity,GeneralCost,SpecificCost,SettlementConfirmation
++}
++public sealed record FxTypedProofKey(FxTypedProofRole Role,Guid TransferId,DateOnly CutDate,int IntegratedTradeRow);
++public sealed record FxTypedProofBinding(FxTypedProofKey Key,FxTypedOriginalLocation Location,Guid IndependentReceiptId)
++{
++    // Bind the claimed printed receipt's operation ID and revision/digest to
++    // its typed location, without claiming the text has been authenticated.
++    public Guid? DeclaredOperationId {get;init;}
++    public FxReviewCursor? DeclaredPin {get;init;}
++}
++public sealed record FxTypedEffectiveReceipt(Guid TransferId,Guid OperationId,FxReviewCursor Operation,FxReviewChange Change);
++public sealed record FxTypedEvidenceInput(string Version,ManualFxReferenceScope Scope,NativePreview WholeParsedLedger,
++    IReadOnlyList<FxRawArtifactInput> Originals,FxWholeParseDeclaration Parse,
++    IReadOnlyList<FxHoldingLocatorBinding> HoldingBindings,IReadOnlyList<FxTradeLocatorBinding> TradeBindings,
++    FxReviewCursor DeclaredGlobalHead,IReadOnlyList<FxTypedEffectiveReceipt> DeclaredActiveReceipts,
++    IReadOnlyList<FxTypedProofBinding> Proofs,bool IndependentCompleteDeclarations,FxExternalMappingDeclaration Mapping);
++public sealed class FxTypedEvidenceObservation
++{
++    internal FxTypedEvidenceObservation(int originals,int holdings,int trades,int proofs)
++    {OriginalsCompared=originals;HoldingBindingsCompared=holdings;TradeBindingsCompared=trades;ProofSlotsCompared=proofs;}
++    public int OriginalsCompared{get;}
++    public int HoldingBindingsCompared{get;}
++    public int TradeBindingsCompared{get;}
++    public int ProofSlotsCompared{get;}
++    public string Status=>"STRUCTURAL_MATCH_ONLY / 外部真正性・原本網羅・解析元照合・受領票の有効性は未認証";
++    public string Disposition=>"HOLD_EXTERNAL_AUTHENTICITY";
++    public string ExecutionAuthority=>"NONE";
++}
++public static class FxTypedEvidenceManifest
++{
++    public const string Version="MMF_FX_TYPED_EVIDENCE_V2";
++    const int MaxDocuments=256, MaxArtifact=32*1024*1024, MaxAllArtifacts=128*1024*1024, MaxRows=4096;
++    static void Need(bool ok,string reason){if(!ok)throw new InvalidDataException(reason);}
++    static bool Sha(string? x)=>x?.Length==64&&x.All(c=>c is >= '0' and <= '9' or >= 'A' and <= 'F');
++    // JSON serializers can replace malformed UTF-16 with the replacement
++    // character. Do not allow distinct malformed strings to share a projection pin.
++    static bool StringValue(string? s)
++    {
++        if(s==null||s.Length>1024||s.Any(char.IsControl))return false;
++        for(int i=0;i<s.Length;i++)if(char.IsSurrogate(s[i])){if(!char.IsSurrogatePair(s,i))return false;i++;}
++        return true;
++    }
++    static bool Text(string? s)
++    {
++        if(!StringValue(s)||string.IsNullOrWhiteSpace(s)||s!.Length>500||s!=s.Trim()||!s.Any(char.IsLetterOrDigit))return false;
++        foreach(var r in s.EnumerateRunes())if(Rune.GetUnicodeCategory(r)==UnicodeCategory.Format)return false;
++        return true;
++    }
++    static bool Cursor(FxReviewCursor? x)=>x?.Revision is >=1 and <=128&&Sha(x.Digest);
++    static T[] Bound<T>(IReadOnlyList<T>? input,int limit)
++    {
++        Need(input!=null&&input.Count<=limit,"宣言した資料・行数が上限を超えています。");
++        var values=input!.Take(limit+1).ToArray();
++        Need(values.Length<=limit&&values.All(v=>v is not null),"資料の欠落または件数超過があります。");
++        return values;
++    }
++    static NativePreview Freeze(NativePreview p)
++    {
++        var result=p with {Securities=Bound(p.Securities,MaxRows),Rows=Bound(p.Rows,MaxRows),
++            Holdings=Bound(p.Holdings,MaxRows),Checks=Bound(p.Checks,MaxRows),CheckIssues=Bound(p.CheckIssues,MaxRows)};
++        Need(result.CheckComplete&&result.CheckIssues.Count==0&&result.Checks.Count>0&&result.Checks.All(c=>c.Matches),
++            "全解析台帳の数量照合が未完了です。");
++        Need(result.Securities.All(z=>new[]{z.Code,z.Name,z.Sheet}.All(StringValue))&&
++            result.Rows.All(z=>new[]{z.Code,z.Name,z.Account,z.Currency,z.Kind,z.OriginalAmount,z.Note,z.Source,z.Page}.All(StringValue))&&
++            result.Holdings.All(z=>new[]{z.Code,z.Name,z.OriginalQuantity,z.OriginalName,z.Note,z.Source,z.Page}.All(StringValue))&&
++            result.Checks.All(z=>StringValue(z.Code)),"解析台帳の文字列が不正または範囲外です。");
++        return result;
++    }
++    // A versioned projection pin, deliberately NOT the v1 WorkStore FxLedger pin
++    // and not the raw workbook byte SHA. Full parsed record arrays, including
++    // other securities, remain in the capture; no filtering/reordering.
++    static string Projection(NativePreview p)
++    {
++        var data=JsonSerializer.SerializeToUtf8Bytes(p,new JsonSerializerOptions{UnmappedMemberHandling=System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow});
++        Need(data.Length<=MaxArtifact,"全解析台帳の照合範囲を超えています。");
++        using var h=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
++        h.AppendData(Encoding.UTF8.GetBytes(Version+" / NativePreview\0"));
++        h.AppendData(data);return Convert.ToHexString(h.GetHashAndReset());
++    }
++    public static FxTypedEvidenceObservation Check(FxTypedEvidenceInput input)
++    {
++        Need(input?.Version==Version&&input.Scope!=null&&input.WholeParsedLedger!=null&&input.Parse!=null&&
++            input.IndependentCompleteDeclarations&&input.Mapping!=null&&input.Mapping.IndependentlyRetainedDeclared&&input.Mapping.ExpectedMapping!=null&&Sha(input.Mapping.ExpectedMapping.Sha256),"版・全原本・独立資料宣言を指定してください。");
++        var x=input!;var p=Freeze(x.WholeParsedLedger);var scope=x.Scope;
++        Need(Text(scope.OwnerKey)&&Text(scope.CustodianKey)&&Text(scope.Code)&&scope.Currency!="JPY"&&
++            MurcAnnual.SupportedCurrencies.Contains(scope.Currency)&&scope.Unit is ManualForeignQuantityUnit.EquityShares or ManualForeignQuantityUnit.BondFaceCurrencyUnits,
++            "外株・外債の明示された原本対象に限定します。");
++        var artifacts=Bound(x.Originals,MaxDocuments);var docs=new Dictionary<Guid,FxRawOriginalDeclaration>();
++        var rawDigests=new HashSet<string>(StringComparer.Ordinal);var independentIds=new HashSet<Guid>();
++        void Receipt(Guid id)=>Need(id!=Guid.Empty&&independentIds.Add(id),"別保管の受領票・照合IDが重複しています。");
++        long all=0;
++        foreach(var artifact in artifacts)
++        {
++            var d=artifact.Declaration;var bytes=artifact.Bytes;
++            Need(d!=null&&d.WholeOriginalDeclared&&d.IndependentlyRetainedDeclared&&d.OriginalId!=Guid.Empty&&
++                d.ExpectedBytes!=null&&Sha(d.ExpectedBytes.Sha256)&&bytes!=null&&bytes.Length is >0 and <=MaxArtifact&&
++                d.ExpectedBytes.Length==bytes.Length&&(all+=bytes.Length)<=MaxAllArtifacts&&
++                (d.Kind==FxRawArtifactKind.Pdf&&d.PhysicalPageCount is >=1 and <=10000&&d.SheetCount==0||
++                 d.Kind==FxRawArtifactKind.Xlsx&&d.PhysicalPageCount==0&&d.SheetCount is >=1 and <=256),
++                "別保管した全原本の固定値、長さ又は資料規格が一致しません。");
++            // Never reuse caller-owned mutable bytes after capturing them once.
++            var detached=bytes!.ToArray();
++            string observed=Convert.ToHexString(SHA256.HashData(detached));
++            Need(observed==d!.ExpectedBytes.Sha256&&docs.TryAdd(d.OriginalId,d)&&rawDigests.Add(observed),
++                "原本のバイト固定値又は原本IDが不一致・重複しています。");
++            Receipt(d.CustodyReceiptId);
++        }
++        var parse=x.Parse;Receipt(parse.ReceiptId);Receipt(x.Mapping.ReceiptId);
++        Need(parse.IndependentWholeParseDeclared&&docs.TryGetValue(parse.WorkbookOriginalId,out var workbook)&&
++            workbook.Kind==FxRawArtifactKind.Xlsx&&parse.WorkbookBytes==workbook.ExpectedBytes&&
++            parse.IntegratedSheetOrdinal>0&&parse.IntegratedSheetOrdinal<=workbook.SheetCount&&
++            parse.ExpectedProjection!=null&&Sha(parse.ExpectedProjection.Sha256)&&Projection(p)==parse.ExpectedProjection.Sha256,
++            "全解析台帳と別保管の原本・解析固定値が一致しません。");
++        var sec=p.Securities;var selected=sec.Where(s=>s.Code==scope.Code).Take(2).ToArray();
++        Need(sec.All(s=>Text(s.Code)&&Text(s.Name))&&sec.Select(s=>s.Code).Distinct(StringComparer.Ordinal).Count()==sec.Count&&
++            selected.Length==1&&p.Rows.All(r=>Text(r.Code)&&sec.Any(s=>s.Code==r.Code))&&
++            p.Holdings.All(r=>Text(r.Code)&&sec.Any(s=>s.Code==r.Code))&&
++            sec.All(s=>s.TradeCount==p.Rows.Count(r=>r.Code==s.Code)),
++            "銘柄・全明細行が一致しません。");
++        Need(p.Checks.All(c=>sec.Any(s=>s.Code==c.Code)),"照合行に未知の銘柄があります。");
++        var dates=p.Holdings.Select(r=>r.Date).Distinct().Order().ToArray();
++        foreach(var v in sec)
++            Need(WorkStore.InventoryChain([v],p.Rows.Where(r=>r.Code==v.Code).ToArray(),
++                p.Holdings.Where(r=>r.Code==v.Code).ToArray(),p.Checks.Where(r=>r.Code==v.Code).ToArray(),dates),
++                "全基準日の銘柄別数量連鎖が一致しません。");
++        var hb=Bound(x.HoldingBindings,MaxRows);var tb=Bound(x.TradeBindings,MaxRows);
++        Need(p.Holdings.Count==hb.Length&&p.Rows.Count==tb.Length&&
++            p.Holdings.Select(r=>(r.Code,r.Date)).Distinct().Count()==p.Holdings.Count&&
++            p.Rows.Select(r=>r.Row).Distinct().Count()==p.Rows.Count&&p.Rows.All(r=>r.Row>0)&&
++            hb.Select(b=>(b.Code,b.Date)).Distinct().Count()==hb.Length&&tb.Select(b=>b.IntegratedRow).Distinct().Count()==tb.Length,
++            "全解析台帳の原本行の対応が不完全又は重複しています。");
++        var usedOriginals=new HashSet<Guid>{parse.WorkbookOriginalId};
++        FxRawOriginalDeclaration Location(FxTypedOriginalLocation? l)
++        {
++            Need(l!=null&&docs.TryGetValue(l.OriginalId,out _),"明示した原本IDが必要です。");
++            var d=docs[l!.OriginalId];
++            Need(d.Kind==FxRawArtifactKind.Pdf&&l.PhysicalPage>=1&&l.PhysicalPage<=d.PhysicalPageCount&&l.SheetOrdinal==0&&l.Row is >=0 and <=100000||
++                d.Kind==FxRawArtifactKind.Xlsx&&l.PhysicalPage==0&&l.SheetOrdinal>=1&&l.SheetOrdinal<=d.SheetCount&&l.Row is >=1 and <=1048576,
++                "正規の物理頁又はシート番号・行番号が必要です。");
++            usedOriginals.Add(l.OriginalId);
++            return d;
++        }
++        var completePages=new HashSet<(Guid,int)>();
++        var tradePages=new HashSet<(Guid,int)>();
++        var pdfRows=new HashSet<(Guid,int,int)>();
++        var workbookRows=new HashSet<(Guid,int,int)>();
++        var labels=new Dictionary<string,Guid>(StringComparer.Ordinal);
++        void RawSite(string raw,string rawPage,string declaredLabel,FxTypedOriginalLocation l,bool trade)
++        {
++            Need(Location(l).Kind==FxRawArtifactKind.Pdf&&Text(raw)&&raw==declaredLabel&&
++                rawPage==l.PhysicalPage.ToString(CultureInfo.InvariantCulture)&&
++                (!labels.TryGetValue(raw,out var existing)||existing==l.OriginalId),
++                "解析台帳の原資料表示と明示した原本・物理頁が一致しません。");
++            labels[raw]=l.OriginalId;var page=(l.OriginalId,l.PhysicalPage);
++            if(trade)
++            {
++                Need(l.Row>0&&!completePages.Contains(page)&&pdfRows.Add((l.OriginalId,l.PhysicalPage,l.Row)),
++                    "明細の原本頁・独立行が重複しています。");
++                tradePages.Add(page);
++            }
++            else Need(l.Row==0&&!tradePages.Contains(page)&&completePages.Add(page),"残高原本の物理頁が重複しています。");
++        }
++        var byHolding=hb.ToDictionary(z=>(z.Code,z.Date));
++        foreach(var r in p.Holdings)
++        {
++            Need(byHolding.TryGetValue((r.Code,r.Date),out var b),"残高原本箇所が欠落しています。");
++            Receipt(b!.IndependentMappingReceiptId);RawSite(r.Source,r.Page,b.RawSourceLabel,b.PdfLocation,false);
++        }
++        var byTrade=tb.ToDictionary(z=>z.IntegratedRow);
++        foreach(var r in p.Rows)
++        {
++            Need(byTrade.TryGetValue(r.Row,out var b)&&b.Code==r.Code,"通常明細原本箇所が欠落しています。");
++            Receipt(b!.IndependentMappingReceiptId);RawSite(r.Source,r.Page,b.RawSourceLabel,b.PdfLocation,true);
++            var l=b.WorkbookLocation;
++            Need(Location(l).Kind==FxRawArtifactKind.Xlsx&&l.OriginalId==parse.WorkbookOriginalId&&
++                l.SheetOrdinal==parse.IntegratedSheetOrdinal&&l.Row==r.Row&&workbookRows.Add((l.OriginalId,l.SheetOrdinal,l.Row)),
++                "統合台帳のシート・実行番号が一致しません。");
++        }
++        var active=Bound(x.DeclaredActiveReceipts,64);var h=x.DeclaredGlobalHead;
++        Need(active.Length>=2&&Cursor(h)&&active.All(r=>r.TransferId!=Guid.Empty&&r.OperationId!=Guid.Empty&&Cursor(r.Operation)&&
++            r.Operation.Revision<=h.Revision&&r.Change is FxReviewChange.Register or FxReviewChange.Correct)&&
++            active.Select(r=>r.TransferId).Distinct().Count()==active.Length&&active.Select(r=>r.OperationId).Distinct().Count()==active.Length&&
++            active.Select(r=>r.Operation.Revision).Distinct().Count()==active.Length&&active.Select(r=>r.Operation.Digest).Distinct().Count()==active.Length&&
++            active.All(r=>r.Operation.Revision==h.Revision?r.Operation==h:r.Operation.Digest!=h.Digest),
++            "独立した全体固定版と有効移管別の操作固定版が一致しません。");
++        // Required proof slots derived from declared IDs and the FULL ledger, not
++        // caller-supplied counts. Existing DB is needed to authenticate active IDs
++        // and latest effective operations; no claim to do that here.
++        var required=new HashSet<FxTypedProofKey>();
++        foreach(var role in new[]{FxTypedProofRole.ProductTerms,FxTypedProofRole.CustodyHeader,FxTypedProofRole.GlobalHeadReceipt})
++            required.Add(new(role,Guid.Empty,default,0));
++        foreach(var a in active)foreach(var role in new[]{FxTypedProofRole.EffectiveMoveReceipt,FxTypedProofRole.MoveInventory,
++            FxTypedProofRole.TransferDebit,FxTypedProofRole.TransferCredit,FxTypedProofRole.CarryBasis,FxTypedProofRole.Continuity})
++                required.Add(new(role,a.TransferId,default,0));
++        var cuts=p.Holdings.Where(r=>r.Code==scope.Code).Select(r=>r.Date).ToArray();
++        Need(cuts.Length is >=2 and <=65,"対象の全残高基準日が必要です。");
++        foreach(var cut in cuts)foreach(var role in new[]{FxTypedProofRole.CutQuantity,FxTypedProofRole.GeneralCost,FxTypedProofRole.SpecificCost})
++            required.Add(new(role,Guid.Empty,cut,0));
++        foreach(var r in p.Rows.Where(r=>r.Code==scope.Code))required.Add(new(FxTypedProofRole.SettlementConfirmation,Guid.Empty,default,r.Row));
++        var proofs=Bound(x.Proofs,MaxRows*2);
++        Need(proofs.Length==required.Count,"資料役割の全件が一致しません。");
++        var byActive=active.ToDictionary(z=>z.TransferId);
++        foreach(var proof in proofs)
++        {
++            Need(proof.Key!=null&&required.Remove(proof.Key),"資料役割の欠落又は重複があります。");
++            if(proof.Key!.Role==FxTypedProofRole.GlobalHeadReceipt)
++                Need(proof.DeclaredOperationId==null&&proof.DeclaredPin==h,"全体固定版の資料宣言と値が異なります。");
++            else if(proof.Key.Role==FxTypedProofRole.EffectiveMoveReceipt)
++            {
++                var receipt=byActive[proof.Key.TransferId];
++                Need(proof.DeclaredOperationId==receipt.OperationId&&proof.DeclaredPin==receipt.Operation,
++                    "移管別受領票の操作ID又は固定版が異なります。");
++            }
++            else Need(proof.DeclaredOperationId==null&&proof.DeclaredPin==null,"受領票以外に固定版を割り当てられません。");
++            Receipt(proof.IndependentReceiptId);var l=proof.Location;
++            var d=Location(l);
++            // No proof is a subrow of a raw/ordinary PDF page. Independently
++            // supplied proof XLSX rows may be distinct, but not the ledger itself
++            // (whose holdings sheet original row numbers are not retained).
++            if(d.Kind==FxRawArtifactKind.Pdf)
++                Need(l.Row==0&&!tradePages.Contains((l.OriginalId,l.PhysicalPage))&&completePages.Add((l.OriginalId,l.PhysicalPage)),
++                    "別役割の証拠に同じ物理頁を使えません。");
++            else Need(l.OriginalId!=parse.WorkbookOriginalId&&workbookRows.Add((l.OriginalId,l.SheetOrdinal,l.Row)),
++                    "別役割の証拠に同じ台帳又は行を使えません。");
++        }
++        Need(required.Count==0&&usedOriginals.SetEquals(docs.Keys),"未指定の役割又は対応しない原本があります。");
++        // Separate, externally retained mapping declaration, not a receipt the
++        // verifier generates for its caller. Exact order and raw identities,
++        // parse/source pins, scope, all receipt IDs and role locations are bound.
++        // Recomputing this value from changed input is not independent proof.
++        var manifest=new { x.Version,x.Scope,Originals=artifacts.Select(a=>a.Declaration).ToArray(),
++            Parse=parse,HoldingBindings=hb,TradeBindings=tb,DeclaredGlobalHead=h,DeclaredActiveReceipts=active,
++            Proofs=proofs,x.IndependentCompleteDeclarations,MappingReceiptId=x.Mapping.ReceiptId };
++        var manifestBytes=JsonSerializer.SerializeToUtf8Bytes(manifest);
++        Need(manifestBytes.Length<=MaxArtifact,"資料対応表が上限を超えています。");
++        using var mappingHash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
++        mappingHash.AppendData(Encoding.UTF8.GetBytes(Version+" / TypedMapping\0"));
++        mappingHash.AppendData(manifestBytes);
++        Need(Convert.ToHexString(mappingHash.GetHashAndReset())==x.Mapping.ExpectedMapping.Sha256,
++            "別保管した全原本対応表の固定値が異なります。");
++        return new(artifacts.Length,hb.Length,tb.Length,proofs.Length);
++    }
++}
+diff --git a/desktop/Mmf.Tests/FxMixedProductPeriodTests.cs b/desktop/Mmf.Tests/FxMixedProductPeriodTests.cs
+index 53cc8f0..63d0b40 100644
+--- a/desktop/Mmf.Tests/FxMixedProductPeriodTests.cs
++++ b/desktop/Mmf.Tests/FxMixedProductPeriodTests.cs
+@@ -5,6 +5,7 @@ internal static class FxMixedProductPeriodTests
+ {
+     public static void Run(Action<bool,string> check,Action<Action,string> reject)
+     {
++        FxTypedEvidenceManifestFixture.Run(check,reject);
+         foreach(var bond in new[]{false,true})
+         {
+             const string owner="SYNOWNER",bank="SYNBANK",code="SYNX",book="SYN original transactions";var name=bond?"SYN Test Bond":"SYN Test Shares";
+diff --git a/desktop/Mmf.Tests/FxTypedEvidenceManifestFixture.cs b/desktop/Mmf.Tests/FxTypedEvidenceManifestFixture.cs
+new file mode 100644
+index 0000000..5dd7e32
+--- /dev/null
++++ b/desktop/Mmf.Tests/FxTypedEvidenceManifestFixture.cs
+@@ -0,0 +1,151 @@
++using System.Security.Cryptography;
++using System.Text;
++using System.Text.Json;
++using Mmf.Core;
++
++internal static class FxTypedEvidenceManifestFixture
++{
++    internal static void Run(Action<bool,string> check,Action<Action,string> reject)
++    {
++        // Deliberately synthetic byte strings, NOT genuine PDFs or XLSX files.
++        // The pure contract cannot interpret or authenticate them.
++        const string version="MMF_FX_TYPED_EVIDENCE_V2";
++        Guid Id()=>Guid.NewGuid();
++        FxRawArtifactInput Doc(FxRawArtifactKind kind,string tag)
++        {
++            var raw=Encoding.UTF8.GetBytes("non-document synthetic bytes "+tag);
++            return new(new(Id(),Id(),kind,new(Convert.ToHexString(SHA256.HashData(raw)),raw.Length),
++                kind==FxRawArtifactKind.Pdf?100:0,kind==FxRawArtifactKind.Xlsx?4:0,true,true),raw);
++        }
++        FxNativeProjectionPin Pin(NativePreview p)
++        {
++            // Independent manifest producer over all serialized input rows.
++            byte[] prefix=Encoding.UTF8.GetBytes(version+" / NativePreview\0");
++            byte[] body=JsonSerializer.SerializeToUtf8Bytes(p,new JsonSerializerOptions{UnmappedMemberHandling=System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow});
++            return new(Convert.ToHexString(SHA256.HashData(prefix.Concat(body).ToArray())));
++        }
++        var workbook=Doc(FxRawArtifactKind.Xlsx,"workbook");var nativePdf=Doc(FxRawArtifactKind.Pdf,"source");
++        var proofPdf=Doc(FxRawArtifactKind.Pdf,"proof");var proofXlsx=Doc(FxRawArtifactKind.Xlsx,"proof table");
++        FxTypedOriginalLocation Page(FxRawArtifactInput d,int page,int row=0)=>new(d.Declaration.OriginalId,page,0,row);
++        FxTypedOriginalLocation CellRow(FxRawArtifactInput d,int sheet,int row)=>new(d.Declaration.OriginalId,0,sheet,row);
++        var scope=new ManualFxReferenceScope("SYN OWNER","SYN","USD","SYN BANK",ManualForeignQuantityUnit.EquityShares);
++        var d1=new DateOnly(2025,1,1);var d2=new DateOnly(2025,1,8);
++        var holdings=new[]{
++            new NativeHolding(d1,"SYN","Shares",1,"1 株","Shares","","report alpha","1"),
++            new NativeHolding(d2,"SYN","Shares",2,"2 株","Shares","","report alias","2"),
++            new NativeHolding(d1,"OTHER","Other",1,"1 株","Other","","report alpha","3"),
++            new NativeHolding(d2,"OTHER","Other",2,"2 株","Other","","report alpha","4")};
++        var rows=new[]{new NativeTrade("SYN","Shares","一般口座","USD",d1.AddDays(1),d1.AddDays(2),"買付",1,10,null,10,1500,"","","report alpha","5",11),
++            new NativeTrade("OTHER","Other","一般口座","USD",d1.AddDays(2),d1.AddDays(3),"買付",1,10,null,10,1500,"","","report alias","5",12)};
++        var ledger=new NativePreview([new("SYN","Shares","fixture",1,1,2),new("OTHER","Other","fixture2",1,1,2)],rows,holdings)
++            {CheckComplete=true,Checks=[new(d2,"SYN",1,1,2,1,1,2),new(d2,"OTHER",1,1,2,1,1,2)]};
++        var parse=new FxWholeParseDeclaration(Id(),workbook.Declaration.OriginalId,workbook.Declaration.ExpectedBytes,Pin(ledger),2,true);
++        var hbs=holdings.Select((r,i)=>new FxHoldingLocatorBinding(r.Code,r.Date,r.Source,Page(nativePdf,i+1),Id())).ToArray();
++        var tbs=rows.Select((r,i)=>new FxTradeLocatorBinding(r.Code,r.Row,r.Source,Page(nativePdf,5,i+1),CellRow(workbook,2,r.Row),Id())).ToArray();
++        var global=new FxReviewCursor(3,new string('B',64));
++        var moves=new FxTypedEffectiveReceipt[]{new(Id(),Id(),new(1,new string('A',64)),FxReviewChange.Register),
++            new(Id(),Id(),global,FxReviewChange.Correct)};
++        var keys=new List<FxTypedProofKey>();
++        foreach(var role in new[]{FxTypedProofRole.ProductTerms,FxTypedProofRole.CustodyHeader,FxTypedProofRole.GlobalHeadReceipt})
++            keys.Add(new(role,Guid.Empty,default,0));
++        foreach(var move in moves)
++            foreach(var role in new[]{FxTypedProofRole.EffectiveMoveReceipt,FxTypedProofRole.MoveInventory,FxTypedProofRole.TransferDebit,
++                FxTypedProofRole.TransferCredit,FxTypedProofRole.CarryBasis,FxTypedProofRole.Continuity})
++                keys.Add(new(role,move.TransferId,default,0));
++        foreach(var cut in new[]{d1,d2})foreach(var role in new[]{FxTypedProofRole.CutQuantity,FxTypedProofRole.GeneralCost,FxTypedProofRole.SpecificCost})
++            keys.Add(new(role,Guid.Empty,cut,0));
++        keys.Add(new(FxTypedProofRole.SettlementConfirmation,Guid.Empty,default,11));
++        var proofs=keys.Select((key,i)=>{
++            var proof=new FxTypedProofBinding(key,i==0?CellRow(proofXlsx,1,1):Page(proofPdf,i),Id());
++            if(key.Role==FxTypedProofRole.GlobalHeadReceipt)return proof with {DeclaredPin=global};
++            if(key.Role==FxTypedProofRole.EffectiveMoveReceipt){
++                var m=moves.Single(m=>m.TransferId==key.TransferId);
++                return proof with {DeclaredOperationId=m.OperationId,DeclaredPin=m.Operation};}
++            return proof;
++        }).ToArray();
++        FxTypedEvidenceInput RePin(FxTypedEvidenceInput v) // synthetic independent producer only
++        {
++            var representation=new {v.Version,v.Scope,Originals=v.Originals.Select(a=>a.Declaration).ToArray(),v.Parse,
++                HoldingBindings=v.HoldingBindings.ToArray(),TradeBindings=v.TradeBindings.ToArray(),
++                v.DeclaredGlobalHead,DeclaredActiveReceipts=v.DeclaredActiveReceipts.ToArray(),Proofs=v.Proofs.ToArray(),
++                v.IndependentCompleteDeclarations,MappingReceiptId=v.Mapping.ReceiptId};
++            var body=JsonSerializer.SerializeToUtf8Bytes(representation);
++            var prefix=Encoding.UTF8.GetBytes(version+" / TypedMapping\0");
++            return v with {Mapping=v.Mapping with {ExpectedMapping=new(Convert.ToHexString(SHA256.HashData(prefix.Concat(body).ToArray())))}};
++        }
++        var x=RePin(new FxTypedEvidenceInput(version,scope,ledger,[workbook,nativePdf,proofPdf,proofXlsx],parse,hbs,tbs,global,moves,proofs,true,new(Id(),new(""),true)));
++        var ok=FxTypedEvidenceManifest.Check(x);
++        check(ok.OriginalsCompared==4&&ok.HoldingBindingsCompared==4&&ok.TradeBindingsCompared==2&&ok.ProofSlotsCompared==22&&
++            ok.Disposition=="HOLD_EXTERNAL_AUTHENTICITY"&&ok.ExecutionAuthority=="NONE","raw bytes match, all declared roles structurally checked only");
++        void Bad(FxTypedEvidenceInput y,string why)=>reject(()=>FxTypedEvidenceManifest.Check(RePin(y)),why);
++        FxTypedEvidenceInput WithLedger(NativePreview p)=>x with {WholeParsedLedger=p,Parse=parse with {ExpectedProjection=Pin(p)}};
++        FxTypedEvidenceInput ChangeProof(int index,FxTypedOriginalLocation location)
++        {var changed=proofs.ToArray();changed[index]=changed[index] with {Location=location};return x with {Proofs=changed};}
++        Bad(x with {Version="unknown"},"wrong version");
++        Bad(x with {Originals=[workbook,nativePdf,proofPdf with {Bytes=Encoding.UTF8.GetBytes("changed")},proofXlsx]},"raw bytes changed");
++        Bad(x with {Originals=[workbook,nativePdf,proofPdf with {Declaration=proofPdf.Declaration with {WholeOriginalDeclared=false}},proofXlsx]},"partial source not admitted");
++        Bad(x with {Originals=[workbook,nativePdf,proofPdf with {Declaration=proofPdf.Declaration with {CustodyReceiptId=nativePdf.Declaration.CustodyReceiptId}},proofXlsx]},"duplicate custody receipt");
++        Bad(x with {Originals=[workbook,nativePdf,proofPdf,proofXlsx,nativePdf with {Declaration=nativePdf.Declaration with {OriginalId=Id(),CustodyReceiptId=Id()}}]},"same raw bytes under another filename or ID cannot become independent");
++        Bad(x with {Originals=[workbook,nativePdf,proofPdf,proofXlsx,Doc(FxRawArtifactKind.Pdf,"unused")]},"unmapped original");
++        Bad(x with {Parse=parse with {ExpectedProjection=new(workbook.Declaration.ExpectedBytes.Sha256)}},"raw byte pin not a parsed projection pin");
++        Bad(x with {WholeParsedLedger=ledger with {Securities=[ledger.Securities[0],ledger.Securities[1] with {Sheet="changed other code"}]}},"whole projection includes other securities");
++        Bad(x with {WholeParsedLedger=ledger with {Securities=[ledger.Securities[0] with {Name="bad\uD800"},ledger.Securities[1]]}},"malformed Unicode is not a stable projection");
++        foreach(var token in new[]{"01","P.1","１","1 "," 1","p.1"})
++        {
++            var changed=holdings.ToArray();changed[0]=changed[0] with {Page=token};
++            Bad(WithLedger(ledger with {Holdings=changed}),"literal raw physical page must equal canonical integer: "+token);
++        }
++        var collision=holdings.ToArray();collision[1]=collision[1] with {Page="1"};
++        Bad(WithLedger(ledger with {Holdings=collision}) with {HoldingBindings=[hbs[0],hbs[1] with {PdfLocation=Page(nativePdf,1)},hbs[2],hbs[3]]},
++            "different source labels cannot reuse same raw document physical page");
++        Bad(x with {HoldingBindings=[hbs[0],hbs[1],hbs[2]]},"cannot hide raw holdings of another security");
++        Bad(x with {HoldingBindings=[hbs[0],hbs[1] with {IndependentMappingReceiptId=hbs[0].IndependentMappingReceiptId},hbs[2],hbs[3]]},"duplicate explicit binding receipt");
++        Bad(x with {TradeBindings=[tbs[0],tbs[1] with {PdfLocation=Page(nativePdf,5,1)}]},"same PDF trade row across labels");
++        Bad(x with {TradeBindings=[tbs[0],tbs[1] with {WorkbookLocation=CellRow(workbook,2,11)}]},"wrong integrated row");
++        Bad(x with {TradeBindings=[tbs[0],tbs[1] with {WorkbookLocation=CellRow(workbook,1,12)}]},"wrong integrated sheet");
++        Bad(ChangeProof(1,Page(nativePdf,1)),"proof may not use raw holding page");
++        Bad(ChangeProof(1,Page(nativePdf,5,9)),"proof may not use another subrow of ordinary page");
++        Bad(ChangeProof(1,Page(nativePdf,5)),"proof may not use ordinary page");
++        Bad(ChangeProof(1,Page(proofPdf,2)),"different required roles may not reuse proof page");
++        Bad(ChangeProof(1,CellRow(workbook,4,999)),"same native workbook cannot supply independent proof");
++        Bad(ChangeProof(1,CellRow(proofXlsx,1,1)),"same separate proof workbook row reused");
++        Bad(ChangeProof(1,Page(proofPdf,101)),"out-of-bound typed page");
++        Bad(ChangeProof(1,Page(proofPdf,1,1)),"proof has whole-page scope; no free-text row alias");
++        var duplicateProof=proofs.ToArray();duplicateProof[1]=duplicateProof[1] with {Key=duplicateProof[0].Key};
++        Bad(x with {Proofs=duplicateProof},"duplicate role cannot hide missing role");
++        Bad(x with {Proofs=proofs.Skip(1).ToArray()},"required role missing");
++        Bad(x with {DeclaredActiveReceipts=[moves[0],moves[1] with {OperationId=moves[0].OperationId}]},"duplicate operation ID");
++        Bad(x with {DeclaredActiveReceipts=[moves[0],moves[1] with {Change=FxReviewChange.Cancel}]},"cancelled receipt");
++        Bad(x with {DeclaredGlobalHead=global with {Digest=new string('C',64)}},"global head and last operation mismatch");
++        var staleReceipt=proofs.ToArray();int firstMove=Array.FindIndex(staleReceipt,z=>z.Key.Role==FxTypedProofRole.EffectiveMoveReceipt);
++        staleReceipt[firstMove]=staleReceipt[firstMove] with {DeclaredPin=global};
++        Bad(x with {Proofs=staleReceipt},"physical receipt claim must bind exact individual operation cursor, not merely global head");
++        Bad(x with {IndependentCompleteDeclarations=false},"external completeness not declared");
++        Bad(WithLedger(ledger with {Checks=[ledger.Checks[1]]}),"repinned projection with selected check missing");
++        Bad(WithLedger(ledger with {Checks=[ledger.Checks[0] with {Prior=2,ReportedPrior=2,Closing=3,ReportedClosing=3},ledger.Checks[1]]}),
++            "matching reported but wrong independent quantity chain");
++        Bad(WithLedger(ledger with {Checks=[ledger.Checks[0],ledger.Checks[1],ledger.Checks[1] with {Code="UNKNOWN"}]}),
++            "unknown code check is not part of full ledger");
++        var sparse=ledger with {Securities=[ledger.Securities[0],ledger.Securities[1] with {TradeCount=0,Opening=0,Closing=0}],
++            Rows=[rows[0]],Holdings=[holdings[0],holdings[1]],Checks=[ledger.Checks[0]]};
++        var sparseInput=RePin(WithLedger(sparse) with {HoldingBindings=[hbs[0],hbs[1]],TradeBindings=[tbs[0]]});
++        check(FxTypedEvidenceManifest.Check(sparseInput).HoldingBindingsCompared==2,"legitimate zero sparse unrelated code preserved");
++        // Two distinct raw artifacts declared full, both have the same page count.
++        // Swapping document UUIDs does not alter parse pin, raw SHA or individual
++        // mapping receipt UUIDs. Only the separately pinned correspondence catches it.
++        var otherDoc=Doc(FxRawArtifactKind.Pdf,"second source");
++        var splitLedger=ledger with {Holdings=holdings.Select(r=>r.Code=="OTHER"?r with {Source="other statement"}:r).ToArray(),
++            Rows=rows.Select(r=>r.Code=="OTHER"?r with {Source="other statement"}:r).ToArray()};
++        var split=RePin(WithLedger(splitLedger) with {Originals=[workbook,nativePdf,proofPdf,proofXlsx,otherDoc],
++            HoldingBindings=hbs.Select(b=>b.Code=="OTHER"?b with {RawSourceLabel="other statement",PdfLocation=b.PdfLocation with {OriginalId=otherDoc.Declaration.OriginalId}}:b).ToArray(),
++            TradeBindings=tbs.Select(b=>b.Code=="OTHER"?b with {RawSourceLabel="other statement",PdfLocation=b.PdfLocation with {OriginalId=otherDoc.Declaration.OriginalId}}:b).ToArray()});
++        check(FxTypedEvidenceManifest.Check(split).OriginalsCompared==5,"both original artifacts structurally bound");
++        FxTypedOriginalLocation Swap(FxTypedOriginalLocation l)=>l with {OriginalId=l.OriginalId==nativePdf.Declaration.OriginalId?otherDoc.Declaration.OriginalId:nativePdf.Declaration.OriginalId};
++        var swapped=split with {HoldingBindings=split.HoldingBindings.Select(b=>b with {PdfLocation=Swap(b.PdfLocation)}).ToArray(),
++            TradeBindings=split.TradeBindings.Select(b=>b with {PdfLocation=Swap(b.PdfLocation)}).ToArray()};
++        reject(()=>FxTypedEvidenceManifest.Check(swapped),"unchanged separately retained typed mapping pin detects document substitution");
++        check(FxTypedEvidenceManifest.Check(RePin(swapped)).Disposition=="HOLD_EXTERNAL_AUTHENTICITY",
++            "self-generated replacement mapping receipt can never prove external authenticity");
++        // Nothing here recognizes a PDF/XLSX parser or approves an actual receipt.
++    }
++}

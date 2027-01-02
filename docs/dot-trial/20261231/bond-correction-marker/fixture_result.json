@@ -1,0 +1,37 @@
+{
+  "fixture": "182074f8abc0e7f52acd3a3e0b827ba15af92e14",
+  "native": "0e69dca54e01feb8994c30fe89a52fe13a601a37",
+  "independent_six_xlsx_from_exact_fixture_literals": [
+    [
+      "売",
+      "clean",
+      "ELIGIBLE"
+    ],
+    [
+      "売",
+      "note",
+      "HOLD"
+    ],
+    [
+      "売",
+      "amount",
+      "HOLD"
+    ],
+    [
+      "償還",
+      "clean",
+      "ELIGIBLE"
+    ],
+    [
+      "償還",
+      "note",
+      "HOLD"
+    ],
+    [
+      "償還",
+      "amount",
+      "HOLD"
+    ]
+  ],
+  "CLR": "NOT_RUN"
+}

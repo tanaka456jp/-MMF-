@@ -46,9 +46,11 @@ public sealed partial class WorkStore
 {
     public SavedWork SaveInternal(InternalSnapshot snapshot)
     {
+        if(WorkSnapshot.Customer(snapshot.CustomerCode)!=snapshot.CustomerCode)
+            throw new InvalidDataException("保存する顧客識別コードが一致しません。");
+        var (payload,captured)=CapturePayload(snapshot,"保存データが容量上限を超えています。");
+        snapshot=captured;
         var result=snapshot.Replay().History;
-        var payload=JsonSerializer.SerializeToUtf8Bytes(snapshot);
-        if(payload.Length>MaxPayload)throw new InvalidDataException("保存データが容量上限を超えています。");
         var item=new SavedWork(Guid.NewGuid(),snapshot.CustomerCode,DateTimeOffset.UtcNow.ToString("O",CultureInfo.InvariantCulture),result.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),result.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),snapshot.Details.Length);
         using var db=Open();using var tx=db.BeginTransaction();using var cmd=db.CreateCommand();cmd.Transaction=tx;
         cmd.CommandText="INSERT INTO internal_work(id,customer,saved_at,start_day,end_day,trade_count,payload,digest) VALUES($id,$customer,$saved,$start,$end,$count,$data,$digest)";
@@ -59,27 +61,27 @@ public sealed partial class WorkStore
     }
     public IReadOnlyList<SavedWork> ListInternal()
     {
-        using var db=Open();using var cmd=db.CreateCommand();
-        cmd.CommandText="SELECT id,customer,saved_at,start_day,end_day,trade_count FROM internal_work ORDER BY saved_at DESC,id";
+        using var db=Open();var encoding=HeaderEncoding(db);using var cmd=db.CreateCommand();
+        cmd.CommandText="SELECT "+WorkListProjection+" FROM internal_work ORDER BY 3 DESC,1";
         using var reader=cmd.ExecuteReader();var items=new List<SavedWork>();
-        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),reader.GetInt32(5)));
+        while(reader.Read())items.Add(ReadListWork(reader,encoding));
         return items;
     }
     public InternalSnapshot LoadInternal(Guid id,string customer)
     {
         using var db=Open();using var cmd=db.CreateCommand();
-        cmd.CommandText="SELECT customer,start_day,end_day,trade_count,payload,digest FROM internal_work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
+        cmd.CommandText="SELECT customer,start_day,end_day,"+StoredTradeCountSql+",payload,digest FROM internal_work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
         cmd.Parameters.AddWithValue("$id",id.ToString("D"));cmd.Parameters.AddWithValue("$customer",WorkSnapshot.Customer(customer));cmd.Parameters.AddWithValue("$max",MaxPayload);
         using var reader=cmd.ExecuteReader();
         if(!reader.Read())throw new InvalidDataException("指定された顧客・内部移管履歴が見つかりません。");
         var bytes=(byte[])reader.GetValue(4);
         if(Convert.ToHexString(SHA256.HashData(bytes))!=reader.GetString(5))throw new InvalidDataException("保存データのハッシュが一致しません。");
         InternalSnapshot snapshot;
-        try{snapshot=JsonSerializer.Deserialize<InternalSnapshot>(bytes)??throw new InvalidDataException("保存データがありません。");}
+        try{snapshot=JsonSerializer.Deserialize<InternalSnapshot>(bytes,StoredJsonOptions)??throw new InvalidDataException("保存データがありません。");}
         catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
         var x=snapshot.Replay().History;
         if(snapshot.CustomerCode!=reader.GetString(0)||x.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(1)||
-            x.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2)||snapshot.Details.Length!=reader.GetInt32(3))
+            x.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2)||snapshot.Details.Length!=ReadStoredTradeCount(reader,3))
             throw new InvalidDataException("保存履歴の情報が一致しません。");
         return snapshot;
     }

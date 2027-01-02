@@ -1,0 +1,146 @@
+{
+  "review": "LIMITED_REVIEWED",
+  "nonoverlapping_input_generators": false,
+  "asserted_scenarios": 2836,
+  "initial_challenger_plus_final": {
+    "canonical ledgers": [
+      32,
+      32
+    ],
+    "independent single-field converted row mutations": [
+      1536,
+      0
+    ],
+    "issue set with amounts unchanged": [
+      256,
+      0
+    ],
+    "jointly forged non-positive rate": [
+      256,
+      0
+    ],
+    "jointly forged positive rate [residual]": [
+      128,
+      0
+    ],
+    "balance over tolerance": [
+      128,
+      0
+    ],
+    "balance at tolerance": [
+      128,
+      128
+    ],
+    "invalid empty opening": [
+      116,
+      0
+    ],
+    "valid empty opening": [
+      9,
+      9
+    ],
+    "nonpositive resolved yen in tolerance of positive oracle": [
+      10,
+      0
+    ]
+  },
+  "resolver_challenger": {
+    "columns": [
+      "cases",
+      "old_pass",
+      "bound_only_v1_pass",
+      "plus_nonpositive_guard_pass",
+      "source_shape_pass"
+    ],
+    "groups": {
+      "literal yen permits null rate (even source raw rate present)": [
+        12,
+        12,
+        12,
+        12,
+        12
+      ],
+      "literal yen rejects joint positive rate": [
+        36,
+        36,
+        36,
+        36,
+        0
+      ],
+      "literal yen altered within tolerance": [
+        24,
+        24,
+        24,
+        24,
+        0
+      ],
+      "JPY passthrough": [
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "JPY incorrect rate shape": [
+        12,
+        12,
+        12,
+        12,
+        0
+      ],
+      "JPY altered amount within tolerance": [
+        4,
+        4,
+        4,
+        4,
+        0
+      ],
+      "derived-rate conversion (public/specified/override)": [
+        24,
+        24,
+        24,
+        24,
+        24
+      ],
+      "derived wrong rate, amount retained": [
+        72,
+        72,
+        72,
+        72,
+        0
+      ],
+      "derived altered amount within tolerance": [
+        24,
+        24,
+        24,
+        24,
+        0
+      ],
+      "joint consistent small positive FX shift (limited oracle)": [
+        24,
+        24,
+        24,
+        24,
+        24
+      ],
+      "forged overflow product rejected rather than exception": [
+        1,
+        1,
+        1,
+        1,
+        0
+      ]
+    },
+    "total": 237
+  },
+  "verified_git_blobs": {
+    "IndependentAverageAudit.cs": "8487263aeebd1e5f5bdec525846e70656aa8765f",
+    "IndependentAverageAuditBindingFixture.cs": "e3c0343fbbea54519a3d4eaf29be03a47bc927e2",
+    "Program.cs": "20bff3f4b11b8793d89df721de60fba676b2e19e",
+    "base-audit.cs": "f4de4c28f5dc473e8cfaa85d8baf78f7ebff4d81",
+    "ReferenceCalculation.cs": "56a0d99dffe106a9843019f835d5b70809bcb21d",
+    "Fx.cs": "e660811c96729ea2736bb022e67c8a7147b75332",
+    "Ledger.cs": "aee79d7da3df5a79199694c7d251d0b68e4b4f65"
+  },
+  "scope": "Static C# review and Python exact-rational structural challenger on synthetic data. Input sets can overlap; this is not CLR/Windows/Excel/external FX data authentication."
+}

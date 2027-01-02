@@ -1,0 +1,88 @@
+{
+  "scope": "source and bounded arithmetic model, not CLR, no tax correctness claim",
+  "cases": [
+    {
+      "case": "neg-under",
+      "before": "0",
+      "after": "sub"
+    },
+    {
+      "case": "neg-half",
+      "before": "0",
+      "after": "sub"
+    },
+    {
+      "case": "neg-over-half",
+      "before": "-1/10000000000000000000000000000",
+      "after": "-1/10000000000000000000000000000"
+    },
+    {
+      "case": "neg-one",
+      "before": "-1/10000000000000000000000000000",
+      "after": "-1/10000000000000000000000000000"
+    },
+    {
+      "case": "pos-under",
+      "before": "sub",
+      "after": "sub"
+    },
+    {
+      "case": "pos-half",
+      "before": "sub",
+      "after": "sub"
+    },
+    {
+      "case": "pos-over-half",
+      "before": "1/10000000000000000000000000000",
+      "after": "1/10000000000000000000000000000"
+    },
+    {
+      "case": "pos-one",
+      "before": "1/10000000000000000000000000000",
+      "after": "1/10000000000000000000000000000"
+    },
+    {
+      "case": "true-zero",
+      "before": "0",
+      "after": "0"
+    },
+    {
+      "case": "signed-zero",
+      "before": "0",
+      "after": "0"
+    },
+    {
+      "case": "zero-quantity",
+      "before": "missing",
+      "after": "missing"
+    },
+    {
+      "case": "neg-overflow",
+      "before": "overflow",
+      "after": "overflow"
+    },
+    {
+      "case": "pos-overflow",
+      "before": "overflow",
+      "after": "overflow"
+    },
+    {
+      "case": "ordinary",
+      "before": "12345/8",
+      "after": "12345/8"
+    },
+    {
+      "case": "post-sale-residual",
+      "before": "0",
+      "after": "sub"
+    }
+  ],
+  "corrected": [
+    "neg-under",
+    "neg-half",
+    "post-sale-residual"
+  ],
+  "arithmetic": "one synthetic positive-input sale: final raw basis -3 ticks; mathematically unrounded +8/5 ticks; difference remains",
+  "unrelated_renderer_preserved": true,
+  "real_tests": "NOT_RUN"
+}

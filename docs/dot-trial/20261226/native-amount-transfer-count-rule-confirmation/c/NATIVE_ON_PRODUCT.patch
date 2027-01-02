@@ -1,0 +1,64 @@
+--- a/desktop/Mmf.App/Program.cs
++++ b/desktop/Mmf.App/Program.cs
+@@ -2138,6 +2138,61 @@
+         var returned=(StackPanel)content.Content;
+         if(returned.Children.OfType<TextBox>().Single().Text!="synthetic-ui"||returned.Children.OfType<DataGrid>().First().SelectedItem is not AccountSummary chosen||chosen.Key!=fixtureResult.Accounts[0].Key)
+             throw new InvalidOperationException("report navigation state");
++        // Synthetic, no export/save/print. Exercise the actual controls, calculate handler
++        // and report/save button states. Existing tests continue with their original inputs.
++        {
++            var previousSelection=selection;var previousPreview=preview;
++            try
++            {
++                var key=new SecurityKey("SYN-CONFIRM","USD");
++                var day=new DateOnly(2026,1,12);
++                var trade=new Trade(key.Name,key.Currency,Account.Specific,day,Kind.Buy,1,1,150,null,"SYN",1){Receipt=day};
++                var synthetic=new Preview([trade],[]){References=[Scope.Reconcile(key,[trade],[new(key,day,1,0,1,0)])]};
++                preview=synthetic;
++                var sel=Scope.Select(synthetic,day,day,[key]);selection=sel;
++                var starts=Scope.Requirements(synthetic,sel).ToDictionary(x=>x.Key,_=>new Opening(0,0,0));
++                var confirmationResult=ReferenceCalculation.Run(synthetic,sel,starts,new FxTable([]),new Dictionary<(string,int),FxOverride>());
++                var account=confirmationResult.Accounts.Single(x=>x.Key.Account==Account.Specific);
++                BasisComparison(confirmationResult,account,"SYN-CONFIRM");
++                var controls=((StackPanel)content.Content).Children;
++                var combos=controls.OfType<ComboBox>().ToArray();
++                var checks=controls.OfType<CheckBox>().ToArray();
++                var box=checks[1];var evidence=checks[0];
++                var output=controls.OfType<StackPanel>().Single();
++                Button Get(string label)=>actions.Children.OfType<Button>().Single(x=>x.Content.ToString()==label);
++                var report=Get("比較帳票の印刷・Excel");var save=Get("商品別計算を顧客別保存");
++                var calc=Get("商品別参考計算を実行");
++                void Calculate()=>calc.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
++                void Reconfirm()
++                {
++                    box.IsChecked=true;Calculate();
++                    if(!report.IsEnabled||!save.IsEnabled||output.Children.Count==0)
++                        throw new InvalidOperationException("synthetic current rule should calculate after confirmation");
++                }
++                void Change(System.Action change)
++                {
++                    change();
++                    if(box.IsChecked!=false||report.IsEnabled||save.IsEnabled||output.Children.Count!=0)
++                        throw new InvalidOperationException("changed rule kept previous confirmation or stale result");
++                    Calculate();
++                    if(report.IsEnabled||save.IsEnabled||output.Children.Count!=0)
++                        throw new InvalidOperationException("changed rule recalculated without reconfirmation");
++                    Reconfirm();  // controls and legitimate calculation must recover.
++                }
++                combos[0].SelectedIndex=1; // NomuraSpecificMmf, flexible quote and decimals
++                combos[1].SelectedItem=1;combos[2].SelectedItem=0;
++                Reconfirm();
++                Change(()=>combos[1].SelectedItem=100);
++                Change(()=>combos[2].SelectedItem=2);
++                Change(()=>combos[3].SelectedIndex=1);
++                Change(()=>evidence.IsChecked=true);
++                Change(()=>evidence.IsChecked=false);
++                Change(()=>combos[0].SelectedIndex=2); // SBI: both derived fields change too.
++                if(combos[1].IsEnabled||combos[2].IsEnabled||!Equals(combos[1].SelectedItem,1)||!Equals(combos[2].SelectedItem,4))
++                    throw new InvalidOperationException("SBI profile constraints changed");
++            }
++            finally{selection=previousSelection;preview=previousPreview;}
++        }
+         var readiness=AcceptanceReadiness.Build(preview!);
+         ReadinessScreen(readiness,"synthetic.xlsx",null,Home);
+         if(step!=2||actions.Children.OfType<Button>().Count(b=>b.Content.ToString()=="期首・移管資料確認表をExcel保存")!=1)

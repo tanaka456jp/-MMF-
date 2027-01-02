@@ -1,0 +1,53 @@
+"""Fictional scope model; no .NET/ClosedXML execution. Do not infer taxes or source authenticity."""
+import hashlib, json, re
+from fractions import Fraction
+from pathlib import Path
+from collections import Counter
+from itertools import product
+P=Path(__file__).resolve().parent
+def gitblob(p):
+    b=p.read_bytes();return hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()
+src=P/'candidate/desktop/Mmf.Core/NativeCalculation.cs'
+assert gitblob(P/'base/desktop/Mmf.Core/NativeCalculation.cs')=='12b5eac7a00cddc250a37e2947070867a59f5c65'
+# Source anchors are not runtime tests.
+s=src.read_text(); start=s.index('if(s.TradeCount==0)')
+assert start<s.index('if(holdings[0].Note is not string note',start)<s.index('if(!SameOptionalOriginalQuantity(holdings[0].OriginalQuantity,holdings[0].Quantity))',start)<s.index('refs.Add(',start)
+assert 'Verify(Preview preview)' in s and 'PrepareIdentities(evidence.Source,evidence.Identities,evidence.StandaloneNoTrade)' in s
+def accepts_q(raw,n):
+    if raw is None or len(raw)>67:return False
+    t=raw.strip()
+    if not t:return True
+    if ',' in t:
+        if not re.fullmatch(r'[+]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?',t):return False
+        t=t.replace(',','')
+    if len(t)>50 or not re.fullmatch(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)',t):return False
+    v=Fraction(t);return v==n # equality against representable normalized synthetic target, never floored.
+def forms(n):
+    integral=n.numerator//n.denominator
+    raw=str(integral) if n.denominator==1 else str(integral)+'.25'
+    grp=f'{integral:,}'+('' if n.denominator==1 else '.25')
+    ok=['', '　 ',raw,'+'+raw,raw+('.000' if n.denominator==1 else '00'),' '+grp+' ',grp, '0'+raw]
+    bad=[None,str(integral+2),raw+'（元本払戻）','取得価額調整 '+raw,raw+' 株',raw+'口',raw+' / 注記',raw+'e0',raw+'円','市況不明',raw+'0'*68,'-','1,00','1,000,00','１','NaN',raw+('.' if n.denominator==1 else '')+'0'*31+'1']
+    return [(t,True) for t in dict.fromkeys(ok)]+[(t,False) for t in dict.fromkeys(bad)]
+notes=[('',True),('　 ',True),(None,False),('なし',False),('元本払戻金',False),('前頁参照',False),('取得価額調整',False)]
+count=Counter()
+for n in map(Fraction,['4','100','1234','1234567','1234.25']):
+    for (t,ok),(nt,nok),oldgate,selected,position in product(forms(n),notes,[True,False],[True,False],['opening','mid','closing']):
+        new=oldgate and (not selected or (nt is not None and not nt.strip() and accepts_q(t,n)))
+        truth=oldgate and (not selected or (ok and nok))
+        assert new==truth,(n,t,nt,oldgate,selected,position)
+        old=oldgate
+        v2=oldgate and (not selected or (nt is not None and not nt.strip()))
+        count['rows']+=1;count['positive_cases']+=truth
+        count['old_admissions_failing_explicit_evidence_policy']+=old and not truth
+        count['v2_admissions_failing_explicit_evidence_policy']+=v2 and not truth
+        count['v3_admissions_failing_explicit_evidence_policy']+=new and not truth
+        count['prior_other_gate_hold_retained']+=(not oldgate) and not new
+        count['peer_not_selected_oldgate_allowed']+=(not selected) and oldgate and new
+# Two hypothetical worlds per identical visible line refute deriving unchanged cost from a free-text note.
+# These are information-theoretic illustrations, NOT reconstructed customer or actual tax records.
+worlds=0
+for label,opening,delta in product(['なし','前頁参照','Synthetic FUND','p.2'],[300,450,1000],[10,80]):
+    observations={(4,4,0,label,'synthetic p.2') for closing in (opening,opening-delta)}
+    outcomes={opening,opening-delta};assert len(observations)==1 and len(outcomes)==2;worlds+=1
+print(json.dumps({'scope':'offline Python rule/model + source anchors, NOT CSharp/product/Windows/Excel/tax correctness','candidate_product_blob':gitblob(src),'candidate_fixture_blob':gitblob(P/'candidate/desktop/Mmf.Tests/NoTradeHoldingNoteFixture.cs'),'data':'synthetic only','evidence_policy_matrix':dict(count),'indistinguishable_world_pairs':worlds,'unknown_note_waiver':'none','nonblank_unrecognized_or_mismatched_raw_quantity':'HOLD','optional_blank_raw_quantity':'preserves previous gates; NOT independent proof','CSharp':'NOT_RUN','Windows':'NOT_RUN','release':'HOLD'},indent=2,sort_keys=True))

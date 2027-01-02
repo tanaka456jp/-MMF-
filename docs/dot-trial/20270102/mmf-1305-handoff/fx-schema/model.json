@@ -1,0 +1,3144 @@
+{
+  "classification": "ACTUAL_SQLITE_CATALOG_QUERY_NOT_CLR",
+  "sqlite_version": "3.55.0",
+  "scenarios": 216,
+  "old_false_accept_now_rejected": 30,
+  "normal_unchanged": 90,
+  "rejected_unchanged": 96,
+  "actual_triggers_executed": 0,
+  "native_product": "NOT_RUN",
+  "cases": [
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-canonical",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-canonical",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-canonical",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-canonical",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "FX_REVIEW_HEAD_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "FX_REVIEW_HEAD_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-title",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-title",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "Fx_Review_Head_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-title",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "Fx_Review_Head_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-title",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "FX_REVIEW_HEAD_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "FX_REVIEW_HEAD_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "bracket-title",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "bracket-title",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "Fx_Review_Head_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "bracket-title",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "Fx_Review_Head_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "bracket-title",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "backtick-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "backtick-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "FX_REVIEW_HEAD_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "backtick-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "FX_REVIEW_HEAD_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_head_v1",
+      "identifier": "backtick-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-canonical",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-canonical",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-canonical",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-canonical",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "FX_REVIEW_LOG_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "FX_REVIEW_LOG_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-title",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-title",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "Fx_Review_Log_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-title",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "Fx_Review_Log_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-title",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "FX_REVIEW_LOG_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "FX_REVIEW_LOG_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "bracket-title",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "bracket-title",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "Fx_Review_Log_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "bracket-title",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "Fx_Review_Log_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "bracket-title",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "backtick-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "backtick-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "FX_REVIEW_LOG_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "backtick-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "FX_REVIEW_LOG_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "fx_review_log_v1",
+      "identifier": "backtick-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "plain-canonical",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "plain-canonical",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "plain-canonical",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "work"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "plain-canonical",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "plain-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "plain-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "WORK"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "plain-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "WORK"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "plain-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "plain-title",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "plain-title",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "Work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "plain-title",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "Work"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "plain-title",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "double-quoted-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "double-quoted-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "WORK"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "double-quoted-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "WORK"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "double-quoted-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "bracket-title",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "bracket-title",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "Work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "bracket-title",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "Work"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "bracket-title",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "backtick-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "backtick-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "WORK"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "backtick-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "WORK"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-8",
+      "target": "work",
+      "identifier": "backtick-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-canonical",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-canonical",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-canonical",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-canonical",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "FX_REVIEW_HEAD_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "FX_REVIEW_HEAD_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-title",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-title",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "Fx_Review_Head_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-title",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "Fx_Review_Head_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-title",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "FX_REVIEW_HEAD_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "FX_REVIEW_HEAD_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "bracket-title",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "bracket-title",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "Fx_Review_Head_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "bracket-title",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "Fx_Review_Head_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "bracket-title",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "backtick-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "backtick-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "FX_REVIEW_HEAD_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "backtick-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "FX_REVIEW_HEAD_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_head_v1",
+      "identifier": "backtick-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-canonical",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-canonical",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-canonical",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-canonical",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "FX_REVIEW_LOG_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "FX_REVIEW_LOG_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-title",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-title",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "Fx_Review_Log_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-title",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "Fx_Review_Log_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-title",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "FX_REVIEW_LOG_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "FX_REVIEW_LOG_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "bracket-title",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "bracket-title",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "Fx_Review_Log_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "bracket-title",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "Fx_Review_Log_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "bracket-title",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "backtick-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "backtick-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "FX_REVIEW_LOG_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "backtick-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "FX_REVIEW_LOG_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "fx_review_log_v1",
+      "identifier": "backtick-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "plain-canonical",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "plain-canonical",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "plain-canonical",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "work"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "plain-canonical",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "plain-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "plain-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "WORK"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "plain-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "WORK"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "plain-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "plain-title",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "plain-title",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "Work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "plain-title",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "Work"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "plain-title",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "double-quoted-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "double-quoted-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "WORK"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "double-quoted-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "WORK"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "double-quoted-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "bracket-title",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "bracket-title",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "Work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "bracket-title",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "Work"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "bracket-title",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "backtick-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "backtick-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "WORK"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "backtick-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "WORK"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16le",
+      "target": "work",
+      "identifier": "backtick-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-canonical",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-canonical",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-canonical",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-canonical",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "FX_REVIEW_HEAD_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "FX_REVIEW_HEAD_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-title",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-title",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "Fx_Review_Head_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-title",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "Fx_Review_Head_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "plain-title",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "FX_REVIEW_HEAD_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "FX_REVIEW_HEAD_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "bracket-title",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "bracket-title",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "Fx_Review_Head_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "bracket-title",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "Fx_Review_Head_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "bracket-title",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "backtick-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "backtick-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "FX_REVIEW_HEAD_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "backtick-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "FX_REVIEW_HEAD_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_head_v1",
+      "identifier": "backtick-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_head_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-canonical",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-canonical",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-canonical",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-canonical",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "FX_REVIEW_LOG_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "FX_REVIEW_LOG_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-title",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-title",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "Fx_Review_Log_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-title",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "Fx_Review_Log_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "plain-title",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "FX_REVIEW_LOG_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "FX_REVIEW_LOG_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "double-quoted-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "bracket-title",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "bracket-title",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "Fx_Review_Log_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "bracket-title",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "Fx_Review_Log_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "bracket-title",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "backtick-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "backtick-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "FX_REVIEW_LOG_V1"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "backtick-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "FX_REVIEW_LOG_V1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "fx_review_log_v1",
+      "identifier": "backtick-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "fx_review_log_v1"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "plain-canonical",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "plain-canonical",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "plain-canonical",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "work"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "plain-canonical",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "plain-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "plain-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "WORK"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "plain-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "WORK"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "plain-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "plain-title",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "plain-title",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "Work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "plain-title",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "Work"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "plain-title",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "double-quoted-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "double-quoted-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "WORK"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "double-quoted-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "WORK"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "double-quoted-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "bracket-title",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "bracket-title",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "Work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "bracket-title",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "Work"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "bracket-title",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "backtick-uppercase",
+      "object": "none",
+      "catalog": [],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "backtick-uppercase",
+      "object": "anonymous-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "synthetic_unrelated_name",
+          "WORK"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "backtick-uppercase",
+      "object": "prefixed-trigger",
+      "catalog": [
+        [
+          "trigger",
+          "fx_review_fixture",
+          "WORK"
+        ]
+      ],
+      "old_accept": false,
+      "new_accept": false,
+      "bytes_unchanged": true
+    },
+    {
+      "encoding": "UTF-16be",
+      "target": "work",
+      "identifier": "backtick-uppercase",
+      "object": "anonymous-index",
+      "catalog": [
+        [
+          "index",
+          "synthetic_unrelated_name",
+          "work"
+        ]
+      ],
+      "old_accept": true,
+      "new_accept": true,
+      "bytes_unchanged": true
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "scheduled_for": "2026-12-19T02:39:27Z",
+  "observed_at": "2026-12-19T02:40:39.276Z",
+  "outcome": "REVIEW_ONLY",
+  "operation": "map-exact-head-csharp-package-acceptance-boundary",
+  "candidate_sha": "d7a4423a013e815c0a15ec1f82b683b41f0fa787",
+  "source_pr_head": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8",
+  "matched_integration_blobs": {
+    "desktop/Mmf.Core/Mmf.Core.csproj": "59dac2f765e7a8c7c7168ac55cc72a22c1ae5e92",
+    "desktop/Mmf.Core/LedgerExchange.cs": "8c2bdb9891653e587340f84d12a662bc3a82afc8",
+    "desktop/Mmf.Tests/exchange_roundtrip.py": "db74ffd1f2eac1604d8006ab9eb6909cde94f9b4",
+    ".github/workflows/mmf-desktop.yml": "af8915e1c77899d352fe2aa563679e23430e999e",
+    ".github/workflows/mmf-desktop-parity.yml": "3ad39036bf7790e9985eebb6110587037fc5873b"
+  },
+  "existing_exact_head_run": {
+    "id": 50262828945,
+    "head_sha": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8",
+    "name": "MMF VBA Calculation and Print Contracts",
+    "conclusion": "success"
+  },
+  "observed_candidate_actions_runs": 0,
+  "source_observations": [
+    "Mmf.Core statically embeds Exchange/*; LedgerExchange lists and reads the Python generator from the assembly.",
+    "Hosted Windows workflow has C# build and emitted ZIP round-trip steps; their presence is not execution evidence.",
+    "Excel parity has separate branch and opt-in conditions; this trial branch does not satisfy the named source-branch condition."
+  ],
+  "new_tests_run": 0,
+  "windows": "NOT_RUN",
+  "csharp": "NOT_RUN",
+  "tax_acceptance": "NOT_RUN",
+  "release": "HOLD",
+  "actions_dispatched": 0,
+  "next": "Separately approved validation of the exact candidate must actually build C#, generate the synthetic request ZIP, check the generator payload and stale/duplicate-input refusal, and load a clean delivery back into C#. Keep actual Excel parity and private tax acceptance separate. Do not change workflow or launch a runner under this trial."
+}

@@ -1,0 +1,142 @@
+--- a/desktop/Mmf.App/DetailGridLayout.cs
++++ b/desktop/Mmf.App/DetailGridLayout.cs
+@@ -3,6 +3,7 @@
+ using System.Windows.Controls;
+ using System.Windows.Data;
+ using System.Windows.Media;
++using Mmf.Core;
+ 
+ namespace Mmf.App;
+ 
+@@ -56,6 +57,43 @@
+     static readonly AvailableHeight height=new();
+     static readonly DisplayValue formatter=new();
+     static readonly AvailableWidth bounds=new();
++
++    // Display from quantity and total cost, not the unchecked UnitCost getter.
++    // Retain numeric sorting by that getter for representable values only.
++    // A warning value must never be ordered as a text label or a false numeric zero.
++    sealed class OrdinaryUnit<T>(Func<T,Opening> getBalance) : IValueConverter
++    {
++        public object Convert(object value,Type targetType,object parameter,CultureInfo culture)
++        {
++            if(value is not T row)return "";
++            var balance=getBalance(row);
++            // Preserve the established empty-cell and decimal-scale display.
++            if(balance.Quantity==0)return "";
++            try
++            {
++                var unit=balance.YenCost/balance.Quantity;
++                if(unit==0&&balance.YenCost!=0)return "表示精度未満";
++                return formatter.Convert(unit,targetType,true,culture);
++            }
++            catch(OverflowException){return "表示範囲超過";}
++        }
++        public object ConvertBack(object value,Type targetType,object parameter,CultureInfo culture)=>Binding.DoNothing;
++    }
++    internal static bool BindOrdinaryUnits<T>(DataGrid grid,IEnumerable<T> rows,Func<T,Opening> getBalance)
++    {
++        bool canSort=true;
++        foreach(var row in rows)
++        {
++            var balance=getBalance(row);
++            if(balance.Quantity==0)continue;
++            try{var unit=balance.YenCost/balance.Quantity;if(balance.YenCost!=0&&unit==0)canSort=false;}
++            catch(OverflowException){canSort=false;}
++        }
++        var col=grid.Columns.OfType<DataGridTextColumn>().Single(c=>c.SortMemberPath=="UnitCost");
++        col.Binding=new Binding("."){Mode=BindingMode.OneWay,Converter=new OrdinaryUnit<T>(getBalance)};
++        col.CanUserSort=canSort;
++        return canSort;
++    }
+ 
+     static Binding ViewportWidth(ScrollViewer outer,Thickness bodyMargin) =>
+         new(nameof(ScrollViewer.ViewportWidth)){Source=outer,Mode=BindingMode.OneWay,
+--- a/desktop/Mmf.App/Program.cs
++++ b/desktop/Mmf.App/Program.cs
+@@ -1975,11 +1975,14 @@
+         var panel=new StackPanel();
+         panel.Children.Add(new TextBlock{Text="口座別の期末取得費・単価（円）",FontWeight=FontWeights.Bold,Margin=new Thickness(0,0,0,6)});
+         var accounts=YenPriorityGrid(result.Accounts,("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("円貨簿価","YenCost"),("参考単価（円／1数量）","UnitCost"),("残高数量","Quantity"),("売却取得費","SaleCost"),("参考損益","Gain"),("外貨簿価","ForeignCost"));
++        var canSortAccounts=DetailGridLayout.BindOrdinaryUnits(accounts,result.Accounts,a=>new Opening(a.Quantity,a.ForeignCost,a.YenCost));
+         accounts.SelectionMode=DataGridSelectionMode.Single;panel.Children.Add(accounts);
+         if(savedWork?.BasisComparisons.Length>0)panel.Children.Add(new TextBlock{Text="商品別丸め比較の保存済み口座："+savedWork.BasisComparisons.Length+" 件。口座を選択して商品別比較を開くと、保存結果を確認できます。翌年は商品別簿価と丸め前簿価を別々に引き継ぎます。",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,6)});
+         var holdingOnly=preview?.NativeEvidence is {StandaloneNoTrade:true};
+         panel.Children.Add(new TextBlock{Text=holdingOnly?"原本全期間に取引なし。取得費は確認した期首取得費を引き継いでいます。":"取引別明細（銘柄・口座を選択すると絞り込み）",Margin=new Thickness(0,12,0,6),TextWrapping=TextWrapping.Wrap});
+         var detail=Grid(result.Details,("日付","Date"),("取引","KindName"),("銘柄","Security"),("通貨","Currency"),("口座","AccountName"),("為替","Rate"),("換算額","Yen"),("残高数量","Quantity"),("円貨簿価","YenCost"),("参考単価（円／1数量）","UnitCost"),("売却取得費","SaleCost"),("参考損益","Gain"),("為替出典","FxSource"),("原本出典","Fx.Trade.Source"),("原本行","Fx.Trade.Row"));
++        var canSortDetails=DetailGridLayout.BindOrdinaryUnits(detail,result.Details,d=>new Opening(d.Quantity,d.Balance.ForeignCost,d.YenCost));
++        if(!canSortAccounts||!canSortDetails)panel.Children.Add(new TextBlock{Text="単価が表示精度・表示範囲外の明細を含む表では単価列の並べ替えを停止しています。他の列は並べ替えできます。",TextWrapping=TextWrapping.Wrap});
+         if(!holdingOnly)panel.Children.Add(detail);
+         accounts.SelectionChanged+=(_,_)=>{
+             var account=accounts.SelectedItem as AccountSummary;
+@@ -2040,9 +2043,14 @@
+     {
+         if(!demo) throw new InvalidOperationException("sample only");
+         var balances=selection!.Trades.GroupBy(t=>new AccountKey(new(t.Security,t.Currency),t.Account)).SelectMany(g=>Calculator.Calculate(openings[g.Key],g.OrderBy(t=>t.Date).ThenBy(t=>t.Row))).ToArray();
+-        var items=balances.Select(b=>new { b.Trade.AccountName,b.Trade.KindName,b.Trade.Date,b.Quantity,b.YenCost,b.UnitCost,b.SaleCost,b.Gain }).ToArray();
+         Frame(5,"サンプル計算が完了しました","一般・特定を分けて表示します。取得費は丸め前の参考値です。為替は説明用固定値で、公表値ではありません。申告・印刷への使用はできません。");
+-        content.Content=Grid(items,("口座","AccountName"),("取引","KindName"),("日付","Date"),("残高数量","Quantity"),("取得費 円","YenCost"),("単価 円","UnitCost"),("売却取得費","SaleCost"),("損益","Gain"));
++        var grid=Grid(balances,("口座","Trade.AccountName"),("取引","Trade.KindName"),("日付","Trade.Date"),("残高数量","Quantity"),("取得費 円","YenCost"),("単価 円","UnitCost"),("売却取得費","SaleCost"),("損益","Gain"));
++        if(!DetailGridLayout.BindOrdinaryUnits(grid,balances,b=>new Opening(b.Quantity,b.ForeignCost,b.YenCost)))
++        {
++            var warning=new TextBlock{Text="表示範囲外を含むため単価列の並べ替えを停止しています。",TextWrapping=TextWrapping.Wrap};
++            var panel=new StackPanel();panel.Children.Add(warning);panel.Children.Add(grid);content.Content=panel;
++        }
++        else content.Content=grid;
+         Action("最初に戻る",Home,true); Action("期首確認に戻る",OpeningStep);
+     }
+     internal static Size FitWindow(double width,double height)=>new(Math.Min(1100,Math.Max(1,width-16)),Math.Min(760,Math.Max(1,height-16)));
+--- a/desktop/Mmf.App/CurrencyDetailSmoke.cs
++++ b/desktop/Mmf.App/CurrencyDetailSmoke.cs
+@@ -13,7 +13,7 @@
+     static Binding Column(DataGrid grid,string label,string field)
+     {
+         var matches=grid.Columns.OfType<DataGridTextColumn>().Where(c=>Equals(c.Header,label)).ToArray();
+-        if(matches.Length!=1 || matches[0].Binding is not Binding b || b.Path?.Path!=field)
++        if(matches.Length!=1 || matches[0].Binding is not Binding b || (field=="UnitCost"?(b.Path?.Path!="."||matches[0].SortMemberPath!="UnitCost"):b.Path?.Path!=field))
+             throw new InvalidOperationException($"Result column {label}: expected unique {field} binding");
+         return b;
+     }
+@@ -53,6 +53,28 @@
+         var accounts=page.Children.OfType<DataGrid>().Single(g=>g.Columns.Any(c=>Equals(c.Header,"外貨簿価")));
+         YenFirst(accounts,"円貨簿価","参考単価（円／1数量）","UnitCost","外貨簿価");
+         var identity=accounts.ItemsSource.Cast<AccountSummary>().First();
++        var accountUnit=Column(accounts,"参考単価（円／1数量）","UnitCost");
++        var accountColumn=accounts.Columns.OfType<DataGridTextColumn>().Single(c=>c.SortMemberPath=="UnitCost");
++        if(!accountColumn.CanUserSort)throw new InvalidOperationException("Ordinary numeric sorting changed");
++        var tiny=identity with {Quantity=2m,YenCost=0.0000000000000000000000000001m};
++        var huge=identity with {Quantity=0.1m,YenCost=decimal.MaxValue};
++        var negativeTiny=tiny with {YenCost=-tiny.YenCost};var negativeHuge=huge with {YenCost=-huge.YenCost};
++        if(Shown(accountUnit,tiny)!="表示精度未満"||Shown(accountUnit,huge)!="表示範囲超過"||
++            Shown(accountUnit,negativeTiny)!="表示精度未満"||Shown(accountUnit,negativeHuge)!="表示範囲超過"||
++            Shown(accountUnit,identity with {Quantity=1m,YenCost=-12345.6700m})!="-12,345.6700"||
++            Shown(accountUnit,identity with {Quantity=0,YenCost=0})!=""||
++            Shown(accountUnit,identity with {Quantity=8m,YenCost=12345m})!="1,543.125"||
++            Shown(accountUnit,identity with {Quantity=1m,YenCost=12345.6700m})!="12,345.6700")
++            throw new InvalidOperationException("Ordinary account unit boundary presentation");
++        var sizing=accountColumn.MinWidth;var style=accountColumn.ElementStyle;
++        if(DetailGridLayout.BindOrdinaryUnits(accounts,new[]{tiny,huge},a=>new Opening(a.Quantity,a.ForeignCost,a.YenCost))||
++            accountColumn.CanUserSort||accountColumn.SortMemberPath!="UnitCost"||accountColumn.MinWidth!=sizing||accountColumn.ElementStyle!=style)
++            throw new InvalidOperationException("Unrepresentable units must not sort or change grid policy");
++        foreach(var negative in new[]{negativeTiny,negativeHuge})
++            if(DetailGridLayout.BindOrdinaryUnits(accounts,new[]{negative},a=>new Opening(a.Quantity,a.ForeignCost,a.YenCost))||accountColumn.CanUserSort)
++                throw new InvalidOperationException("Negative unrepresentable units must not sort");
++        if(!DetailGridLayout.BindOrdinaryUnits(accounts,accounts.ItemsSource.Cast<AccountSummary>(),a=>new Opening(a.Quantity,a.ForeignCost,a.YenCost)))
++            throw new InvalidOperationException("Representable numeric sort restore");
+         var accountCurrency=Column(accounts,"通貨","Currency");var accountName=Column(accounts,"銘柄","Security");
+         foreach(var code in new[]{"USD","AUD"})
+         {
+@@ -62,7 +84,12 @@
+         }
+         var detail=page.Children.OfType<DataGrid>().Single(g=>g.Columns.Any(c=>Equals(c.Header,"為替出典")));
+         var currency=Column(detail,"通貨","Currency");
+-        _=Column(detail,"参考単価（円／1数量）","UnitCost");
++        var detailUnit=Column(detail,"参考単価（円／1数量）","UnitCost");
++        if(Shown(detailUnit,row with {Balance=row.Balance with {Quantity=2m,YenCost=0.0000000000000000000000000001m}})!="表示精度未満"||
++            Shown(detailUnit,row with {Balance=row.Balance with {Quantity=0.1m,YenCost=decimal.MaxValue}})!="表示範囲超過"||
++            Shown(detailUnit,row with {Balance=row.Balance with {Quantity=2m,YenCost=-0.0000000000000000000000000001m}})!="表示精度未満"||
++            Shown(detailUnit,row with {Balance=row.Balance with {Quantity=0.1m,YenCost=decimal.MinValue}})!="表示範囲超過")
++            throw new InvalidOperationException("Ordinary detail unit boundary presentation");
+         var source=Column(detail,"原本出典","Fx.Trade.Source");var sourceRow=Column(detail,"原本行","Fx.Trade.Row");
+         var origin=row with {Fx=row.Fx with {Trade=row.Fx.Trade with {Source="SYN-ORIGINAL",Row=71}}};
+         if(Shown(source,origin)!="SYN-ORIGINAL"||Shown(sourceRow,origin)!="71")throw new InvalidOperationException("Ordinary source locator not shown");

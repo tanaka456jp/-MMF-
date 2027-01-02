@@ -1,0 +1,88 @@
+"""Actual synthetic XLSX text/typed cells plus independent exact-decimal oracle.
+This is not a C# / ExcelDataReader or real MURC workbook test."""
+import io,re
+from fractions import Fraction
+from decimal import Decimal, localcontext, ROUND_HALF_EVEN
+from openpyxl import Workbook,load_workbook
+from hashlib import sha256
+
+MAX=2**96-1
+MARKERS={"","-","--","---","―","－","UNQUOTED","未公表","0"}
+GROUP=re.compile(r"^[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?$")
+NUMBER=re.compile(r"^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$")
+def oracle(raw):
+    if not isinstance(raw,str):
+        if raw==0 or raw is None:return None
+        return Fraction(str(raw))
+    s=raw.strip().upper()
+    if s in MARKERS:return None
+    if "," in s:
+        if GROUP.fullmatch(s) is None:raise ValueError
+        s=s.replace(",","")
+    if NUMBER.fullmatch(s) is None:raise ValueError
+    rational=Fraction(s)
+    if rational<=0:raise ValueError
+    for scale in range(29):
+        integral=rational*10**scale
+        if integral.denominator==1:
+            if integral.numerator>MAX:raise ValueError
+            return rational
+    raise ValueError
+def candidate_model(raw):
+    if not isinstance(raw,str):return oracle(raw) # unchanged typed path
+    s=raw.strip().upper()
+    if s in MARKERS:return None
+    if len(s)>67:raise ValueError
+    if "," in s:
+        if GROUP.fullmatch(s) is None:raise ValueError
+        s=s.replace(",","")
+    if not s or len(s)>50 or NUMBER.fullmatch(s) is None:raise ValueError
+    t=s.lstrip("+-"); whole,dot,frac=t.partition(".")
+    coeff=int((whole+frac).lstrip("0") or "0");scale=len(frac)
+    while scale and coeff%10==0:coeff//=10;scale-=1
+    if coeff<=0 or s.startswith("-") or coeff>MAX or scale>28:raise ValueError
+    return Fraction(coeff,10**scale)
+def old_model(raw):
+    """Broad historical NumberStyles.Number behavior model; not native CLR."""
+    if not isinstance(raw,str):return oracle(raw)
+    s=raw.strip().upper()
+    if s in MARKERS:return None
+    if s.endswith("+"):s=s[:-1]
+    if not re.fullmatch(r"[+]?[0-9][0-9,]*(?:\.[0-9]*)?|[+]?\.[0-9]+",s):raise ValueError
+    with localcontext() as ctx:
+        ctx.prec=160
+        d=Decimal(s.replace(",",""))
+        for scale in range(28,-1,-1):
+            q=d.quantize(Decimal(1).scaleb(-scale),rounding=ROUND_HALF_EVEN)
+            n=int(q*10**scale)
+            if 0<n<=MAX:return Fraction(n,10**scale)
+        raise ValueError
+def result(fn,v):
+    try:return "VALUE",fn(v)
+    except ValueError:return "HOLD",None
+normal=["150"," 150.000 ","00150.000","+150.25","1,500.125","0.125","150.125000","150.0000000000000000000000000000",150.125,0,"0","-","未公表","UNQUOTED","1,000","1000.000","79228162514264337593543950335"]
+bad=["1,5,0","15,,0","1,50","150,","+1,5,0","150+","150."+("0"*26)+"1","150."+("0"*27)+"9","150."+("0"*28)+"1","150.0,1","1,,000","1,000,","0,00,150","1 50","１50","1e2","-150","0.001"+("0"*28)+"1","79228162514264337593543950336"]
+# All five supported currencies and each quote role.
+counts={"controls":0,"invalid":0,"old_modeled_admissions":0,"peer_preserved":0}
+for curr in range(5):
+  for slot in range(3):
+    for raw in normal+bad:
+      wb=Workbook();ws=wb.active
+      for j,c in enumerate(["USD","AUD","CAD","GBP","NZD"]):
+        col=3+j*3;ws.cell(1,col,c)
+        for k,label in enumerate(["TTS","TTB","TTM"]):
+          ws.cell(2,col+k,label);ws.cell(3,col+k,150.125)
+      idx=3+3*curr+slot;ws.cell(3,idx,raw)
+      b=io.BytesIO();wb.save(b);data=b.getvalue();crc=sha256(data).hexdigest()
+      reread=load_workbook(io.BytesIO(data),data_only=True).active
+      value=reread.cell(3,idx).value
+      ref=result(oracle,value);got=result(candidate_model,value);assert got==ref,(raw,value,got,ref)
+      assert sha256(data).hexdigest()==crc
+      assert all(reread.cell(3,c).value==150.125 for c in range(3,18) if c!=idx)
+      counts["peer_preserved"]+=1
+      if raw in normal:
+        assert ref[0]=="VALUE",(raw,ref);counts["controls"]+=1
+      else:
+        assert ref[0]=="HOLD",(raw,ref);counts["invalid"]+=1
+        if result(old_model,value)[0]=="VALUE":counts["old_modeled_admissions"]+=1
+print(counts)

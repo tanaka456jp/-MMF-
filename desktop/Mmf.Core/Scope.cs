@@ -83,7 +83,10 @@ public static class Scope
         {
             var reference=p.Issues.Count==0?p.References.SingleOrDefault(x=>x.Key==k):null;
             decimal? total=null;
-            if(reference!=null && selection.Start<=reference.LastCheckpoint && (ZeroReference(p,reference)?(StandaloneZero(p,reference)?selection.Start==p.NativeEvidence!.Start.AddDays(1)&&selection.End==reference.LastCheckpoint:reference.NoTradeYear==selection.Start.Year&&reference.NoTradeYear==selection.End.Year):p.Trades.Count>0&&selection.Start>=p.Trades.Min(t=>t.Date)))
+            // Global transaction dates may extend beyond this security's
+            // independent checkpoint. No later trades in the imported rows
+            // is not proof of complete coverage through the chosen end.
+            if(reference!=null && selection.Start<=reference.LastCheckpoint && selection.End<=reference.LastCheckpoint && (ZeroReference(p,reference)?(StandaloneZero(p,reference)?selection.Start==p.NativeEvidence!.Start.AddDays(1)&&selection.End==reference.LastCheckpoint:reference.NoTradeYear==selection.Start.Year&&reference.NoTradeYear==selection.End.Year):p.Trades.Count>0&&selection.Start>=p.Trades.Min(t=>t.Date)))
                 total=reference.BeforeFirstTrade+p.Trades.Where(t=>Key(t)==k && t.Date<selection.Start).Sum(Delta);
             foreach(var account in new[]{Account.General,Account.Specific})
             {

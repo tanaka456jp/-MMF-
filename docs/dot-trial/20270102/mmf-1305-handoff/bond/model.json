@@ -1,0 +1,3420 @@
+{
+  "actual_synthetic_xlsx": 88,
+  "input_mutations": 0,
+  "result_counts": {
+    "fixed": 62,
+    "normal": 14,
+    "oldhold": 12
+  },
+  "results": {
+    "0/absent_zero": {
+      "category": "normal",
+      "file_sha256": "7ff19aa875af7dee7dc6950582b047d1467b309fb8848d664c87956c481912db",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "REFERENCE",
+      "new_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": []
+    },
+    "0/consistent_rename": {
+      "category": "normal",
+      "file_sha256": "22250afacd0bc97a978b7f72fe189ad21f5c0942cda279adbb4d8171b816f7db",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic consistently documented rename [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic consistently documented rename [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "REFERENCE",
+      "new_projection": [
+        [
+          "Synthetic consistently documented rename [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic consistently documented rename [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "selected_names": [
+        "Synthetic consistently documented rename",
+        "Synthetic consistently documented rename",
+        "Synthetic consistently documented rename",
+        "Synthetic consistently documented rename",
+        "Synthetic consistently documented rename"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/holding-mmf": {
+      "category": "fixed",
+      "file_sha256": "d0e376c1d7ad0fa9b8c5a68526d5b2c8072ad68af60b05db7dc7febb46743b84",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic MMF",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-0-0": {
+      "category": "fixed",
+      "file_sha256": "2cd87195017aa9b0cd434549fcd835baeeffd940e07785b9d075afe8d0d3d7e5",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic unrelated bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic unrelated bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic unrelated bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-0-1": {
+      "category": "fixed",
+      "file_sha256": "4c51610d03980c67d96084ea3cc70eac772058f8713322a8d22e3b1fae895ecc",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "SYNTHETIC FOREIGN BOND [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "SYNTHETIC FOREIGN BOND [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "SYNTHETIC FOREIGN BOND",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-0-2": {
+      "category": "fixed",
+      "file_sha256": "08771ea1a79b0c99fdfcc90a183e7dcab94e1f370a35b4aaa08b023068bc0803",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic  foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic  foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic  foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-0-3": {
+      "category": "fixed",
+      "file_sha256": "a258414998e50bf134617a7f89efba7575a59ef135e2d09ea564febcc1d6f73e",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Ｓynthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Ｓynthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Ｓynthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-0-4": {
+      "category": "fixed",
+      "file_sha256": "6a5c984117b42002a71132f520a3942640b0624d5d70c248d0b4c2fa6b423d60",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond series 2 [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond series 2 [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond series 2",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-0-5": {
+      "category": "fixed",
+      "file_sha256": "c0c99a12f2ae7dbb047e73043f4ec47f49cbcc03795c1c45d35d7fbae26ba059",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond（名称未照合） [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond（名称未照合） [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond（名称未照合）",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-1-0": {
+      "category": "fixed",
+      "file_sha256": "d1f7c0220edd27dc88e77f2c65ab531e36b2d784bd22c917ebf2be9e07559436",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic unrelated bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-1-1": {
+      "category": "fixed",
+      "file_sha256": "fb4fb9d458f091ef59a52eb7c36c196ad5e554d61daef6e5813ca218eb0de340",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "SYNTHETIC FOREIGN BOND",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-1-2": {
+      "category": "fixed",
+      "file_sha256": "3c33c78cd354e9d68d2bca1fd692f66b61ffe2c60a8ca395ebc7dccf192ba47e",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic  foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-1-3": {
+      "category": "fixed",
+      "file_sha256": "e89a82e7bee133d9314ed60c21a58b27b8d8c4a8bed26a10d79586e68300c35e",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Ｓynthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-1-4": {
+      "category": "fixed",
+      "file_sha256": "0ab4a56507fafeca3b2c6a97f9d9a3db41cd78fb4c2c40d47d39e6650fc0208d",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond series 2",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-1-5": {
+      "category": "fixed",
+      "file_sha256": "17d5e2585c363fc6358142328a1cb573a445d1a80b497f6033fe3de3b798de92",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond（名称未照合）",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-2-0": {
+      "category": "fixed",
+      "file_sha256": "31363e02bb5d8ee000213842491becd09140ea97a13b9595b1e07c2ce4d75d51",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic unrelated bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-2-1": {
+      "category": "fixed",
+      "file_sha256": "342ea99f557cc1007c2b192d063d0a5a5babf6e856d3ac0471e8025fd12aa659",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "SYNTHETIC FOREIGN BOND",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-2-2": {
+      "category": "fixed",
+      "file_sha256": "bd27438fa7a84feacc91e864ace06951761d9ace81628ad3bc2b866615506d66",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic  foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-2-3": {
+      "category": "fixed",
+      "file_sha256": "e5b2a664b7d5ef918a8e041855dd83548c9f2ff4b5004d2098bb8e52dd257454",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Ｓynthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-2-4": {
+      "category": "fixed",
+      "file_sha256": "886801808772f292e094072169d9bacdcd702c3fb7c857165ef06c5eeea4e548",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond series 2",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-2-5": {
+      "category": "fixed",
+      "file_sha256": "82d1ca04f114f974f1d53ae0079c17d887fc85883cb2679332f641d3cb90e077",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond（名称未照合）",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-3-0": {
+      "category": "fixed",
+      "file_sha256": "492ef3ff10290b857fa3f92c1b834d38d3fba80d330560e7620dea57d7c383e3",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic unrelated bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-3-1": {
+      "category": "fixed",
+      "file_sha256": "f90d593d9c24a9842e02f86faff4bf4c9d6e93b5c338d856fd3af7156aa9e6bd",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "SYNTHETIC FOREIGN BOND",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-3-2": {
+      "category": "fixed",
+      "file_sha256": "bef50c17a148e2c64e8cf326a83f0551c8cb9efe6e80f6424fb33c8445ee29c5",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic  foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-3-3": {
+      "category": "fixed",
+      "file_sha256": "205a659060fba0dffd9e0807042bbab0a6251074a585ed049ce6845be1ebfffd",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Ｓynthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-3-4": {
+      "category": "fixed",
+      "file_sha256": "b87c2b6e4fdf978f3d6da3a073792ca84cc538ad97a2688f71ea48e02dda437b",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond series 2",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-3-5": {
+      "category": "fixed",
+      "file_sha256": "b336d5f9324c080159333411e39f815156b957d1b34fc9e899ac5084e2c79968",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond（名称未照合）",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-4-0": {
+      "category": "fixed",
+      "file_sha256": "94eb6ef87754e37052f21a21d54c2c08b1a66a69d6b7d4f4ef31ed7d03ad06fe",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic unrelated bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-4-1": {
+      "category": "fixed",
+      "file_sha256": "e8d779dfaa526ad5312a1323eb8395e4666c1b3373175028de9d1b0e17bd9a6b",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "SYNTHETIC FOREIGN BOND"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-4-2": {
+      "category": "fixed",
+      "file_sha256": "ca7c3927ab589010f78b9cde42804c8daf2b65106545c182f2fde92f256138be",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic  foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-4-3": {
+      "category": "fixed",
+      "file_sha256": "4cec66080de34dee9d401c0676e2a7ac7119c092db761aa5122d139ff6910519",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Ｓynthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-4-4": {
+      "category": "fixed",
+      "file_sha256": "3c3083788e7dbe635ec14f3bb1f32ee26506a998af2c2a6dc68762c38c0c5599",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond series 2"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/mismatch-4-5": {
+      "category": "fixed",
+      "file_sha256": "5b1e2c8bd8923c2f3578f5664590c88d9b4bf765e398d60aae81a6e6474b235b",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond（名称未照合）"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/normal": {
+      "category": "normal",
+      "file_sha256": "3f0fe4fb50132a67a96b1b98c459c79732d788840750e292e6bd32a484428df6",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "REFERENCE",
+      "new_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/old_bad_count": {
+      "category": "oldhold",
+      "file_sha256": "836d8255efea18ad3d3c6b37d638dc47cc1e9fd3cd8a4a70e13224d28935a371",
+      "legacy": "HOLD",
+      "new": "HOLD",
+      "old_gate": "quantity/check"
+    },
+    "0/old_bad_quantity": {
+      "category": "oldhold",
+      "file_sha256": "61fe822858622170a925f5045a119598fbc99582484fecf73141a854200401b2",
+      "legacy": "HOLD",
+      "new": "HOLD",
+      "old_gate": "quantity/check"
+    },
+    "0/old_blank_index": {
+      "category": "oldhold",
+      "file_sha256": "5e7c4800f47e61de34a2ef30df0290e332799d4a862ee8d5d3c6df00cf3e5052",
+      "legacy": "HOLD",
+      "new": "HOLD",
+      "old_gate": "required"
+    },
+    "0/old_blank_trade": {
+      "category": "oldhold",
+      "file_sha256": "2e16aa2328ba67503227f55cb0ca363ec3fd42b82643916c531dcc182f1941ad",
+      "legacy": "HOLD",
+      "new": "HOLD",
+      "old_gate": "required"
+    },
+    "0/old_mmf_index": {
+      "category": "oldhold",
+      "file_sha256": "362b677fccfa82a594b45e86d43fea783dafee099ed6dd73b8dc32af14137255",
+      "legacy": "HOLD",
+      "new": "HOLD",
+      "old_gate": "existing bond"
+    },
+    "0/old_mmf_trade": {
+      "category": "oldhold",
+      "file_sha256": "aff898553248f652a626a48e85a53c0d7afdf04cb8708c163a03e86f82e852ef",
+      "legacy": "HOLD",
+      "new": "HOLD",
+      "old_gate": "existing bond"
+    },
+    "0/other_holding": {
+      "category": "normal",
+      "file_sha256": "d4cafdd8c79f091eab9d63ee0112f4e2c0fa1d0683ebd6b8167f46268e95bfb1",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "REFERENCE",
+      "new_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/other_trade": {
+      "category": "normal",
+      "file_sha256": "2169966fd66aedd12f7b70de9491113562eb83fb370cc517d034d110dad9b5e9",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "REFERENCE",
+      "new_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/raw_name": {
+      "category": "normal",
+      "file_sha256": "94dd729f889998b84308e21661b36676414059efca269e43d9186e0042fb845b",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "REFERENCE",
+      "new_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "another historical label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "0/trimmed": {
+      "category": "normal",
+      "file_sha256": "4ae4e5bc84dbd69b528110292bf7422dc8018fb60828f8a58110e48699e9222a",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "REFERENCE",
+      "new_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "一般口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/absent_zero": {
+      "category": "normal",
+      "file_sha256": "d82a309e7f08b1060f2abd97d9cc9c42526cd6f8abb0f4b1f6ffe4fdfec6a34f",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "REFERENCE",
+      "new_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": []
+    },
+    "1/consistent_rename": {
+      "category": "normal",
+      "file_sha256": "9debccb455f6b4d49b7bc518c6a51b30e698643d231a754c64b0b60f37404a19",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic consistently documented rename [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic consistently documented rename [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "REFERENCE",
+      "new_projection": [
+        [
+          "Synthetic consistently documented rename [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic consistently documented rename [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "selected_names": [
+        "Synthetic consistently documented rename",
+        "Synthetic consistently documented rename",
+        "Synthetic consistently documented rename",
+        "Synthetic consistently documented rename",
+        "Synthetic consistently documented rename"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/holding-mmf": {
+      "category": "fixed",
+      "file_sha256": "68e7b266ed46acbd23d55aa6de5647f895330fc2e1aae66adc4d5e922a8cf93d",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic MMF",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-0-0": {
+      "category": "fixed",
+      "file_sha256": "76809e813c5dc0f5635df0b60017008ee7867fa7244f8475e738101c3afd528c",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic unrelated bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic unrelated bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic unrelated bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-0-1": {
+      "category": "fixed",
+      "file_sha256": "fe3de91ba932646d64b5ea4142ee040751bdbc72790e79c8ba033c2aa9d531ae",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "SYNTHETIC FOREIGN BOND [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "SYNTHETIC FOREIGN BOND [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "SYNTHETIC FOREIGN BOND",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-0-2": {
+      "category": "fixed",
+      "file_sha256": "94e5c626c23af6215f9d759771d71186a5667024bd6657ba8d96fe890841cc40",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic  foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic  foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic  foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-0-3": {
+      "category": "fixed",
+      "file_sha256": "f3825635f0cb5e02fe29047c47ceece184769415851d26420b70b6d938a05f87",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Ｓynthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Ｓynthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Ｓynthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-0-4": {
+      "category": "fixed",
+      "file_sha256": "34876dcd21f883d47e6ce343a9d81d22e43dbd25f3f97304039fd6dbbf71316e",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond series 2 [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond series 2 [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond series 2",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-0-5": {
+      "category": "fixed",
+      "file_sha256": "92309b04f0332feffa922bea8301cabb4667ceb5cac035dfe67742b8a2892b68",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond（名称未照合） [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond（名称未照合） [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond（名称未照合）",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-1-0": {
+      "category": "fixed",
+      "file_sha256": "697ca71e53387451eb4336dc51f29fc788951fc30e326ea4a5e3f81e502d7144",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic unrelated bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-1-1": {
+      "category": "fixed",
+      "file_sha256": "6db9cd62a09e26a91664bbeebefebaafe85dfdfcbd47ef33a8993f8e7075eb7f",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "SYNTHETIC FOREIGN BOND",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-1-2": {
+      "category": "fixed",
+      "file_sha256": "fcf2a13b5d2804a0b9a66a9075fe9b7c3170f19ad089aeac7bdbdb9080456e34",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic  foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-1-3": {
+      "category": "fixed",
+      "file_sha256": "894f27b9cc632a342df75ec5b40fa13a5faebc154d9099f7986f24a3c81da5ed",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Ｓynthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-1-4": {
+      "category": "fixed",
+      "file_sha256": "540dbfce6b59c636b861668d988ad06630838ccacb57fba752e834e66409313e",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond series 2",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-1-5": {
+      "category": "fixed",
+      "file_sha256": "e9ca6bd3ca8228f75c5457ec04ce2d7d2df4ce7d2fc83365a2d653369ffee820",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond（名称未照合）",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-2-0": {
+      "category": "fixed",
+      "file_sha256": "68614da9c7f99a3043f8342515b06ba06d1b16f6e2e50948aeff0fae83dfdeec",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic unrelated bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-2-1": {
+      "category": "fixed",
+      "file_sha256": "d59cd53b091c754e735c9f2107f97563f740c3b531dfd847d2a9a7b6914ddfe6",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "SYNTHETIC FOREIGN BOND",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-2-2": {
+      "category": "fixed",
+      "file_sha256": "b1495736a55f1f6fd5e6ab0a48263062df11127799b8b7b11529a396e22db187",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic  foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-2-3": {
+      "category": "fixed",
+      "file_sha256": "eccaca3c25415cc63a457db7f7ed398c18b76dcc1c4b288a760b9f6d8aa989df",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Ｓynthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-2-4": {
+      "category": "fixed",
+      "file_sha256": "ad925cba29e30fd3cb502deff8fcd8d750ff3a80f956a69d2f355850307e52d5",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond series 2",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-2-5": {
+      "category": "fixed",
+      "file_sha256": "7e73ed84c61c8d097e74b9ca0d760b1b9a9caf031ab72c9161e7ad1255f3c858",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond（名称未照合）",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-3-0": {
+      "category": "fixed",
+      "file_sha256": "cf7756dad08d587880a03f37b88904b82ee766d43ef1880f2def00ee48d29c97",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic unrelated bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-3-1": {
+      "category": "fixed",
+      "file_sha256": "cb31ae4e114a1e5f56e1bc65da305f818ef216763ffedb321df816d7f0e70865",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "SYNTHETIC FOREIGN BOND",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-3-2": {
+      "category": "fixed",
+      "file_sha256": "860488b0680a3ace5ff778fe47201e4f858f0d5b2b9ce8fc79f7eceaad04734e",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic  foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-3-3": {
+      "category": "fixed",
+      "file_sha256": "36732b6be7224e0e39411700f255caf0dff2bded930be666d865292f60a59c88",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Ｓynthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-3-4": {
+      "category": "fixed",
+      "file_sha256": "c412f16f47b847cc6837a7050aaa4ce7c0e00c4ea6477f41e858b1b22758862f",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond series 2",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-3-5": {
+      "category": "fixed",
+      "file_sha256": "2547ed6494db47493adb949bb9329ebc66c99f7f6fb9e16ef26fb59b9ad03565",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond（名称未照合）",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-4-0": {
+      "category": "fixed",
+      "file_sha256": "5e320a81af22b56023ef2535075acf274e6ea3a4dfc163c642a1e06aa0a92e68",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic unrelated bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-4-1": {
+      "category": "fixed",
+      "file_sha256": "46517ca5b90112bcd6fb16d51b682043a42067ebf8b3c134dec88fe8c44d23af",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "SYNTHETIC FOREIGN BOND"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-4-2": {
+      "category": "fixed",
+      "file_sha256": "0de8c73d092fb971497d672363e152304e3ceac515a2e186203baa6da41a3720",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic  foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-4-3": {
+      "category": "fixed",
+      "file_sha256": "6a8ef177f655d8e73d29a932da7d63fe37b489cb08fb5df4ca78266a84a03eb8",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Ｓynthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-4-4": {
+      "category": "fixed",
+      "file_sha256": "631aa364d01c9931c98d71d4adec11e22691dde0cdf264fff1dad12383d7c3c2",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond series 2"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/mismatch-4-5": {
+      "category": "fixed",
+      "file_sha256": "60614909c14b88bbbd47ea4083670575832efc8accd9880c7f3b14d3dcc2c302",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "HOLD",
+      "new_projection": [],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond（名称未照合）"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/normal": {
+      "category": "normal",
+      "file_sha256": "ce46db3177f70f5fddb9a70b3b455a139b3fe6bb3d111f536b8cbe7e63a6219b",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "REFERENCE",
+      "new_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/old_bad_count": {
+      "category": "oldhold",
+      "file_sha256": "4ddbda796dde9a28a8d8412e95cdb36eca5e7eaf0c25709bc04503b61e965ab7",
+      "legacy": "HOLD",
+      "new": "HOLD",
+      "old_gate": "quantity/check"
+    },
+    "1/old_bad_quantity": {
+      "category": "oldhold",
+      "file_sha256": "d87f46eb65236b129c11c64a8a1d43133863c85ac07be638b899483be9233e96",
+      "legacy": "HOLD",
+      "new": "HOLD",
+      "old_gate": "quantity/check"
+    },
+    "1/old_blank_index": {
+      "category": "oldhold",
+      "file_sha256": "2fd6ebe8d789a83c22c1d1ad3fce370fb38fc67bf910fd6d17db1cef7d176369",
+      "legacy": "HOLD",
+      "new": "HOLD",
+      "old_gate": "required"
+    },
+    "1/old_blank_trade": {
+      "category": "oldhold",
+      "file_sha256": "34651f1947dfc06143899f2fb7b8847d44e3f67190e96c34b22ac8d12f501ae4",
+      "legacy": "HOLD",
+      "new": "HOLD",
+      "old_gate": "required"
+    },
+    "1/old_mmf_index": {
+      "category": "oldhold",
+      "file_sha256": "02775f7fcd79579a6c937338ff81337718fc8054c078f6137a1ac31ee519a5c4",
+      "legacy": "HOLD",
+      "new": "HOLD",
+      "old_gate": "existing bond"
+    },
+    "1/old_mmf_trade": {
+      "category": "oldhold",
+      "file_sha256": "cb24acd179d9b33aa5929c3443028d193f6f726a744da9aafbc63494bfe03cb0",
+      "legacy": "HOLD",
+      "new": "HOLD",
+      "old_gate": "existing bond"
+    },
+    "1/other_holding": {
+      "category": "normal",
+      "file_sha256": "b701a59be2131d027b48c898873179969a788269753c0fb04dd937959f3d352b",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "REFERENCE",
+      "new_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/other_trade": {
+      "category": "normal",
+      "file_sha256": "3761a691754246d88c9af41d982a5ea39b457e3f08864a44f7cbb9be611153d7",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "REFERENCE",
+      "new_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/raw_name": {
+      "category": "normal",
+      "file_sha256": "ff68d6ec559ee71a95948e5572db508554046a34716b8eb4dce1cb5d1f326949",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "REFERENCE",
+      "new_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "another historical label",
+        "Synthetic foreign bond"
+      ]
+    },
+    "1/trimmed": {
+      "category": "normal",
+      "file_sha256": "04c98a7d1c56bbb9dffc468a3f6d3b6d1a7fe55150509f3c2f5445dd50fdc0a8",
+      "legacy": "REFERENCE",
+      "legacy_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "new": "REFERENCE",
+      "new_projection": [
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "BUY",
+          "1000",
+          "980",
+          "985",
+          "synthetic-bond.pdf",
+          "1"
+        ],
+        [
+          "Synthetic foreign bond [B]",
+          "特定口座",
+          "SELL",
+          "1000",
+          "1000",
+          "1000",
+          "synthetic-bond.pdf",
+          "2"
+        ]
+      ],
+      "selected_names": [
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond",
+        "Synthetic foreign bond"
+      ],
+      "verbatim_raw_names": [
+        "Old documented issue label",
+        "Synthetic foreign bond"
+      ]
+    }
+  },
+  "source_model_only": "C# NativeLedger/BondPreparation NOT_RUN"
+}

@@ -1,0 +1,8 @@
+{
+  "widthCases": 2662,
+  "counterexamplePriorCandidate": "170->186 rejected; revised 170->170",
+  "realSurrogateOOXMLRows": 72,
+  "accountBlocks": 144,
+  "equalsOriginalPackingHeight": true,
+  "nativeCLR_WPF_Excel_PDF": "NOT_RUN"
+}

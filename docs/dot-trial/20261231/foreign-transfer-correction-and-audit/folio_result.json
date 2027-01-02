@@ -1,0 +1,57 @@
+{
+  "boundary": "Linux openpyxl-written-and-reloaded workbooks; original C# source guards model; no CLR/Windows/SQLite or source authenticity test",
+  "workbooks": [
+    {
+      "product": "stock-share",
+      "cases": 924,
+      "closing_general": [
+        "40",
+        "420.00",
+        "54000.00"
+      ],
+      "closing_specific": [
+        "70",
+        "800",
+        "102000"
+      ]
+    },
+    {
+      "product": "bond-face100",
+      "cases": 924,
+      "closing_general": [
+        "3000",
+        "300.00",
+        "36000.00"
+      ],
+      "closing_specific": [
+        "7000",
+        "800",
+        "102000"
+      ]
+    }
+  ],
+  "rows_read": 9240,
+  "cases": 1848,
+  "groups": {
+    "reuse": {
+      "cases": 1296,
+      "old_accept": 1224,
+      "new_accept": 0
+    },
+    "distinct-doc": {
+      "cases": 324,
+      "old_accept": 324,
+      "new_accept": 324
+    },
+    "distinct-folio": {
+      "cases": 108,
+      "old_accept": 108,
+      "new_accept": 108
+    },
+    "unreadable": {
+      "cases": 120,
+      "old_accept": 120,
+      "new_accept": 0
+    }
+  }
+}

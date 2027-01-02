@@ -1,0 +1,2 @@
+{"boundary_controls": 5, "compound_recovery_controls": 2, "conditions": 26208, "flag_code": 5988, "flag_date": 7443, "flag_key": 6948, "flag_ready": 4732, "new_false_enabled": 0, "old_false_enabled": 8655, "reachable_conditions": 1032, "reachable_new_false_enabled": 0, "reachable_old_false_enabled": 950, "reachable_valid_retained": 80, "state_controls": 16, "valid_retained": 79}
+PASS (source contracts + independent synthetic Python model only; C#/WPF/DB NOT_RUN)

@@ -1,0 +1,31 @@
+{
+  "base_commit": "c4204dfaefb6bf251b92a8ee1523c5f7000ee450",
+  "blobs": {
+    "desktop/Mmf.Core/SpecialAnnualStore.cs": [
+      "329878462c18f0f344e6853615077a0200036bd5",
+      "06d0434882af10cecce979a6dbb5647174bac243"
+    ],
+    "desktop/Mmf.Core/WorkStore.cs": [
+      "29316edfd17ee95fab0124f326e89a3e9eebe746",
+      "29c5b30faf950303c440e5b49e1437d49b69e091"
+    ],
+    "desktop/Mmf.Tests/Program.cs": [
+      "6d9ee90afab8a279a5cc9f3dea92f87a74a95f80",
+      "895c595517ef29816fed7669d5eaac8e85470c97"
+    ],
+    "desktop/Mmf.Tests/SpecialAnnualBatchFaultFixture.cs": [
+      null,
+      "a84dabefedf6e073b96f6e1dedf9914607c33e72"
+    ],
+    "desktop/Mmf.Tests/WorkStoreSchemaIdentityFixture.cs": [
+      null,
+      "d70dbcae340ff6d2e6d38e6daf996f573d668c5f"
+    ]
+  },
+  "patch_sha256": "a7570bd00110362477419d53a0a5ff70397ba292a4fe4c85db40e3030d5f5355",
+  "source_guard": "unchanged V2 candidate from 2026-12-26",
+  "private_product_method": "PersistSpecialAnnualBatch",
+  "C#": "NOT_RUN",
+  "windows": "NOT_RUN",
+  "root_ui_tests": "NOT_RUN"
+}

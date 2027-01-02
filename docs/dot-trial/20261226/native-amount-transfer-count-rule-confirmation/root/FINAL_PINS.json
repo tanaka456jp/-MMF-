@@ -1,0 +1,83 @@
+{
+  "dedicated_parent": "5b5a8c8ddf08966428c3e0a44a855bcafcc2bc89",
+  "pending_approval": "73879bfc6bbb1714c51228b6fd7b7802ce253637",
+  "paths": [
+    {
+      "path": "desktop/Mmf.App/Program.cs",
+      "dedicatedOld": "29609704c88c3af30a4a2506c5e064a453dd2557",
+      "dedicated": "0bb0bcb1e1225a1b80d2497eb21bfda3f0e7d77b",
+      "officialOld": "29609704c88c3af30a4a2506c5e064a453dd2557",
+      "official": "0bb0bcb1e1225a1b80d2497eb21bfda3f0e7d77b"
+    },
+    {
+      "path": "desktop/Mmf.Core/ExternalStore.cs",
+      "dedicatedOld": "f0f11657168a65b75584cbd95dbb1a81186b6122",
+      "dedicated": "174f63b9ef3e92f0bbbe051d74d49cb68ee1a4e0",
+      "officialOld": "f0f11657168a65b75584cbd95dbb1a81186b6122",
+      "official": "174f63b9ef3e92f0bbbe051d74d49cb68ee1a4e0"
+    },
+    {
+      "path": "desktop/Mmf.Core/FxProductPeriodReplay.cs",
+      "dedicatedOld": "439b49b777bb58cbb5efd8be36087210baef75a0",
+      "dedicated": "ae98ec8dff90be1fba1ca644fdc2b6833846863d",
+      "officialOld": "439b49b777bb58cbb5efd8be36087210baef75a0",
+      "official": "ae98ec8dff90be1fba1ca644fdc2b6833846863d"
+    },
+    {
+      "path": "desktop/Mmf.Core/InternalStore.cs",
+      "dedicatedOld": "07e9bd3384d3d0621c717ef44004a0e6eb1f5385",
+      "dedicated": "3753ea6758654ae7e31b8f4b6c0b5c3e09557084",
+      "officialOld": "07e9bd3384d3d0621c717ef44004a0e6eb1f5385",
+      "official": "3753ea6758654ae7e31b8f4b6c0b5c3e09557084"
+    },
+    {
+      "path": "desktop/Mmf.Core/NativeLedger.cs",
+      "dedicatedOld": "9025d4e79612218dac479a7e5bdc84dbd8d44c1f",
+      "dedicated": "0be550c470c5736cc07b641bea7a52f2063889a5",
+      "officialOld": "9ff7722e7e080fff9259cc63faf05af895254554",
+      "official": "0be550c470c5736cc07b641bea7a52f2063889a5"
+    },
+    {
+      "path": "desktop/Mmf.Core/WorkStore.cs",
+      "dedicatedOld": "5dbb0bf2c31f406c57e13b14d006412ba8148e0b",
+      "dedicated": "29316edfd17ee95fab0124f326e89a3e9eebe746",
+      "officialOld": "5dbb0bf2c31f406c57e13b14d006412ba8148e0b",
+      "official": "29316edfd17ee95fab0124f326e89a3e9eebe746"
+    },
+    {
+      "path": "desktop/Mmf.Tests/FxProductPeriodTests.cs",
+      "dedicatedOld": "cc668c79833da817951947d77e26f352ab94bcb7",
+      "dedicated": "44a0c0d64bffac5375f011d5e5737ea86e9350a3",
+      "officialOld": "cc668c79833da817951947d77e26f352ab94bcb7",
+      "official": "44a0c0d64bffac5375f011d5e5737ea86e9350a3"
+    },
+    {
+      "path": "desktop/Mmf.Tests/FxSequentialConfirmationPageTests.cs",
+      "dedicatedOld": null,
+      "dedicated": "1f296cd450f7e1e32dd9c9d0f96f1b43547b496f",
+      "officialOld": null,
+      "official": "1f296cd450f7e1e32dd9c9d0f96f1b43547b496f"
+    },
+    {
+      "path": "desktop/Mmf.Tests/NativeNumberCellFixture.cs",
+      "dedicatedOld": null,
+      "dedicated": "5e2fcb6bfd80b39cfa86d1b7a4ff8ff485b112b7",
+      "officialOld": null,
+      "official": "5e2fcb6bfd80b39cfa86d1b7a4ff8ff485b112b7"
+    },
+    {
+      "path": "desktop/Mmf.Tests/Program.cs",
+      "dedicatedOld": "8d1ea946fb7bb4b4918dca238ca4b6bd1924886a",
+      "dedicated": "716cd37a23dd0e65dd605b1f22f47319c133be83",
+      "officialOld": "f4c3886247bc6e10f7fcaecd93d8b9caf4aa86dc",
+      "official": "1170ade57bb7971bf82d6ca8026d8fa78403a66e"
+    },
+    {
+      "path": "desktop/Mmf.Tests/StoredTradeCountFixture.cs",
+      "dedicatedOld": null,
+      "dedicated": "0d8ff82ef8171fb84381349e3d655cbc61862137",
+      "officialOld": null,
+      "official": "0d8ff82ef8171fb84381349e3d655cbc61862137"
+    }
+  ]
+}

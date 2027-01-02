@@ -1,0 +1,121 @@
+{
+  "model_cases": 6655,
+  "old_endpoint_eligible": 1441,
+  "old_false_zero_allocation": 911,
+  "new_false_zero_allocation": 0,
+  "normal_endpoint_retained": 530,
+  "positive_rounded_ratio_retained": 6,
+  "other_existing_endpoint_holds": 5214,
+  "fixture_controls": [
+    {
+      "quantity": "100000000000",
+      "sale": "1/1000000000000",
+      "before": [
+        "1/1000000000000",
+        "100000000000"
+      ],
+      "true": [
+        "1/100000000000000000000000000000000000",
+        "1/1000000000000"
+      ],
+      "represented": [
+        "0",
+        "1/1000000000000"
+      ],
+      "old_endpoint": true,
+      "new_eligible": false
+    },
+    {
+      "quantity": "100000000000",
+      "sale": "1/1000000000000",
+      "before": [
+        "100000000000",
+        "1/1000000000000"
+      ],
+      "true": [
+        "1/1000000000000",
+        "1/100000000000000000000000000000000000"
+      ],
+      "represented": [
+        "1/1000000000000",
+        "0"
+      ],
+      "old_endpoint": true,
+      "new_eligible": false
+    },
+    {
+      "quantity": "100000000000",
+      "sale": "1/1000000000000",
+      "before": [
+        "1/1000000000000",
+        "1/1000000000000"
+      ],
+      "true": [
+        "1/100000000000000000000000000000000000",
+        "1/100000000000000000000000000000000000"
+      ],
+      "represented": [
+        "0",
+        "0"
+      ],
+      "old_endpoint": true,
+      "new_eligible": false
+    },
+    {
+      "quantity": "100000000000",
+      "sale": "1/1000000000000",
+      "before": [
+        "100000000000",
+        "100000000000"
+      ],
+      "true": [
+        "1/1000000000000",
+        "1/1000000000000"
+      ],
+      "represented": [
+        "1/1000000000000",
+        "1/1000000000000"
+      ],
+      "old_endpoint": true,
+      "new_eligible": true
+    },
+    {
+      "quantity": "3",
+      "sale": "1",
+      "before": [
+        "300",
+        "3000"
+      ],
+      "true": [
+        "100",
+        "1000"
+      ],
+      "represented": [
+        "100",
+        "1000"
+      ],
+      "old_endpoint": true,
+      "new_eligible": true
+    },
+    {
+      "quantity": "2",
+      "sale": "2",
+      "before": [
+        "3",
+        "4"
+      ],
+      "true": [
+        "3",
+        "4"
+      ],
+      "represented": [
+        "3",
+        "4"
+      ],
+      "old_endpoint": true,
+      "new_eligible": true
+    }
+  ],
+  "repeating_partial_then_full_closure": "PASS",
+  "CLR": "NOT_RUN"
+}

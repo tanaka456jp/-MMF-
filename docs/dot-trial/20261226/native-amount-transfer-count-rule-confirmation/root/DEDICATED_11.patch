@@ -1,0 +1,494 @@
+diff --git a/desktop/Mmf.App/Program.cs b/desktop/Mmf.App/Program.cs
+index 2960970..0bb0bcb 100644
+--- a/desktop/Mmf.App/Program.cs
++++ b/desktop/Mmf.App/Program.cs
+@@ -1917,11 +1917,18 @@ public sealed class MainWindow : Window
+         {
+             reportResult=null;reportButton.IsEnabled=false;saveBasis.IsEnabled=false;output.Children.Clear();error.Text="";
+         }
+-        profile.SelectionChanged+=(_,_)=>InvalidateComparison();
+-        quote.SelectionChanged+=(_,_)=>InvalidateComparison();
+-        digits.SelectionChanged+=(_,_)=>InvalidateComparison();
+-        yenMode.SelectionChanged+=(_,_)=>InvalidateComparison();
+-        vbaEvidence.Checked+=(_,_)=>InvalidateComparison();vbaEvidence.Unchecked+=(_,_)=>InvalidateComparison();
++        // Confirmation covers the selected rule and evidence conditions, not this screen forever.
++        // Restoring a verified saved result still explicitly confirms it after restoring its controls.
++        void ComparisonConditionsChanged()
++        {
++            confirm.IsChecked=false;
++            InvalidateComparison();
++        }
++        profile.SelectionChanged+=(_,_)=>ComparisonConditionsChanged();
++        quote.SelectionChanged+=(_,_)=>ComparisonConditionsChanged();
++        digits.SelectionChanged+=(_,_)=>ComparisonConditionsChanged();
++        yenMode.SelectionChanged+=(_,_)=>ComparisonConditionsChanged();
++        vbaEvidence.Checked+=(_,_)=>ComparisonConditionsChanged();vbaEvidence.Unchecked+=(_,_)=>ComparisonConditionsChanged();
+         confirm.Checked+=(_,_)=>InvalidateComparison();
+         confirm.Unchecked+=(_,_)=>InvalidateComparison();
+         void DisplayBasis(BasisResult calculated)
+@@ -2131,6 +2138,61 @@ public sealed class MainWindow : Window
+         var returned=(StackPanel)content.Content;
+         if(returned.Children.OfType<TextBox>().Single().Text!="synthetic-ui"||returned.Children.OfType<DataGrid>().First().SelectedItem is not AccountSummary chosen||chosen.Key!=fixtureResult.Accounts[0].Key)
+             throw new InvalidOperationException("report navigation state");
++        // Synthetic, no export/save/print. Exercise the actual controls, calculate handler
++        // and report/save button states. Existing tests continue with their original inputs.
++        {
++            var previousSelection=selection;var previousPreview=preview;
++            try
++            {
++                var key=new SecurityKey("SYN-CONFIRM","USD");
++                var day=new DateOnly(2026,1,12);
++                var trade=new Trade(key.Name,key.Currency,Account.Specific,day,Kind.Buy,1,1,150,null,"SYN",1){Receipt=day};
++                var synthetic=new Preview([trade],[]){References=[Scope.Reconcile(key,[trade],[new(key,day,1,0,1,0)])]};
++                preview=synthetic;
++                var sel=Scope.Select(synthetic,day,day,[key]);selection=sel;
++                var starts=Scope.Requirements(synthetic,sel).ToDictionary(x=>x.Key,_=>new Opening(0,0,0));
++                var confirmationResult=ReferenceCalculation.Run(synthetic,sel,starts,new FxTable([]),new Dictionary<(string,int),FxOverride>());
++                var account=confirmationResult.Accounts.Single(x=>x.Key.Account==Account.Specific);
++                BasisComparison(confirmationResult,account,"SYN-CONFIRM");
++                var controls=((StackPanel)content.Content).Children;
++                var combos=controls.OfType<ComboBox>().ToArray();
++                var checks=controls.OfType<CheckBox>().ToArray();
++                var box=checks[1];var evidence=checks[0];
++                var output=controls.OfType<StackPanel>().Single();
++                Button Get(string label)=>actions.Children.OfType<Button>().Single(x=>x.Content.ToString()==label);
++                var report=Get("比較帳票の印刷・Excel");var save=Get("商品別計算を顧客別保存");
++                var calc=Get("商品別参考計算を実行");
++                void Calculate()=>calc.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
++                void Reconfirm()
++                {
++                    box.IsChecked=true;Calculate();
++                    if(!report.IsEnabled||!save.IsEnabled||output.Children.Count==0)
++                        throw new InvalidOperationException("synthetic current rule should calculate after confirmation");
++                }
++                void Change(System.Action change)
++                {
++                    change();
++                    if(box.IsChecked!=false||report.IsEnabled||save.IsEnabled||output.Children.Count!=0)
++                        throw new InvalidOperationException("changed rule kept previous confirmation or stale result");
++                    Calculate();
++                    if(report.IsEnabled||save.IsEnabled||output.Children.Count!=0)
++                        throw new InvalidOperationException("changed rule recalculated without reconfirmation");
++                    Reconfirm();  // controls and legitimate calculation must recover.
++                }
++                combos[0].SelectedIndex=1; // NomuraSpecificMmf, flexible quote and decimals
++                combos[1].SelectedItem=1;combos[2].SelectedItem=0;
++                Reconfirm();
++                Change(()=>combos[1].SelectedItem=100);
++                Change(()=>combos[2].SelectedItem=2);
++                Change(()=>combos[3].SelectedIndex=1);
++                Change(()=>evidence.IsChecked=true);
++                Change(()=>evidence.IsChecked=false);
++                Change(()=>combos[0].SelectedIndex=2); // SBI: both derived fields change too.
++                if(combos[1].IsEnabled||combos[2].IsEnabled||!Equals(combos[1].SelectedItem,1)||!Equals(combos[2].SelectedItem,4))
++                    throw new InvalidOperationException("SBI profile constraints changed");
++            }
++            finally{selection=previousSelection;preview=previousPreview;}
++        }
+         var readiness=AcceptanceReadiness.Build(preview!);
+         ReadinessScreen(readiness,"synthetic.xlsx",null,Home);
+         if(step!=2||actions.Children.OfType<Button>().Count(b=>b.Content.ToString()=="期首・移管資料確認表をExcel保存")!=1)
+diff --git a/desktop/Mmf.Core/ExternalStore.cs b/desktop/Mmf.Core/ExternalStore.cs
+index f0f1165..174f63b 100644
+--- a/desktop/Mmf.Core/ExternalStore.cs
++++ b/desktop/Mmf.Core/ExternalStore.cs
+@@ -71,15 +71,15 @@ public sealed partial class WorkStore
+     public IReadOnlyList<SavedExternal> ListExternal()
+     {
+         using var db=Open();using var cmd=db.CreateCommand();
+-        cmd.CommandText="SELECT id,customer,security,saved_at,start_day,end_day,trade_count FROM external_work ORDER BY saved_at DESC,id";
++        cmd.CommandText="SELECT id,customer,security,saved_at,start_day,end_day,"+StoredTradeCountSql+" FROM external_work ORDER BY saved_at DESC,id";
+         using var reader=cmd.ExecuteReader();var items=new List<SavedExternal>();
+-        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),reader.GetString(5),reader.GetInt32(6)));
++        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),reader.GetString(5),ReadStoredTradeCount(reader,6)));
+         return items;
+     }
+     public ExternalSnapshot LoadExternal(Guid id,string customer)
+     {
+         using var db=Open();using var cmd=db.CreateCommand();
+-        cmd.CommandText="SELECT security,start_day,end_day,trade_count,payload,digest FROM external_work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
++        cmd.CommandText="SELECT security,start_day,end_day,"+StoredTradeCountSql+",payload,digest FROM external_work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
+         cmd.Parameters.AddWithValue("$id",id.ToString("D"));cmd.Parameters.AddWithValue("$customer",WorkSnapshot.Customer(customer));cmd.Parameters.AddWithValue("$max",MaxPayload);
+         using var reader=cmd.ExecuteReader();
+         if(!reader.Read())throw new InvalidDataException("指定された特殊取引履歴が見つかりません。");
+@@ -91,7 +91,7 @@ public sealed partial class WorkStore
+         var result=snapshot.Replay();
+         if(snapshot.CustomerCode!=WorkSnapshot.Customer(customer) || result.Key.Name!=reader.GetString(0) ||
+             result.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(1) || result.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2) ||
+-            result.Result.Details.Count!=reader.GetInt32(3))throw new InvalidDataException("特殊取引履歴情報が一致しません。");
++            result.Result.Details.Count!=ReadStoredTradeCount(reader,3))throw new InvalidDataException("特殊取引履歴情報が一致しません。");
+         return snapshot;
+     }
+ }
+diff --git a/desktop/Mmf.Core/FxProductPeriodReplay.cs b/desktop/Mmf.Core/FxProductPeriodReplay.cs
+index 439b49b..ae98ec8 100644
+--- a/desktop/Mmf.Core/FxProductPeriodReplay.cs
++++ b/desktop/Mmf.Core/FxProductPeriodReplay.cs
+@@ -117,6 +117,44 @@ public static partial class FxProductPeriodReplay
+                 f.Quantity*f.Price==f.ForeignTotal*product.QuantityPerQuote,"額面／株数・実際の両通貨額・単価表示が一致しません。");
+             return new Trade(key.Name,key.Currency,account,f.TradeDate,kind,f.Quantity,f.ForeignTotal,f.YenTotal,null,loc,r.Row){Receipt=f.SettlementDate};
+     }
++    // A holding observation and an independent settlement receipt cannot be the same page.
++    // Compare only named documents in this already-selected sequence. No source is opened here.
++    // Same-document reuse requires an explicitly different numeric page; unreadable folios HOLD.
++    static void CheckSequentialConfirmationPages(IEnumerable<NativeHolding> observations,IEnumerable<DocumentedFxFill> fills)
++    {
++        static string Locator(string s)=>string.Join("/",Id(s).Split('/').Select(part=>part.Trim()));
++        static string? Folio(string s)
++        {
++            // Normalize P.10 / p10 / 010 only to detect ambiguity, never to supply a missing page.
++            var n=s.StartsWith("P.",StringComparison.Ordinal)?s[2..]:s.StartsWith("P",StringComparison.Ordinal)?s[1..]:s;
++            n=n.TrimStart(' ');
++            if(n.Length is <1 or >32||!n.All(char.IsAsciiDigit))return null;
++            var canonical=n.TrimStart('0');return canonical.Length==0?null:canonical;
++        }
++        var sources=new Dictionary<string,HashSet<string?>>(StringComparer.Ordinal);
++        var sheet=Locator(NativeLedger.Holdings);
++        foreach(var h in observations)
++        {
++            var doc=Locator(h.Source);var page=Folio(Locator(h.Page));
++            foreach(var key in new[]{doc,sheet+"/"+doc})
++            {
++                if(!sources.TryGetValue(key,out var pages))sources.Add(key,pages=new());
++                pages.Add(page);
++            }
++        }
++        foreach(var f in fills)
++        {
++            var role=Locator(f.ConfirmationSource);
++            foreach(var (doc,pages) in sources)
++            {
++                if(role!=doc&&!role.StartsWith(doc+"/",StringComparison.Ordinal))continue;
++                var token=role.Length>doc.Length?role[(doc.Length+1)..]:string.Empty;
++                var page=Folio(token);
++                Need(page!=null&&!pages.Contains(null)&&!pages.Contains(page),
++                    "約定確認票が残高資料と同じ頁、または別の頁として識別できません。独立した確認箇所を指定してください。");
++            }
++        }
++    }
+     // Prior period: confirmed transfer(s) only. Following period: ordinary trades only, two adjacent
+     // independently observed cutoffs. Interleaving a transfer and a trade in one period is NOT supported.
+     public static FxProductPeriodReference Replay(WorkStore store,NativePreview transferPeriod,ManualFxReferenceScope scope,
+@@ -163,6 +201,7 @@ public static partial class FxProductPeriodReplay
+         foreach(var cut in cuts.Append(closing)){ Add(cut.Cut.Evidence);Add(cut.GeneralCostSource);Add(cut.SpecificCostSource); }
+         var state=store.RestoreFxReview(scope.OwnerKey,scope.Code,prior,true,expectedHead);
+         foreach(var e in state.Active.Values){ Add(e.Basis.Source);Add(e.Debit.Source);Add(e.Credit.Source);Add(e.Basis.ForeignProof!.ContinuitySource!); }
++        CheckSequentialConfirmationPages(prior.Holdings.Where(x=>x.Code==scope.Code).Concat(h),fills);
+         var byId=fills.ToDictionary(f=>f.Row);
+         foreach(var f in fills)Add(f.ConfirmationSource);
+         var key=new SecurityKey(product.SecurityName+" ["+scope.Code+"]",scope.Currency);
+diff --git a/desktop/Mmf.Core/InternalStore.cs b/desktop/Mmf.Core/InternalStore.cs
+index 07e9bd3..3753ea6 100644
+--- a/desktop/Mmf.Core/InternalStore.cs
++++ b/desktop/Mmf.Core/InternalStore.cs
+@@ -60,15 +60,15 @@ public sealed partial class WorkStore
+     public IReadOnlyList<SavedWork> ListInternal()
+     {
+         using var db=Open();using var cmd=db.CreateCommand();
+-        cmd.CommandText="SELECT id,customer,saved_at,start_day,end_day,trade_count FROM internal_work ORDER BY saved_at DESC,id";
++        cmd.CommandText="SELECT id,customer,saved_at,start_day,end_day,"+StoredTradeCountSql+" FROM internal_work ORDER BY saved_at DESC,id";
+         using var reader=cmd.ExecuteReader();var items=new List<SavedWork>();
+-        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),reader.GetInt32(5)));
++        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),ReadStoredTradeCount(reader,5)));
+         return items;
+     }
+     public InternalSnapshot LoadInternal(Guid id,string customer)
+     {
+         using var db=Open();using var cmd=db.CreateCommand();
+-        cmd.CommandText="SELECT customer,start_day,end_day,trade_count,payload,digest FROM internal_work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
++        cmd.CommandText="SELECT customer,start_day,end_day,"+StoredTradeCountSql+",payload,digest FROM internal_work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
+         cmd.Parameters.AddWithValue("$id",id.ToString("D"));cmd.Parameters.AddWithValue("$customer",WorkSnapshot.Customer(customer));cmd.Parameters.AddWithValue("$max",MaxPayload);
+         using var reader=cmd.ExecuteReader();
+         if(!reader.Read())throw new InvalidDataException("指定された顧客・内部移管履歴が見つかりません。");
+@@ -79,7 +79,7 @@ public sealed partial class WorkStore
+         catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
+         var x=snapshot.Replay().History;
+         if(snapshot.CustomerCode!=reader.GetString(0)||x.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(1)||
+-            x.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2)||snapshot.Details.Length!=reader.GetInt32(3))
++            x.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2)||snapshot.Details.Length!=ReadStoredTradeCount(reader,3))
+             throw new InvalidDataException("保存履歴の情報が一致しません。");
+         return snapshot;
+     }
+diff --git a/desktop/Mmf.Core/NativeLedger.cs b/desktop/Mmf.Core/NativeLedger.cs
+index 9025d4e..0be550c 100644
+--- a/desktop/Mmf.Core/NativeLedger.cs
++++ b/desktop/Mmf.Core/NativeLedger.cs
+@@ -82,7 +82,24 @@ public static class NativeLedger
+         public decimal? Num(string label)
+         {
+             var cell=Cell(label);if(cell.IsEmpty())return null;
+-            Need(cell.TryGetValue<decimal>(out var n),Sheet.Name+" "+Number+"行： "+label+" の数値が不正です。");
++            var message=Sheet.Name+" "+Number+"行： "+label+" の数値が不正です。";
++            // ClosedXML's generic numeric conversion also coerces Boolean,
++            // date/time and percentage/fraction/date text to a double.
++            // A ledger amount or quantity must not acquire that meaning.
++            if(cell.DataType==XLDataType.Text)
++            {
++                var text=cell.GetText().Trim();
++                if(text.Contains(','))
++                {
++                    Need(System.Text.RegularExpressions.Regex.IsMatch(text,
++                        @"^[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?$"),message);
++                    text=text.Replace(",","",StringComparison.Ordinal);
++                }
++                try{return AcceptancePresentation.ParseExact(text);}
++                catch(InvalidDataException){throw new InvalidDataException(message);}
++            }
++            Need(cell.DataType==XLDataType.Number,message);
++            Need(cell.TryGetValue<decimal>(out var n),message);
+             return n;
+         }
+         public DateOnly? Day(string label)
+diff --git a/desktop/Mmf.Core/WorkStore.cs b/desktop/Mmf.Core/WorkStore.cs
+index 5dbb0bf..29316ed 100644
+--- a/desktop/Mmf.Core/WorkStore.cs
++++ b/desktop/Mmf.Core/WorkStore.cs
+@@ -95,6 +95,15 @@ public record WorkSnapshot(int Version,string CustomerCode,Preview Preview,DateO
+ public record SavedWork(Guid Id,string CustomerCode,string SavedAt,string Start,string End,int Trades);
+ public sealed partial class WorkStore
+ {
++    // V1 databases are non-STRICT. GetInt32 alone would accept, e.g., a REAL
++    // value of 2.75 as 2. Return NULL for malformed headers, never filter out
++    // a damaged row or copy arbitrary TEXT/BLOB metadata into managed memory.
++    const string StoredTradeCountSql="CASE WHEN typeof(trade_count)='integer' AND trade_count BETWEEN 0 AND 2147483647 THEN trade_count END AS trade_count";
++    static int ReadStoredTradeCount(SqliteDataReader reader,int ordinal)
++    {
++        if(reader.IsDBNull(ordinal))throw new InvalidDataException("保存履歴の取引件数が正しい非負整数ではありません。原本は変更していません。");
++        return reader.GetInt32(ordinal);
++    }
+     const int MaxPayload=40_000_000;
+     readonly string path;
+     readonly string? memoryConnectionString;
+@@ -197,9 +206,9 @@ public sealed partial class WorkStore
+     public IReadOnlyList<SavedWork> List()
+     {
+         using var db=Open();using var cmd=db.CreateCommand();
+-        cmd.CommandText="SELECT id,customer,saved_at,start_day,end_day,trade_count FROM work ORDER BY saved_at DESC,id";
++        cmd.CommandText="SELECT id,customer,saved_at,start_day,end_day,"+StoredTradeCountSql+" FROM work ORDER BY saved_at DESC,id";
+         using var reader=cmd.ExecuteReader();var items=new List<SavedWork>();
+-        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),reader.GetInt32(5)));
++        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),ReadStoredTradeCount(reader,5)));
+         return items;
+     }
+     const int MaxAnnualChain=100;
+@@ -217,7 +226,7 @@ public sealed partial class WorkStore
+     WorkSnapshot LoadOne(Guid id,string customer)
+     {
+         using var db=Open();using var cmd=db.CreateCommand();
+-        cmd.CommandText="SELECT customer,start_day,end_day,trade_count,payload,digest FROM work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
++        cmd.CommandText="SELECT customer,start_day,end_day,"+StoredTradeCountSql+",payload,digest FROM work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
+         cmd.Parameters.AddWithValue("$id",id.ToString("D"));cmd.Parameters.AddWithValue("$customer",WorkSnapshot.Customer(customer));cmd.Parameters.AddWithValue("$max",MaxPayload);
+         using var reader=cmd.ExecuteReader();
+         if(!reader.Read())throw new InvalidDataException("指定された顧客・保存履歴が見つかりません。");
+@@ -227,7 +236,7 @@ public sealed partial class WorkStore
+         try{snapshot=JsonSerializer.Deserialize<WorkSnapshot>(bytes)??throw new InvalidDataException("保存データがありません。");}
+         catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
+         if(snapshot.CustomerCode!=reader.GetString(0) || snapshot.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(1) ||
+-            snapshot.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2) || snapshot.Result.Details.Count!=reader.GetInt32(3))
++            snapshot.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2) || snapshot.Result.Details.Count!=ReadStoredTradeCount(reader,3))
+             throw new InvalidDataException("保存履歴の情報が一致しません。");
+         _=snapshot.Replay();return snapshot;
+     }
+diff --git a/desktop/Mmf.Tests/FxProductPeriodTests.cs b/desktop/Mmf.Tests/FxProductPeriodTests.cs
+index cc668c7..44a0c0d 100644
+--- a/desktop/Mmf.Tests/FxProductPeriodTests.cs
++++ b/desktop/Mmf.Tests/FxProductPeriodTests.cs
+@@ -60,6 +60,7 @@ internal static class FxProductPeriodTests
+                     FxProductPeriodReplay.Replay(store,prior,scope,head??h2,cuts,contract??terms,ledger??ordinary,cuts[^1],last??close,proof??doc,true);
+                 var ok=Go();check(ok.General==close.General&&ok.Specific==close.Specific&&ok.Unit==unit&&ok.Head==h2&&ok.ConfirmedTransfers==2&&
+                     ok.OrdinaryRows==doc.Length&&ok.Through.Year==2026,"account-specific three-axis cross-calendar reference: "+name);
++                FxSequentialConfirmationPageTests.Run(prior,ordinary,doc,proof=>Go(proof:proof),ok,check);
+                 reject(()=>Go(contract:terms with {QuantityPerQuote=bond?1:100}),"foreign face/share quantity unit mismatch");
+                 foreach(var alt in new[]{"999 枚","2口","ABC","",bond?"額面 EUR 10000":"1.1 株","10,,000 株"})
+                     reject(()=>Go(ledger:ordinary with {Holdings=[ordinary.Holdings[0] with {OriginalQuantity=alt},ordinary.Holdings[1]]}),"raw unit/quantity cannot contradict normalized row");
+diff --git a/desktop/Mmf.Tests/FxSequentialConfirmationPageTests.cs b/desktop/Mmf.Tests/FxSequentialConfirmationPageTests.cs
+new file mode 100644
+index 0000000..1f296cd
+--- /dev/null
++++ b/desktop/Mmf.Tests/FxSequentialConfirmationPageTests.cs
+@@ -0,0 +1,31 @@
++using System.Globalization;
++using Mmf.Core;
++
++// Integrated in both synthetic stock and bond sequences. No customer source or market access.
++internal static class FxSequentialConfirmationPageTests
++{
++    const string Reason="約定確認票が残高資料と同じ頁、または別の頁として識別できません。独立した確認箇所を指定してください。";
++    public static void Run(NativePreview prior,NativePreview next,DocumentedFxFill[] originals,
++        Func<DocumentedFxFill[],FxProductPeriodReference> replay,FxProductPeriodReference expected,Action<bool,string> check)
++    {
++        var pages=prior.Holdings.Concat(next.Holdings).Distinct().ToArray();
++        DocumentedFxFill[] Bind(int row,string role)=>originals.Select((x,i)=>i==row?x with {ConfirmationSource=role}:x).ToArray();
++        foreach(var h in pages)
++        foreach(var role in new[]{h.Source,h.Source+" / "+h.Page,h.Source+"/p."+h.Page,
++            NativeLedger.Holdings+" / "+h.Source+" / P.0"+h.Page,
++            NativeLedger.Holdings+"／"+h.Source.ToUpperInvariant()+"／ｐ．"+h.Page,
++            h.Source+" / p."+h.Page+" / row 9",h.Source+" / folio unknown"})
++        foreach(var row in Enumerable.Range(0,originals.Length))
++        {
++            bool correct=false;
++            try{_=replay(Bind(row,role));}
++            catch(InvalidDataException e) when(e.Message==Reason){correct=true;}
++            check(correct,"sequential settlement confirmation cannot reuse or ambiguously name a cutoff page");
++        }
++        var sameDoc=pages[0].Source;
++        var unused=(pages.Max(x=>int.Parse(x.Page,CultureInfo.InvariantCulture))+1).ToString(CultureInfo.InvariantCulture);
++        foreach(var role in new[]{sameDoc+" / p."+unused,"separate-custody-receipt / p."+pages[0].Page,
++            sameDoc+"-different-statement / p."+pages[0].Page})
++            check(replay(Bind(0,role))==expected,"distinct source or documented different page preserves all reported values and revision");
++    }
++}
+diff --git a/desktop/Mmf.Tests/NativeNumberCellFixture.cs b/desktop/Mmf.Tests/NativeNumberCellFixture.cs
+new file mode 100644
+index 0000000..5e2fcb6
+--- /dev/null
++++ b/desktop/Mmf.Tests/NativeNumberCellFixture.cs
+@@ -0,0 +1,58 @@
++using ClosedXML.Excel;
++using Mmf.Core;
++
++// Synthetic native workbook only; typed cell contents never come from a customer.
++static class NativeNumberCellFixture
++{
++    public static void Run(XLWorkbook book,Action<bool,string> check)
++    {
++        var tx=book.Worksheet(NativeLedger.Integrated);
++        var index=book.Worksheet(NativeLedger.Index);
++        var holdings=book.Worksheet(NativeLedger.Holdings);
++        var checks=book.Worksheet(NativeLedger.CheckSheet);
++        foreach(var (cell,label) in new[]{
++            (tx.Cell(5,10),"外貨約定額"),(index.Cell(4,4),"取引件数"),
++            (tx.Cell(5,7),"買付数量"),(holdings.Cell(7,4),"保有数量"),(checks.Cell(6,4),"増減数量")})
++        {
++            var old=cell.Value;var format=cell.Style.NumberFormat.Format;
++            try
++            {
++                foreach(var (value,kind) in new (XLCellValue,string)[]{
++                    (true,"Boolean true"),(false,"Boolean false"),
++                    (new DateTime(2025,1,1),"DateTime"),(TimeSpan.FromHours(12),"TimeSpan"),
++                    ("2025/1/1","date text"),("12:30","time text"),("1/2","fraction text"),
++                    ("10%","percentage text"),("1,2","bad grouping"),
++                    ("0.00000000000000000000000000001","precision underflow")})
++                {
++                    cell.Value=value;
++                    var rejected=NativeLedger.Read(book);
++                    check(rejected.Native==null&&rejected.Issues.Any(x=>x.Contains(label+" の数値が不正")),
++                        "native source numeric type rejected: "+label+" / "+kind);
++                }
++            }
++            finally{cell.Value=old;cell.Style.NumberFormat.Format=format;}
++        }
++        var amount=tx.Cell(5,10);var previous=amount.Value;var previousFormat=amount.Style.NumberFormat.Format;
++        try
++        {
++            foreach(var (literal,expected) in new[]{("1,234.50",1234.50m),("0",0m),
++                ("1234567890123456.78",1234567890123456.78m),("0.0000000000000000000000000001",0.0000000000000000000000000001m)})
++            {
++                amount.Value=literal;
++                var actual=NativeLedger.Read(book);
++                check(actual.Issues.Count==0&&actual.Native?.Rows[0].ForeignAmount==expected,
++                    "native source explicit exact text: "+literal);
++                using var stream=new MemoryStream();book.SaveAs(stream);stream.Position=0;
++                using var replay=new XLWorkbook(stream);
++                var readback=NativeLedger.Read(replay);
++                check(readback.Issues.Count==0&&readback.Native?.Rows[0].ForeignAmount==expected,
++                    "native source text save/open: "+literal);
++            }
++            amount.Value=123.45d;
++            check(NativeLedger.Read(book).Native?.Rows[0].ForeignAmount==123.45m,"native numeric amount retained");
++            amount.Clear(XLClearOptions.Contents);
++            check(NativeLedger.Read(book).Native?.Rows[0].ForeignAmount==null,"native blank amount remains absent");
++        }
++        finally{amount.Value=previous;amount.Style.NumberFormat.Format=previousFormat;}
++    }
++}
+diff --git a/desktop/Mmf.Tests/Program.cs b/desktop/Mmf.Tests/Program.cs
+index 8d1ea94..716cd37 100644
+--- a/desktop/Mmf.Tests/Program.cs
++++ b/desktop/Mmf.Tests/Program.cs
+@@ -273,6 +273,7 @@ try
+         }
+         finally{cell.Value=oldValue;cell.Style.NumberFormat.Format=oldFormat;}
+     }
++    NativeNumberCellFixture.Run(book,Check);
+     tx.Cell(5,10).Value=123.44999999999999d;
+     Check(decimal.Round(NativeLedger.Read(book).Native!.Rows[0].ForeignAmount!.Value,2)==123.45m,"native Excel numeric representation preserves cents");
+     tx.Cell(5,10).Value=123.46d;
+@@ -349,6 +350,7 @@ try
+     var quotes=new FxQuote[]{new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)};
+     var snapshot=WorkSnapshot.Capture("customer-A",refPreview,refSelection,refOpen,quotes,refOverrides);
+     WorkStoreCaptureFixture.Ordinary(snapshot);
++    StoredTradeCountFixture.Ordinary(snapshot);
+     var store=new WorkStore(storePath);
+     var first=store.Save(snapshot);
+     var second=store.Save(snapshot with {CustomerCode="customer-B"});
+@@ -1186,6 +1188,7 @@ try
+     var normalSaved=extStore.Save(WorkSnapshot.Capture("customer-A",refPreview,refSelection,refOpen,[new(new(2025,1,6),"USD",150,148,149),new(new(2025,1,7),"USD",152,150,151)],refOverrides));
+     var extSnapshot=ExternalSnapshot.Capture("customer-A",externalPreview,"X",g0,new(0,0,0),externalInputs,true);
+     WorkStoreCaptureFixture.External(extSnapshot);
++    StoredTradeCountFixture.External(extSnapshot);
+     var extSaved=extStore.SaveExternal(extSnapshot);
+     var extReopen=new WorkStore(Path.Combine(externalStoreDir,"fixture.sqlite"));
+     Check(extReopen.ListExternal().Count==1 && extReopen.List().Count==1,"external and normal histories separated");
+@@ -1201,6 +1204,7 @@ try
+         [new(internalFxDay,"USD",151,149,150),new(internalFxDay.AddDays(5),"USD",160,158,159)],true);
+     Check(moveSnapshot.Quotes.Length==1&&moveSnapshot.Rates.Single().Yen==1490,"internal snapshot only applied date quotes");
+     WorkStoreCaptureFixture.Internal(moveSnapshot);
++    StoredTradeCountFixture.Internal(moveSnapshot);
+     var moveSaved=extStore.SaveInternal(moveSnapshot);
+     var moveLoaded=extReopen.LoadInternal(moveSaved.Id,"customer-A");
+     Check(moveLoaded.Bases.SequenceEqual(moveSnapshot.Bases)&&moveLoaded.Rates.SequenceEqual(moveSnapshot.Rates)&&moveLoaded.Details.SequenceEqual(moveSnapshot.Details)&&moveLoaded.Replay().History.Result.Specific==new Opening(60,60,7200),"internal exact persisted FX and transfer replay");
+diff --git a/desktop/Mmf.Tests/StoredTradeCountFixture.cs b/desktop/Mmf.Tests/StoredTradeCountFixture.cs
+new file mode 100644
+index 0000000..0d8ff82
+--- /dev/null
++++ b/desktop/Mmf.Tests/StoredTradeCountFixture.cs
+@@ -0,0 +1,48 @@
++using System.Globalization;
++using System.Text;
++using Microsoft.Data.Sqlite;
++using Mmf.Core;
++
++// For the native test harness only. Pass its existing synthetic ordinary,
++// external and internal snapshots. No production path, customer or input.
++static class StoredTradeCountFixture
++{
++    public static void Ordinary(WorkSnapshot snap)=>Check("work",snap.CustomerCode,
++        s=>{var v=s.Save(snap);return(v.Id,v.Trades);},
++        (s,id)=>s.Load(id,snap.CustomerCode),s=>s.List().Single().Trades);
++    public static void External(ExternalSnapshot snap)=>Check("external_work",snap.CustomerCode,
++        s=>{var v=s.SaveExternal(snap);return(v.Id,v.Trades);},
++        (s,id)=>s.LoadExternal(id,snap.CustomerCode),s=>s.ListExternal().Single().Trades);
++    public static void Internal(InternalSnapshot snap)=>Check("internal_work",snap.CustomerCode,
++        s=>{var v=s.SaveInternal(snap);return(v.Id,v.Trades);},
++        (s,id)=>s.LoadInternal(id,snap.CustomerCode),s=>s.ListInternal().Single().Trades);
++    static void Hold(Action action)
++    {
++        try{action();}catch(InvalidDataException e) when(e.Message.Contains("取引件数",StringComparison.Ordinal)){return;}
++        throw new Exception("Damaged count must produce a count-specific HOLD; no missing history or coercion.");
++    }
++    static void Check(string table,string customer,Func<WorkStore,(Guid Id,int Trades)> save,Action<WorkStore,Guid> load,Func<WorkStore,int> list)
++    {
++        string dir=Path.Combine(Path.GetTempPath(),"mmf-count-"+Guid.NewGuid().ToString("N"));
++        string file=Path.Combine(dir,"synthetic.sqlite");
++        try
++        {
++            var s=new WorkStore(file);var (id,n)=save(s);string str=n.ToString(CultureInfo.InvariantCulture);
++            if(list(s)!=n)throw new Exception("Initial count");load(s,id);
++            void Replace(object v)
++            {
++                using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=file,Mode=SqliteOpenMode.ReadWrite,Pooling=false}.ToString());
++                db.Open();using var c=db.CreateCommand();
++                c.CommandText=$"UPDATE {table} SET trade_count=$v WHERE id=$id AND customer=$u";
++                c.Parameters.AddWithValue("$v",v);c.Parameters.AddWithValue("$id",id.ToString("D"));c.Parameters.AddWithValue("$u",customer);
++                if(c.ExecuteNonQuery()!=1)throw new Exception("Wrong synthetic row");
++            }
++            foreach(object bad in new object[]{n+0.5,str+" records",Encoding.ASCII.GetBytes(str),-1L,2147483648L})
++            {
++                Replace(bad);Hold(()=>{_ =list(s);});Hold(()=>load(s,id));
++                Replace(n);if(list(s)!=n)throw new Exception("Valid count was not recovered");load(s,id);
++            }
++        }
++        finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
++    }
++}

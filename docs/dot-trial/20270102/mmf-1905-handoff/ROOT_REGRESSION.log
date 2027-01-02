@@ -1,0 +1,37 @@
+test_mutation_after_zip_validation (test_ledger_delivery_stability.DeliveryStability.test_mutation_after_zip_validation) ... ok
+test_nonregular_delivery_refused_before_zip (test_ledger_delivery_stability.DeliveryStability.test_nonregular_delivery_refused_before_zip) ... ok
+test_stable_delivery (test_ledger_delivery_stability.DeliveryStability.test_stable_delivery) ... ok
+test_delivery_exact_duplicate_rejected (test_ledger_duplicate_package.DuplicatePackage.test_delivery_exact_duplicate_rejected) ... ok
+test_template_duplicate_rejected_and_unchanged (test_ledger_duplicate_package.DuplicatePackage.test_template_duplicate_rejected_and_unchanged) ... ok
+test_actual_delivery (test_ledger_literal_payload.LiteralPayload.test_actual_delivery) ... ok
+test_actual_template (test_ledger_literal_payload.LiteralPayload.test_actual_template) ... ok
+test_delivery (test_ledger_package_binding.PackageBinding.test_delivery) ... ok
+test_template (test_ledger_package_binding.PackageBinding.test_template) ... ok
+test_backwards_row_coordinate (test_ledger_physical_coordinates.LedgerPhysicalCoordinates.test_backwards_row_coordinate) ... ok
+test_cell_ref_in_wrong_physical_row (test_ledger_physical_coordinates.LedgerPhysicalCoordinates.test_cell_ref_in_wrong_physical_row) ... ok
+test_descending_unique_coordinate (test_ledger_physical_coordinates.LedgerPhysicalCoordinates.test_descending_unique_coordinate) ... ok
+test_duplicate_cell_coordinate (test_ledger_physical_coordinates.LedgerPhysicalCoordinates.test_duplicate_cell_coordinate) ... ok
+test_duplicate_implicit_cell_coordinate (test_ledger_physical_coordinates.LedgerPhysicalCoordinates.test_duplicate_implicit_cell_coordinate) ... ok
+test_duplicate_row_coordinate (test_ledger_physical_coordinates.LedgerPhysicalCoordinates.test_duplicate_row_coordinate) ... ok
+test_implicit_coordinates (test_ledger_physical_coordinates.LedgerPhysicalCoordinates.test_implicit_coordinates) ... ok
+test_normal (test_ledger_physical_coordinates.LedgerPhysicalCoordinates.test_normal) ... ok
+test_sparse_optional_cell (test_ledger_physical_coordinates.LedgerPhysicalCoordinates.test_sparse_optional_cell) ... ok
+test_delivery (test_ledger_sheet_type_binding.SheetTypeBinding.test_delivery) ... ok
+test_template (test_ledger_sheet_type_binding.SheetTypeBinding.test_template) ... ok
+test_descending_unique_header_cell (test_ledger_template_coordinates.LedgerTemplateCoordinates.test_descending_unique_header_cell) ... ok
+test_duplicate_header_cell (test_ledger_template_coordinates.LedgerTemplateCoordinates.test_duplicate_header_cell) ... ok
+test_duplicate_metadata_cell (test_ledger_template_coordinates.LedgerTemplateCoordinates.test_duplicate_metadata_cell) ... ok
+test_duplicate_metadata_row (test_ledger_template_coordinates.LedgerTemplateCoordinates.test_duplicate_metadata_row) ... ok
+test_human_sheet_preserved (test_ledger_template_coordinates.LedgerTemplateCoordinates.test_human_sheet_preserved) ... ok
+test_implicit (test_ledger_template_coordinates.LedgerTemplateCoordinates.test_implicit) ... ok
+test_no_overwrite (test_ledger_template_coordinates.LedgerTemplateCoordinates.test_no_overwrite) ... ok
+test_normal (test_ledger_template_coordinates.LedgerTemplateCoordinates.test_normal) ... ok
+test_oversized_template_refused_without_publication (test_ledger_template_coordinates.LedgerTemplateCoordinates.test_oversized_template_refused_without_publication) ... ok
+test_wrong_physical_row (test_ledger_template_coordinates.LedgerTemplateCoordinates.test_wrong_physical_row) ... ok
+test_delivery_registration_refused (test_ledger_workbook_registration.WorkbookRegistration.test_delivery_registration_refused) ... ok
+test_template_registration_refused (test_ledger_workbook_registration.WorkbookRegistration.test_template_registration_refused) ... ok
+
+----------------------------------------------------------------------
+Ran 32 tests in 92.449s
+
+OK

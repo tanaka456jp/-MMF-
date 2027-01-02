@@ -1,0 +1,15 @@
+{
+  "source_hashes": {
+    "ReferenceReports.cs": "04d3bf404ecb85973c8581eb146b016442cb3e7e",
+    "ReportPrint.cs": "4ae765f6071a43dca7a81c9e9501bd07b1f35ccc",
+    "ReportBalanceCell.cs": "390f9fe745e4b59c3cfda7646760dca79e1abf2e",
+    "ReportBalanceRichChecks.cs": "d0302c1eb410a23aade739d9be75a90ac6b8913f",
+    "InternalJpyBalanceReportChecks.cs": "a069e0177ff08a91d11f8f457c9318e8c283e985",
+    "ExternalReportPackingChecks.cs": "a6837f17f3d21414504fde7ec362ff1a49f6842b",
+    "ReportPrintLayoutSmoke.cs": "e71ca989890e28873a366b1bec8805545555f045"
+  },
+  "independent_exact_layout_roles_cases": 392,
+  "surrogate_xlsx_rows": 98,
+  "packing_boundary_sequences": 9,
+  "legacy170_witness_preserved": true
+}

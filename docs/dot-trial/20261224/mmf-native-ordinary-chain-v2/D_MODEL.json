@@ -1,0 +1,23 @@
+{
+  "duplicate_check_hold": 3096,
+  "duplicate_holding_hold": 4560,
+  "duplicate_selected_code_hold": 1140,
+  "global_incomplete_hold": 1140,
+  "global_issue_hold": 1140,
+  "global_sibling_invalid_report_hold": 1140,
+  "missing_active_check_hold": 3096,
+  "missing_all_selected_checks_hold": 1140,
+  "missing_holding_hold": 3672,
+  "missing_holding_pass": 888,
+  "negative_holding_hold": 4560,
+  "new_accept": 19128,
+  "old_accept": 54240,
+  "old_false_accept": 35112,
+  "opening_check_hold": 3096,
+  "total": 60756,
+  "valid_normal_pass": 18240,
+  "wrong_check_date_hold": 3096,
+  "wrong_holding_hold": 4560,
+  "wrong_matching_check_hold": 3096,
+  "wrong_reported_check_hold": 3096
+}

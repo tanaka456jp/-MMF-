@@ -1,0 +1,45 @@
+--- a/desktop/Mmf.Tests/PrintFixture.cs
++++ b/desktop/Mmf.Tests/PrintFixture.cs
+@@ -3,6 +3,34 @@
+ internal static class PrintFixture
+ {
+     public static void Write(string path)=>ReferenceReports.SaveExcel(Build(),path);
++    // Synthetic fixture oracle, independent of ReferenceReports.N and production calculations.
++    // Bind sources, dates, quantities and cash amounts in the same row. Page-level
++    // token checks alone cannot tell which transaction owns a printed amount.
++    private static void VerifyDetailBindings(ReportPage[] pages)
++    {
++        static string[] Lines(string s)=>s.Split('\n');
++        var normal=pages[1];var specific=pages[2];var comparison=pages[4];
++        if(normal.Heading!="取引明細"||specific.Heading!="取引明細"||comparison.Heading!="商品別取得費・比較明細"||
++           normal.Rows.Length!=2||specific.Rows.Length!=1||comparison.Rows.Length!=2)
++            throw new InvalidDataException("Synthetic detail page or row count mismatch");
++        void Bind(ReportPage page,int index,bool basis,string date,string receipt,string kind,string quantity,
++            string foreign,string yen,string source,int original)
++        {
++            var row=page.Rows[index];
++            if(row.Length!=4)throw new InvalidDataException("Synthetic fixture column count mismatch");
++            var when=Lines(row[0]);var cash=Lines(row[1]);var evidence=Lines(row[3]);
++            if(when[0]!=date||when[^1]!="受渡 "+receipt||evidence.Length<2||
++               evidence[^2]!=source||evidence[^1]!="原本行 "+original.ToString(System.Globalization.CultureInfo.InvariantCulture)||
++               (basis ? when.Length!=2||cash.Length<3||cash[0]!=kind||cash[1]!="数量 "+quantity||cash[2]!="円貨 "+yen
++                      : when.Length!=4||when[1]!=kind||when[2]!="数量 "+quantity||row[1]!="("+foreign+")\n"+yen))
++                throw new InvalidDataException("Synthetic report transaction-to-amount/source binding mismatch");
++        }
++        Bind(normal,0,false,"2025-01-06","2025-01-08","買付","300","300","45,123","SYNBUY",12);
++        Bind(normal,1,false,"2025-01-09","2025-01-11","売付","100","100","16,789","SYNSELL",14);
++        Bind(specific,0,false,"2025-01-06","2025-01-08","買付","50","50","7,891","SYNSPEC",13);
++        Bind(comparison,0,true,"2025-01-06","2025-01-08","買付","300","300","45,123","SYNBUY",12);
++        Bind(comparison,1,true,"2025-01-09","2025-01-11","売付","100","100","16,789","SYNSELL",14);
++    }
+     public static ReportBook Build()
+     {
+         var key=new SecurityKey("Synthetic MMF","USD");
+@@ -24,6 +52,7 @@
+         var list=ReferenceReports.BuildGeneralUnits(snapshot);
+         var pages=normal.Pages.Concat(comparison.Pages).Concat(list.Pages).ToArray();
+         if(pages.Length!=6||account.YenCost!=30082||account.Gain!=1748||basis.ClosingUnit!=15041)throw new InvalidDataException("Print fixture expected values");
++        VerifyDetailBindings(pages);
+         return new ReportBook(snapshot.CustomerCode,normal.Period,"SYNTHETIC PRINT",pages);
+     }
+ }

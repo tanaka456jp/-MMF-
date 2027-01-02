@@ -1,0 +1,123 @@
+"""Linux D: independently create XLSX and read its XML; model only the narrow legacy branch.
+All synthetic, no customer data. Not ClosedXML, not product execution."""
+from pathlib import Path
+from io import BytesIO
+from zipfile import ZipFile
+from hashlib import sha1
+from datetime import date
+from collections import Counter
+from itertools import product
+from xml.etree.ElementTree import fromstring
+import json
+import openpyxl
+root=Path(__file__).resolve().parent
+A=root.parent/'mmf-30-1405-native-a2'
+def blob(p):
+ b=p.read_bytes();return sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()
+sources={f:blob(A/f) for f in ['base/desktop/Mmf.Core/Ledger.cs','desktop/Mmf.Core/Ledger.cs','base/desktop/Mmf.Tests/LegacyLedgerCellFixture.cs','desktop/Mmf.Tests/LegacyLedgerCellFixture.cs']}
+assert list(sources.values())==['f0e6065685561fbda70215658bd90e6a368ce017','49cb357fe5d09488ec6a77eb66fc2e6f96add981','66589f86375a199d9d83ac19928baa2f347a08cb','b2ef4fd44cd5b454f126bbefd48827b924013f84']
+old,new=[(A/k).read_text() for k in list(sources)[:2]]
+i=new.index('                        // Every claimed balance');j=new.index('                        var prior=',i)
+assert new[:i]+new[j:]==old
+assert 'if(!catalog.Contains(key))' in new[i:j] and 'continue;' in new[i:j]
+assert 'References=issues.Count==0?references:[]' in new
+assert 'record SecurityKey(string Name,string Currency);' in (A/'base/desktop/Mmf.Core/Scope.cs').read_text()
+T='約定日 取引区分 買付数量 買付単価 売付数量 外貨約定額 円貨約定額 受渡日 原本の金額欄 備考 出典PDF PDF頁'.split()
+B='基準日 銘柄 通貨 期末数量（原本） 前期末数量 当期買付数量 当期売付数量'.split()
+skip=['取引一覧（統合）','分配金（参考）','資料収録状況','原本検証','集計・注記']
+us='合成アルファ';au='合成ベータ';valid=[(us,'USD',11),(au,'AUD',31)]
+def point(s,c,q=11):return ['2026-12-31',s,c,q,0,q,0]
+def book(opt,points,extra,rev=False):
+ w=openpyxl.Workbook();w.remove(w.active)
+ for name,meta,q in opt:
+  s=w.create_sheet(name);s['A2']=meta
+  for k,h in enumerate(T,1):s.cell(5,k,h)
+  for k,v in [(1,'2026-04-09'),(2,'買'),(3,q),(6,q),(7,q*100),(10,'一般口座')]:s.cell(6,k,v)
+ for name in extra:
+  s=w.create_sheet(name);s['B6']='参考用';s['C6']='not-a-trade'
+ if points is not None:
+  s=w.create_sheet('残高照合',0 if rev else None)
+  for k,h in enumerate(B,1):s.cell(5,k,h)
+  for r,row in enumerate(points,6):
+   if row:
+    for k,v in enumerate(row,1):
+     if v is not None:s.cell(r,k,v)
+ z=BytesIO();w.save(z);return z.getvalue()
+def xmlread(raw):
+ x='{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
+ rid='{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id'
+ out={}
+ with ZipFile(BytesIO(raw)) as z:
+  assert z.testzip() is None
+  rel={e.get('Id'):e.get('Target').lstrip('/') for e in fromstring(z.read('xl/_rels/workbook.xml.rels'))}
+  for s in fromstring(z.read('xl/workbook.xml')).find(x+'sheets'):
+   rows={}
+   path=rel[s.get(rid)];path=path if path.startswith('xl/') else 'xl/'+path
+   for rr in fromstring(z.read(path)).iter(x+'row'):
+    rc={}
+    for c in rr.findall(x+'c'):
+     k=c.get('r').rstrip('0123456789');f=c.find(x+'f')
+     if f is not None:rc[k]=('formula',f.text);continue
+     if c.get('t')=='inlineStr':
+      rc[k]=''.join(t.text or '' for t in c.iter(x+'t'));continue
+     v=c.findtext(x+'v')
+     if v is not None:rc[k]=int(v)
+    rows[int(rr.get('r'))]=rc
+   out[s.get('name')]=rows
+ return out
+def model(o,guard):
+ cats={};issues=False
+ for n,s in o.items():
+  if n=='残高照合' or n in skip or (n.startswith('今回追加（') and n.endswith('）')):continue
+  fields=s.get(2,{}).get('A'); parts=fields.split('｜') if type(fields)==str else []
+  if len(parts)<2 or parts[1].strip() not in ['USD','AUD'] or list(s.get(5,{}).values())!=T:issues=True;continue
+  cats[(n,parts[1].strip())]=s[6]['C']
+ refs=[];pr={}
+ if '残高照合' in o:
+  b=o['残高照合'];assert list(b[5].values())==B
+  for r,row in b.items():
+   if r<6 or not row:continue
+   if any(type(e)==tuple for e in row.values()) or type(row.get('D'))!=int or type(row.get('F'))!=int or type(row.get('G'))!=int or row.get('A')!='2026-12-31':
+    issues=True;continue
+   key=(row.get('B',''),row.get('C',''))
+   if guard and key not in cats:issues=True;continue
+   if row.get('E') is not None and type(row['E'])!=int:issues=True;continue
+   pr.setdefault(key,[]).append(row)
+  if not issues:
+   for k,q in cats.items():
+    rs=pr.get(k,[])
+    if not rs:continue
+    p=rs[0]
+    if len(rs)!=1 or (p['D'],p['E'],p['F'],p['G'])!=(q,0,q,0):issues=True;continue
+    refs.append(k)
+ return 'HOLD' if issues or not cats else 'ACCEPT',[] if issues else refs
+meta=[(n,'独立｜'+c+'｜確認',q) for n,c,q in valid]
+stats=Counter()
+def chk(group,desc,ms,ps,ex,expect,rev=False,refs=None):
+ o=xmlread(book(ms,ps,ex,rev));p0,r0=model(o,False);p1,r1=model(o,True)
+ assert (p0,p1)==expect,(group,desc,p0,p1)
+ if refs is not None:assert len(r1)==refs,(group,desc,r1)
+ stats[(group,p0,p1)]+=1
+ok=('ACCEPT','ACCEPT');bad=('HOLD','HOLD');fix=('ACCEPT','HOLD')
+ps=[point(n,c,q) for n,c,q in valid]
+for rev in (False,True):
+ for ex in [[],skip,['今回追加（参考USD）'],skip+['今回追加（参考USD）']]:
+  for mode in ('absent','empty','partial','both','reversed','gap'):
+   pp={'absent':None,'empty':[],'partial':ps[:1],'both':ps,'reversed':ps[::-1],'gap':[None,*ps]}[mode]
+   chk('compatible',mode,meta,pp,ex,ok,rev,refs={'absent':0,'empty':0,'partial':1,'both':2,'reversed':2,'gap':2}[mode])
+ for name,cur in [(us,'AUD'),(au,'USD'),(us,'usd'),(us,'USD '),(us,'ＵＳＤ'),(us+' ','USD'),('今回追加（参考USD）','USD'),('集計・注記','USD'),('未知銘柄','AUD'),(us,None),(None,'USD'),(None,None)]:
+  for order in ('only','first','last','middle'):
+   p=point(name,cur);pp={'only':[p],'first':[p,*ps],'last':[*ps,p],'middle':[ps[0],p,ps[1]]}[order]
+   chk('orphan',order,meta,pp,skip+['今回追加（参考USD）'],fix,rev,0)
+ for val in ['独立|USD','USD','独立｜CAD','独立｜usd','独立｜','="独立｜USD｜確認"',None,'独立｜US D']:
+  chk('malformed_catalog',str(val),[(us,val,11),meta[1]],ps,[],bad,rev,0)
+ for pos,x in [(0,None),(2,'="USD"'),(3,'壊れ'),(4,'壊れ'),(5,None),(6,'欠落')]:
+  p=point(us,'USD');p[pos]=x;chk('bad_point',pos,meta,[p,ps[1]],[],bad,rev,0)
+ for rr in [ps+ps[:1],[point(us,'USD',9),ps[1]],ps+[point(au,'AUD',11)]]:
+  chk('bad_reconciliation','bad',meta,rr,[],bad,rev,0)
+ # Document deliberate narrower contract: equal known-key/numeric pairs cannot prove source identity.
+ chk('unverifiable_swap','balanced known-key substitution',[(us,'証跡｜USD',11),(au,'証跡｜AUD',11)],[point(au,'AUD'),point(us,'USD')],[],ok,rev,2)
+ chk('extra_meta_text','existing unused A2 segments',[(us,'｜ USD ｜extra｜extra',11),meta[1]],ps,[],ok,rev,2)
+ chk('unexpected_supplement','non-reserved supplement',meta,ps,['今回追加(非予約)'],bad,rev,0)
+result={'sourceGitBlobs':sources,'productChange':'one additive membership hunk (7 lines), prior aggregate all-reference suppression preserved','fixtureChange':'12 source assertions added (5 identities x 2 positions + AUD + absent)', 'synthetic_xlsx':sum(stats.values()),'outcomes_by_partition':{'/'.join(k):v for k,v in stats.items()},'status':'LIMITED_REVIEWED','runtime':'real serialized OOXML + independent Python branch model only, not C#/ClosedXML/Windows/Excel','bounds':['checked trade-key identity, not statement provenance or tax confirmation','valid known-key substitution with coincident quantities not detected','optional absent or partial tables with real trades remain accepted without a reference for missing key','A2 fields other than currency token are not certified by this gate; whitespace around A2 currency accepted, exact balance strings only','unrecognized supplemental sheet remains unsupported']}
+print(json.dumps(result,ensure_ascii=False,indent=2))

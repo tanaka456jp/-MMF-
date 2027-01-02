@@ -1,0 +1,5 @@
+# 2026-12-30 14:05 JST scope checkpoint
+
+Read-only documentation branch: this commit is not the current test product. The independently reviewed cumulative detached source candidate is [`baf3f00fccc6c6d5cca3f6bf22680078707d79d9`](https://github.com/tanaka456jp/-MMF-/commit/baf3f00fccc6c6d5cca3f6bf22680078707d79d9), parent `2eb1600e1ae435119b8aa98007e1ca9cb29c1ade` and `1c078e3c450180f3922ac1aee48caba969a77bf9`. Combined exact source paths: Ledger, AcceptanceReadiness, NativeCalculation, LegacyLedgerCellFixture, ManualFxReferenceReplayTests, Program, NoTradeCutoffNameFixture. Existing six workflows unchanged.
+
+One-time 0-yen approval for **1497586b95934571fb36ad6517c0b0f6bb7f583e remains pending**, not replaced by this candidate. No new trial started. Separate already-tested owner candidate6331edc Run52659500090 belongs to that candidate only. C#/Windows/Excel/i11/formal delivery and actual filing remain NOT_RUN/HOLD. Native observer under restore-native-observer-HOLD remains inactive; no new PC, workflow, approval, execution, external delegation or fees.

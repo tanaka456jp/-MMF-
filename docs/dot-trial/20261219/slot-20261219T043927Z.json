@@ -1,0 +1,28 @@
+{
+  "scheduled_for": "2026-12-19T04:39:27Z",
+  "actual_work_started_utc": "2026-12-19T04:40:14.016Z",
+  "prepublish_verified_through_utc": "2026-12-19T04:41:22.043Z",
+  "elapsed_work_to_prepublish_seconds": 68.027,
+  "final_postpublish_end": "Recorded separately in Activity after GitHub readback.",
+  "outcome": "COMPLETED",
+  "operation": "reject-stale-template-data-before-delivery",
+  "source_ref": "7a0a9a896839c93bcc1097a02f9a4fb2adf4019c",
+  "source_pr_head": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8",
+  "change": "Require the serialized workbook's recovered transaction, balance and issue rows to equal extracted JSON exactly before publishing; previous format-only validation accepted a stale valid issue already present in the template.",
+  "tests": {
+    "old_failing_regression_reproduced": true,
+    "linux_synthetic_pass": 13,
+    "added_cases": 2,
+    "linux_test_started_utc": "2026-12-19T04:41:09.955191065Z",
+    "linux_test_ended_utc": "2026-12-19T04:41:13.040607687Z",
+    "linux_suite_elapsed_seconds": 2.847
+  },
+  "related_read_only": "C# code still generates a blank reserved-sheet template except for metadata and embeds the Python tools. C# package creation not run.",
+  "windows": "NOT_RUN",
+  "csharp": "NOT_RUN",
+  "tax_acceptance": "NOT_RUN",
+  "release": "HOLD",
+  "actions_dispatched": 0,
+  "early_stop_reason": "Completed the independent defect reproduction, regression and source compatibility check. The next real C# and Excel validation requires an eligible route; no idle wait.",
+  "next": "Verify the relevant exact candidate C# package and Windows Excel flow on an eligible approved route; no promotion from these Python tests."
+}

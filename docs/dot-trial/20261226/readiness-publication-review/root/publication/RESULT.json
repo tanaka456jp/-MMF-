@@ -1,0 +1,17 @@
+{
+  "scope": "Linux path race demonstration and no-replace publication model only; C#/File.Move/Windows/SMB not executed",
+  "results": [
+    {
+      "old_catch_deleted_successor": true,
+      "first_retained": true
+    },
+    {
+      "model_destination_untouched": true,
+      "model_stage_retained": true
+    },
+    {
+      "model_complete_publication": true,
+      "stage_moved": true
+    }
+  ]
+}

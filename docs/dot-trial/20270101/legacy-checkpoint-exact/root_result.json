@@ -1,0 +1,480 @@
+{
+  "total_real_synthetic_xlsx": 94,
+  "old_false_admit": 34,
+  "new_false_admit": 0,
+  "old_false_reject": 4,
+  "new_true": 26,
+  "existing_hold": 34,
+  "cases": [
+    [
+      "rounded buy",
+      true,
+      false
+    ],
+    [
+      "rounded sell",
+      true,
+      false
+    ],
+    [
+      "rounded buy",
+      true,
+      false
+    ],
+    [
+      "rounded sell",
+      true,
+      false
+    ],
+    [
+      "wrong opening or closing",
+      true,
+      false
+    ],
+    [
+      "offset exact",
+      true,
+      true
+    ],
+    [
+      "rounded buy",
+      false,
+      false
+    ],
+    [
+      "rounded sell",
+      false,
+      false
+    ],
+    [
+      "rounded buy",
+      false,
+      false
+    ],
+    [
+      "rounded sell",
+      false,
+      false
+    ],
+    [
+      "wrong opening or closing",
+      false,
+      false
+    ],
+    [
+      "offset exact",
+      true,
+      true
+    ],
+    [
+      "positive exact",
+      true,
+      true
+    ],
+    [
+      "rounded buy",
+      false,
+      false
+    ],
+    [
+      "rounded sell",
+      false,
+      false
+    ],
+    [
+      "rounded buy",
+      false,
+      false
+    ],
+    [
+      "rounded sell",
+      false,
+      false
+    ],
+    [
+      "wrong opening or closing",
+      false,
+      false
+    ],
+    [
+      "offset exact",
+      true,
+      true
+    ],
+    [
+      "positive exact",
+      true,
+      true
+    ],
+    [
+      "rounded buy",
+      false,
+      false
+    ],
+    [
+      "rounded sell",
+      false,
+      false
+    ],
+    [
+      "rounded buy",
+      false,
+      false
+    ],
+    [
+      "rounded sell",
+      false,
+      false
+    ],
+    [
+      "wrong opening or closing",
+      false,
+      false
+    ],
+    [
+      "offset exact",
+      true,
+      true
+    ],
+    [
+      "positive exact",
+      true,
+      true
+    ],
+    [
+      "rounded buy",
+      true,
+      false
+    ],
+    [
+      "rounded sell",
+      true,
+      false
+    ],
+    [
+      "rounded buy",
+      true,
+      false
+    ],
+    [
+      "rounded sell",
+      true,
+      false
+    ],
+    [
+      "wrong opening or closing",
+      true,
+      false
+    ],
+    [
+      "offset exact",
+      true,
+      true
+    ],
+    [
+      "rounded buy",
+      true,
+      false
+    ],
+    [
+      "rounded sell",
+      true,
+      false
+    ],
+    [
+      "rounded buy",
+      true,
+      false
+    ],
+    [
+      "rounded sell",
+      true,
+      false
+    ],
+    [
+      "wrong opening or closing",
+      true,
+      false
+    ],
+    [
+      "offset exact",
+      true,
+      true
+    ],
+    [
+      "rounded buy",
+      false,
+      false
+    ],
+    [
+      "rounded sell",
+      false,
+      false
+    ],
+    [
+      "rounded buy",
+      false,
+      false
+    ],
+    [
+      "rounded sell",
+      false,
+      false
+    ],
+    [
+      "wrong opening or closing",
+      false,
+      false
+    ],
+    [
+      "offset exact",
+      true,
+      true
+    ],
+    [
+      "positive exact",
+      true,
+      true
+    ],
+    [
+      "rounded buy",
+      false,
+      false
+    ],
+    [
+      "rounded sell",
+      false,
+      false
+    ],
+    [
+      "rounded buy",
+      false,
+      false
+    ],
+    [
+      "rounded sell",
+      false,
+      false
+    ],
+    [
+      "wrong opening or closing",
+      false,
+      false
+    ],
+    [
+      "offset exact",
+      true,
+      true
+    ],
+    [
+      "positive exact",
+      true,
+      true
+    ],
+    [
+      "rounded buy",
+      true,
+      false
+    ],
+    [
+      "rounded sell",
+      true,
+      false
+    ],
+    [
+      "rounded buy",
+      true,
+      false
+    ],
+    [
+      "rounded sell",
+      true,
+      false
+    ],
+    [
+      "wrong opening or closing",
+      true,
+      false
+    ],
+    [
+      "offset exact",
+      true,
+      true
+    ],
+    [
+      "rounded buy",
+      true,
+      false
+    ],
+    [
+      "rounded sell",
+      true,
+      false
+    ],
+    [
+      "rounded buy",
+      true,
+      false
+    ],
+    [
+      "rounded sell",
+      true,
+      false
+    ],
+    [
+      "wrong opening or closing",
+      true,
+      false
+    ],
+    [
+      "offset exact",
+      true,
+      true
+    ],
+    [
+      "rounded buy",
+      true,
+      false
+    ],
+    [
+      "rounded sell",
+      true,
+      false
+    ],
+    [
+      "rounded buy",
+      true,
+      false
+    ],
+    [
+      "rounded sell",
+      true,
+      false
+    ],
+    [
+      "wrong opening or closing",
+      true,
+      false
+    ],
+    [
+      "offset exact",
+      true,
+      true
+    ],
+    [
+      "rounded buy",
+      false,
+      false
+    ],
+    [
+      "rounded sell",
+      false,
+      false
+    ],
+    [
+      "rounded buy",
+      false,
+      false
+    ],
+    [
+      "rounded sell",
+      false,
+      false
+    ],
+    [
+      "wrong opening or closing",
+      false,
+      false
+    ],
+    [
+      "offset exact",
+      true,
+      true
+    ],
+    [
+      "positive exact",
+      true,
+      true
+    ],
+    [
+      "wrong opening or closing",
+      true,
+      false
+    ],
+    [
+      "offset exact",
+      false,
+      true
+    ],
+    [
+      "wrong opening or closing",
+      true,
+      false
+    ],
+    [
+      "offset exact",
+      false,
+      true
+    ],
+    [
+      "wrong opening or closing",
+      true,
+      false
+    ],
+    [
+      "offset exact",
+      false,
+      true
+    ],
+    [
+      "wrong opening or closing",
+      false,
+      false
+    ],
+    [
+      "offset exact",
+      false,
+      true
+    ],
+    [
+      "late mismatch",
+      true,
+      false
+    ],
+    [
+      "exact small",
+      true,
+      true
+    ],
+    [
+      "late mismatch",
+      false,
+      false
+    ],
+    [
+      "exact small",
+      true,
+      true
+    ],
+    [
+      "late mismatch",
+      false,
+      false
+    ],
+    [
+      "exact small",
+      true,
+      true
+    ],
+    [
+      "late mismatch",
+      false,
+      false
+    ],
+    [
+      "exact small",
+      true,
+      true
+    ]
+  ]
+}

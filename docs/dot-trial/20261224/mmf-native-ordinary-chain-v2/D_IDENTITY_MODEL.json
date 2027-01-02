@@ -1,0 +1,6 @@
+{
+  "total": 5120,
+  "new_accept": 6,
+  "reject": 5114,
+  "claim": "metadata/physical row source predicate model, no CLR; selected code/name, text presence, positive row and unique physical row"
+}

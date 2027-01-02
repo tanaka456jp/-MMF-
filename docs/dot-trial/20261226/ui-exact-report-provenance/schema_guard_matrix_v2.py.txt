@@ -1,0 +1,134 @@
+from pathlib import Path
+import re, json, sqlite3
+
+def init(db,s,fx_source):
+    # Execute the statements extracted from the exact product source in transaction order.
+    q=lambda sql:db.execute(sql).fetchone()[0]
+    block=s[s.index('    SqliteConnection Open()'):s.index('    // Capture the caller')]
+    new='cmd.CommandText="PRAGMA application_id";' in block
+    v2='VerifyWorkV1Schema(connection,transaction);' in block
+    if new:
+        core=re.search(r'const string WorkV1TableSql="([^"]+)"',s)[1]
+        initial=core+re.search(r'cmd.CommandText=WorkV1TableSql\+"([^"]+)"',block)[1]
+    else:
+        initial=re.search(r'cmd.CommandText="(CREATE TABLE work\([^"]+)"',block)[1]
+        core=initial.split(';')[0]
+    ext=re.findall(r'cmd.CommandText="(CREATE TABLE IF NOT EXISTS [^"]+)"',block)
+    assert len(ext)==3
+    def multi(sql):
+        for part in sql.split(';'):
+            if part.strip():db.execute(part)
+    db.execute('BEGIN IMMEDIATE')
+    try:
+        if new and q('PRAGMA application_id')!=0:raise ValueError('owner')
+        version=q('PRAGMA user_version')
+        if version==0:
+            query=re.search(r'cmd.CommandText="(SELECT (?:EXISTS|count\(\*\))[^"]+)"',block)[1]
+            if q(query):raise ValueError('not-empty')
+            multi(initial)
+        elif version!=1:raise ValueError('version')
+        if v2:
+            ordinary=[(name,ddl) for name,ddl in re.findall(r'const string \w+V1TableSql="(CREATE TABLE (\w+)\([^"]+)"',s)]
+            tables=[(t.split("(")[0].split()[2],t) for t,_ in ordinary]
+            assert len(tables)==4
+            expected={};groups=[]
+            for name,ddl in tables:
+                group=[name,name+"_customer","sqlite_autoindex_"+name+"_1"]
+                expected[group[0]]=("table",name,ddl)
+                expected[group[1]]=("index",name,"CREATE INDEX "+group[1]+" ON "+name+"(customer,saved_at)")
+                expected[group[2]]=("index",name,None);groups.append(group)
+            fx_names=re.findall(r'const string Fx(?:Head|Log)Sql="(CREATE TABLE (\w+) [^"]+)"',fx_source)
+            assert len(fx_names)==2
+            for ddl,name in fx_names:expected[name]=("table",name,ddl)
+            expected["sqlite_autoindex_fx_review_log_v1_1"]=("index","fx_review_log_v1",None)
+            groups.append(["fx_review_head_v1","fx_review_log_v1","sqlite_autoindex_fx_review_log_v1_1"])
+            seen=set()
+            table_query=re.search(r'c.CommandText="(SELECT type,name,tbl_name,sql FROM sqlite_schema)"',s)[1]
+            for typ,name,table,ddl in db.execute(table_query):
+                if name in seen or expected.get(name)!=(typ,table,ddl):raise ValueError('unknown schema')
+                seen.add(name)
+            if 'work' not in seen or any(set(g)&seen and not set(g)<=seen for g in groups):raise ValueError('missing group')
+        elif new:
+            query=re.search(r'cmd.CommandText="(SELECT sql FROM sqlite_schema[^"]+)"',block)[1]
+            record=db.execute(query).fetchone()
+            if record!=(core,):raise ValueError('identity')
+        for x in ext:multi(x)
+        db.commit()
+    except Exception:db.rollback();raise
+    # WorkStore.List runs only AFTER the above transaction committed.
+    db.execute('SELECT id,customer,saved_at,start_day,end_day,trade_count FROM work LIMIT 1').fetchall()
+
+def dum(db):
+    return [db.execute('PRAGMA application_id').fetchone(),db.execute('PRAGMA user_version').fetchone(),
+            db.execute('SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY name').fetchall(),
+            list(db.iterdump())]
+
+def run(base,v1,changed,fx_source):
+    import itertools
+    core=re.search(r'const string WorkV1TableSql="([^"]+)"',changed)[1]
+    ext=re.findall(r'cmd.CommandText="(CREATE TABLE IF NOT EXISTS [^"]+)"',changed)
+    scenarios=[]
+    for app_id in [0,331]:
+        for version in [0,1,2]:
+            for kind,script in {
+                'empty':'','ledger':'CREATE TABLE archive(v); INSERT INTO archive VALUES(57);',
+                'lookalike':'CREATE TABLE sqlitex(v); INSERT INTO sqlitex VALUES(9);',
+                'mixed':'CREATE TABLE SqliteArchive(v); INSERT INTO SqliteArchive VALUES(11);',
+                'wrong-core':'CREATE TABLE work(v); INSERT INTO work VALUES(3);',
+                'view':'CREATE VIEW work AS SELECT 5 AS v;',
+                'retired':'CREATE TABLE prior(id INTEGER PRIMARY KEY AUTOINCREMENT); DROP TABLE prior;'}.items():
+                scenarios.append((f'{app_id}/{version}/{kind}',f'{script} PRAGMA application_id={app_id}; PRAGMA user_version={version};',app_id==0 and version==0 and kind=='empty'))
+    fx=';'.join(re.findall(r'const string Fx(?:Head|Log)Sql="([^"]+)"',fx_source))+';'
+    for flags in itertools.product([0,1],repeat=4):
+        head=core+'; CREATE INDEX work_customer ON work(customer,saved_at); PRAGMA user_version=1;'
+        db_sql=head+';'.join(s for b,s in zip(flags[:3],ext) if b)+(fx if flags[3] else '')
+        scenarios.append(('owned/' + ''.join(map(str,flags)),db_sql,True))
+        inserts={
+            'table':'CREATE TABLE unrelated(x); INSERT INTO unrelated VALUES(4);',
+            'view':'CREATE VIEW decoy AS SELECT id FROM work;',
+            'trigger':'CREATE TRIGGER hijack AFTER INSERT ON work BEGIN DELETE FROM work; END;',
+            'index':'CREATE INDEX foreign_idx ON work(digest);',
+            'wrong-core-index':'DROP INDEX work_customer; CREATE INDEX work_customer ON work(digest);',
+            'missing-core-index':'DROP INDEX work_customer;',
+            'statistics':'ANALYZE;',
+        }
+        for i,(table,ext_sql) in enumerate(zip(['external_work','internal_work','special_annual'], ext)):
+            idx=table+'_customer'
+            if flags[i]:
+                inserts['wrong-index-'+table]=f'DROP INDEX {idx}; CREATE INDEX {idx} ON {table}(digest);'
+                inserts['missing-index-'+table]=f'DROP INDEX {idx};'
+                inserts['wrong-table-'+table]=f'DROP TABLE {table}; CREATE TABLE {table}(x);'
+            else:
+                inserts['wrong-table-'+table]=f'CREATE TABLE {table}(x);'
+                inserts['evil-index-'+table]=f'CREATE INDEX {idx} ON work(digest);'
+                inserts['missing-index-'+table]=ext_sql.split(';')[0]+';'
+        if flags[3]:
+            inserts['fx-partial']='DROP TABLE fx_review_log_v1;'
+            inserts['fx-malformed']='DROP TABLE fx_review_log_v1; CREATE TABLE fx_review_log_v1(x);'
+        else:
+            inserts['fx-partial']=fx.split(';')[0]+';'
+            inserts['fx-malformed']='CREATE TABLE fx_review_head_v1(x);'
+        for label,inj in inserts.items():scenarios.append(('foreign/'+''.join(map(str,flags))+'/'+label,db_sql+inj,False))
+    results={}
+    for variant,code in [('baseline',base),('v1',v1),('candidate',changed)]:
+        passed=changed_while_foreign=wrong_admit=wrong_reject=0; details=[]
+        for case,script,ok in scenarios:
+            db=sqlite3.connect(':memory:',isolation_level=None);db.executescript(script)
+            before=dum(db)
+            try:init(db,code,fx_source);accept=True
+            except (sqlite3.Error,ValueError):accept=False
+            after=dum(db)
+            if not ok and before!=after: changed_while_foreign+=1;details.append(case)
+            wrong_admit+=int(accept and not ok);wrong_reject+=int(not accept and ok)
+            expected_tables={'work','internal_work','external_work','special_annual'} 
+            complete=expected_tables<={r[1] for r in after[2] if r[0]=='table'}
+            passed+=int((ok and accept and complete) or (not ok and not accept and before==after))
+            db.close()
+        results[variant]={'correct':passed,'total':len(scenarios),'wrongly_admitted':wrong_admit,'expected_but_not_admitted':wrong_reject,'changed_unrelated':changed_while_foreign,'changed_cases':details}
+    assert results['candidate']['correct']==len(scenarios)
+    assert results['baseline']['changed_unrelated']>0
+    return {'sqlite':sqlite3.sqlite_version,'expected_product':sum(i[2] for i in scenarios),'expected_unchanged_foreign':sum(not i[2] for i in scenarios),'results':results}
+
+if __name__=="__main__":
+    import sys
+    print(json.dumps(run(*(Path(x).read_text() for x in sys.argv[1:])),indent=2))

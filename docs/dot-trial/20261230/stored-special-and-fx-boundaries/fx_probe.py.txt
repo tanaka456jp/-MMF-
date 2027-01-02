@@ -1,0 +1,60 @@
+import sqlite3, tempfile, hashlib, itertools
+from pathlib import Path
+owner="合成所有者";code="FX-SYN-口"
+normal={"ledger":"A"*64,"digest":"B"*64,"operation":"12345678-1234-1234-1234-123456789abc","body":b'{"synthetic":true}'}
+def text(col,length):
+    return f"CASE WHEN typeof({col})='text' AND octet_length({col}) BETWEEN {length} AND {length*2} AND length({col})={length} AND instr({col},char(0))=0 THEN {col} END"
+scope="customer IN (?,CAST(? AS BLOB),?,?,?) AND code IN (?,CAST(? AS BLOB),?,?,?)"
+def bind(s): return (s,s,s.encode("utf-8"),s.encode("utf-16-le"),s.encode("utf-16-be"))
+common_old="typeof(customer)<>'text' OR typeof(code)<>'text' OR typeof(revision)<>'integer' OR revision NOT BETWEEN 1 AND 128 OR typeof(digest)<>'text'"
+common_new="typeof(customer)<>'text' OR typeof(code)<>'text' OR typeof(revision)<>'integer' OR revision NOT BETWEEN 1 AND 128 OR ("+text("digest",64)+") IS NULL"
+def hold(c,new):
+    common=common_new if new else common_old
+    h=common+(" OR ("+text("ledger",64)+") IS NULL" if new else " OR typeof(ledger)<>'text'")
+    l=common+(" OR ("+text("operation",36)+") IS NULL OR typeof(body)<>'blob' OR length(body) NOT BETWEEN 1 AND 65536" if new else " OR typeof(operation)<>'text' OR typeof(body)<>'blob'")
+    args=bind(owner)+bind(code)
+    q=f"SELECT EXISTS(SELECT 1 FROM fx_review_head_v1 WHERE {scope} AND ({h})) OR EXISTS(SELECT 1 FROM fx_review_log_v1 WHERE {scope} AND ({l}))"
+    return bool(c.execute(q,args+args).fetchone()[0])
+def restore(c):
+    a=c.execute("SELECT ledger,revision,digest FROM fx_review_head_v1 WHERE customer=? AND code=?",(owner,code)).fetchone()
+    b=c.execute("SELECT revision,operation,body,digest FROM fx_review_log_v1 WHERE customer=? AND code=?",(owner,code)).fetchone()
+    return a==(normal["ledger"],1,normal["digest"]) and b==(1,normal["operation"],normal["body"],normal["digest"])
+total={"shape_bad":0,"old_shape_through":0,"new_shape_hold":0,"semantic_bad":0,"semantic_rejected":0,"normal_restores":0,"peer_controls":0,"bytes_unchanged":0}
+with tempfile.TemporaryDirectory() as tmp:
+  for enc in ("UTF-8","UTF-16le","UTF-16be"):
+    p=Path(tmp)/f"{enc}.db"; c=sqlite3.connect(p)
+    c.execute(f"PRAGMA encoding='{enc}'")
+    c.executescript("""CREATE TABLE fx_review_head_v1(customer TEXT,code TEXT,ledger TEXT,revision INTEGER,digest TEXT,PRIMARY KEY(customer,code)) WITHOUT ROWID;
+    CREATE TABLE fx_review_log_v1(customer TEXT,code TEXT,revision INTEGER,operation TEXT UNIQUE,body BLOB,digest TEXT,PRIMARY KEY(customer,code,revision)) WITHOUT ROWID;""")
+    c.execute("INSERT INTO fx_review_head_v1 VALUES(?,?,?,1,?)",(owner,code,normal["ledger"],normal["digest"]))
+    c.execute("INSERT INTO fx_review_log_v1 VALUES(?,?,1,?,?,?)",(owner,code,normal["operation"],normal["body"],normal["digest"]))
+    c.commit()
+    assert c.execute("PRAGMA encoding").fetchone()[0]==enc
+    assert not hold(c,True) and restore(c)
+    for table,col in [("fx_review_head_v1","ledger"),("fx_review_head_v1","digest"),("fx_review_log_v1","operation"),("fx_review_log_v1","digest")]:
+      v=normal[col]
+      for bad in ["",v[:-1],v+" ",v+"\0",v+"\0x","X"*8192,v.encode("utf-8"),v.encode("utf-16-le"),v.encode("utf-16-be")]+[v[:i]+"\0"+v[i+1:] for i in range(len(v))]:
+        c.execute(f"UPDATE {table} SET {col}=? WHERE customer=? AND code=?",(bad,owner,code));c.commit()
+        h=hashlib.sha256(p.read_bytes()).digest()
+        total["shape_bad"]+=1;total["old_shape_through"]+=not hold(c,False);total["new_shape_hold"]+=hold(c,True)
+        assert hold(c,True)
+        total["bytes_unchanged"]+=hashlib.sha256(p.read_bytes()).digest()==h
+        c.execute(f"UPDATE {table} SET {col}=? WHERE customer=? AND code=?",(v,owner,code));c.commit()
+        assert restore(c) and not hold(c,True);total["normal_restores"]+=1
+      for bad in ["Z"+v[1:],("Ｃ" if enc=="UTF-8" else "Ｃ")+v[1:]]:
+        c.execute(f"UPDATE {table} SET {col}=? WHERE customer=? AND code=?",(bad,owner,code)); c.commit()
+        total["semantic_bad"]+=1
+        # either bounded shape rejection or final exact semantic rejection
+        total["semantic_rejected"]+=hold(c,True) or not restore(c)
+        c.execute(f"UPDATE {table} SET {col}=? WHERE customer=? AND code=?",(v,owner,code));c.commit()
+    for bad in [b"",b"X"*65537,"text",123]:
+      c.execute("UPDATE fx_review_log_v1 SET body=? WHERE customer=? AND code=?",(bad,owner,code));c.commit()
+      total["shape_bad"]+=1;total["old_shape_through"]+=not hold(c,False);total["new_shape_hold"]+=hold(c,True);assert hold(c,True)
+      c.execute("UPDATE fx_review_log_v1 SET body=? WHERE customer=? AND code=?",(normal["body"],owner,code));c.commit(); assert restore(c)
+      total["normal_restores"]+=1
+    for peer in ["別所有者",b"different"]:
+      c.execute("INSERT INTO fx_review_head_v1 VALUES(?,?,?,1,?)",(peer,code,"X"*9000,"X"));c.commit();assert not hold(c,True) and restore(c);total["peer_controls"]+=1
+    c.close()
+assert total["shape_bad"]==total["new_shape_hold"]==total["normal_restores"]
+assert total["semantic_bad"]==total["semantic_rejected"]
+print(sqlite3.sqlite_version,total)

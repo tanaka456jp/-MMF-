@@ -1,0 +1,37 @@
+{
+  "by_mode": {
+    "old_accept": 6,
+    "old_reject": 570,
+    "v1_accept": 8,
+    "v1_reject": 568
+  },
+  "candidate_blobs": {
+    "ManualFxProbeFixture.cs": "4a7c36a12bd81285967563a756ed99b14aa941fe",
+    "ManualFxReviewStore.cs": "d11f711701e1d7f859239f2210fc75b5d39d1120",
+    "old_ManualFxProbeFixture.cs": "93f6342c04e4bd2af4350416ec527f93544f211d",
+    "old_ManualFxReviewStore.cs": "c0afdafd810d995d0654f547399615e0dfd0bbc4"
+  },
+  "contrasts": {
+    "old_other_source_on_empty_scope": 2,
+    "old_rejects_valid_captured_first_version": 4
+  },
+  "example": {
+    "old_alternate_source": {
+      "actual": [
+        1,
+        "A"
+      ],
+      "expected": [
+        "A",
+        1
+      ],
+      "first": "B",
+      "lease": "B",
+      "second": "A"
+    }
+  },
+  "fixed_product": "39b91d98e9f1c7b2a67209a9def4dc933904fa8d",
+  "reachable_case_count": 576,
+  "remaining": "C#/System.Text.Json/SQLite provider, Windows leases, workflow, original provenance, product acceptance NOT_RUN",
+  "scope": "independent finite source-binding oracle on synthetic SQLite, not .NET product run"
+}

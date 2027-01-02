@@ -56,9 +56,11 @@ public sealed partial class WorkStore
 {
     public SavedExternal SaveExternal(ExternalSnapshot snapshot)
     {
+        if(WorkSnapshot.Customer(snapshot.CustomerCode)!=snapshot.CustomerCode)
+            throw new InvalidDataException("保存する顧客識別コードが一致しません。");
+        var (payload,captured)=CapturePayload(snapshot,"保存容量上限を超えています。");
+        snapshot=captured;
         var result=snapshot.Replay();
-        var payload=JsonSerializer.SerializeToUtf8Bytes(snapshot);
-        if(payload.Length>MaxPayload)throw new InvalidDataException("保存容量上限を超えています。");
         var item=new SavedExternal(Guid.NewGuid(),snapshot.CustomerCode,result.Key.Name,DateTimeOffset.UtcNow.ToString("O",CultureInfo.InvariantCulture),
             result.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),result.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture),result.Result.Details.Count);
         using var db=Open();using var tx=db.BeginTransaction();using var cmd=db.CreateCommand();cmd.Transaction=tx;
@@ -70,28 +72,33 @@ public sealed partial class WorkStore
     }
     public IReadOnlyList<SavedExternal> ListExternal()
     {
-        using var db=Open();using var cmd=db.CreateCommand();
-        cmd.CommandText="SELECT id,customer,security,saved_at,start_day,end_day,trade_count FROM external_work ORDER BY saved_at DESC,id";
+        using var db=Open();var encoding=HeaderEncoding(db);using var cmd=db.CreateCommand();
+        cmd.CommandText="SELECT "+WorkListProjection+","+StoredListBytes("security",2*MaxPayload)+" FROM external_work ORDER BY 3 DESC,1";
         using var reader=cmd.ExecuteReader();var items=new List<SavedExternal>();
-        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),reader.GetString(5),reader.GetInt32(6)));
+        while(reader.Read())
+        {
+            var h=ReadListWork(reader,encoding);var security=ListedUnicode(reader,6,encoding);
+            if(security.Contains('\0'))throw InvalidHeader();
+            items.Add(new(h.Id,h.CustomerCode,security,h.SavedAt,h.Start,h.End,h.Trades));
+        }
         return items;
     }
     public ExternalSnapshot LoadExternal(Guid id,string customer)
     {
         using var db=Open();using var cmd=db.CreateCommand();
-        cmd.CommandText="SELECT security,start_day,end_day,trade_count,payload,digest FROM external_work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
+        cmd.CommandText="SELECT security,start_day,end_day,"+StoredTradeCountSql+",payload,digest FROM external_work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
         cmd.Parameters.AddWithValue("$id",id.ToString("D"));cmd.Parameters.AddWithValue("$customer",WorkSnapshot.Customer(customer));cmd.Parameters.AddWithValue("$max",MaxPayload);
         using var reader=cmd.ExecuteReader();
         if(!reader.Read())throw new InvalidDataException("指定された特殊取引履歴が見つかりません。");
         var bytes=(byte[])reader.GetValue(4);
         if(Convert.ToHexString(SHA256.HashData(bytes))!=reader.GetString(5))throw new InvalidDataException("特殊取引保存データが破損しています。");
         ExternalSnapshot snapshot;
-        try{snapshot=JsonSerializer.Deserialize<ExternalSnapshot>(bytes)??throw new InvalidDataException("保存データがありません。");}
+        try{snapshot=JsonSerializer.Deserialize<ExternalSnapshot>(bytes,StoredJsonOptions)??throw new InvalidDataException("保存データがありません。");}
         catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
         var result=snapshot.Replay();
         if(snapshot.CustomerCode!=WorkSnapshot.Customer(customer) || result.Key.Name!=reader.GetString(0) ||
             result.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(1) || result.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2) ||
-            result.Result.Details.Count!=reader.GetInt32(3))throw new InvalidDataException("特殊取引履歴情報が一致しません。");
+            result.Result.Details.Count!=ReadStoredTradeCount(reader,3))throw new InvalidDataException("特殊取引履歴情報が一致しません。");
         return snapshot;
     }
 }

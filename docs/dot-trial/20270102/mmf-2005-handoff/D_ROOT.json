@@ -1,0 +1,290 @@
+[
+  {
+    "mode": "template",
+    "kind": "duplicate-t",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: ambiguous inline cell text _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "template",
+    "kind": "nested-t",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: ambiguous inline cell text _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "template",
+    "kind": "rich-duplicate",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: ambiguous rich cell text _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "template",
+    "kind": "rich-nested",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: ambiguous rich cell text _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "template",
+    "kind": "rich-two-properties",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: ambiguous rich cell text _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "template",
+    "kind": "nested-v",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: nested physical cell value _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "template",
+    "kind": "normal-rich",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "kind": "mixed-ordered",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "kind": "mixed-reversed",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: ambiguous inline cell text _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "template",
+    "kind": "phonetic",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "kind": "nested-extension",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "template",
+    "kind": "normal-plain",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "kind": "duplicate-t",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: ambiguous inline cell text _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "delivery",
+    "kind": "nested-t",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: ambiguous inline cell text _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "delivery",
+    "kind": "rich-duplicate",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: ambiguous rich cell text _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "delivery",
+    "kind": "rich-nested",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: ambiguous rich cell text _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "delivery",
+    "kind": "rich-two-properties",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: ambiguous rich cell text _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "delivery",
+    "kind": "nested-v",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: nested physical cell value _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "delivery",
+    "kind": "normal-rich",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "kind": "mixed-ordered",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "kind": "mixed-reversed",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: ambiguous inline cell text _MMF_TRANSACTIONS"
+    }
+  },
+  {
+    "mode": "delivery",
+    "kind": "phonetic",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "kind": "nested-extension",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "mode": "delivery",
+    "kind": "normal-plain",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  }
+]

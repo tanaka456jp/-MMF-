@@ -1,0 +1,1 @@
+{"xlsx_combinations": 162, "old_false_complete": 150, "new_false_complete": 0, "valid_preserved": 12, "changed_to_hold": 150, "scope": "Linux openpyxl real XLSX roundtrip + extracted predicates; native CLR Windows NOT_RUN"}

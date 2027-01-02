@@ -1,0 +1,198 @@
+[
+  {
+    "scenario": "unchanged",
+    "position": "before_rows",
+    "old_can_emit": true,
+    "new_can_emit": true,
+    "changed_report_values": false
+  },
+  {
+    "scenario": "unchanged",
+    "position": "after_rows",
+    "old_can_emit": true,
+    "new_can_emit": true,
+    "changed_report_values": false
+  },
+  {
+    "scenario": "qty",
+    "position": "before_rows",
+    "old_can_emit": true,
+    "new_can_emit": false,
+    "changed_report_values": true
+  },
+  {
+    "scenario": "qty",
+    "position": "after_rows",
+    "old_can_emit": true,
+    "new_can_emit": true,
+    "changed_report_values": false
+  },
+  {
+    "scenario": "yen",
+    "position": "before_rows",
+    "old_can_emit": true,
+    "new_can_emit": false,
+    "changed_report_values": true
+  },
+  {
+    "scenario": "yen",
+    "position": "after_rows",
+    "old_can_emit": true,
+    "new_can_emit": true,
+    "changed_report_values": false
+  },
+  {
+    "scenario": "quote",
+    "position": "before_rows",
+    "old_can_emit": true,
+    "new_can_emit": false,
+    "changed_report_values": true
+  },
+  {
+    "scenario": "quote",
+    "position": "after_rows",
+    "old_can_emit": true,
+    "new_can_emit": true,
+    "changed_report_values": false
+  },
+  {
+    "scenario": "decimals",
+    "position": "before_rows",
+    "old_can_emit": true,
+    "new_can_emit": false,
+    "changed_report_values": true
+  },
+  {
+    "scenario": "decimals",
+    "position": "after_rows",
+    "old_can_emit": true,
+    "new_can_emit": true,
+    "changed_report_values": false
+  },
+  {
+    "scenario": "unit",
+    "position": "before_rows",
+    "old_can_emit": true,
+    "new_can_emit": false,
+    "changed_report_values": true
+  },
+  {
+    "scenario": "unit",
+    "position": "after_rows",
+    "old_can_emit": true,
+    "new_can_emit": true,
+    "changed_report_values": false
+  },
+  {
+    "scenario": "status",
+    "position": "before_rows",
+    "old_can_emit": true,
+    "new_can_emit": false,
+    "changed_report_values": true
+  },
+  {
+    "scenario": "status",
+    "position": "after_rows",
+    "old_can_emit": true,
+    "new_can_emit": true,
+    "changed_report_values": false
+  },
+  {
+    "scenario": "append_new_holding",
+    "position": "before_rows",
+    "old_can_emit": true,
+    "new_can_emit": false,
+    "changed_report_values": true
+  },
+  {
+    "scenario": "append_new_holding",
+    "position": "after_rows",
+    "old_can_emit": true,
+    "new_can_emit": false,
+    "changed_report_values": true
+  },
+  {
+    "scenario": "inventory_qty",
+    "position": "before_rows",
+    "old_can_emit": true,
+    "new_can_emit": false,
+    "changed_report_values": true
+  },
+  {
+    "scenario": "inventory_qty",
+    "position": "after_rows",
+    "old_can_emit": true,
+    "new_can_emit": false,
+    "changed_report_values": true
+  },
+  {
+    "scenario": "inventory_status",
+    "position": "before_rows",
+    "old_can_emit": true,
+    "new_can_emit": false,
+    "changed_report_values": true
+  },
+  {
+    "scenario": "inventory_status",
+    "position": "after_rows",
+    "old_can_emit": true,
+    "new_can_emit": false,
+    "changed_report_values": true
+  },
+  {
+    "scenario": "label_reset",
+    "position": "before_rows",
+    "old_can_emit": true,
+    "new_can_emit": true,
+    "changed_report_values": false
+  },
+  {
+    "scenario": "label_reset",
+    "position": "after_rows",
+    "old_can_emit": true,
+    "new_can_emit": true,
+    "changed_report_values": false
+  },
+  {
+    "scenario": "irrelevant_customer",
+    "position": "before_rows",
+    "old_can_emit": true,
+    "new_can_emit": true,
+    "changed_report_values": false
+  },
+  {
+    "scenario": "irrelevant_customer",
+    "position": "after_rows",
+    "old_can_emit": true,
+    "new_can_emit": true,
+    "changed_report_values": false
+  },
+  {
+    "scenario": "duplicate_exact_observation",
+    "position": "before_rows",
+    "old_can_emit": true,
+    "new_can_emit": true,
+    "changed_report_values": false
+  },
+  {
+    "scenario": "duplicate_exact_observation",
+    "position": "after_rows",
+    "old_can_emit": true,
+    "new_can_emit": true,
+    "changed_report_values": false
+  },
+  {
+    "scenario": "drop_selected",
+    "position": "before_rows",
+    "old_can_emit": false,
+    "new_can_emit": false,
+    "changed_report_values": true
+  },
+  {
+    "scenario": "drop_selected",
+    "position": "after_rows",
+    "old_can_emit": true,
+    "new_can_emit": true,
+    "changed_report_values": false
+  }
+]

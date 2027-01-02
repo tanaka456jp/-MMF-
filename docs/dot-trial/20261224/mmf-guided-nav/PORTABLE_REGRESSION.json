@@ -1,0 +1,13 @@
+{
+  "ui_source_checks": 28,
+  "prohibited_operation_checks": 18,
+  "form_index_maps": 4,
+  "event_orders": 11111,
+  "stale_blocked": 10990,
+  "unchanged_allowed": 121,
+  "disagreements": 0,
+  "decimal_inputs": 108,
+  "source_load_completions": 32,
+  "v2_stale_flags_or_output_injected": 31,
+  "scope": "Python state model and fixed C# source only; Windows/WPF/actual SQLite provider NOT_RUN"
+}

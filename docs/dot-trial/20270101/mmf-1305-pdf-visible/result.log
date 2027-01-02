@@ -1,0 +1,16 @@
+test_final_link_error_does_not_report_success (test_check_pdf.PdfParityTests.test_final_link_error_does_not_report_success) ... ok
+test_final_render_failure_leaves_no_published_files_or_pass (test_check_pdf.PdfParityTests.test_final_render_failure_leaves_no_published_files_or_pass) ... ok
+test_fixture_identifier_requires_complete_separate_token (test_check_pdf.PdfParityTests.test_fixture_identifier_requires_complete_separate_token) ... ok
+test_invisible_synthetic_tokens_are_not_evidence (test_check_pdf.PdfParityTests.test_invisible_synthetic_tokens_are_not_evidence) ... ok
+test_numeric_window_allows_grouping_or_zero_fraction (test_check_pdf.PdfParityTests.test_numeric_window_allows_grouping_or_zero_fraction) ... ok
+test_numeric_window_rejects_partial_sign_and_decimal (test_check_pdf.PdfParityTests.test_numeric_window_rejects_partial_sign_and_decimal) ... ok
+test_output_collision_does_not_replace_existing_evidence (test_check_pdf.PdfParityTests.test_output_collision_does_not_replace_existing_evidence) ... ok
+test_real_pdf_with_six_synthetic_pages_passes (test_check_pdf.PdfParityTests.test_real_pdf_with_six_synthetic_pages_passes) ... ok
+test_visible_pdf_controls_keep_raster_evidence (test_check_pdf.PdfParityTests.test_visible_pdf_controls_keep_raster_evidence) ... ok
+test_wrong_amount_on_last_page_leaves_no_partial_pass (test_check_pdf.PdfParityTests.test_wrong_amount_on_last_page_leaves_no_partial_pass) ... ok
+test_wrong_fixture_id_in_pdf_does_not_publish_rendered_evidence (test_check_pdf.PdfParityTests.test_wrong_fixture_id_in_pdf_does_not_publish_rendered_evidence) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 3.263s
+
+OK

@@ -1,0 +1,50 @@
+"""Synthetic external snapshot quote-scope oracle; no files, database, network or .NET runtime."""
+from collections import Counter
+from itertools import product
+from decimal import Decimal as D
+from datetime import date, timedelta
+
+def replay(rows, quotes, check_scope):
+    table={}
+    for key,rate in quotes:
+        if key in table and table[key]!=rate: return None
+        table[key]=rate
+    yen=[]
+    for day,currency,amount,source in rows:
+        if source=='known': yen.append(amount*113)
+        elif source=='manual': yen.append(amount*D("110.5"))
+        else:
+            if (day,currency) not in table: return None
+            yen.append(amount*table[day,currency])
+    if check_scope:
+        wanted={ (day,currency) for day,currency,amount,source in rows if source=='market' }
+        if len(quotes)!=len(wanted) or set(table)!=wanted: return None
+    return tuple(yen)
+
+def main():
+    d=date(2025,6,9)
+    stats=Counter()
+    for currency,delta,s1,s2,q1,q2 in product(('USD','AUD','CAD','GBP','NZD'),(0,1),
+            ('known','manual','market'),('known','manual','market'),(1,11),(2,17)):
+        rows=[(d,currency,D(q1),s1),(d+timedelta(days=delta),currency,D(q2),s2)]
+        needed=sorted({(a,b) for a,b,_,source in rows if source=='market'})
+        clean=[(k,D(147+k[0].day)) for k in needed]
+        expected=tuple(a*({'known':D(113),'manual':D("110.5"),'market':D(147+day.day)}[s]) for day,_,a,s in rows)
+        for seq in (clean,clean[::-1]):
+            assert replay(rows,seq,False)==replay(rows,seq,True)==expected
+            stats['valid']+=1
+        extras=[((d-timedelta(days=4),currency),D(160)),
+                ((d,'CAD' if currency!='CAD' else 'GBP'),D(165))]
+        for day,cc,_,_ in rows:
+            if (day,cc) not in needed: extras.append(((day,cc),D(163)))
+        excess=set(extras+clean)
+        for quote in sorted(excess):
+            for seq in (clean+[quote],[quote]+clean):
+                assert replay(rows,seq,False)==expected and replay(rows,seq,True) is None
+                stats['unconsumed_or_duplicate']+=1
+        for i,(key,rate) in enumerate(clean):
+            for seq in (clean[:i]+clean[i+1:],clean+[(key,rate+1)]):
+                assert replay(rows,seq,False) is None and replay(rows,seq,True) is None
+                stats['previous_hold_preserved']+=1
+    print(dict(sorted(stats.items())))
+if __name__=='__main__': main()

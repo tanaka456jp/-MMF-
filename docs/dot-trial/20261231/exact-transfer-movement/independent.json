@@ -1,0 +1,20 @@
+{
+  "candidate": "18e0ce58a422b52c60c6e98602227e01efdba09d",
+  "base": "660f7f1e7574ade6111012afa023d12b87c232c7",
+  "counts": {
+    "coefficient_Fraction_comparisons": 76552,
+    "helper_old_exact": 13097,
+    "helper_rounded": 7623,
+    "helper_overflow": 160,
+    "comparison_mismatches": 0,
+    "internal_events": 2688,
+    "internal_pre-HOLD": 1524,
+    "external_events": 5376,
+    "external_equal-retained": 2496,
+    "external_pre-HOLD": 1536,
+    "external_false-admission": 1344,
+    "internal_equal-retained": 600,
+    "internal_false-aggregate-admission": 564
+  },
+  "scope": "Exact coefficient/Fraction comparison and modeled old Decimal arithmetic, no actual CLR/Windows"
+}

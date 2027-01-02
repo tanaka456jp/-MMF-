@@ -1,0 +1,32 @@
+{
+  "review": "REVIEWED_LIMITED_INVENTORY_CHAIN_SCOPE",
+  "fixed_parent": "b3e0c4d91c7cb612d9226678dbebb219bb87f6ff",
+  "patch_sha256": "451e4dc24cc826b3bd352cb2c66caeb7a599fc151366349f7e5b52ef002645df",
+  "pins": {
+    "Mmf.Core/CustomerGeneralUnits.cs": "00ed230d004deb03af31962412c5e793252c56f1",
+    "Mmf.Tests/Program.cs": "02f023cdef6f3b9d4f1f1e1dd70a9b8f625bc009"
+  },
+  "stats": {
+    "valid_native_chains": 3052,
+    "rejected_mutations": 45752,
+    "zero_net_active_check_contract": 3052,
+    "normal_asof_reports": 2954,
+    "global_rejected_flags": 5712,
+    "named_compatibility_cases": 5,
+    "v1_raw_name_false_hold": 5,
+    "date_boundary_checks": 2,
+    "multi_source_source_hold": 540,
+    "multi_source_cases": 576,
+    "multi_source_other": 32,
+    "multi_source_ready": 4
+  },
+  "limitations": [
+    "Independent source contract model, not CLR or SQLite",
+    "Native parser historical fixture source only; C# and Windows NOT_RUN",
+    "No tax amount calculation or actual original validation"
+  ],
+  "source_hashes": {
+    "NativeLedger": "1969d23e289fc57dc193536f2d4c2a7ae2d47455",
+    "AuditFixture": "03fb24d30db783b3045fd469358d0f3eee6b10a6"
+  }
+}

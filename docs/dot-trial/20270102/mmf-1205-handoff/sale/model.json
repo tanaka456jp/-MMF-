@@ -1,0 +1,1177 @@
+{
+  "CLR": "NOT_RUN",
+  "core": {
+    "actual_ooXML": 16,
+    "legacy_reference": 16,
+    "mutation": 0,
+    "new_hold": 12,
+    "positive_unchanged": 4,
+    "rows": [
+      {
+        "after_general": [
+          "100000000000",
+          "200000",
+          "200000"
+        ],
+        "after_specific": [
+          "1",
+          "10",
+          "20"
+        ],
+        "candidate_model_status": "REFERENCE",
+        "doc_sha256": "ed29ccc2cbb6951eb8c6eb4f826af253a42b3b253c3d6300eb4cf315dddffc86",
+        "ending_general": [
+          "99999999999.999999",
+          "199999.999999999998",
+          "199999.999999999998"
+        ],
+        "ending_specific": [
+          "1",
+          "10",
+          "20"
+        ],
+        "foreign": {
+          "after": "99999999999999999/500000000000",
+          "allocated": "1/500000000000",
+          "basis": "200000",
+          "exact": "1/500000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        },
+        "id": "bond0-specific0-lowF0-lowY0",
+        "legacy_model_status": "REFERENCE",
+        "prior": [
+          "99999999999",
+          "199999",
+          "199999"
+        ],
+        "prior_specific": [
+          "2",
+          "11",
+          "21"
+        ],
+        "transfer": [
+          "1",
+          "1",
+          "1"
+        ],
+        "yen": {
+          "after": "99999999999999999/500000000000",
+          "allocated": "1/500000000000",
+          "basis": "200000",
+          "exact": "1/500000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        }
+      },
+      {
+        "after_general": [
+          "100000000000",
+          "200000",
+          "0.000000000002"
+        ],
+        "after_specific": [
+          "1",
+          "10",
+          "20"
+        ],
+        "candidate_model_status": "HOLD",
+        "doc_sha256": "ed29ccc2cbb6951eb8c6eb4f826af253a42b3b253c3d6300eb4cf315dddffc86",
+        "ending_general": [
+          "99999999999.999999",
+          "199999.999999999998",
+          "0.000000000002"
+        ],
+        "ending_specific": [
+          "1",
+          "10",
+          "20"
+        ],
+        "foreign": {
+          "after": "99999999999999999/500000000000",
+          "allocated": "1/500000000000",
+          "basis": "200000",
+          "exact": "1/500000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        },
+        "id": "bond0-specific0-lowF0-lowY1",
+        "legacy_model_status": "REFERENCE",
+        "prior": [
+          "99999999999",
+          "199999",
+          "0.000000000001"
+        ],
+        "prior_specific": [
+          "2",
+          "11",
+          "20.000000000001"
+        ],
+        "transfer": [
+          "1",
+          "1",
+          "0.000000000001"
+        ],
+        "yen": {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        }
+      },
+      {
+        "after_general": [
+          "100000000000",
+          "0.000000000002",
+          "200000"
+        ],
+        "after_specific": [
+          "1",
+          "10",
+          "20"
+        ],
+        "candidate_model_status": "HOLD",
+        "doc_sha256": "ed29ccc2cbb6951eb8c6eb4f826af253a42b3b253c3d6300eb4cf315dddffc86",
+        "ending_general": [
+          "99999999999.999999",
+          "0.000000000002",
+          "199999.999999999998"
+        ],
+        "ending_specific": [
+          "1",
+          "10",
+          "20"
+        ],
+        "foreign": {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        },
+        "id": "bond0-specific0-lowF1-lowY0",
+        "legacy_model_status": "REFERENCE",
+        "prior": [
+          "99999999999",
+          "0.000000000001",
+          "199999"
+        ],
+        "prior_specific": [
+          "2",
+          "10.000000000001",
+          "21"
+        ],
+        "transfer": [
+          "1",
+          "0.000000000001",
+          "1"
+        ],
+        "yen": {
+          "after": "99999999999999999/500000000000",
+          "allocated": "1/500000000000",
+          "basis": "200000",
+          "exact": "1/500000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        }
+      },
+      {
+        "after_general": [
+          "100000000000",
+          "0.000000000002",
+          "0.000000000002"
+        ],
+        "after_specific": [
+          "1",
+          "10",
+          "20"
+        ],
+        "candidate_model_status": "HOLD",
+        "doc_sha256": "ed29ccc2cbb6951eb8c6eb4f826af253a42b3b253c3d6300eb4cf315dddffc86",
+        "ending_general": [
+          "99999999999.999999",
+          "0.000000000002",
+          "0.000000000002"
+        ],
+        "ending_specific": [
+          "1",
+          "10",
+          "20"
+        ],
+        "foreign": {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        },
+        "id": "bond0-specific0-lowF1-lowY1",
+        "legacy_model_status": "REFERENCE",
+        "prior": [
+          "99999999999",
+          "0.000000000001",
+          "0.000000000001"
+        ],
+        "prior_specific": [
+          "2",
+          "10.000000000001",
+          "20.000000000001"
+        ],
+        "transfer": [
+          "1",
+          "0.000000000001",
+          "0.000000000001"
+        ],
+        "yen": {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        }
+      },
+      {
+        "after_general": [
+          "2",
+          "11",
+          "21"
+        ],
+        "after_specific": [
+          "100000000000",
+          "200000",
+          "200000"
+        ],
+        "candidate_model_status": "REFERENCE",
+        "doc_sha256": "601afb3889c7fd56db51145d77f3300a05de789980bbc226fe47d6284a92c18b",
+        "ending_general": [
+          "2",
+          "11",
+          "21"
+        ],
+        "ending_specific": [
+          "99999999999.999999",
+          "199999.999999999998",
+          "199999.999999999998"
+        ],
+        "foreign": {
+          "after": "99999999999999999/500000000000",
+          "allocated": "1/500000000000",
+          "basis": "200000",
+          "exact": "1/500000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        },
+        "id": "bond0-specific1-lowF0-lowY0",
+        "legacy_model_status": "REFERENCE",
+        "prior": [
+          "1",
+          "10",
+          "20"
+        ],
+        "prior_specific": [
+          "100000000001",
+          "200001",
+          "200001"
+        ],
+        "transfer": [
+          "1",
+          "1",
+          "1"
+        ],
+        "yen": {
+          "after": "99999999999999999/500000000000",
+          "allocated": "1/500000000000",
+          "basis": "200000",
+          "exact": "1/500000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        }
+      },
+      {
+        "after_general": [
+          "2",
+          "11",
+          "20.000000000001"
+        ],
+        "after_specific": [
+          "100000000000",
+          "200000",
+          "0.000000000002"
+        ],
+        "candidate_model_status": "HOLD",
+        "doc_sha256": "601afb3889c7fd56db51145d77f3300a05de789980bbc226fe47d6284a92c18b",
+        "ending_general": [
+          "2",
+          "11",
+          "20.000000000001"
+        ],
+        "ending_specific": [
+          "99999999999.999999",
+          "199999.999999999998",
+          "0.000000000002"
+        ],
+        "foreign": {
+          "after": "99999999999999999/500000000000",
+          "allocated": "1/500000000000",
+          "basis": "200000",
+          "exact": "1/500000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        },
+        "id": "bond0-specific1-lowF0-lowY1",
+        "legacy_model_status": "REFERENCE",
+        "prior": [
+          "1",
+          "10",
+          "20"
+        ],
+        "prior_specific": [
+          "100000000001",
+          "200001",
+          "0.000000000003"
+        ],
+        "transfer": [
+          "1",
+          "1",
+          "0.000000000001"
+        ],
+        "yen": {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        }
+      },
+      {
+        "after_general": [
+          "2",
+          "10.000000000001",
+          "21"
+        ],
+        "after_specific": [
+          "100000000000",
+          "0.000000000002",
+          "200000"
+        ],
+        "candidate_model_status": "HOLD",
+        "doc_sha256": "601afb3889c7fd56db51145d77f3300a05de789980bbc226fe47d6284a92c18b",
+        "ending_general": [
+          "2",
+          "10.000000000001",
+          "21"
+        ],
+        "ending_specific": [
+          "99999999999.999999",
+          "0.000000000002",
+          "199999.999999999998"
+        ],
+        "foreign": {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        },
+        "id": "bond0-specific1-lowF1-lowY0",
+        "legacy_model_status": "REFERENCE",
+        "prior": [
+          "1",
+          "10",
+          "20"
+        ],
+        "prior_specific": [
+          "100000000001",
+          "0.000000000003",
+          "200001"
+        ],
+        "transfer": [
+          "1",
+          "0.000000000001",
+          "1"
+        ],
+        "yen": {
+          "after": "99999999999999999/500000000000",
+          "allocated": "1/500000000000",
+          "basis": "200000",
+          "exact": "1/500000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        }
+      },
+      {
+        "after_general": [
+          "2",
+          "10.000000000001",
+          "20.000000000001"
+        ],
+        "after_specific": [
+          "100000000000",
+          "0.000000000002",
+          "0.000000000002"
+        ],
+        "candidate_model_status": "HOLD",
+        "doc_sha256": "601afb3889c7fd56db51145d77f3300a05de789980bbc226fe47d6284a92c18b",
+        "ending_general": [
+          "2",
+          "10.000000000001",
+          "20.000000000001"
+        ],
+        "ending_specific": [
+          "99999999999.999999",
+          "0.000000000002",
+          "0.000000000002"
+        ],
+        "foreign": {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        },
+        "id": "bond0-specific1-lowF1-lowY1",
+        "legacy_model_status": "REFERENCE",
+        "prior": [
+          "1",
+          "10",
+          "20"
+        ],
+        "prior_specific": [
+          "100000000001",
+          "0.000000000003",
+          "0.000000000003"
+        ],
+        "transfer": [
+          "1",
+          "0.000000000001",
+          "0.000000000001"
+        ],
+        "yen": {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        }
+      },
+      {
+        "after_general": [
+          "100000000000",
+          "200000",
+          "200000"
+        ],
+        "after_specific": [
+          "1",
+          "10",
+          "20"
+        ],
+        "candidate_model_status": "REFERENCE",
+        "doc_sha256": "5fdba06e1d70995b9ad749bc4d051d3f2af71f85ab3c2fb0e9be6e8bc9cffb18",
+        "ending_general": [
+          "99999999999.999999",
+          "199999.999999999998",
+          "199999.999999999998"
+        ],
+        "ending_specific": [
+          "1",
+          "10",
+          "20"
+        ],
+        "foreign": {
+          "after": "99999999999999999/500000000000",
+          "allocated": "1/500000000000",
+          "basis": "200000",
+          "exact": "1/500000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        },
+        "id": "bond1-specific0-lowF0-lowY0",
+        "legacy_model_status": "REFERENCE",
+        "prior": [
+          "99999999999",
+          "199999",
+          "199999"
+        ],
+        "prior_specific": [
+          "2",
+          "11",
+          "21"
+        ],
+        "transfer": [
+          "1",
+          "1",
+          "1"
+        ],
+        "yen": {
+          "after": "99999999999999999/500000000000",
+          "allocated": "1/500000000000",
+          "basis": "200000",
+          "exact": "1/500000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        }
+      },
+      {
+        "after_general": [
+          "100000000000",
+          "200000",
+          "0.000000000002"
+        ],
+        "after_specific": [
+          "1",
+          "10",
+          "20"
+        ],
+        "candidate_model_status": "HOLD",
+        "doc_sha256": "5fdba06e1d70995b9ad749bc4d051d3f2af71f85ab3c2fb0e9be6e8bc9cffb18",
+        "ending_general": [
+          "99999999999.999999",
+          "199999.999999999998",
+          "0.000000000002"
+        ],
+        "ending_specific": [
+          "1",
+          "10",
+          "20"
+        ],
+        "foreign": {
+          "after": "99999999999999999/500000000000",
+          "allocated": "1/500000000000",
+          "basis": "200000",
+          "exact": "1/500000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        },
+        "id": "bond1-specific0-lowF0-lowY1",
+        "legacy_model_status": "REFERENCE",
+        "prior": [
+          "99999999999",
+          "199999",
+          "0.000000000001"
+        ],
+        "prior_specific": [
+          "2",
+          "11",
+          "20.000000000001"
+        ],
+        "transfer": [
+          "1",
+          "1",
+          "0.000000000001"
+        ],
+        "yen": {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        }
+      },
+      {
+        "after_general": [
+          "100000000000",
+          "0.000000000002",
+          "200000"
+        ],
+        "after_specific": [
+          "1",
+          "10",
+          "20"
+        ],
+        "candidate_model_status": "HOLD",
+        "doc_sha256": "5fdba06e1d70995b9ad749bc4d051d3f2af71f85ab3c2fb0e9be6e8bc9cffb18",
+        "ending_general": [
+          "99999999999.999999",
+          "0.000000000002",
+          "199999.999999999998"
+        ],
+        "ending_specific": [
+          "1",
+          "10",
+          "20"
+        ],
+        "foreign": {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        },
+        "id": "bond1-specific0-lowF1-lowY0",
+        "legacy_model_status": "REFERENCE",
+        "prior": [
+          "99999999999",
+          "0.000000000001",
+          "199999"
+        ],
+        "prior_specific": [
+          "2",
+          "10.000000000001",
+          "21"
+        ],
+        "transfer": [
+          "1",
+          "0.000000000001",
+          "1"
+        ],
+        "yen": {
+          "after": "99999999999999999/500000000000",
+          "allocated": "1/500000000000",
+          "basis": "200000",
+          "exact": "1/500000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        }
+      },
+      {
+        "after_general": [
+          "100000000000",
+          "0.000000000002",
+          "0.000000000002"
+        ],
+        "after_specific": [
+          "1",
+          "10",
+          "20"
+        ],
+        "candidate_model_status": "HOLD",
+        "doc_sha256": "101911b647db00814de369a02645caaabed712aa759b40edf7b17f028eef5698",
+        "ending_general": [
+          "99999999999.999999",
+          "0.000000000002",
+          "0.000000000002"
+        ],
+        "ending_specific": [
+          "1",
+          "10",
+          "20"
+        ],
+        "foreign": {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        },
+        "id": "bond1-specific0-lowF1-lowY1",
+        "legacy_model_status": "REFERENCE",
+        "prior": [
+          "99999999999",
+          "0.000000000001",
+          "0.000000000001"
+        ],
+        "prior_specific": [
+          "2",
+          "10.000000000001",
+          "20.000000000001"
+        ],
+        "transfer": [
+          "1",
+          "0.000000000001",
+          "0.000000000001"
+        ],
+        "yen": {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        }
+      },
+      {
+        "after_general": [
+          "2",
+          "11",
+          "21"
+        ],
+        "after_specific": [
+          "100000000000",
+          "200000",
+          "200000"
+        ],
+        "candidate_model_status": "REFERENCE",
+        "doc_sha256": "4c535ee68ebdaf76f13903912c193cb023973e2787f30aecfa476089d5ada7fe",
+        "ending_general": [
+          "2",
+          "11",
+          "21"
+        ],
+        "ending_specific": [
+          "99999999999.999999",
+          "199999.999999999998",
+          "199999.999999999998"
+        ],
+        "foreign": {
+          "after": "99999999999999999/500000000000",
+          "allocated": "1/500000000000",
+          "basis": "200000",
+          "exact": "1/500000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        },
+        "id": "bond1-specific1-lowF0-lowY0",
+        "legacy_model_status": "REFERENCE",
+        "prior": [
+          "1",
+          "10",
+          "20"
+        ],
+        "prior_specific": [
+          "100000000001",
+          "200001",
+          "200001"
+        ],
+        "transfer": [
+          "1",
+          "1",
+          "1"
+        ],
+        "yen": {
+          "after": "99999999999999999/500000000000",
+          "allocated": "1/500000000000",
+          "basis": "200000",
+          "exact": "1/500000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        }
+      },
+      {
+        "after_general": [
+          "2",
+          "11",
+          "20.000000000001"
+        ],
+        "after_specific": [
+          "100000000000",
+          "200000",
+          "0.000000000002"
+        ],
+        "candidate_model_status": "HOLD",
+        "doc_sha256": "4c535ee68ebdaf76f13903912c193cb023973e2787f30aecfa476089d5ada7fe",
+        "ending_general": [
+          "2",
+          "11",
+          "20.000000000001"
+        ],
+        "ending_specific": [
+          "99999999999.999999",
+          "199999.999999999998",
+          "0.000000000002"
+        ],
+        "foreign": {
+          "after": "99999999999999999/500000000000",
+          "allocated": "1/500000000000",
+          "basis": "200000",
+          "exact": "1/500000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        },
+        "id": "bond1-specific1-lowF0-lowY1",
+        "legacy_model_status": "REFERENCE",
+        "prior": [
+          "1",
+          "10",
+          "20"
+        ],
+        "prior_specific": [
+          "100000000001",
+          "200001",
+          "0.000000000003"
+        ],
+        "transfer": [
+          "1",
+          "1",
+          "0.000000000001"
+        ],
+        "yen": {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        }
+      },
+      {
+        "after_general": [
+          "2",
+          "10.000000000001",
+          "21"
+        ],
+        "after_specific": [
+          "100000000000",
+          "0.000000000002",
+          "200000"
+        ],
+        "candidate_model_status": "HOLD",
+        "doc_sha256": "4c535ee68ebdaf76f13903912c193cb023973e2787f30aecfa476089d5ada7fe",
+        "ending_general": [
+          "2",
+          "10.000000000001",
+          "21"
+        ],
+        "ending_specific": [
+          "99999999999.999999",
+          "0.000000000002",
+          "199999.999999999998"
+        ],
+        "foreign": {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        },
+        "id": "bond1-specific1-lowF1-lowY0",
+        "legacy_model_status": "REFERENCE",
+        "prior": [
+          "1",
+          "10",
+          "20"
+        ],
+        "prior_specific": [
+          "100000000001",
+          "0.000000000003",
+          "200001"
+        ],
+        "transfer": [
+          "1",
+          "0.000000000001",
+          "1"
+        ],
+        "yen": {
+          "after": "99999999999999999/500000000000",
+          "allocated": "1/500000000000",
+          "basis": "200000",
+          "exact": "1/500000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        }
+      },
+      {
+        "after_general": [
+          "2",
+          "10.000000000001",
+          "20.000000000001"
+        ],
+        "after_specific": [
+          "100000000000",
+          "0.000000000002",
+          "0.000000000002"
+        ],
+        "candidate_model_status": "HOLD",
+        "doc_sha256": "4c535ee68ebdaf76f13903912c193cb023973e2787f30aecfa476089d5ada7fe",
+        "ending_general": [
+          "2",
+          "10.000000000001",
+          "20.000000000001"
+        ],
+        "ending_specific": [
+          "99999999999.999999",
+          "0.000000000002",
+          "0.000000000002"
+        ],
+        "foreign": {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        },
+        "id": "bond1-specific1-lowF1-lowY1",
+        "legacy_model_status": "REFERENCE",
+        "prior": [
+          "1",
+          "10",
+          "20"
+        ],
+        "prior_specific": [
+          "100000000001",
+          "0.000000000003",
+          "0.000000000003"
+        ],
+        "transfer": [
+          "1",
+          "0.000000000001",
+          "0.000000000001"
+        ],
+        "yen": {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        }
+      }
+    ],
+    "sqlite_evidence_digest": "3dae75f9497283e89afa2556bac03e71b1cba68a65663f439f4920245b791cac"
+  },
+  "fraction_grid": {
+    "axis_pair_domain": 11495,
+    "counts": {
+      "fixed_zero": 288,
+      "normal_unchanged": 2778,
+      "prior_hold_unchanged": 8429
+    },
+    "exact_half_quantum_axis_cases": 3,
+    "examples": [
+      [
+        "50000000000",
+        "1/1000000",
+        {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/25000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        },
+        {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/25000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        }
+      ],
+      [
+        "50000000000",
+        "1/1000000",
+        {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/25000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        },
+        {
+          "after": "49999999999999999/250000000000",
+          "allocated": "1/250000000000",
+          "basis": "200000",
+          "exact": "1/250000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        }
+      ],
+      [
+        "50000000000",
+        "1/1000000",
+        {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/25000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        },
+        {
+          "after": "49999999999999999/50000000000",
+          "allocated": "1/50000000000",
+          "basis": "1000000",
+          "exact": "1/50000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        }
+      ],
+      [
+        "50000000000",
+        "1/1000000",
+        {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/25000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        },
+        {
+          "after": "49999999999999999/50000",
+          "allocated": "1/50000",
+          "basis": "1000000000000",
+          "exact": "1/50000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        }
+      ],
+      [
+        "50000000000",
+        "1/1000000",
+        {
+          "after": "49999999999999999/250000000000",
+          "allocated": "1/250000000000",
+          "basis": "200000",
+          "exact": "1/250000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        },
+        {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/25000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        }
+      ],
+      [
+        "50000000000",
+        "1/1000000",
+        {
+          "after": "49999999999999999/50000000000",
+          "allocated": "1/50000000000",
+          "basis": "1000000",
+          "exact": "1/50000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        },
+        {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/25000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        }
+      ],
+      [
+        "50000000000",
+        "1/1000000",
+        {
+          "after": "49999999999999999/50000",
+          "allocated": "1/50000",
+          "basis": "1000000000000",
+          "exact": "1/50000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        },
+        {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/25000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        }
+      ],
+      [
+        "100000000000",
+        "1/1000000",
+        {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        },
+        {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        }
+      ],
+      [
+        "100000000000",
+        "1/1000000",
+        {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        },
+        {
+          "after": "1/200000000000",
+          "allocated": "0",
+          "basis": "1/200000000000",
+          "exact": "1/20000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        }
+      ],
+      [
+        "100000000000",
+        "1/1000000",
+        {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        },
+        {
+          "after": "99999999999999999/500000000000",
+          "allocated": "1/500000000000",
+          "basis": "200000",
+          "exact": "1/500000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        }
+      ],
+      [
+        "100000000000",
+        "1/1000000",
+        {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        },
+        {
+          "after": "99999999999999999/100000000000",
+          "allocated": "1/100000000000",
+          "basis": "1000000",
+          "exact": "1/100000000000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        }
+      ],
+      [
+        "100000000000",
+        "1/1000000",
+        {
+          "after": "1/500000000000",
+          "allocated": "0",
+          "basis": "1/500000000000",
+          "exact": "1/50000000000000000000000000000",
+          "new_axis_ok": false,
+          "old_endpoint_ok": true
+        },
+        {
+          "after": "99999999999999999/100000",
+          "allocated": "1/100000",
+          "basis": "1000000000000",
+          "exact": "1/100000",
+          "new_axis_ok": true,
+          "old_endpoint_ok": true
+        }
+      ]
+    ]
+  },
+  "scope": "independent numeric/fixture model only"
+}

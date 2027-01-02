@@ -1,0 +1,21 @@
+{
+  "scheduled_for": "2026-12-19T16:39:27Z",
+  "actual_work_started_utc": "2026-12-19T16:40:55.353Z",
+  "prepublish_verified_through_utc": "2026-12-19T16:41:06.261Z",
+  "prepublish_wall_seconds": 10.908,
+  "source_parent": "1b44cdf20d21440aa972e179302de0bac06a556f",
+  "product_source": "a291a36a5bc6069f10be7ff21fde44d1ff0524c2",
+  "checker_source": "9e0c30a4e3569ab2a9c8aaf6916458d8fce871f7",
+  "outcome": "HOLD",
+  "completed_stages": 0,
+  "new_code_this_slot": false,
+  "linux_this_slot": "NOT_RUN",
+  "windows": "NOT_RUN",
+  "formal_review": "HOLD",
+  "exact_product_sha_actions_observed": 0,
+  "actions_dispatched": 0,
+  "work_codex_delegation_count": 0,
+  "shared_usage_attribution": "UNCONFIRMED",
+  "early_stop_reason": "Product and source refs unchanged, no run for the exact product SHA, and existing real Excel workflow criteria exclude the integration ref. No distinct approved Linux modification or new acceptance evidence; no duplicate execution.",
+  "next": "Keep the pinned Windows request; require an eligible isolated route for the exact target checkout and independent acceptance of the product and separately pinned checker."
+}

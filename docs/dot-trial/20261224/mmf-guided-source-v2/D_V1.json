@@ -1,0 +1,22 @@
+{
+  "basis": "39b91d98e9f1c7b2a67209a9def4dc933904fa8d",
+  "patch": "3d2b7f7c57f4da9067346c36cd0db200e4ae79c701a60ccb99f5204d0f2994f2",
+  "pins": {
+    "desktop/Mmf.App/GuidedFxSingleDialog.cs": "6ec0ef93b7cb509af8c43f05cae0d6903828d66d",
+    "desktop/Mmf.App/ManualFxReviewPersistenceSmoke.cs": "d891546eb48df4f801220883a6a6393ffeb3692d",
+    "desktop/Mmf.App/GuidedFxSingleSmoke.cs": "019696a204520b8466f5f8cf386fefae6d157a36",
+    "desktop/Mmf.App/ManualFxReviewPersistenceDialog.cs": "e1c565de50f1a7d718af6737d6392e73ce42de80"
+  },
+  "review": "HOLD_CROSS_ORIGINAL_UNDO_HISTORY",
+  "independent_two_action_traces": 2592,
+  "traces_restoring_at_least_one_prior_receipt_token": 1890,
+  "traces_restoring_both_prior_tokens": 630,
+  "scope": "Source and explicit synthetic event model, not Windows or proof filing can succeed; user Undo, subsequent four rechecks and independent evidence prerequisites distinct.",
+  "wpf_runtime": "NOT_RUN",
+  "actual_DB": "NOT_RUN",
+  "actual_originals": "NOT_ACCESSED",
+  "references": [
+    "https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Controls/TextBox.cs",
+    "https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Controls/Primitives/TextBoxBase.cs"
+  ]
+}

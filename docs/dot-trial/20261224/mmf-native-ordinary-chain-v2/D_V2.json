@@ -1,0 +1,61 @@
+{
+  "parent": "ff203e127b41a6e5c23c74ab43fbb1aab8f379c9",
+  "decision": "LIMITED_REVIEWED",
+  "scope": "ordinary positive-trade selected NativePreview all-account source quantity reconciliation and row metadata; not tax confirmation",
+  "source_blobs": {
+    "base/AuditFixture.cs": "03fb24d30db783b3045fd469358d0f3eee6b10a6",
+    "base/CustomerGeneralUnits.cs": "31f6955ea19abf6eb04149a0f462cb8c3635eaa7",
+    "base/NativeCalculation.cs": "33087f70269970e95e602c86543a41f882f4984a",
+    "base/NativeLedger.cs": "1969d23e289fc57dc193536f2d4c2a7ae2d47455",
+    "base/Program.cs": "b3731bf243161c1e08ed7b3f9ff5c28463037652",
+    "reviewed_v1/NativeCalculation.cs": "ae84de6c65ff381dad8ecc20fd98b898ee6090cf",
+    "reviewed_v1/Program.cs": "9ca3e98aded878e10200c84bc2dc65eec135eb6d",
+    "reviewed_v2/NativeCalculation.cs": "12b5eac7a00cddc250a37e2947070867a59f5c65",
+    "reviewed_v2/Program.cs": "0b2c7aa2aa46c8945f386f96c7127f1d848e253c"
+  },
+  "v1_hold": "OrdinaryInventoryVersion=0 caller-controlled legacy bypass permits Capture→WithBasis→Save of contradictory raw holding",
+  "v2_no_bypass": true,
+  "model": {
+    "duplicate_check_hold": 3096,
+    "duplicate_holding_hold": 4560,
+    "duplicate_selected_code_hold": 1140,
+    "global_incomplete_hold": 1140,
+    "global_issue_hold": 1140,
+    "global_sibling_invalid_report_hold": 1140,
+    "missing_active_check_hold": 3096,
+    "missing_all_selected_checks_hold": 1140,
+    "missing_holding_hold": 3672,
+    "missing_holding_pass": 888,
+    "negative_holding_hold": 4560,
+    "new_accept": 19128,
+    "old_accept": 54240,
+    "old_false_accept": 35112,
+    "opening_check_hold": 3096,
+    "total": 60756,
+    "valid_normal_pass": 18240,
+    "wrong_check_date_hold": 3096,
+    "wrong_holding_hold": 4560,
+    "wrong_matching_check_hold": 3096,
+    "wrong_reported_check_hold": 3096
+  },
+  "identity_model": {
+    "total": 5120,
+    "new_accept": 6,
+    "reject": 5114,
+    "claim": "metadata/physical row source predicate model, no CLR; selected code/name, text presence, positive row and unique physical row"
+  },
+  "native_csharp": "NOT_RUN",
+  "windows": "NOT_RUN",
+  "actual_saved_legacy_compatibility": "NOT_RUN",
+  "external_authenticity": "NOT_RUN",
+  "business_data": "NOT_READ",
+  "GitHub_write": "NONE",
+  "runner_actions": "NONE",
+  "implementation_limits": [
+    "NativeLedger valid former normal data follows same sparse rules; no migration or deletion; no runtime claim for actual existing files",
+    "global checks preexisting; selected chain only and unchanged standalone no-trade rules",
+    "independent model only bounded integers; malformed arbitrary null lists remain existing exception surface",
+    "no full cross-source physical identity or provenance; text/row contract only",
+    "downstream six private check fixtures retained using test-only reflection; native fixture runtime not run"
+  ]
+}

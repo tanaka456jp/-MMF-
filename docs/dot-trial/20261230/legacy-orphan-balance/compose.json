@@ -1,0 +1,11 @@
+{
+  "base": "f0e6065685561fbda70215658bd90e6a368ce017",
+  "membership": "49cb357fe5d09488ec6a77eb66fc2e6f96add981",
+  "reader": "9a49a0aab593db4da3492dfa2a808f33337541ab",
+  "deterministicCombined": "aee79d7da3df5a79199694c7d251d0b68e4b4f65",
+  "insertionsAfterBaseLines": [
+    206,
+    279
+  ],
+  "staticResult": "Both disjoint additions present exactly once; deleting either from result recovers exact other source. This is not a runtime or independent review of readiness wrapper behavior."
+}

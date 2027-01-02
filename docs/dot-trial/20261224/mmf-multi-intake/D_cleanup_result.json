@@ -1,0 +1,8 @@
+{
+  "cases": 1005,
+  "holds": 1002,
+  "dispose_attempts": 6822,
+  "primary_and_cleanup_failure": 648,
+  "multiple_dispose_failures": 896,
+  "views": 3
+}

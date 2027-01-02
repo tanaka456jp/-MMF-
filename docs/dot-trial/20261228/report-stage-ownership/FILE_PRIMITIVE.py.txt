@@ -1,0 +1,47 @@
+import os,tempfile,pathlib
+from itertools import product
+
+def save(full,stage,*,new,fail=False,race=False):
+    if full.exists():raise FileExistsError(full)
+    owns=False
+    try:
+        with stage.open("xb" if new else "wb") as f:
+            owns=True
+            f.write(b"SYN complete report")
+            if fail:raise ValueError("synthetic writer failure")
+        if race:full.write_bytes(b"late destination peer")
+        # Linux create-only publication analogue, NOT C# File.Move test.
+        os.link(stage,full)
+        stage.unlink()
+        owns=False
+    finally:
+        if (owns or not new) and stage.exists():stage.unlink()
+
+rows=0;old_lost=0
+for peer,dest,fail,race in product((False,True),repeat=4):
+    if dest and race:continue
+    with tempfile.TemporaryDirectory() as tmp:
+        root=pathlib.Path(tmp)
+        outcomes={}
+        for new in (False,True):
+            folder=root/str(new);folder.mkdir()
+            full=folder/"out.xlsx";stage=folder/"temp.xlsx"
+            if peer:stage.write_bytes(b"stage peer")
+            if dest:full.write_bytes(b"existing destination")
+            try:save(full,stage,new=new,fail=fail,race=race)
+            except (FileExistsError,ValueError):pass
+            outcomes[new]=(stage.read_bytes() if stage.exists() else None,full.read_bytes() if full.exists() else None)
+        old,new=outcomes[False],outcomes[True]
+        if peer:
+            assert new[0]==b"stage peer"
+            if not dest:assert new[1] is None
+            if old[0]!=b"stage peer":old_lost+=1
+        else:assert new[0] is None
+        if dest:assert new[1]==b"existing destination"
+        elif not peer and not fail:assert new[1]==(b"late destination peer" if race else b"SYN complete report")
+        rows+=1
+print(f"{rows} Linux file-primitive paired conditions; old peer loss {old_lost}, new 0; not CLR")
+s=pathlib.Path("report.cs").read_text().split("internal static void SaveExcelToOwnedStage",1)[1].split("public static void WriteExcel",1)[0]
+assert s.index("FileMode.CreateNew")<s.index("ownsStage=true")<s.index("WriteExcel(book,stage)")<s.index("File.Move(temp,full,false)")<s.index("ownsStage=false;\n        }")
+assert "if(ownsStage&&File.Exists(temp))File.Delete(temp)" in s
+print("source ownership ordering checked")

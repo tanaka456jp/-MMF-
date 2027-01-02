@@ -1,0 +1,115 @@
+diff --git a/desktop/Mmf.Core/NativeArchiveReadback.cs b/desktop/Mmf.Core/NativeArchiveReadback.cs
+new file mode 100644
+index 0000000..84f1f39
+--- /dev/null
++++ b/desktop/Mmf.Core/NativeArchiveReadback.cs
+@@ -0,0 +1,74 @@
++using System.Globalization;
++using System.Security.Cryptography;
++using System.Text.Json;
++namespace Mmf.Core;
++
++// Readback of individual recorded source fields only. Does not deserialize a WorkSnapshot,
++// call Replay, follow PreviousWorkId, or return any accounting/carry/export capability.
++public sealed record RecordedHoldingText(string Date,string Code,string RecordedName,string? OriginalName,
++    string RecordedQuantity,string? OriginalQuantity,string? Note,string Source,string Page)
++{
++    public override string ToString()=>"保存原本欄（ローカル限定）";
++}
++public sealed record RecordedHoldingView(Guid RecordId,string Code,IReadOnlyList<RecordedHoldingText> Rows)
++{
++    public override string ToString()=>"保存原本欄の閲覧（ローカル限定）";
++    public string Status=>"保存原本欄の閲覧のみ。計算・年度引継ぎ・申告には使用できません。";
++}
++public static class NativeArchiveReadback
++{
++    static InvalidDataException Hold()=>new("選択した保存履歴・対象銘柄・原本欄を一意に照合できません。");
++    static JsonElement Field(JsonElement obj,string name)
++    {
++        if(obj.ValueKind!=JsonValueKind.Object)throw Hold();
++        JsonElement value=default;
++        foreach(var prop in obj.EnumerateObject())if(prop.NameEquals(name))
++        {if(value.ValueKind!=JsonValueKind.Undefined)throw Hold();value=prop.Value;}
++        return value.ValueKind==JsonValueKind.Undefined?throw Hold():value;
++    }
++    static string Text(JsonElement obj,string name)
++    {var e=Field(obj,name);return e.ValueKind==JsonValueKind.String?e.GetString()!:throw Hold();}
++    static string? Raw(JsonElement obj,string name)
++    {var e=Field(obj,name);return e.ValueKind switch{JsonValueKind.String=>e.GetString(),JsonValueKind.Null=>null,_=>throw Hold()};}
++    static JsonElement ArrayField(JsonElement obj,string name)
++    {var e=Field(obj,name);return e.ValueKind==JsonValueKind.Array?e:throw Hold();}
++    static JsonElement Only(IEnumerable<JsonElement> source)
++    {using var it=source.GetEnumerator();if(!it.MoveNext())throw Hold();var e=it.Current;return it.MoveNext()?throw Hold():e;}
++    // Supply selected and databaseRow from the same locally authorized ordinary V1 work
++    // table, with the latter and its BLOB/digest read together. Not a database transport.
++    public static RecordedHoldingView Inspect(SavedWork selected,SavedWork databaseRow,string customer,string code,
++        ReadOnlySpan<byte> payload,string storedDigest)
++    {
++        if(selected is null||databaseRow is null||string.IsNullOrEmpty(customer)||selected!=databaseRow||selected.Id==Guid.Empty||selected.CustomerCode!=customer||
++            WorkSnapshot.Customer(customer)!=customer||string.IsNullOrWhiteSpace(code)||payload.Length is 0 or >40_000_000)throw Hold();
++        var copy=payload.ToArray(); // exactly the bytes checked are parsed
++        if(Convert.ToHexString(SHA256.HashData(copy))!=storedDigest)throw Hold();
++        try
++        {
++            using var doc=JsonDocument.Parse(copy);var r=doc.RootElement;var v=Field(r,"Version");
++            if(v.ValueKind!=JsonValueKind.Number||!v.TryGetInt32(out var ver)||ver!=1||
++                Text(r,"CustomerCode")!=customer||Text(r,"Start")!=selected.Start||Text(r,"End")!=selected.End||
++                ArrayField(Field(r,"Result"),"Details").GetArrayLength()!=selected.Trades)throw Hold();
++            var preview=Field(r,"Preview");if(Field(preview,"IsNativeSubset").ValueKind!=JsonValueKind.True)throw Hold();
++            var ev=Field(preview,"NativeEvidence");var ids=ArrayField(ev,"Identities");var id=Only(ids.EnumerateArray().Where(x=>Text(x,"Code")==code));
++            var key=Field(id,"Key");var name=Text(key,"Name");var currency=Text(key,"Currency");
++            _=Only(ids.EnumerateArray().Where(x=>Text(Field(x,"Key"),"Name")==name&&Text(Field(x,"Key"),"Currency")==currency));
++            _=Only(ArrayField(r,"Keys").EnumerateArray().Where(k=>Text(k,"Name")==name&&Text(k,"Currency")==currency));
++            var src=Field(ev,"Source");var sec=Only(ArrayField(src,"Securities").EnumerateArray().Where(x=>Text(x,"Code")==code));
++            if(name!=Text(sec,"Name")+" ["+code+"]")throw Hold();
++            var rows=new List<RecordedHoldingText>();var days=new HashSet<DateOnly>();
++            foreach(var h in ArrayField(src,"Holdings").EnumerateArray())
++            {
++                if(Text(h,"Code")!=code)continue;
++                var date=Text(h,"Date");var quantity=Field(h,"Quantity");
++                if(!DateOnly.TryParseExact(date,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var day)||
++                    !days.Add(day)||quantity.ValueKind!=JsonValueKind.Number||!quantity.TryGetDecimal(out _))throw Hold();
++                rows.Add(new(date,code,Text(h,"Name"),Raw(h,"OriginalName"),quantity.GetRawText(),Raw(h,"OriginalQuantity"),
++                    Raw(h,"Note"),Text(h,"Source"),Text(h,"Page")));
++            }
++            if(rows.Count==0)throw Hold();
++            return new(selected.Id,code,rows.AsReadOnly());
++        }
++        catch(JsonException ex){throw new InvalidDataException("保存原本欄の規格を確認してください。",ex);}
++    }
++}
+diff --git a/desktop/Mmf.Tests/NativeArchiveReadbackFixture.cs b/desktop/Mmf.Tests/NativeArchiveReadbackFixture.cs
+new file mode 100644
+index 0000000..4ba2aab
+--- /dev/null
++++ b/desktop/Mmf.Tests/NativeArchiveReadbackFixture.cs
+@@ -0,0 +1,29 @@
++using Mmf.Core;
++using System.Security.Cryptography;
++using System.Text;
++using System.Text.Json;
++internal static class NativeArchiveReadbackFixture
++{
++    // No connection, original materials, previous snapshot or tax outcome needed.
++    public static void Run(Action<bool,string> check,Action<Action,string> reject)
++    {
++        var selected=new SavedWork(Guid.Parse("11111111-1111-1111-1111-111111111111"),"SYNTH","2026-01-01","2025-01-01","2025-12-31",0);
++        var key=new SecurityKey("模型 [X]","JPY");
++        object Holding(string code,string note,string original)=>new {Date="2025-01-01",Code=code,Name="模型",
++            OriginalName=original,Quantity=4m,OriginalQuantity="4（注記）",Note=note,Source="架空資料",Page="1"};
++        var src=new {Securities=new[]{new {Code="X",Name="模型"}},Holdings=new[]{Holding("X","メモ","別名"),Holding("Y","他銘柄非表示","他")}};
++        var bytes=JsonSerializer.SerializeToUtf8Bytes(new {Version=1,CustomerCode="SYNTH",Start=selected.Start,End=selected.End,
++            Keys=new[]{key},PreviousWorkId=Guid.NewGuid(),Result=new { Details=Array.Empty<object>(),Accounts=new[]{"未認証の保存結果"} },
++            Preview=new { IsNativeSubset=true,NativeEvidence=new { Identities=new[]{new {Code="X",Key=key}},Source=src } }});
++        RecordedHoldingView View(byte[] b,SavedWork meta,string customer,string code,string? digest=null)=>
++            NativeArchiveReadback.Inspect(selected,meta,customer,code,b,digest??Convert.ToHexString(SHA256.HashData(b)));
++        var view=View(bytes,selected,"SYNTH","X");
++        check(view.RecordId==selected.Id&&view.Rows.Single()==new RecordedHoldingText("2025-01-01","X","模型","別名","4","4（注記）","メモ","架空資料","1"),"read stored source only, independent of unresolved historical result");
++        reject(()=>View(bytes,selected,"OTHER","X"),"cross-customer readback prohibited");
++        reject(()=>View(bytes,selected with {Id=Guid.NewGuid()},"SYNTH","X"),"different physical row ID rejected");
++        reject(()=>View(bytes,selected,"SYNTH","Y"),"unselected security not shown");
++        reject(()=>View(bytes,selected,"SYNTH","X",new string('0',64)),"digest mismatch withheld");
++        var dup=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(bytes).Replace("\"Version\":1","\"Version\":2,\"Version\":1",StringComparison.Ordinal));
++        reject(()=>View(dup,selected,"SYNTH","X"),"ambiguous version withheld");
++    }
++}

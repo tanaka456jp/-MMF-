@@ -1,0 +1,291 @@
+diff --git a/desktop/Mmf.App/GuidedFxSingleDialog.cs b/desktop/Mmf.App/GuidedFxSingleDialog.cs
+index bd0894e..7f772d7 100644
+--- a/desktop/Mmf.App/GuidedFxSingleDialog.cs
++++ b/desktop/Mmf.App/GuidedFxSingleDialog.cs
+@@ -43,8 +43,11 @@ internal static class GuidedFxSingleDialog
+         public void EndEdit()=>saved=null;
+         public void CancelEdit(){if(saved==null)return;Array.Copy(saved,values,values.Length);saved=null;PropertyChanged?.Invoke(this,new PropertyChangedEventArgs("Item[]"));changed();}
+         public string Label{get;} public int Row{get;}
++        public bool TransferSource=>Label is "移管専用原本" or "移管直前" or "移管直後" or "全件表";
+         internal Entry(string label,int row,int count,Action changed){Label=label;Row=row;values=new string[count];Array.Fill(values,"");this.changed=changed;}
+         public string this[int i]{get=>values[i];set{if(values[i]==value)return;values[i]=value??"";PropertyChanged?.Invoke(this,new PropertyChangedEventArgs("Item[]"));changed();}}
++        // A new original must not inherit a prior edit, even via a later row-Escape.
++        internal void DiscardSource(){saved=null;Array.Fill(values,"");PropertyChanged?.Invoke(this,new PropertyChangedEventArgs("Item[]"));}
+         internal string T(int i)=>Required(values[i],Label+"："+(i+1)+"列目");
+         internal decimal N(int i)=>Amount(T(i),Label+"："+(i+1)+"列目");
+         internal DateOnly D(int i)=>Date(T(i),Label+"："+(i+1)+"列目");
+@@ -66,7 +69,29 @@ internal static class GuidedFxSingleDialog
+         catch(Exception e) when(e is not OutOfMemoryException and not AccessViolationException)
+         {MessageBox.Show(owner,"選択した全銘柄台帳またはローカルの読取り条件を確認してください。原本や保存履歴は変更していません。");}
+     }
+-    internal static Window Build(Window? owner,NativePreview mixed,NativeSecurity selected,string mixedPath)
++    // WPF documents that disabling IsUndoEnabled clears the undo/redo stack.
++    // Clear while disabled as well, then preserve the previous edit preference.
++    static void DiscardReceiptText(TextBox field)
++    {
++        bool enabled=field.IsUndoEnabled;
++        field.IsUndoEnabled=false;
++        try{field.Clear();}
++        finally{field.IsUndoEnabled=enabled;}
++    }
++    static Style SourceSafeEditorStyle()
++    {
++        var style=new Style(typeof(TextBox),DataGridTextColumn.DefaultEditingElementStyle);
++        var sourceRow=new DataTrigger{Binding=new Binding(nameof(Entry.TransferSource)),Value=true};
++        sourceRow.Setters.Add(new Setter(TextBox.IsUndoEnabledProperty,false));
++        style.Triggers.Add(sourceRow);
++        return style;
++    }
++    static string? ChooseOriginal(Window owner)
++    {
++        var f=new OpenFileDialog{Title="移管専用の別原本を選択",Filter="Excel取引台帳 (*.xlsx)|*.xlsx",CheckFileExists=true};
++        return f.ShowDialog(owner)==true?f.FileName:null;
++    }
++    internal static Window Build(Window? owner,NativePreview mixed,NativeSecurity selected,string mixedPath,Func<Window,string?>? chooseOriginal=null)
+     {
+         var rows=mixed.Rows.Where(x=>x.Code==selected.Code).Take(4097).ToArray();
+         if(!mixed.CheckComplete||mixed.CheckIssues.Count!=0||mixed.Checks.Count==0||mixed.Checks.Any(c=>!c.Matches)||rows.Length is 0 or >4096||
+@@ -98,6 +123,7 @@ internal static class GuidedFxSingleDialog
+         {p.Children.Add(Text(label));var b=new TextBox{MaxLength=max,Margin=new Thickness(2)};b.TextChanged+=(_,_)=>Changed();p.Children.Add(b);return b;}
+         void Flag(StackPanel p,string label)
+         {var b=new CheckBox{Content=Text(label),IsChecked=false};b.Checked+=(_,_)=>Forget();b.Unchecked+=(_,_)=>Forget();p.Children.Add(b);flags.Add(b);}
++        var editStyle=SourceSafeEditorStyle();
+         Entry[] Table(StackPanel p,string caption,string[] cols,(string label,int row)[] keys)
+         {
+             p.Children.Add(Text(caption+"（横スクロール可・数値はカンマなし）"));
+@@ -106,13 +132,14 @@ internal static class GuidedFxSingleDialog
+                 CanUserReorderColumns=false,CanUserSortColumns=false,FrozenColumnCount=0,EnableRowVirtualization=true,
+                 MaxHeight=Math.Min(290,SystemParameters.WorkArea.Height/3),HorizontalScrollBarVisibility=ScrollBarVisibility.Auto};
+             grid.Columns.Add(new DataGridTextColumn{Header="対象",Binding=new Binding("Label"),IsReadOnly=true,MinWidth=104});
+-            for(int i=0;i<cols.Length;i++)grid.Columns.Add(new DataGridTextColumn{Header=cols[i],MinWidth=110,Width=145,
++            for(int i=0;i<cols.Length;i++)grid.Columns.Add(new DataGridTextColumn{Header=cols[i],MinWidth=110,Width=145,EditingElementStyle=editStyle,
+                 Binding=new Binding("["+i.ToString(Inv)+"]"){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged}});
+             grid.FrozenColumnCount=1;grids.Add(grid);p.Children.Add(grid);return entries;
+         }
+         var a=Page("① 原本・対象");a.Children.Add(Text("混在台帳："+Path.GetFileName(mixedPath)+" ／ "+selected.Code+" "+selected.Name+
+             "。申告・保存・出力は行いません。別に保管した移管専用台帳と独立した確認資料を用意してください。"));
+         var original=Text("移管専用原本：未選択");a.Children.Add(original);var pick=Button(a,"別の移管専用原本（Excel）を選択");
++        a.Children.Add(Text("原本を選び直すと、その移管の表頭・前後残高・全件表・受領票だけを消去します（元に戻せません）。混在原本と約定の入力は残ります。"));
+         var key=Table(a,"選択対象を原本から転記",Identity,[("選択対象",0)])[0];
+         var pickedFrom=Box(a,"今回照合したい期間の開始日（yyyy-MM-dd）",10);var pickedThrough=Box(a,"今回照合したい期間の終了日（yyyy-MM-dd）",10);
+         var terms=Box(a,"商品条件及び単価の表示単位を確認した資料箇所",300);
+@@ -137,11 +164,31 @@ internal static class GuidedFxSingleDialog
+         w.Closed+=(_,_)=>{closed=true;outcome.Clear();};
+         void Busy(bool v){busy=v;tabs.IsEnabled=!v;verify.IsEnabled=!v;close.IsEnabled=!v;}
+         pick.Click+=async(_,_)=>{
+-            if(busy)return;transfer=null;original.Text="移管専用原本：未選択";Changed();
+-            var f=new OpenFileDialog{Title="移管専用の別原本を選択",Filter="Excel取引台帳 (*.xlsx)|*.xlsx",CheckFileExists=true};
+-            if(f.ShowDialog(w)!=true)return;Busy(true);
++            if(busy)return;Busy(true);
+             try{
+-                var path=LocalPath(f.FileName);if(string.Equals(path,mixedPath,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
++                Changed();
++                string? chosen=chooseOriginal==null?ChooseOriginal(w):chooseOriginal(w);
++                if(chosen==null){SetStatus("選択を取り消しました。資料と入力は変更していません。照合するには⑤で再確認してください。");return;}
++                // Includes a same-path reselection: its contents may have changed. Do this
++                // before I/O, so a failed replacement cannot revive the old input.
++                transfer=null;original.Text="移管専用原本：未選択";
++                Entry[] reset=[heads[1],cuts[1],cuts[2],inv];
++                DiscardReceiptText(pin);DiscardReceiptText(extId);
++                foreach(var grid in grids)
++                {
++                    var editing=(IEditableCollectionView)grid.Items;
++                    bool currentIsSource=grid.CurrentItem is Entry current&&current.TransferSource;
++                    bool pendingIsSource=editing.CurrentEditItem is Entry pending&&pending.TransferSource;
++                    if(!currentIsSource&&!pendingIsSource)continue;
++                    // Never cancel an unrelated mixed/ordinary row. A retained or
++                    // inconsistent edit must prevent the new source from being loaded.
++                    if(editing.IsEditingItem&&(!currentIsSource||!pendingIsSource||!ReferenceEquals(grid.CurrentItem,editing.CurrentEditItem))||
++                        !grid.CancelEdit(DataGridEditingUnit.Cell)||!grid.CancelEdit(DataGridEditingUnit.Row)||editing.IsEditingItem)
++                        throw new InputFault("移管行の編集中の状態を解除できません。該当行を確認してから原本を選び直してください。");
++                }
++                foreach(var row in reset)row.DiscardSource();
++                Changed();
++                var path=LocalPath(chosen);if(string.Equals(path,mixedPath,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
+                 var doc=await Task.Run(()=>LedgerReader.Read(path,null));
+                 if(closed)return;
+                 if(doc.RequestId!=null&&!doc.RequestVerified){
+@@ -154,8 +201,9 @@ internal static class GuidedFxSingleDialog
+                     n.CheckIssues.Count!=0||n.Securities.Count(v=>v.Code==selected.Code&&v.Name==selected.Name)!=1||
+                     n.Rows.Any(v=>v.Code==selected.Code))throw new InvalidDataException();
+                 transfer=n;Changed();original.Text="移管専用原本："+Path.GetFileName(path);SetStatus("移管専用原本を読みました。移管や取得費はまだ照合していません。");
+-            }catch(Exception err) when(err is not OutOfMemoryException and not AccessViolationException)
+-            {transfer=null;if(!closed)SetStatus("保留：対応する独立した移管専用原本・数量照合・依頼ZIPを確認してください。");}
++            }catch(InputFault err){if(!closed)SetStatus("保留："+err.Message);}
++            catch(Exception err) when(err is not OutOfMemoryException and not AccessViolationException)
++            {if(!closed)SetStatus("保留：対応する独立した移管専用原本・数量照合・依頼ZIPを確認してください。");}
+             finally{if(!closed)Busy(false);}
+         };
+         verify.Click+=async(_,_)=>{
+diff --git a/desktop/Mmf.App/GuidedFxSingleSmoke.cs b/desktop/Mmf.App/GuidedFxSingleSmoke.cs
+index 4af8e73..f25933b 100644
+--- a/desktop/Mmf.App/GuidedFxSingleSmoke.cs
++++ b/desktop/Mmf.App/GuidedFxSingleSmoke.cs
+@@ -14,7 +14,8 @@ internal static class GuidedFxSingleSmoke
+         var mixed=new NativePreview([security],[new("SYN","Synthetic shares","一般口座","USD",new DateOnly(2024,1,2),
+             new DateOnly(2024,1,4),"買付",4,10,null,40,5000,"","","fiction", "3",11)],[])
+             {CheckComplete=true,Checks=[new(new DateOnly(2024,1,4),"SYN",0,4,4,0,4,4)]};
+-        var form=GuidedFxSingleDialog.Build(null,mixed,security,"C:\\fiction\\mixed.xlsx");
++        string? nextTestChoice=null;
++        var form=GuidedFxSingleDialog.Build(null,mixed,security,"C:\\fiction\\mixed.xlsx",_=>nextTestChoice);
+         try{
+             var dock=(DockPanel)form.Content;var tabs=dock.Children.OfType<TabControl>().Single();
+             var foot=dock.Children.OfType<StackPanel>().Single();var statusView=foot.Children.OfType<ScrollViewer>().Single();
+@@ -30,6 +31,26 @@ internal static class GuidedFxSingleSmoke
+             foreach(var g in grids)foreach(var row in g.Items.OfType<GuidedFxSingleDialog.Entry>())
+                 for(int i=0;i<g.Columns.Count-1;i++)Test(row[i]=="","no copied confirmation");
+             Test(answer.IsReadOnly&&flags.All(c=>c.IsChecked!=true),"starts empty and unconfirmed");
++            // Select/cancel without accessing documents. An empty selected path fails
++            // immediately in Path.GetFullPath; no disk, SQLite or external traffic.
++            var firstInputs=Page(0).Children.OfType<TextBox>().ToArray();
++            var pick=Page(0).Children.OfType<Button>().Single();
++            var allRows=grids.SelectMany(g=>g.Items.OfType<GuidedFxSingleDialog.Entry>()).ToArray();
++            var scopeRows=new[]{allRows[2],allRows[4],allRows[5],allRows[7]};
++            Test(scopeRows.Select(r=>r.Label).SequenceEqual(new[]{"移管専用原本","移管直前","移管直後","全件表"}),"replacement scope is explicit");
++            for(int i=0;i<allRows.Length;i++){
++                allRows[i][0]="row-"+i;allRows[i].BeginEdit();allRows[i][0]+="-edit";}
++            foreach(var input in firstInputs)input.Text="source";
++            foreach(var f in flags)f.IsChecked=true;
++            pick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
++            Test(flags.All(f=>f.IsChecked!=true)&&firstInputs.All(x=>x.Text=="source")&&allRows.All(x=>x[0].EndsWith("-edit",StringComparison.Ordinal)),"cancel preserves sources but revokes confirmation");
++            nextTestChoice="";
++            foreach(var f in flags)f.IsChecked=true;
++            pick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
++            foreach(var row in scopeRows){row.CancelEdit();Test(row[0]=="","old row edit snapshot cannot revive removed source");}
++            Test(allRows.Where(r=>!scopeRows.Contains(r)).All(r=>r[0].EndsWith("-edit",StringComparison.Ordinal)),"independent mixed source values untouched");
++            Test(flags.All(f=>f.IsChecked!=true)&&answer.Text==""&&status.Text.StartsWith("保留",StringComparison.Ordinal)&&firstInputs.Take(4).All(x=>x.Text=="source")&&firstInputs.Skip(4).Count()==2&&firstInputs.Skip(4).All(x=>x.Text==""),"new unreadable original cannot inherit receipt, flags or result");
++            foreach(var r in allRows)r.EndEdit();
+             foreach(var f in flags)f.IsChecked=true;
+             var entry=(GuidedFxSingleDialog.Entry)grids[^1].Items[0];
+             entry.BeginEdit();entry[5]="株";Test(flags.All(f=>f.IsChecked!=true)&&answer.Text=="","all edits revoke checks");
+@@ -58,6 +79,57 @@ internal static class GuidedFxSingleSmoke
+                 $"close={close.ActualWidth:F1}x{close.ActualHeight:F1} loaded={form.IsLoaded}";
+             void Require(bool ok,string condition){if(!ok)throw new InvalidOperationException("Guided FX intake: "+condition+"; "+Geometry());}
+             Require(form.IsLoaded&&PresentationSource.FromVisual(dock)!=null,"compact loaded dialog");
++            // Exercise actual loaded TextBox undo/redo stacks, not just Text assignment.
++            tabs.SelectedIndex=0;Layout();
++            var pinBox=firstInputs[4];var idBox=firstInputs[5];
++            void SeedUndo(TextBox box,string value)
++            {
++                box.IsUndoEnabled=false;box.Clear();box.IsUndoEnabled=true;
++                box.AppendText(value);
++                Require(box.Text==value&&box.CanUndo,"synthetic receipt must have real undo history");
++            }
++            SeedUndo(pinBox,"prior-pin");SeedUndo(idBox,"prior-id");
++            Require(idBox.Undo()&&idBox.CanRedo,"synthetic receipt must have real redo history");
++            string previousPin=pinBox.Text,previousId=idBox.Text;
++            var history=new[]{pinBox.CanUndo,pinBox.CanRedo,idBox.CanUndo,idBox.CanRedo};
++            nextTestChoice=null;foreach(var f in flags)f.IsChecked=true;
++            pick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
++            Require(pinBox.Text==previousPin&&idBox.Text==previousId&&
++                history.SequenceEqual(new[]{pinBox.CanUndo,pinBox.CanRedo,idBox.CanUndo,idBox.CanRedo})&&
++                flags.All(f=>f.IsChecked!=true)&&answer.Text=="","cancel preserves receipt history but clears confirmation");
++            Require(idBox.Redo()&&idBox.Text=="prior-id","cancel retained a usable redo history");
++            Require(idBox.Undo()&&idBox.CanRedo,"prepare both old undo and redo before replacement");
++            nextTestChoice="";foreach(var f in flags)f.IsChecked=true;
++            pick.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
++            Layout();
++            Require(pinBox.IsUndoEnabled&&idBox.IsUndoEnabled&&pinBox.Text==""&&idBox.Text==""&&
++                !pinBox.CanUndo&&!pinBox.CanRedo&&!idBox.CanUndo&&!idBox.CanRedo&&
++                !pinBox.Undo()&&!idBox.Redo()&&flags.All(f=>f.IsChecked!=true)&&answer.Text=="",
++                "reselect discards old receipt undo and redo units");
++            // On a loaded grid, the editing TextBox for a transfer-only row cannot
++            // retain text undo history. Adjacent mixed and settlement rows keep it.
++            foreach(var grid in grids)
++            {
++                var page=Enumerable.Range(0,4).Single(i=>Page(i).Children.Contains(grid));
++                tabs.SelectedIndex=page;Layout();
++                foreach(var row in grid.Items.OfType<GuidedFxSingleDialog.Entry>())
++                {
++                    var column=grid.Columns[1];
++                    grid.ScrollIntoView(row,column);Layout();
++                    grid.CurrentCell=new DataGridCellInfo(row,column);
++                    Require(grid.BeginEdit(),"grid entered editable source cell");
++                    Layout();
++                    var editor=column.GetCellContent(row) as TextBox;
++                    Require(editor!=null&&editor.IsUndoEnabled!=row.TransferSource,"source-specific editor undo policy");
++                    if(row.TransferSource){
++                        editor!.AppendText("temporary");
++                        Require(!editor.CanUndo&&!editor.CanRedo,"no source-cell text undo units");}
++                    Require(grid.CancelEdit(DataGridEditingUnit.Cell)&&grid.CancelEdit(DataGridEditingUnit.Row),"close grid editor safely");
++                }
++            }
++            foreach(var f in flags)f.IsChecked=true;
++            verify.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Layout();
++            Require(status.Text.StartsWith("保留",StringComparison.Ordinal)&&answer.Text==""&&flags.Select(f=>f.IsChecked).SequenceEqual(expectedChecks),"undo checks leave the missing-original HOLD unchanged");
+             // DPI rounding can affect an edge by one device-independent pixel.
+             const double tol=1;
+             Require(dock.ActualWidth>0&&dock.ActualHeight>0&&form.ActualWidth<=compact.Width+tol&&form.ActualHeight<=compact.Height+tol,"compact viewport");
+diff --git a/desktop/Mmf.App/ManualFxReviewPersistenceDialog.cs b/desktop/Mmf.App/ManualFxReviewPersistenceDialog.cs
+index f198c3c..e1c565d 100644
+--- a/desktop/Mmf.App/ManualFxReviewPersistenceDialog.cs
++++ b/desktop/Mmf.App/ManualFxReviewPersistenceDialog.cs
+@@ -21,6 +21,12 @@ internal static class ManualFxReviewPersistenceDialog
+         public override string ToString()=>FormattableString.Invariant($"{Date:yyyy-MM-dd} ｜ {Units:#,0.############} 単位 ｜ {Currency} ｜ ID {Id:D}");
+     }
+     static string Pin(FxReviewCursor h)=>h.Revision.ToString(CultureInfo.InvariantCulture)+":"+h.Digest;
++    // Both confirmation paths retain the external operation AND transfer IDs. A
++    // cancellation receipt refers to the retired ID; it is not an active transfer.
++    internal static string VerifiedReceipt(FxReviewRequest q,FxReviewCursor expected,bool reconciled)=>
++        (reconciled?"読み戻しで保存確認済み":"保存確認済み")+"　操作ID："+q.OperationId.ToString("D")+
++        "　移管ID："+q.TransferId.ToString("D")+(q.Change==FxReviewChange.Cancel?"（取消済み・有効移管として使用不可）":"")+
++        Environment.NewLine+"固定版："+Pin(expected);
+     static FxReviewCursor? ParsePin(string s)
+     {
+         if(s=="")return null;var a=s.Split(':');
+@@ -162,7 +168,7 @@ internal static class ManualFxReviewPersistenceDialog
+             if(result.Operation!=expected||result.Current!=expected)throw new InvalidDataException();
+             var verified=await Task.Run(()=>store.ProbeFxReview(user,code,ledger,true,expected));
+             if(verified.Head!=expected||verified.Status is not (FxReviewProbeStatus.ValidActive or FxReviewProbeStatus.ValidEmpty))throw new InvalidDataException();
+-            receipt.Text="保存確認済み　操作ID："+q.OperationId+"　移管ID："+q.TransferId+Environment.NewLine+"固定版："+Pin(expected);
++            receipt.Text=VerifiedReceipt(q,expected,false);
+             status.Text="選択した1操作を保存し、同じ原本と固定版で読み戻しました。申告計算は変更していません。";pending=null;
+         });
+         reconcile.Click+=async(_,_)=>await Operation(async()=>{
+@@ -170,7 +176,7 @@ internal static class ManualFxReviewPersistenceDialog
+             var q=pending;var expected=predicted;var r=await Task.Run(()=>store.ProbeFxReview(pendingOwner,code,ledger,true,expected));
+             if(r.Head!=expected||r.Status is not (FxReviewProbeStatus.ValidActive or FxReviewProbeStatus.ValidEmpty))
+             {status.Text="結果不明のままです。再送・新規登録はしないでください。";return;}
+-            receipt.Text="読み戻しで保存確認済み　操作ID："+q.OperationId+Environment.NewLine+"固定版："+Pin(expected);
++            receipt.Text=VerifiedReceipt(q,expected,true);
+             status.Text="予定固定版の記録を原本から再照合しました。再送はしていません。";pending=null;
+         });
+         who.TextChanged+=(_,_)=>{if(frozen)return;reread.IsChecked=false;Invalidate();};
+diff --git a/desktop/Mmf.App/ManualFxReviewPersistenceSmoke.cs b/desktop/Mmf.App/ManualFxReviewPersistenceSmoke.cs
+index cf1b3d6..d891546 100644
+--- a/desktop/Mmf.App/ManualFxReviewPersistenceSmoke.cs
++++ b/desktop/Mmf.App/ManualFxReviewPersistenceSmoke.cs
+@@ -61,10 +61,33 @@ internal static class ManualFxReviewPersistenceSmoke
+             Flag("対象・操作").IsChecked=true;Click("確認した1操作をローカルDBに記録");
+             string saved=Input("操作控え").Text;
+             Need(saved.StartsWith("保存確認済み",StringComparison.Ordinal)&&saved.EndsWith(predicted,StringComparison.Ordinal),"exact reread after explicit commit");
++            var opLabel="操作ID：";var moveLabel="移管ID：";
++            string Identity(string receipt,string label){
++                int at=receipt.IndexOf(label,StringComparison.Ordinal);Need(at>=0,"ID label on receipt");
++                var raw=receipt.Substring(at+label.Length,36);
++                Need(Guid.TryParseExact(raw,"D",out var id)&&id!=Guid.Empty,"exact external ID");return raw;}
++            Need(Identity(proposal,opLabel)==Identity(saved,opLabel)&&Identity(proposal,moveLabel)==Identity(saved,moveLabel),"proposal and saved identity match");
++            Need(saved.Contains("取消済み・有効移管として使用不可",StringComparison.Ordinal)==action.Contains("取消",StringComparison.Ordinal),"cancelled receipt is not active");
+             Need(!FindButton("確認した1操作をローカルDBに記録").IsEnabled,"no second submission");
+             return predicted;
+         }
+         try{
++            // Exercise both render paths and two separate IDs without retrying or
++            // introducing uncertainty into a live transaction.
++            var seen=new HashSet<string>(StringComparer.Ordinal);
++            foreach(var change in new[]{FxReviewChange.Register,FxReviewChange.Correct,FxReviewChange.Cancel}){
++                var q=new FxReviewRequest(Guid.NewGuid(),Guid.NewGuid(),FxReviewCursor.Empty,change,null,"synthetic");
++                var fixedHead=new FxReviewCursor(2,new string('B',64));
++                foreach(bool reconciled in new[]{false,true}){
++                    string r=ManualFxReviewPersistenceDialog.VerifiedReceipt(q,fixedHead,reconciled);
++                    Need(r.StartsWith(reconciled?"読み戻しで保存確認済み":"保存確認済み",StringComparison.Ordinal)&&
++                        r.Contains("操作ID："+q.OperationId.ToString("D"),StringComparison.Ordinal)&&
++                        r.Contains("移管ID："+q.TransferId.ToString("D"),StringComparison.Ordinal)&&
++                        r.EndsWith("固定版：2:"+new string('B',64),StringComparison.Ordinal)&&
++                        r.Contains("取消済み・有効移管として使用不可",StringComparison.Ordinal)==(change==FxReviewChange.Cancel)&&seen.Add(r),
++                        "distinct exact receipt after either kind of verification");
++                }
++            }
+             Open(evidence);Need(!File.Exists(file),"constructing a screen never initializes a DB");Inspect();
+             Need(!File.Exists(file)&&!FindButton("新規登録を準備").IsEnabled,"missing DB held without creating one");Shut();
+             _=store.List(); // create ONLY this test's synthetic v1 base DB, not part of the UI

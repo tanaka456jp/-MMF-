@@ -1,0 +1,139 @@
+{
+  "source_run": 53267535796,
+  "product_sha": "afa08ffbfcd4f5a78b8dcd2c2dd75f8f2530d97d",
+  "test_sha": "9ffdf6eddc56e21de8def9d5b3b841ff5fc239e5",
+  "artifact_zip_sha256": {
+    "18453388174": "5d219db3a7c9523619695b1e3096aca36d7a20b81bb2513301203a9c1a864d4b",
+    "18452064622": "2c4e9d6b5975fde2040a0cf37da206da985494b610ff50038d0301b84de2b0b0",
+    "18453492508": "92f4de4722fba4ee5cf25cc3c520b4905049fe10c6d2cb9c62ec83c202d2945f"
+  },
+  "actual_pdf_pages": {
+    "detail_portrait": 2,
+    "summary_landscape": 1
+  },
+  "data_cells_exact_after_whitespace_normalization": 70,
+  "actual_foreign_above_yen_smaller_and_yen_bold": 6,
+  "actual_detail_dates_wrapped": 3,
+  "actual_summary_dates_unwrapped": 7,
+  "actual_detail_date_splits_and_model": [
+    {
+      "page": "P001",
+      "date": "2024/01/01",
+      "actual_lines": 2,
+      "actual_font_pt": 9.12,
+      "actual_cell_pt": 48.36,
+      "actual_model_available_pt": 44.88,
+      "font_advance_demand_pt": 46.4372,
+      "candidate_model_cell_pt": 56.8941,
+      "candidate_model_min_available_pt": 50.8941
+    },
+    {
+      "page": "P001",
+      "date": "2025/09/30",
+      "actual_lines": 2,
+      "actual_font_pt": 9.12,
+      "actual_cell_pt": 48.36,
+      "actual_model_available_pt": 44.88,
+      "font_advance_demand_pt": 46.4372,
+      "candidate_model_cell_pt": 56.8941,
+      "candidate_model_min_available_pt": 50.8941
+    },
+    {
+      "page": "P002",
+      "date": "2024/01/01",
+      "actual_lines": 2,
+      "actual_font_pt": 9.12,
+      "actual_cell_pt": 48.36,
+      "actual_model_available_pt": 44.88,
+      "font_advance_demand_pt": 46.4372,
+      "candidate_model_cell_pt": 56.8941,
+      "candidate_model_min_available_pt": 50.8941
+    }
+  ],
+  "font_advance_em": {
+    "0": "69/128",
+    "1": "69/128",
+    "2": "69/128",
+    "3": "69/128",
+    "4": "69/128",
+    "5": "69/128",
+    "6": "69/128",
+    "7": "69/128",
+    "8": "69/128",
+    "9": "69/128",
+    "/": "399/1024"
+  },
+  "uniform_date_glyph_width_em": "2607/512",
+  "model_calendar_dates": 73416,
+  "model_old_weights": [
+    10,
+    6,
+    10,
+    13,
+    10,
+    10,
+    10,
+    14,
+    8,
+    9
+  ],
+  "model_new_weights": [
+    12,
+    6,
+    10,
+    13,
+    10,
+    10,
+    10,
+    14,
+    8,
+    9
+  ],
+  "old_model_heights": [
+    {
+      "1": 30,
+      "2": 34,
+      "3": 40,
+      "4": 42,
+      "8": 28,
+      "5": 58,
+      "6": 154,
+      "7": 170
+    },
+    {
+      "1": 30,
+      "2": 34,
+      "3": 40,
+      "4": 42,
+      "7": 28,
+      "5": 58,
+      "6": 170
+    }
+  ],
+  "new_model_heights": [
+    {
+      "1": 30,
+      "2": 34,
+      "3": 40,
+      "4": 42,
+      "8": 28,
+      "5": 58,
+      "6": 154,
+      "7": 170
+    },
+    {
+      "1": 30,
+      "2": 34,
+      "3": 40,
+      "4": 42,
+      "7": 28,
+      "5": 58,
+      "6": 170
+    }
+  ],
+  "model_other_line_risks": [],
+  "model_xlsx_sha256": "f5772d6661ec7193ec95b89ec30801d943bc8a9363f3063aea5ef5960f97669a",
+  "artifact_input_preserved": true,
+  "candidate_real_excel_pdf": "NOT_RUN",
+  "candidate_native_clr_wpf": "NOT_RUN"
+}

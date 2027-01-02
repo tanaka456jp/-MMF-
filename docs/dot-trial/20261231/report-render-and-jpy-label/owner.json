@@ -1,0 +1,16 @@
+{
+  "JPY": 27,
+  "nonJPY": 225,
+  "oldFalseLabels": 54,
+  "newFalseLabels": 0,
+  "xlsxwriterXmlRoundtripRows": 252,
+  "richTransactionControls": 225,
+  "candidateBlobs": {
+    "ReferenceReports.cs": "70fd1d20cb9f4d3390ebfcf87db80d5a3a71430b",
+    "ReportPrint.cs": "00010ce4c8ade05883ffa8a56df2eb7fd4637bcf",
+    "ReportPrintLayoutSmoke.cs": "8f675b2e48e5ba3702687f8f22ba38a7564fbb9e",
+    "ReportRenderLayoutChecks.cs": "17e3cdd4a6d7df9edde73b19caa53af1a29ce4d3",
+    "InternalJpyBalanceReportChecks.cs": "e515c031b3c26d2669d2c736c398ef6fcb00c393"
+  },
+  "limits": "Synthetic XML/reference only. No .NET, Windows, WPF, Excel, PDF, actual printer, real data or rerun of previous accepted build."
+}

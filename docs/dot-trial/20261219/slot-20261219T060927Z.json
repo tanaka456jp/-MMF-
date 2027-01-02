@@ -1,0 +1,24 @@
+{
+  "scheduled_for": "2026-12-19T06:09:27Z",
+  "outcome": "COMPLETED",
+  "source_parent": "5e7b359ec098ae9c81f47dbe34304372b6bd343c",
+  "actual_work_started_utc": "2026-12-19T06:08:17.400Z",
+  "prepublish_verified_through_utc": "2026-12-19T06:09:15.667Z",
+  "completed_stages": 3,
+  "stages": [
+    "Reproduced six previously accepted ambiguous or nonstandard synthetic request manifests",
+    "Rejected duplicates and non-finite constants before reading source files",
+    "Rechecked generator/validator normal contract, valid synthetic, issue-only and failure cases (26 Linux tests)"
+  ],
+  "linux_regression_passed": 26,
+  "negative_cases_reproduced": 6,
+  "early_stop_reason": "Independent Python input-validation fix and regression complete; original data, C# runtime, Windows and separate runner approval gates excluded. No idle time added.",
+  "next": "Keep candidate separate from VBA and PR #3; continue independent Linux checks or wait for fixed C# Windows route.",
+  "execution_authority": "NONE",
+  "runner_authority": "NONE",
+  "windows": "NOT_RUN",
+  "csharp": "NOT_RUN",
+  "product": "HOLD",
+  "actions_dispatched": 0,
+  "work_codex_delegation_count": 0
+}

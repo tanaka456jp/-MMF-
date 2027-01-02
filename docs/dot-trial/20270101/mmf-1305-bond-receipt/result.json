@@ -1,0 +1,13 @@
+{
+  "workbooks": 140,
+  "valid_workbooks": 60,
+  "rejected_both": 80,
+  "original_receipts_restored": 240,
+  "legacy_receipts_unchanged": 240,
+  "per_account_basis_exactly_unchanged": 120,
+  "ordinary_date_controls_unchanged": 240,
+  "new_receipt_tamper_rejected": 720,
+  "legacy_fabricated_receipt_rejected": 240,
+  "new_marker_mismatch_rejected": 120,
+  "changed_source_old_and_new": 120
+}

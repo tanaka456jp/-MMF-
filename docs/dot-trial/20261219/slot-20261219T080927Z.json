@@ -1,0 +1,70 @@
+{
+  "scheduled_for": "2026-12-19T08:09:27Z",
+  "source_parent": "b66bebd65800b62e39eca56a1759e4ea6a4f47d5",
+  "actual_work_started_utc": "2026-12-19T08:09:10.842Z",
+  "prepublish_verified_through_utc": "2026-12-19T08:10:08.122Z",
+  "outcome": "REVIEW_ONLY",
+  "completed_stages": 3,
+  "stages": [
+    "Verified fixed heads and trusted job status",
+    "Checked five existing artifact identities and expirations",
+    "Saved restart note without downloading anything"
+  ],
+  "existing_artifact_metadata": [
+    {
+      "id": 17212025372,
+      "name": "mmf-offline-audit-win-x64",
+      "expired": false,
+      "expires_at": "2026-12-25T09:07:06Z",
+      "workflow_run": 50262821016,
+      "head_sha": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8"
+    },
+    {
+      "id": 17211860664,
+      "name": "mmf-csharp-preview-not-for-tax",
+      "expired": false,
+      "expires_at": "2026-12-25T09:07:27Z",
+      "workflow_run": 50262821016,
+      "head_sha": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8"
+    },
+    {
+      "id": 17211357670,
+      "name": "synthetic-wpf-xps",
+      "expired": false,
+      "expires_at": "2026-12-25T09:07:20Z",
+      "workflow_run": 50262821016,
+      "head_sha": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8"
+    },
+    {
+      "id": 17210518628,
+      "name": "synthetic-print-workbook",
+      "expired": false,
+      "expires_at": "2026-12-25T09:06:44Z",
+      "workflow_run": 50262820941,
+      "head_sha": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8"
+    },
+    {
+      "id": 17210369033,
+      "name": "synthetic-parity-values",
+      "expired": false,
+      "expires_at": "2026-12-25T09:06:45Z",
+      "workflow_run": 50262820941,
+      "head_sha": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8"
+    }
+  ],
+  "current_native_wait": {
+    "id": 155025966903,
+    "status": "queued",
+    "conclusion": null
+  },
+  "csharp_this_slot": "NOT_RUN",
+  "windows_this_slot": "NOT_RUN",
+  "linux_this_slot": "NOT_RUN",
+  "product": "HOLD",
+  "work_codex_delegation_count": 0,
+  "subagents_used": 0,
+  "shared_usage_attribution": "UNCONFIRMED",
+  "actions_dispatched": 0,
+  "early_stop_reason": "Exact trusted Excel parity still queued. Read-only artifact separation is not a coding or test result.",
+  "next": "Observe exact trusted parity when the status changes; otherwise only act on separate reproducible non-Windows issues."
+}

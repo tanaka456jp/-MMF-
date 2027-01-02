@@ -1,0 +1,28 @@
+{
+  "review": "REVIEWED_LIMITED_CAPTURE_AND_ANNUAL_BOUND",
+  "fixed_parent": "6ab3a954bfd96aeaab406061f85958a28fd12ca1",
+  "pins": {
+    "Mmf.Core/WorkStore.cs": "5dbb0bf2c31f406c57e13b14d006412ba8148e0b",
+    "Mmf.Core/ExternalStore.cs": "f0f11657168a65b75584cbd95dbb1a81186b6122",
+    "Mmf.Core/InternalStore.cs": "07e9bd3384d3d0621c717ef44004a0e6eb1f5385",
+    "Mmf.Tests/Program.cs": "b3731bf243161c1e08ed7b3f9ff5c28463037652",
+    "Mmf.Tests/WorkStoreCaptureFixture.cs": "99afa6cc9b46c4873e56340a34816b36d8970d37",
+    "Mmf.Tests/WorkStoreAnnualBoundTests.cs": "4be1a48f7052786437d279cae2c004935aacb909"
+  },
+  "independent_patch_sha256": "f5e2ac47b360dd4d0ffaa9e562d2c78c1e28887afe32772bc670386a6a78b5cd",
+  "model_counts": {
+    "new_saved": 375,
+    "route_cases": 3000,
+    "old_persisted_unloadable": 2925,
+    "new_rejected_before_write": 2625,
+    "parent_cases": 262
+  },
+  "reviewed_scope": "All three Save APIs use exact serialized bytes deserialized to concrete Load-compatible type; replay and parent validation from detached snapshot before insertion; metadata and SHA tied to same capture. Ordinary new parent chain max99, existing Load max100, same cycle handling. Source fixture definitions assessed, not executed.",
+  "limitations": [
+    "Actual C#/.NET JsonSerializer and SQLite provider fixtures NOT_RUN",
+    "Serializer-stack and property-order fault-injection source checked; actual JIT/runtime behavior not proven; fixture explicitly probes captured parent state",
+    "No atomic synchronized multi-collection capture/authentication or hostile DB write protection",
+    "MaxPayload enforced after serialization as prior code; no bounded allocation/portable canonical guarantee",
+    "Other saves (manual transfer receipts/special annual) unchanged; no PC, Windows, actual data or external writes"
+  ]
+}

@@ -1,0 +1,319 @@
+[
+  {
+    "name": "fixture",
+    "id": 161480411067,
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+      {
+        "name": "Set up job",
+        "number": 1,
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/checkout@v4",
+        "number": 2,
+        "conclusion": "success"
+      },
+      {
+        "name": "Verify fixed synthetic candidate",
+        "number": 3,
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/setup-dotnet@v4",
+        "number": 4,
+        "conclusion": "success"
+      },
+      {
+        "name": "Generate synthetic CSharp comparison values",
+        "number": 5,
+        "conclusion": "success"
+      },
+      {
+        "name": "Generate synthetic print workbook",
+        "number": 6,
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/upload-artifact@v4",
+        "number": 7,
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/upload-artifact@v4",
+        "number": 8,
+        "conclusion": "success"
+      },
+      {
+        "name": "Post Run actions/setup-dotnet@v4",
+        "number": 15,
+        "conclusion": "success"
+      },
+      {
+        "name": "Post Run actions/checkout@v4",
+        "number": 16,
+        "conclusion": "success"
+      },
+      {
+        "name": "Complete job",
+        "number": 17,
+        "conclusion": "success"
+      }
+    ]
+  },
+  {
+    "name": "core-and-build",
+    "id": 161480411210,
+    "status": "completed",
+    "conclusion": "failure",
+    "steps": [
+      {
+        "name": "Set up job",
+        "number": 1,
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/checkout@v4",
+        "number": 2,
+        "conclusion": "success"
+      },
+      {
+        "name": "Verify fixed synthetic candidate",
+        "number": 3,
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/setup-dotnet@v4",
+        "number": 4,
+        "conclusion": "success"
+      },
+      {
+        "name": "Run dotnet run --project desktop/Mmf.Tests -c Release",
+        "number": 5,
+        "conclusion": "failure"
+      },
+      {
+        "name": "Run actions/setup-python@v5",
+        "number": 6,
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run python -m pip install openpyxl==3.1.5",
+        "number": 7,
+        "conclusion": "skipped"
+      },
+      {
+        "name": "ChatGPT request package round trip (synthetic only)",
+        "number": 8,
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Windows isolated disk audit (synthetic only)",
+        "number": 9,
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run actions/upload-artifact@v4",
+        "number": 10,
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run dotnet build desktop/Mmf.App -c Release",
+        "number": 11,
+        "conclusion": "skipped"
+      },
+      {
+        "name": "WPF navigation smoke",
+        "number": 12,
+        "conclusion": "skipped"
+      },
+      {
+        "name": "WPF fixed-document serialization (synthetic only, no printer)",
+        "number": 13,
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run python desktop/parity/check_xps.py synthetic-wpf.xps",
+        "number": 14,
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run actions/upload-artifact@v4",
+        "number": 15,
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run dotnet publish desktop/Mmf.App -c Release -r win-x64 --self-contained true -o desktop-candidate",
+        "number": 16,
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Smoke test the published self-contained app",
+        "number": 17,
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Add preview instructions and build manifest",
+        "number": 18,
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run actions/upload-artifact@v4",
+        "number": 19,
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Post Run actions/setup-dotnet@v4",
+        "number": 37,
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Post Run actions/checkout@v4",
+        "number": 38,
+        "conclusion": "success"
+      },
+      {
+        "name": "Complete job",
+        "number": 39,
+        "conclusion": "success"
+      }
+    ]
+  },
+  {
+    "name": "excel",
+    "id": 161480758788,
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+      {
+        "name": "Set up job",
+        "number": 1,
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/checkout@v4",
+        "number": 2,
+        "conclusion": "success"
+      },
+      {
+        "name": "Verify fixed synthetic candidate",
+        "number": 3,
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/checkout@v4",
+        "number": 4,
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/download-artifact@v4",
+        "number": 5,
+        "conclusion": "success"
+      },
+      {
+        "name": "Check isolated Excel readiness",
+        "number": 6,
+        "conclusion": "success"
+      },
+      {
+        "name": "Compare actual VBA and Excel ROUND to CSharp",
+        "number": 7,
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/download-artifact@v4",
+        "number": 8,
+        "conclusion": "success"
+      },
+      {
+        "name": "Export synthetic CSharp Excel report as PDF",
+        "number": 9,
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/upload-artifact@v4",
+        "number": 10,
+        "conclusion": "success"
+      },
+      {
+        "name": "Post Run actions/checkout@v4",
+        "number": 19,
+        "conclusion": "success"
+      },
+      {
+        "name": "Post Run actions/checkout@v4",
+        "number": 20,
+        "conclusion": "success"
+      },
+      {
+        "name": "Complete job",
+        "number": 21,
+        "conclusion": "success"
+      }
+    ]
+  },
+  {
+    "name": "pdf-structure",
+    "id": 161481817346,
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [
+      {
+        "name": "Set up job",
+        "number": 1,
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/checkout@v4",
+        "number": 2,
+        "conclusion": "success"
+      },
+      {
+        "name": "Verify fixed synthetic candidate",
+        "number": 3,
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/download-artifact@v4",
+        "number": 4,
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/setup-python@v5",
+        "number": 5,
+        "conclusion": "success"
+      },
+      {
+        "name": "Run python -m pip install pymupdf==1.26.5",
+        "number": 6,
+        "conclusion": "success"
+      },
+      {
+        "name": "Run python desktop/parity/check_pdf.py print-input/synthetic-print.pdf print-pages",
+        "number": 7,
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/upload-artifact@v4",
+        "number": 8,
+        "conclusion": "success"
+      },
+      {
+        "name": "Post Run actions/setup-python@v5",
+        "number": 15,
+        "conclusion": "success"
+      },
+      {
+        "name": "Post Run actions/checkout@v4",
+        "number": 16,
+        "conclusion": "success"
+      },
+      {
+        "name": "Complete job",
+        "number": 17,
+        "conclusion": "success"
+      }
+    ]
+  }
+]

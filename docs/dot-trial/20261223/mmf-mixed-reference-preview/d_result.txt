@@ -1,0 +1,1 @@
+{'source_clauses': 58, 'public_factory_and_no_app_authority': 1, 'fraction_zero': 16, 'fraction_exact': 102, 'fraction_truncated': 12085, 'fraction_ratio_only': 53, 'multi_axis_control': 72}

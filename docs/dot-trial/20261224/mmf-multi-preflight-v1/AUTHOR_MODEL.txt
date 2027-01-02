@@ -1,0 +1,1 @@
+PASS synthetic Python model, source checks and SQLite in-memory experiment: {'valid_reverse_or_rotated': 129, 'duplicate_path_old_true_new_false': 516, 'duplicate_head': 129, 'memory_store': 129, 'prior_bad_ids_still_false': 129, 'separate_raw_original_rejected_by_schema_cas': 128, 'same_original_revision_advanced': 127}

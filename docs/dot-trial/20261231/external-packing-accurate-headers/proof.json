@@ -1,0 +1,90 @@
+{
+  "base_blob": "96b097479c11c0aa8e35cca1f63126b673cdf1b3",
+  "product_blob": "43b6e54d822bed3691c7183625a548938983313c",
+  "fixture_blob": "2d1058f10795a90aa3d79492d3080e1473acfaa4",
+  "caller_blob": "d5a6e582228271b7acf896113248081744ed915c",
+  "strict_changes": 2,
+  "chrome_estimate": 216,
+  "unchanged_detail_budget": 484,
+  "exact_fixture_rows": 5495,
+  "fixture_cases": [
+    {
+      "details": 499,
+      "source_long_rows": 0,
+      "old_pages": 500,
+      "new_pages": 500,
+      "result": "PASS",
+      "min_row_height": 138,
+      "max_row_height": 154
+    },
+    {
+      "details": 500,
+      "source_long_rows": 0,
+      "old_pages": 501,
+      "new_pages": 251,
+      "result": "PASS",
+      "min_row_height": 138,
+      "max_row_height": 154
+    },
+    {
+      "details": 501,
+      "source_long_rows": 0,
+      "old_pages": 502,
+      "new_pages": 252,
+      "result": "PASS",
+      "min_row_height": 138,
+      "max_row_height": 154
+    },
+    {
+      "details": 998,
+      "source_long_rows": 0,
+      "old_pages": 999,
+      "new_pages": 500,
+      "result": "PASS",
+      "min_row_height": 138,
+      "max_row_height": 154
+    },
+    {
+      "details": 500,
+      "source_long_rows": 1,
+      "old_pages": 501,
+      "new_pages": 252,
+      "result": "PASS",
+      "min_row_height": 138,
+      "max_row_height": 298
+    },
+    {
+      "details": 999,
+      "source_long_rows": 0,
+      "old_pages": 1000,
+      "new_pages": 1000,
+      "result": "HOLD",
+      "min_row_height": 138,
+      "max_row_height": 154
+    },
+    {
+      "details": 500,
+      "source_long_rows": 499,
+      "old_pages": 501,
+      "new_pages": 501,
+      "result": "HOLD",
+      "min_row_height": 138,
+      "max_row_height": 298
+    },
+    {
+      "details": 998,
+      "source_long_rows": 1,
+      "old_pages": 999,
+      "new_pages": 501,
+      "result": "HOLD",
+      "min_row_height": 138,
+      "max_row_height": 298
+    }
+  ],
+  "abstract_boundary_partition_cases": 35685,
+  "CLR": "NOT_RUN",
+  "ClosedXML": "NOT_RUN",
+  "WPF": "NOT_RUN",
+  "Windows": "NOT_RUN",
+  "PDF_physical_A4": "NOT_RUN"
+}

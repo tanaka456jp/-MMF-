@@ -1,0 +1,27 @@
+import sqlite3,itertools,json
+D='2026-12-29'
+old="CASE WHEN typeof(d)='text' AND octet_length(d)<=20 THEN CAST(d AS BLOB) END"
+new="CASE WHEN typeof(d)='text' AND octet_length(d) BETWEEN 10 AND 20 AND length(d)=10 AND instr(d,char(0))=0 THEN d END"
+typed=[('correct','?',D,'ok'),('other-day','?','2026-12-30','mismatch'),('leap-other','?','2024-02-29','mismatch'),('out-of-range-calendar','?','2026-02-31','mismatch'),('wrong-separator','?','2026/12/29','mismatch'),('ascii-letters','?','A'*10,'mismatch'),('empty','?','','fmt'),('short','?',D[:-1],'fmt'),('long','?',D+'3','fmt'),('too-long','?','T'*100,'fmt'),('nil','?',None,'fmt'),('int','?',20261229,'fmt'),('float','?',2026.12,'fmt'),('blob','?',D.encode(),'fmt'),('short-blob','?',D[:-1].encode(),'fmt'),('empty-blob','?',b'','fmt'),('long-blob','?',D.encode()+b'\x00','fmt'),('nonascii-lookalike','?','２０２６-12-29','mismatch')]
+out={}
+for enc,codec in [('UTF-8','utf-8'),('UTF-16le','utf-16-le'),('UTF-16be','utf-16-be')]:
+ db=sqlite3.connect(':memory:');db.execute('PRAGMA encoding="'+enc+'"');db.execute('CREATE TABLE t(d TEXT)')
+ cases=typed+[('NUL-'+str(i)+'-'+str(o),'?',D[:i]+'\x00'+D[i:]+o,'fmt') for i,o in itertools.product(range(11),['','x','longtail'*10])]
+ # Truncation at every byte in native encoding and wrong storage class for fixed ASCII.
+ raw=D.encode(codec)
+ cases+=[('raw-truncated-'+str(i),'CAST(? AS TEXT)',raw[:i],'fmt') for i in range(len(raw))]
+ cases +=[('raw-NUL','CAST(? AS TEXT)',(D+'\x00x').encode(codec),'fmt'),('native-blob','?',raw,'fmt')]
+ # In column TEXT affinity numeric params get converted to text (8/7 chars), still malformed.
+ counts={}; oldpass=0;misses=[];tight=0;survivor={}
+ for k,expr,v,ex in cases:
+  db.execute('DELETE FROM t'); db.execute('INSERT INTO t VALUES ('+expr+')',(v,))
+  row=db.execute('SELECT typeof(d),octet_length(d),typeof('+old+'),typeof('+new+'),CAST(('+new+') AS BLOB) FROM t').fetchone()
+  typ,n,ot,nt,blob=row
+  status='fmt' if nt=='null' else ('ok' if blob.decode(codec,errors='replace')==D else 'mismatch')
+  survivor[k]=status
+  if status!=ex:misses.append((k,ex,status,row))
+  counts[status]=counts.get(status,0)+1
+  if ot!='null' and ex=='fmt': oldpass+=1
+  if nt=='text' and ex!='fmt': tight+=1
+ out[enc]={'cases':len(cases),'result':counts,'old malformed gate leaks':oldpass,'new typed positives':tight,'mismatch':str(misses)}
+print(json.dumps(out));assert all(x['mismatch']=='[]' for x in out.values())

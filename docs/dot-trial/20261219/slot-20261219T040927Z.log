@@ -1,0 +1,19 @@
+TEST_START=2026-12-19T04:10:11.174577778Z
+test_duplicate_amount_rejected_before_delivery (__main__.ExchangeContract.test_duplicate_amount_rejected_before_delivery) ... ok
+test_duplicate_request_id_rejected_even_when_last_value_matches (__main__.ExchangeContract.test_duplicate_request_id_rejected_even_when_last_value_matches) ... ok
+test_duplicate_trade (__main__.ExchangeContract.test_duplicate_trade) ... ok
+test_existing_delivery_is_never_overwritten (__main__.ExchangeContract.test_existing_delivery_is_never_overwritten) ... ok
+test_explicit_issue_only_remains_format_only (__main__.ExchangeContract.test_explicit_issue_only_remains_format_only) ... ok
+test_incorrect_date_syntax (__main__.ExchangeContract.test_incorrect_date_syntax) ... ok
+test_invalid_template_does_not_leave_named_delivery (__main__.ExchangeContract.test_invalid_template_does_not_leave_named_delivery) ... ok
+test_missing_second_source_is_not_silently_omitted (__main__.ExchangeContract.test_missing_second_source_is_not_silently_omitted) ... ok
+test_request_id_mismatch (__main__.ExchangeContract.test_request_id_mismatch) ... ok
+test_second_source_can_be_explicitly_unresolved_without_assuming_amounts (__main__.ExchangeContract.test_second_source_can_be_explicitly_unresolved_without_assuming_amounts) ... ok
+test_synthetic_format_roundtrip_is_not_tax_acceptance (__main__.ExchangeContract.test_synthetic_format_roundtrip_is_not_tax_acceptance) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 4.099s
+
+OK
+TEST_END=2026-12-19T04:10:15.655283105Z
+DOTNET_NOT_PRESENT

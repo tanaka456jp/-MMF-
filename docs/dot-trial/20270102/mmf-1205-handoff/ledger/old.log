@@ -1,0 +1,80 @@
+test_backwards_row_coordinate (__main__.LedgerPhysicalCoordinates.test_backwards_row_coordinate) ... FAIL
+test_cell_ref_in_wrong_physical_row (__main__.LedgerPhysicalCoordinates.test_cell_ref_in_wrong_physical_row) ... FAIL
+test_descending_unique_coordinate (__main__.LedgerPhysicalCoordinates.test_descending_unique_coordinate) ... FAIL
+test_duplicate_cell_coordinate (__main__.LedgerPhysicalCoordinates.test_duplicate_cell_coordinate) ... FAIL
+test_duplicate_implicit_cell_coordinate (__main__.LedgerPhysicalCoordinates.test_duplicate_implicit_cell_coordinate) ... FAIL
+test_duplicate_row_coordinate (__main__.LedgerPhysicalCoordinates.test_duplicate_row_coordinate) ... FAIL
+test_implicit_coordinates (__main__.LedgerPhysicalCoordinates.test_implicit_coordinates) ... ok
+test_normal (__main__.LedgerPhysicalCoordinates.test_normal) ... ok
+test_sparse_optional_cell (__main__.LedgerPhysicalCoordinates.test_sparse_optional_cell) ... ok
+
+======================================================================
+FAIL: test_backwards_row_coordinate (__main__.LedgerPhysicalCoordinates.test_backwards_row_coordinate)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-root/test_ledger_physical_coordinates.py", line 123, in test_backwards_row_coordinate
+    self.validate(self.variant("backwards-row", edit), False)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 1, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_cell_ref_in_wrong_physical_row (__main__.LedgerPhysicalCoordinates.test_cell_ref_in_wrong_physical_row)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-root/test_ledger_physical_coordinates.py", line 129, in test_cell_ref_in_wrong_physical_row
+    self.validate(self.variant("wrong-row", edit), False)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_descending_unique_coordinate (__main__.LedgerPhysicalCoordinates.test_descending_unique_coordinate)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-root/test_ledger_physical_coordinates.py", line 137, in test_descending_unique_coordinate
+    self.validate(self.variant("descending", edit), False)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_duplicate_cell_coordinate (__main__.LedgerPhysicalCoordinates.test_duplicate_cell_coordinate)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-root/test_ledger_physical_coordinates.py", line 111, in test_duplicate_cell_coordinate
+    self.validate(self.variant("duplicate-cell", edit), False)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_duplicate_implicit_cell_coordinate (__main__.LedgerPhysicalCoordinates.test_duplicate_implicit_cell_coordinate)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-root/test_ledger_physical_coordinates.py", line 152, in test_duplicate_implicit_cell_coordinate
+    self.validate(self.variant("implicit-duplicate", edit), False)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_duplicate_row_coordinate (__main__.LedgerPhysicalCoordinates.test_duplicate_row_coordinate)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-root/test_ledger_physical_coordinates.py", line 116, in test_duplicate_row_coordinate
+    self.validate(self.variant("duplicate-row", edit), False)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-root/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+----------------------------------------------------------------------
+Ran 9 tests in 4.222s
+
+FAILED (failures=6)

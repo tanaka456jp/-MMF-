@@ -1,0 +1,14 @@
+test_backwards_row_coordinate (__main__.LedgerPhysicalCoordinates.test_backwards_row_coordinate) ... ok
+test_cell_ref_in_wrong_physical_row (__main__.LedgerPhysicalCoordinates.test_cell_ref_in_wrong_physical_row) ... ok
+test_descending_unique_coordinate (__main__.LedgerPhysicalCoordinates.test_descending_unique_coordinate) ... ok
+test_duplicate_cell_coordinate (__main__.LedgerPhysicalCoordinates.test_duplicate_cell_coordinate) ... ok
+test_duplicate_implicit_cell_coordinate (__main__.LedgerPhysicalCoordinates.test_duplicate_implicit_cell_coordinate) ... ok
+test_duplicate_row_coordinate (__main__.LedgerPhysicalCoordinates.test_duplicate_row_coordinate) ... ok
+test_implicit_coordinates (__main__.LedgerPhysicalCoordinates.test_implicit_coordinates) ... ok
+test_normal (__main__.LedgerPhysicalCoordinates.test_normal) ... ok
+test_sparse_optional_cell (__main__.LedgerPhysicalCoordinates.test_sparse_optional_cell) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 4.366s
+
+OK

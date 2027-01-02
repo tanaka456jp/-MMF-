@@ -1,0 +1,73 @@
+import sqlite3,re,pathlib,collections,ast
+d=pathlib.Path('/tmp/mmf1230-fx-bounds')
+x=(d/'ManualFxReviewStore.cs').read_text()
+old=pathlib.Path('/tmp/mmf_ind_fx/old.cs').read_text()
+h=re.search(r'static string StoredAsciiText[^\n]*\n\s*\$"([^"]+)"',pathlib.Path('/tmp/mmf_ind_fx/work.cs').read_text())[1]
+def helper(field,num):
+ return h.replace('{column}',field).replace('{length*2}',str(num*2)).replace('{length}',str(num))
+def make(src):
+ env={'StoredAsciiText':helper}
+ for key in ('scope','common','header','log'):
+  m=re.search(r'^\s*(?:const )?string '+key+r'=(.+);$',src,re.M)
+  if m:env[key]=eval(m[1],{'__builtins__':{}},env)
+ exp=re.search(r'using var types=FxCmd\(db,tx,(.+?),\("\$u",owner\)',src)[1]
+ return eval(exp,{'__builtins__':{}},env)
+q=make(x);qold=make(old)
+DDL=re.findall(r'const string Fx(?:Head|Log)Sql="([^"]+)";',x)
+assert len(DDL)==2 and set(re.findall(r'\$\w+',q))=={'$u','$c','$u8','$ule','$ube','$c8','$cle','$cbe','$bodyMax'}
+tally=collections.Counter()
+for enc in ('UTF-8','UTF-16le','UTF-16be'):
+ db=sqlite3.connect(':memory:');db.execute("pragma encoding='"+enc+"'")
+ for sy in DDL:db.execute(sy)
+ assert db.execute('pragma encoding').fetchone()[0]==enc
+ htab='fx_review_head_v1';ltab='fx_review_log_v1'
+ u='対象甲a';c='資産B乙'
+ par={'u':u,'c':c,'bodyMax':65536}
+ for k,v in [('u',u),('c',c)]:
+  for sk,se in [('8','utf8'),('le','utf-16le'),('be','utf-16be')]:par[k+sk]=v.encode(se)
+ op='11111111-2222-3333-4444-555555555555';dg='1d'*32;lg='e3'*32
+ inshead=f'INSERT INTO {htab} VALUES(?,?,?,?,?)';inslog=f'INSERT INTO {ltab} VALUES(?,?,?,?,?,?)'
+ db.execute(inshead,(u,c,lg,1,dg));db.execute(inslog,(u,c,1,op,b'z',dg))
+ def gate():return db.execute(q,par).fetchone()[0]
+ def single(tab,field,expression,args,want,kind):
+  db.execute('SAVEPOINT s')
+  try:
+   db.execute(f'UPDATE {tab} SET {field}={expression}',args)
+   result=gate();assert result==want,(enc,kind,field,result,want,args and str(args[0])[:80])
+   prior=db.execute(qold,par).fetchone()[0];assert result>=prior
+   tally[kind]+=1;tally['new_hold_old_pass']+=(result==1 and prior==0)
+  finally:db.execute('ROLLBACK TO s');db.execute('RELEASE s')
+  assert not gate();tally['restored']+=1
+ for tab,field,normal in ((htab,'ledger',lg),(htab,'digest',dg),(ltab,'operation',op),(ltab,'digest',dg)):
+  w=len(normal)
+  for val in ['',normal[:-1],normal+':',normal+'\0',normal+'\0suffix','\0'+normal,'x'*8192,sqlite3.Binary(normal.encode()),'界'*(w-1),'😀'*(w+1)]:
+   single(tab,field,'?',(val,),1,'bad_text')
+  # Same grammar-shape/inexact tag: inequality of stored string and canonical expectation.
+  for val in ['é'*w,'z'*w]:
+   assert val!=normal;single(tab,field,'?',(val,),0,'unequal_bounded')
+  if enc=='UTF-8':
+   # Bad SQLite TEXT with valid byte count; must not equal canonical tags.
+   # A shape guard by itself need not classify invalid bytes, but cannot weaken old semantics.
+   db.execute('SAVEPOINT z');db.execute(f'UPDATE {tab} SET {field}=CAST(? AS TEXT)',(b'\xff'+b'k'*(w-1),))
+   assert db.execute(f'SELECT CAST({field} AS BLOB)=? FROM {tab}',(normal.encode(),)).fetchone()==(0,);tally['raw_malformed_not_equal']+=1
+   db.execute('ROLLBACK TO z');db.execute('RELEASE z')
+ for n in (0,1,2,65535,65536,65537,262145):
+  single(ltab,'body','zeroblob(?)',(n,),int(not 1<=n<=65536),'body_limits')
+ single(ltab,'body','?',('A',),1,'body_nonblob')
+ for tab in (htab,ltab):
+  for n in (0,1,2,127,128,129,1.25):single(tab,'revision','?',(n,),int(n not in [1,2,127,128]),'revision')
+  for ui in [u,par['u8'],par['ule'],par['ube']]:
+   for ci in [c,par['c8'],par['cle'],par['cbe']]:
+    if (ui,ci)==(u,c):continue
+    db.execute('SAVEPOINT a')
+    # Store otherwise canonical row in alternate spelling; proves rejection depends on owner key.
+    if tab==htab:db.execute(inshead,(ui,ci,lg,1,dg))
+    else:db.execute(inslog,(ui,ci,1,'aaaaaaaa-3333-aaaa-bbbb-cccccceeeeee',b'x',dg))
+    assert gate();tally['alias_hold']+=1;db.execute('ROLLBACK TO a');db.execute('RELEASE a');assert not gate()
+  for peer,code2 in [('不一致',c),(u,'不一致'),('不一致'.encode(),par['cle'])]:
+   db.execute('SAVEPOINT p')
+   if tab==htab:db.execute(inshead,(peer,code2,'x',128,'x'))
+   else:db.execute(inslog,(peer,code2,128,'x',b'','x'))
+   assert not gate();tally['peer_preserved']+=1;db.execute('ROLLBACK TO p');db.execute('RELEASE p')
+ db.close()
+print(sqlite3.sqlite_version,dict(tally))

@@ -1,0 +1,74 @@
+{
+  "model": "source-bound comparison detail pagination, not actual rendering",
+  "source_commit": "e7ed37a7ef12ee033c66efdd7b8029cb077ff755",
+  "baseline_blob": "ff60e20336ca5cf8391ff695ecc6d5e3ad0810a2",
+  "candidate_blob": "192d601e07eeac7343339c75eff2e3d9210ce57c",
+  "uniform_cases": 990,
+  "counts": {
+    "old_fits": 346,
+    "old_overflow_new_fits": 365,
+    "individual_oversize_or_chrome_rejected": 279,
+    "still_page_count_hold": 0
+  },
+  "mixed_minimum_partition_cases": 320,
+  "page_count_cliff": {
+    "0": {
+      "old_total_pages": 1,
+      "candidate_total_pages": 1,
+      "v1_total_pages": 1,
+      "old_admitted": true
+    },
+    "1996": {
+      "old_total_pages": 401,
+      "candidate_total_pages": 401,
+      "v1_total_pages": 500,
+      "old_admitted": true
+    },
+    "1997": {
+      "old_total_pages": 401,
+      "candidate_total_pages": 401,
+      "v1_total_pages": 501,
+      "old_admitted": true
+    },
+    "2000": {
+      "old_total_pages": 401,
+      "candidate_total_pages": 401,
+      "v1_total_pages": 501,
+      "old_admitted": true
+    },
+    "2495": {
+      "old_total_pages": 500,
+      "candidate_total_pages": 500,
+      "v1_total_pages": 625,
+      "old_admitted": true
+    },
+    "2496": {
+      "old_total_pages": 501,
+      "candidate_total_pages": 501,
+      "v1_total_pages": 625,
+      "old_admitted": false
+    }
+  },
+  "example": {
+    "old_heights_points": [
+      1450
+    ],
+    "new_heights_points": [
+      700,
+      700,
+      450
+    ],
+    "rows_per_new_page": [
+      2,
+      2,
+      1
+    ]
+  },
+  "previously_fitting_long_chrome_singleton": [
+    716
+  ],
+  "footer_height_points": 28,
+  "supplementary_75_vs_bmp_150_row_height": 346,
+  "native_csharp": "NOT_RUN",
+  "windows_pdf_excel": "NOT_RUN"
+}

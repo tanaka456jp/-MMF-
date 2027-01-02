@@ -1,0 +1,37 @@
+import sqlite3, uuid, json
+OP=str(uuid.UUID(int=0xABCDEF12345678901234567890ABCDEF)); OTHER=str(uuid.UUID(int=0x50))
+codec=('utf-8','utf-16-le','utf-16-be')
+old='SELECT count(*) FROM fx_review_log_v1 WHERE operation=$o'
+new='SELECT count(*) FROM fx_review_log_v1 WHERE operation IN ($o,$u8,$le,$be)'
+hits={}; plans=set(); val={'o':OP,'u8':OP.encode(codec[0]),'le':OP.encode(codec[1]),'be':OP.encode(codec[2])}
+for encoding in ('UTF-8','UTF-16le','UTF-16be'):
+ for command in ('new transfer','correction','cancellation','exact retry'):
+  prior=command=='exact retry'
+  for typ in ('empty','other-text','other-u8','other-le','other-be','same-text','same-u8','same-le','same-be'):
+   # Two identical canonical TEXT rows cannot already coexist (UNIQUE).
+   if typ=='same-text' and prior:continue
+   for version in ('before','after'):
+    d=sqlite3.connect(':memory:');d.execute("pragma encoding='"+encoding+"'")
+    d.execute("create table fx_review_log_v1(customer text not null, code text not null, revision integer not null, operation text not null unique,body blob not null,digest text not null,primary key(customer,code,revision)) without rowid")
+    def put(owner,x):d.execute('INSERT INTO fx_review_log_v1 VALUES (?,?,1,?,?,?)',(owner,'SYN',x,b'SYN','SYN'))
+    if prior:put('A',OP)
+    if typ!='empty':
+     prefix,kind=typ.split('-'); g=OP if prefix=='same' else OTHER
+     put('B',g if kind=='text' else g.encode(codec[('u8','le','be').index(kind)]))
+    d.commit(); snap=lambda:d.execute('select * from fx_review_log_v1 order by customer').fetchall()
+    before=snap(); d.execute('begin immediate')
+    if version=='before':ok=prior or d.execute(old,val).fetchone()[0]==0
+    else:
+     ok=d.execute(new,val).fetchone()[0]==int(prior)
+     plans.update(x[-1] for x in d.execute('explain query plan '+new,val))
+    if ok:
+     if not prior:put('A',OP)
+     d.commit()
+    else:d.rollback()
+    expect=not typ.startswith('same-')
+    hits[(version,ok==expect)]=hits.get((version,ok==expect),0)+1
+    if not ok or prior:assert before==snap()
+    elif ok:assert all(row in snap() for row in before)
+    d.close()
+assert hits[('before',False)]==36 and ('after',False) not in hits
+print(sqlite3.sqlite_version,hits,plans)

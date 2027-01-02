@@ -1,0 +1,17 @@
+{
+  "physical_xlsx_files": 96,
+  "selection_cases": 816,
+  "outcomes": {
+    "ready->ready": 400,
+    "ready->reference_hold": 56,
+    "selection_hold->selection_hold": 96,
+    "reference_hold->reference_hold": 264
+  },
+  "old_ready_with_missing_selected_tail": 56,
+  "new_ready_with_missing_selected_tail": 0,
+  "valid_ready_preserved": 400,
+  "prior_rejection_preserved": 360,
+  "source_bytes_preserved": 96,
+  "native_CSharp": "NOT_RUN",
+  "windows": "NOT_RUN"
+}

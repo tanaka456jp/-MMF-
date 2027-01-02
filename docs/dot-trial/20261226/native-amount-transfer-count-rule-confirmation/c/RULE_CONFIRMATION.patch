@@ -1,0 +1,26 @@
+--- a/desktop/Mmf.App/Program.cs
++++ b/desktop/Mmf.App/Program.cs
+@@ -1917,11 +1917,18 @@
+         {
+             reportResult=null;reportButton.IsEnabled=false;saveBasis.IsEnabled=false;output.Children.Clear();error.Text="";
+         }
+-        profile.SelectionChanged+=(_,_)=>InvalidateComparison();
+-        quote.SelectionChanged+=(_,_)=>InvalidateComparison();
+-        digits.SelectionChanged+=(_,_)=>InvalidateComparison();
+-        yenMode.SelectionChanged+=(_,_)=>InvalidateComparison();
+-        vbaEvidence.Checked+=(_,_)=>InvalidateComparison();vbaEvidence.Unchecked+=(_,_)=>InvalidateComparison();
++        // Confirmation covers the selected rule and evidence conditions, not this screen forever.
++        // Restoring a verified saved result still explicitly confirms it after restoring its controls.
++        void ComparisonConditionsChanged()
++        {
++            confirm.IsChecked=false;
++            InvalidateComparison();
++        }
++        profile.SelectionChanged+=(_,_)=>ComparisonConditionsChanged();
++        quote.SelectionChanged+=(_,_)=>ComparisonConditionsChanged();
++        digits.SelectionChanged+=(_,_)=>ComparisonConditionsChanged();
++        yenMode.SelectionChanged+=(_,_)=>ComparisonConditionsChanged();
++        vbaEvidence.Checked+=(_,_)=>ComparisonConditionsChanged();vbaEvidence.Unchecked+=(_,_)=>ComparisonConditionsChanged();
+         confirm.Checked+=(_,_)=>InvalidateComparison();
+         confirm.Unchecked+=(_,_)=>InvalidateComparison();
+         void DisplayBasis(BasisResult calculated)

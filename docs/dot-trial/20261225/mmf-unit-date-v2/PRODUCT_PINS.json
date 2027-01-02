@@ -1,0 +1,22 @@
+{
+  "desktop/Mmf.App/Program.cs": {
+    "old": "f2e4d0b1c7b5176b5bb8632565203decd8fca265",
+    "new": "5a92d663c78b95bfcb863021b5b2650bc2ed0b4b"
+  },
+  "desktop/Mmf.App/DetailGridLayout.cs": {
+    "old": "89a2cc2715ff4f4a0b0bca7d155918506479678e",
+    "new": "78880910c89a4050b344cd581c13f4687cc743b0"
+  },
+  "desktop/Mmf.Core/ReferenceReports.cs": {
+    "old": "92be36c4334904a448c1b0ec36a42946eebf8054",
+    "new": "ff60e20336ca5cf8391ff695ecc6d5e3ad0810a2"
+  },
+  "desktop/Mmf.Core/NativeLedger.cs": {
+    "old": "1969d23e289fc57dc193536f2d4c2a7ae2d47455",
+    "new": "9ff7722e7e080fff9259cc63faf05af895254554"
+  },
+  "desktop/Mmf.Tests/Program.cs": {
+    "old": "0b2c7aa2aa46c8945f386f96c7127f1d848e253c",
+    "new": "66724be0304376aceac1df9f56e001ab6f299c66"
+  }
+}

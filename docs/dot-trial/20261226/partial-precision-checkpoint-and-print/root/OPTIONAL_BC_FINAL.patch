@@ -1,0 +1,371 @@
+--- a/desktop/Mmf.Core/NativeLedger.cs
++++ b/desktop/Mmf.Core/NativeLedger.cs
+@@ -37,7 +37,7 @@
+     }
+     static void Need(bool ok,string msg){if(!ok)throw new InvalidDataException(msg);}
+     // Select one header row; recognize columns by exact label, not by position.
+-    static List<Row> Table(XLWorkbook wb,string name,string[] columns,bool flexibleIndex=false)
++    static List<Row> Table(XLWorkbook wb,string name,string[] columns,bool flexibleIndex=false,Action<string,string>? selectedIndexHeaders=null)
+     {
+         Need(wb.TryGetWorksheet(name,out var ws),name+"シートがありません。");
+         var last=ws!.LastRowUsed()?.RowNumber()??0;
+@@ -61,7 +61,11 @@
+             if(!duplicate && map.Count==columns.Length)candidates.Add((r,map));
+         }
+         Need(candidates.Count==1,name+"の見出しを一意に確認できません。");
+-        var head=candidates[0]; var rows=new List<Row>();
++        var head=candidates[0];
++        if(selectedIndexHeaders!=null)
++            selectedIndexHeaders(ws.Cell(head.Row,head.Map[columns[4]]).GetString().Trim(),
++                                 ws.Cell(head.Row,head.Map[columns[5]]).GetString().Trim());
++        var rows=new List<Row>();
+         for(int r=head.Row+1;r<=last;r++)
+         {
+             if(Enumerable.Range(1,width).All(c=>ws.Cell(r,c).IsEmpty()))continue;
+@@ -102,7 +106,8 @@
+     {
+         Need(!wb.Use1904DateSystem,"1904日付方式の原本は未対応です。");
+         var securities=new List<NativeSecurity>();var codes=new HashSet<string>(StringComparer.Ordinal);
+-        foreach(var row in Table(wb,Index,IndexColumns,true))
++        (string Opening,string Closing) indexPeriod=default;
++        foreach(var row in Table(wb,Index,IndexColumns,true,(o,c)=>indexPeriod=(o,c)))
+         {
+             var code=row.Required("銘柄コード");var count=row.Num("取引件数");
+             Need(codes.Add(code),"銘柄コードが重複しています。");
+@@ -132,11 +137,18 @@
+         }
+         var result=new NativePreview(securities,trades,holdings);
+         if(wb.TryGetWorksheet(CheckSheet,out _))
+-            result=Reconcile(wb,result);
++            result=Reconcile(wb,result,indexPeriod);
+         else result=result with {CheckIssues=["残高照合シートがありません。数量照合は未実施です。"]};
+         return new Preview([],result.CheckIssues) {Native=result};
+     }
+-    static NativePreview Reconcile(XLWorkbook wb,NativePreview p)
++    static bool IndexDayMatches(string? label,string prefix,DateOnly expected)
++    {
++        if(label==null||!label.StartsWith(prefix,StringComparison.Ordinal)||!label.EndsWith("）",StringComparison.Ordinal))return false;
++        return DateOnly.TryParseExact(label[prefix.Length..^1],
++            ["yyyy/M/d","yyyy/M/dd","yyyy/MM/d","yyyy/MM/dd","yyyy-MM-dd"],CultureInfo.InvariantCulture,
++            DateTimeStyles.None,out var parsed)&&parsed==expected;
++    }
++    static NativePreview Reconcile(XLWorkbook wb,NativePreview p,(string Opening,string Closing) indexPeriod)
+     {
+         var issues=new List<string>();var checks=new List<NativeCheck>();
+         var dates=p.Holdings.Select(x=>x.Date).Distinct().Order().ToArray();
+@@ -144,6 +156,10 @@
+         var holdings=p.Holdings.ToDictionary(x=>(x.Date,x.Code),x=>x.Quantity);
+         var codes=p.Securities.Select(s=>s.Code).ToHashSet(StringComparer.Ordinal);
+         Need(dates.Length>=2 && dates.Length<=400,"残高照合には期首・期末基準日が必要です。");
++        if(!IndexDayMatches(indexPeriod.Opening,"期首数量（",dates[0]))
++            issues.Add("銘柄一覧の期首数量の基準日を残高明細の最初の基準日と照合できません。原本の見出しを確認してください。");
++        if(!IndexDayMatches(indexPeriod.Closing,"期末数量（",dates[^1]))
++            issues.Add("銘柄一覧の期末数量の基準日を残高明細の最後の基準日と照合できません。原本の見出しを確認してください。");
+         // The source format explicitly treats absent holdings as zero; never infer account-level balances.
+         decimal Holding(DateOnly d,string code)=>holdings.GetValueOrDefault((d,code));
+         var changes=new Dictionary<(DateOnly,string),decimal>();
+--- a/desktop/Mmf.Core/OfflineAudit.cs
++++ b/desktop/Mmf.Core/OfflineAudit.cs
+@@ -41,7 +41,34 @@
+                 if(ws.Cell(5,c+1).HasFormula||ws.Cell(5,c+1).GetString()!=page.Headers[c])return false;
+             for(int row=0;row<page.Rows.Length;row++)
+                 for(int c=0;c<page.Headers.Length;c++)
+-                    if(ws.Cell(row+6,c+1).HasFormula||ws.Cell(row+6,c+1).GetString()!=page.Rows[row][c])return false;
++                {
++                    var cell=ws.Cell(row+6,c+1);
++                    if(cell.HasFormula)return false;
++                    var expected=page.Rows[row][c];
++                    if(page.Amounts is { } amounts && amounts.TryGetValue((row,c),out var amount))
++                    {
++                        // ClosedXML 0.105.1 materializes each rich run using the host newline.
++                        // Only the layout-owned separator changes; all ordinary strings remain exact.
++                        if(!cell.HasRichText || expected!=amount.Text)return false;
++                        var runs=cell.GetRichText().ToArray();
++                        var alignment=cell.Style.Alignment;
++                        if(!alignment.WrapText || alignment.ShrinkToFit ||
++                           alignment.Horizontal!=ClosedXML.Excel.XLAlignmentHorizontalValues.Right ||
++                           alignment.Vertical!=ClosedXML.Excel.XLAlignmentVerticalValues.Center ||
++                           runs.Length!=(amount.Foreign.HasValue?2:1))return false;
++                        if(amount.Foreign.HasValue)
++                        {
++                            var upper=runs[0];
++                            if(upper.Text!=amount.Secondary+Environment.NewLine ||
++                               upper.FontSize!=8 || upper.Bold)return false;
++                        }
++                        var lower=runs[^1];
++                        if(lower.Text!=amount.Primary || lower.FontSize!=11 || !lower.Bold)return false;
++                        expected=amount.Foreign.HasValue
++                            ? amount.Secondary+Environment.NewLine+amount.Primary : amount.Primary;
++                    }
++                    if(cell.GetString()!=expected)return false;
++                }
+         }
+         return true;
+     }
+--- a/desktop/Mmf.Core/PublicFxIntegration.cs
++++ b/desktop/Mmf.Core/PublicFxIntegration.cs
+@@ -1,4 +1,3 @@
+-using ClosedXML.Excel;
+ namespace Mmf.Core;
+ 
+ // Public quotations + entirely synthetic transactions, never a customer ledger.
+@@ -68,25 +67,10 @@
+         try{_=VbaBasis.Run(specific,new Opening(0,0,0),specificRule,[table.Resolve(missing)]);return false;}
+         catch(InvalidDataException){}
+         if(!WorkStore.VerifyMemoryRoundTrip(snapshot))return false;
+-        bool Workbook(ReportBook book)
+-        {
+-            using var stream=new MemoryStream();
+-            ReferenceReports.WriteExcel(book,stream);stream.Position=0;
+-            using var wb=new XLWorkbook(stream);
+-            if(wb.Worksheets.Count!=book.Pages.Count)return false;
+-            for(int i=0;i<book.Pages.Count;i++)
+-            {
+-                var page=book.Pages[i];var sheet=wb.Worksheet(i+1);
+-                if(sheet.PageSetup.PaperSize!=XLPaperSize.A4Paper||sheet.PageSetup.PageOrientation!=XLPageOrientation.Portrait)return false;
+-                for(int row=0;row<page.Rows.Length;row++)
+-                    for(int col=0;col<page.Headers.Length;col++)
+-                        if(sheet.Cell(row+6,col+1).HasFormula||sheet.Cell(row+6,col+1).GetString()!=page.Rows[row][col])return false;
+-            }
+-            return true;
+-        }
+-        return Workbook(ReferenceReports.Build(snapshot.CustomerCode,snapshot.Start,snapshot.End,snapshot.Result))&&
+-            snapshot.BasisComparisons.All(b=>Workbook(ReferenceReports.BuildComparison(snapshot.CustomerCode,snapshot.Start,snapshot.End,
++        // Reuse the guarded XLSX representation check, not the independent numeric oracle above.
++        return OfflineAudit.CheckExcel(ReferenceReports.Build(snapshot.CustomerCode,snapshot.Start,snapshot.End,snapshot.Result))&&
++            snapshot.BasisComparisons.All(b=>OfflineAudit.CheckExcel(ReferenceReports.BuildComparison(snapshot.CustomerCode,snapshot.Start,snapshot.End,
+                 snapshot.Result.Accounts.Single(a=>a.Key==b.Key),b.Result())))&&
+-            Workbook(ReferenceReports.BuildGeneralUnits(snapshot));
++            OfflineAudit.CheckExcel(ReferenceReports.BuildGeneralUnits(snapshot));
+     }
+ }
+--- /dev/null
++++ b/desktop/Mmf.Tests/InlineAmountRoundTripRegression.cs
+@@ -0,0 +1,67 @@
++using ClosedXML.Excel;
++using Mmf.Core;
++using System.Globalization;
++using System.IO.Compression;
++using System.Xml.Linq;
++
++internal static class InlineAmountRoundTripRegression
++{
++    // Synthetic amounts only; validate both stored OOXML and the reloaded .NET representation.
++    public static void Run()
++    {
++        var page=new ReportPage("合成確認","合成銘柄","USD","合成",["項目","金額"],[
++            ["明細 1","(12.34)\n1,234.5"],
++            ["明細 2","(0)\n0"],
++            ["明細 3","—"],
++            ["明細 4","(7)\n—"],
++            ["普通文字列","=literal\n (1) "]
++        ]) { Amounts=new Dictionary<(int Row,int Column),InlineReportAmount> {
++            [(0,1)]=new(1234.5m,12.34m),[(1,1)]=new(0,0),[(2,1)]=new(null,null),[(3,1)]=new(null,7)
++        } };
++        var book=new ReportBook("SYNTH","SYNTH","SYNTH",[page]);
++        using var file=new MemoryStream();
++        ReferenceReports.WriteExcel(book,file);
++        file.Position=0;
++        static void Require(bool ok,string code) {
++            if(!ok) throw new InvalidDataException("inline amount synthetic: "+code);
++        }
++        using(var zip=new ZipArchive(file,ZipArchiveMode.Read,true))
++        {
++            XNamespace x="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
++            XDocument Part(string name) {
++                using var stream=(zip.GetEntry(name)??throw new InvalidDataException(name)).Open();
++                return XDocument.Load(stream,System.Xml.Linq.LoadOptions.PreserveWhitespace);
++            }
++            var sheet=Part("xl/worksheets/sheet1.xml");
++            var sst=Part("xl/sharedStrings.xml").Root!.Elements(x+"si").ToArray();
++            XElement Stored(string addr) {
++                var cell=sheet.Descendants(x+"c").Single(c=>(string?)c.Attribute("r")==addr);
++                Require(cell.Element(x+"f")==null && (string?)cell.Attribute("t")=="s","stored-cell-"+addr);
++                return sst[int.Parse((string)cell.Element(x+"v")!,CultureInfo.InvariantCulture)];
++            }
++            foreach(var (addr,upper,lower) in new[]{("B6","(12.34)","1,234.5"),("B7","(0)","0"),("B9","(7)","—")})
++            {
++                var runs=Stored(addr).Elements(x+"r").ToArray();
++                Require(runs.Length==2 && (string?)runs[0].Element(x+"t")==upper+"\n" &&
++                        (string?)runs[1].Element(x+"t")==lower,"physical-lines-"+addr);
++            }
++        }
++        file.Position=0;
++        using var wb=new XLWorkbook(file);
++        var ws=wb.Worksheet(1);
++        foreach(var (addr,upper,lower) in new[]{("B6","(12.34)","1,234.5"),("B7","(0)","0"),("B9","(7)","—")})
++        {
++            var cell=ws.Cell(addr);
++            Require(!cell.HasFormula && cell.HasRichText,"is-rich-"+addr);
++            var runs=cell.GetRichText().ToArray();
++            Require(cell.GetString()==upper+Environment.NewLine+lower && runs.Length==2 &&
++                    runs[0].Text==upper+Environment.NewLine && runs[0].FontSize==8 && !runs[0].Bold &&
++                    runs[1].Text==lower && runs[1].FontSize==11 && runs[1].Bold &&
++                    cell.Style.Alignment.WrapText && !cell.Style.Alignment.ShrinkToFit &&
++                    cell.Style.Alignment.Horizontal==XLAlignmentHorizontalValues.Right,"visual-runs-"+addr);
++        }
++        Require(ws.Cell("B8").HasRichText && !ws.Cell("B8").HasFormula &&
++                ws.Cell("B8").GetString()=="—" && ws.Cell("B8").GetRichText().Count()==1,"no-foreign");
++        Require(!ws.Cell("B10").HasFormula && ws.Cell("B10").GetString()=="=literal\n (1) ","ordinary-literal");
++    }
++}
+--- a/desktop/Mmf.Tests/PrintFixture.cs
++++ b/desktop/Mmf.Tests/PrintFixture.cs
+@@ -3,6 +3,34 @@
+ internal static class PrintFixture
+ {
+     public static void Write(string path)=>ReferenceReports.SaveExcel(Build(),path);
++    // Synthetic fixture oracle, independent of ReferenceReports.N and production calculations.
++    // Bind sources, dates, quantities and cash amounts in the same row. Page-level
++    // token checks alone cannot tell which transaction owns a printed amount.
++    private static void VerifyDetailBindings(ReportPage[] pages)
++    {
++        static string[] Lines(string s)=>s.Split('\n');
++        var normal=pages[1];var specific=pages[2];var comparison=pages[4];
++        if(normal.Heading!="取引明細"||specific.Heading!="取引明細"||comparison.Heading!="商品別取得費・比較明細"||
++           normal.Rows.Length!=2||specific.Rows.Length!=1||comparison.Rows.Length!=2)
++            throw new InvalidDataException("Synthetic detail page or row count mismatch");
++        void Bind(ReportPage page,int index,bool basis,string date,string receipt,string kind,string quantity,
++            string foreign,string yen,string source,int original)
++        {
++            var row=page.Rows[index];
++            if(row.Length!=4)throw new InvalidDataException("Synthetic fixture column count mismatch");
++            var when=Lines(row[0]);var cash=Lines(row[1]);var evidence=Lines(row[3]);
++            if(when[0]!=date||when[^1]!="受渡 "+receipt||evidence.Length<2||
++               evidence[^2]!=source||evidence[^1]!="原本行 "+original.ToString(System.Globalization.CultureInfo.InvariantCulture)||
++               (basis ? when.Length!=2||cash.Length<3||cash[0]!=kind||cash[1]!="数量 "+quantity||cash[2]!="円貨 "+yen
++                      : when.Length!=4||when[1]!=kind||when[2]!="数量 "+quantity||row[1]!="("+foreign+")\n"+yen))
++                throw new InvalidDataException("Synthetic report transaction-to-amount/source binding mismatch");
++        }
++        Bind(normal,0,false,"2025-01-06","2025-01-08","買付","300","300","45,123","SYNBUY",12);
++        Bind(normal,1,false,"2025-01-09","2025-01-11","売付","100","100","16,789","SYNSELL",14);
++        Bind(specific,0,false,"2025-01-06","2025-01-08","買付","50","50","7,891","SYNSPEC",13);
++        Bind(comparison,0,true,"2025-01-06","2025-01-08","買付","300","300","45,123","SYNBUY",12);
++        Bind(comparison,1,true,"2025-01-09","2025-01-11","売付","100","100","16,789","SYNSELL",14);
++    }
+     public static ReportBook Build()
+     {
+         var key=new SecurityKey("Synthetic MMF","USD");
+@@ -24,6 +52,7 @@
+         var list=ReferenceReports.BuildGeneralUnits(snapshot);
+         var pages=normal.Pages.Concat(comparison.Pages).Concat(list.Pages).ToArray();
+         if(pages.Length!=6||account.YenCost!=30082||account.Gain!=1748||basis.ClosingUnit!=15041)throw new InvalidDataException("Print fixture expected values");
++        VerifyDetailBindings(pages);
+         return new ReportBook(snapshot.CustomerCode,normal.Period,"SYNTHETIC PRINT",pages);
+     }
+ }
+--- a/desktop/Mmf.Tests/Program.cs
++++ b/desktop/Mmf.Tests/Program.cs
+@@ -224,6 +224,25 @@
+     Check(p.Issues.Count==0 && p.Native?.Securities.Count==2 && p.Native.Rows.Count==2 && p.Native.Holdings.Count==4 && p.Trades.Count==0,"native catalog including zero trades and no tax inference");
+     Check(p.Native!.Rows[1].TradeDate==null && p.Native.Rows[1].SettlementDate==new DateOnly(2025,1,9) && p.Native.Rows[1].Account=="NISA" && p.Native.Rows[0].Currency=="JPY","native preserves dates and account");
+     Check(p.Native!.CheckComplete && p.Native.Checks.Count==2 && p.Native.Checks.All(x=>x.Matches),"native independent settlement reconciliation");
++    // A source header date is evidence, not merely a column-name suffix.
++    var nativeIndexOpeningHeader=index.Cell(3,5);var nativeIndexClosingHeader=index.Cell(3,6);var nativeIndexOpeningOriginal=nativeIndexOpeningHeader.Value;var nativeIndexClosingOriginal=nativeIndexClosingHeader.Value;
++    try
++    {
++        foreach(var (headerOpeningText,headerClosingText,headerDatesValid) in new[]{
++            ("2025/1/1","2025/12/31",true),("2025-01-01","2025-12-31",true),
++            ("2025/01/01","2025/12/31",true),("2024/1/1","2025/12/31",false),
++            ("2025/1/1","2026/12/31",false),("2025/12/31","2025/1/1",false),
++            ("","2025/12/31",false),("2025/2/29","2025/12/31",false),
++            ("2025/1/1","未確定",false),("2025/1/1","2025/12/31 00:00",false)})
++        {
++            nativeIndexOpeningHeader.Value="期首数量（"+headerOpeningText+"）";nativeIndexClosingHeader.Value="期末数量（"+headerClosingText+"）";
++            var headerDateReview=NativeLedger.Read(book);
++            Check(headerDateReview.Native is { } headerNativePreview&&headerNativePreview.CheckComplete==headerDatesValid&&headerNativePreview.Checks.Count==2&&
++                  headerNativePreview.Checks.All(headerDateCheck=>headerDateCheck.Matches)&&headerNativePreview.CheckIssues.Any(headerDateIssue=>headerDateIssue.Contains("基準日を残高明細"))==!headerDatesValid,
++                  "native index checkpoint dates: "+headerOpeningText+" / "+headerClosingText);
++        }
++    }
++    finally{nativeIndexOpeningHeader.Value=nativeIndexOpeningOriginal;nativeIndexClosingHeader.Value=nativeIndexClosingOriginal;}
+     // A typed DateTime and an unformatted Excel serial describe the same
+     // source day. Reject explicit time on all four date-only paths, including
+     // when the xlsx cell formatting hides the time, without changing the sheet.
+@@ -1864,6 +1883,7 @@
+         var stopped=OfflineFxAudit.RunPublic(e2ePath,client,cancellationToken:preCancelled.Token);
+         Check(handler.Requests.Count==countBefore&&stopped.Steps.Any(x=>x.Check=="FX_DOWNLOAD_COMPLETED"&&x.Status=="BLOCKED"),"public FX pre-cancel makes no request");
+     }
++    InlineAmountRoundTripRegression.Run();
+     var fxAuditGood=OfflineFxAudit.Run(e2ePath,e2eDir);
+     Check(fxAuditGood.Steps.Any(x=>x.Check=="FX_PUBLIC_COVERAGE"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXACT_DAY_DIRECTION_AMOUNT"&&x.Status=="PASS")&&fxAuditGood.Steps.Any(x=>x.Check=="FX_EXPLICIT_ZERO_OPENING_DRY_RUN"&&x.Status=="PASS"),"offline FX exact day direction and zero-opening calculation");
+     Check(fxAuditGood.Steps.Any(s=>s.Check=="FX_INDEPENDENT_AVERAGE_ROWS"&&s.Status=="PASS"),"offline FX alternate calculation checked");
+@@ -2100,8 +2120,15 @@
+     using(var wb=new XLWorkbook(xlsxE2e))
+     {
+         Check(wb.Worksheets.Count==5&&wb.Worksheets.All(w=>w.PageSetup.PageOrientation==XLPageOrientation.Portrait&&w.PageSetup.PaperSize==XLPaperSize.A4Paper),"E2E A4 workbook pages");
+-        Check(wb.Worksheet("P001").Cell("B10").GetString()=="150"&&wb.Worksheet("P001").Cell("C12").GetString()=="150","E2E general specific unit cost cells");
+-        Check(wb.Worksheet("P002").Cell("D7").GetString().Contains("原本行 8")&&wb.Worksheet("P002").Cell("B7").GetString().Contains("指定レート"),"E2E exported source and override");
++        var e2eSummary=wb.Worksheet("P001");
++        Check(e2eSummary.Cell("A10").GetString()=="1数量単位あたり参考単価（円）"&&
++            e2eSummary.Cell("B10").GetString()=="150"&&e2eSummary.Cell("C10").GetString()=="150"&&
++            !e2eSummary.Cell("B10").HasFormula&&!e2eSummary.Cell("C10").HasFormula,"E2E general specific unit cost cells");
++        var e2eDetail=wb.Worksheet("P002");
++        Check(e2eDetail.Cell("D5").GetString()=="残高数量・単価・損益・為替・出典"&&
++            e2eDetail.Cell("D7").GetString().Split('\n').Contains("原本行 8")&&
++            e2eDetail.Cell("D7").GetString().Split('\n').Contains("指定レート")&&
++            !e2eDetail.Cell("D7").HasFormula,"E2E exported source and override");
+     }
+     Check(LocalAcceptance.Inspect(e2ePath).Steps.Any(x=>x.Check=="QUANTITY_CHECK"&&x.Status=="PASS")&&LocalAcceptance.VerifySaved(storeE2e,savedE2e.Id,"synthetic-e2e",false).Steps.Any(x=>x.Check=="PRODUCT_BASIS_REPLAY"&&x.Status=="PASS"),"E2E privacy diagnostic");
+     var originalAudit=LocalAcceptance.VerifyOriginal(storeE2e,savedE2e.Id,"synthetic-e2e",false,e2ePath);
+--- a/desktop/parity/review_stacked_amount.py
++++ b/desktop/parity/review_stacked_amount.py
+@@ -21,6 +21,12 @@
+         a,b = runs
+         if a.text != "(" + foreign + ")\n" or b.text != yen:
+             errors.append("Incorrect run boundaries")
+-        if not a.font.sz or not b.font.sz or a.font.sz >= b.font.sz:
+-            errors.append("Foreign must be smaller")
++        if a.font.sz != 8 or b.font.sz != 11:
++            errors.append("Expected 8pt foreign and 11pt yen")
++        if bool(a.font.b) or not bool(b.font.b):
++            errors.append("Expected normal foreign and bold yen")
++    else:
++        primary = runs[0]
++        if primary.text != yen or primary.font.sz != 11 or not bool(primary.font.b):
++            errors.append("Expected exact bold 11pt yen")
+     return errors
+--- /dev/null
++++ b/desktop/parity/test_review_stacked_amount_exact.py
+@@ -0,0 +1,41 @@
++"""Actual openpyxl XLSX synthetic roundtrip; not output from ClosedXML/WPF."""
++import unittest
++from io import BytesIO
++from openpyxl import Workbook, load_workbook
++from openpyxl.cell.rich_text import CellRichText, TextBlock
++from openpyxl.cell.text import InlineFont
++from openpyxl.styles import Alignment
++from review_stacked_amount import inspect_amount
++
++class ExactStyles(unittest.TestCase):
++    def test_exact_style_controls(self):
++        cases=[
++            ("normal",8,False,11,True,True,True),
++            ("yen_only",None,False,11,True,True,True),
++            ("zero",8,False,11,True,True,True),
++            ("foreign_wrong_point",9,False,11,True,True,False),
++            ("yen_wrong_point",8,False,12,True,True,False),
++            ("foreign_bold",8,True,11,True,True,False),
++            ("yen_not_bold",8,False,11,False,True,False),
++            ("yen_only_wrong_point",None,False,9,True,True,False),
++            ("yen_only_not_bold",None,False,11,False,True,False),
++            ("all_negative",8,False,11,True,True,True),
++        ]
++        for name,fsize,fbold,ysize,ybold,wrap,expected in cases:
++            with self.subTest(name=name):
++                yen="0" if name=="zero" else "-0.0000000000000000000000000001" if name=="all_negative" else "45,123"
++                foreign=None if fsize is None else "0" if name=="zero" else "-300.25" if name=="all_negative" else "300.25"
++                book=Workbook();cell=book.active["A1"]
++                runs=[] if foreign is None else [TextBlock(InlineFont(sz=fsize,b=fbold),"("+foreign+")\n")]
++                runs.append(TextBlock(InlineFont(sz=ysize,b=ybold),yen))
++                cell.value=CellRichText(*runs)
++                cell.alignment=Alignment(horizontal="right",wrap_text=wrap,shrink_to_fit=False)
++                with BytesIO() as stream:
++                    book.save(stream);book.close();stream.seek(0)
++                    reopened=load_workbook(stream,rich_text=True)
++                    try:
++                        errors=inspect_amount(reopened.active["A1"],yen,foreign)
++                    finally:
++                        reopened.close()
++                self.assertEqual(not errors,expected,errors)
++if __name__=="__main__": unittest.main(verbosity=2)

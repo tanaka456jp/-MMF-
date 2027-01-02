@@ -1,0 +1,412 @@
+{
+  "product_blob": "f0fbe3df5b1400360aa53c9d96b46562897d9350",
+  "fixture_blob": "1c3ba537860688f1cff32aaff9c5245fb9a21ccf",
+  "cases": [
+    {
+      "name": "normal",
+      "expected": true,
+      "actual_model": true,
+      "reason": "checked",
+      "sheets": [
+        "銘柄一覧",
+        "取引一覧（統合）",
+        "残高明細",
+        "残高照合"
+      ],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "nonselected-code",
+      "expected": true,
+      "actual_model": true,
+      "reason": "checked",
+      "sheets": [
+        "銘柄一覧",
+        "取引一覧（統合）",
+        "残高明細",
+        "残高照合"
+      ],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "worksheet-order",
+      "expected": true,
+      "actual_model": true,
+      "reason": "checked",
+      "sheets": [
+        "銘柄一覧",
+        "残高明細",
+        "取引一覧（統合）",
+        "残高照合"
+      ],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "extra-sheet",
+      "expected": true,
+      "actual_model": true,
+      "reason": "checked",
+      "sheets": [
+        "銘柄一覧",
+        "取引一覧（統合）",
+        "残高明細",
+        "残高照合",
+        "Supplement"
+      ],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "invalid-part ../x.xml",
+      "expected": false,
+      "actual_model": false,
+      "reason": "path",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "invalid-part xl/../../x.xml",
+      "expected": false,
+      "actual_model": false,
+      "reason": "path",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "invalid-part /file.xml",
+      "expected": false,
+      "actual_model": false,
+      "reason": "path",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "invalid-part xl//x.xml",
+      "expected": false,
+      "actual_model": false,
+      "reason": "path",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "invalid-part xl/./x.xml",
+      "expected": false,
+      "actual_model": false,
+      "reason": "path",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "invalid-part xl/%2e%2e.xml",
+      "expected": false,
+      "actual_model": false,
+      "reason": "path",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "invalid-part XL/WORKBOOK.XML",
+      "expected": false,
+      "actual_model": false,
+      "reason": "path",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "invalid-part xl/vbaProject.bin",
+      "expected": false,
+      "actual_model": false,
+      "reason": "part-type",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "invalid-part xl/activeX/a.xml",
+      "expected": false,
+      "actual_model": false,
+      "reason": "part-type",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "invalid-part xl/externalLinks/a.xml",
+      "expected": false,
+      "actual_model": false,
+      "reason": "part-type",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "invalid-part xl/embeddings/a.xml",
+      "expected": false,
+      "actual_model": false,
+      "reason": "part-type",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "DOCTYPE",
+      "expected": false,
+      "actual_model": false,
+      "reason": "doctype",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "malformed",
+      "expected": false,
+      "actual_model": false,
+      "reason": "no element found: line 1, column 6",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "invalid-rel https://example.invalid/a",
+      "expected": false,
+      "actual_model": false,
+      "reason": "bad-target",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "invalid-rel //server/path",
+      "expected": false,
+      "actual_model": false,
+      "reason": "bad-target",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "invalid-rel ../../outside.xml",
+      "expected": false,
+      "actual_model": false,
+      "reason": "target-escape",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "invalid-rel sheet.xml",
+      "expected": false,
+      "actual_model": false,
+      "reason": "relation",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "invalid-rel /xl/worksheets/sheet1.xml",
+      "expected": false,
+      "actual_model": false,
+      "reason": "relation",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "invalid-rel worksheets/sheet1.xml%2fmore",
+      "expected": false,
+      "actual_model": false,
+      "reason": "bad-target",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "duplicate workbook rel id",
+      "expected": false,
+      "actual_model": false,
+      "reason": "relation",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "huge-dimension",
+      "expected": false,
+      "actual_model": false,
+      "reason": "dimension",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "huge-cell",
+      "expected": false,
+      "actual_model": false,
+      "reason": "cell",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "huge-row",
+      "expected": false,
+      "actual_model": false,
+      "reason": "row",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "huge-column",
+      "expected": false,
+      "actual_model": false,
+      "reason": "col",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "merge",
+      "expected": false,
+      "actual_model": false,
+      "reason": "complex",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "duplicate XML worksheet declaration at unrelated hierarchy",
+      "expected": false,
+      "actual_model": false,
+      "reason": "workbook-final",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "numeric sheetId aliases 01/1",
+      "expected": false,
+      "actual_model": false,
+      "reason": "sheet-id",
+      "sheets": [],
+      "scope": "V2-gap-fixed"
+    },
+    {
+      "name": "all-blank sqref passes All(empty)",
+      "expected": false,
+      "actual_model": false,
+      "reason": "sqref",
+      "sheets": [],
+      "scope": "V2-gap-fixed"
+    },
+    {
+      "name": "duplicate content-type override",
+      "expected": false,
+      "actual_model": false,
+      "reason": "duplicate-or-missing-part",
+      "sheets": [],
+      "scope": "V2-gap-fixed"
+    },
+    {
+      "name": "macro content type",
+      "expected": false,
+      "actual_model": false,
+      "reason": "content-type",
+      "sheets": [],
+      "scope": "normal-or-definite-boundary"
+    },
+    {
+      "name": "duplicate root ordinary metadata relation",
+      "expected": false,
+      "actual_model": false,
+      "reason": "relation",
+      "sheets": [],
+      "scope": "V2-gap-fixed"
+    },
+    {
+      "name": "duplicate-row",
+      "expected": false,
+      "actual_model": false,
+      "reason": "row",
+      "sheets": [],
+      "scope": "V3-extra-boundary"
+    },
+    {
+      "name": "duplicate-cell",
+      "expected": false,
+      "actual_model": false,
+      "reason": "cell",
+      "sheets": [],
+      "scope": "V3-extra-boundary"
+    },
+    {
+      "name": "reversed-column-range",
+      "expected": false,
+      "actual_model": false,
+      "reason": "col",
+      "sheets": [],
+      "scope": "V3-extra-boundary"
+    },
+    {
+      "name": "noncanonical-row",
+      "expected": false,
+      "actual_model": false,
+      "reason": "row",
+      "sheets": [],
+      "scope": "V3-extra-boundary"
+    },
+    {
+      "name": "noncanonical-column",
+      "expected": false,
+      "actual_model": false,
+      "reason": "col",
+      "sheets": [],
+      "scope": "V3-extra-boundary"
+    },
+    {
+      "name": "case-aliased-content-default",
+      "expected": false,
+      "actual_model": false,
+      "reason": "duplicate-or-missing-default",
+      "sheets": [],
+      "scope": "V3-extra-boundary"
+    },
+    {
+      "name": "missing-content-part",
+      "expected": false,
+      "actual_model": false,
+      "reason": "duplicate-or-missing-part",
+      "sheets": [],
+      "scope": "V3-extra-boundary"
+    },
+    {
+      "name": "empty-content-type",
+      "expected": false,
+      "actual_model": false,
+      "reason": "empty-content-type",
+      "sheets": [],
+      "scope": "V3-extra-boundary"
+    },
+    {
+      "name": "in-range reverse endpoints preflight",
+      "expected": false,
+      "actual_model": false,
+      "reason": "dimension",
+      "sheets": [],
+      "scope": "V3-gap-fixed"
+    },
+    {
+      "name": "in-range cell/parent-row mismatch preflight",
+      "expected": false,
+      "actual_model": false,
+      "reason": "cell",
+      "sheets": [],
+      "scope": "V3-gap-fixed"
+    },
+    {
+      "name": "required-cell formula preflight (native parser must HOLD)",
+      "expected": true,
+      "actual_model": true,
+      "reason": "checked",
+      "sheets": [
+        "銘柄一覧",
+        "取引一覧（統合）",
+        "残高明細",
+        "残高照合"
+      ],
+      "scope": "parser-boundary"
+    }
+  ],
+  "group_counts": {
+    "normal-or-definite-boundary": 31,
+    "V2-gap-fixed": 4,
+    "V3-extra-boundary": 8,
+    "V3-gap-fixed": 2,
+    "parser-boundary": 1
+  },
+  "exact_preflight_model_only": true,
+  "CSharp": "NOT_RUN",
+  "Windows": "NOT_RUN",
+  "authority": "NONE",
+  "authenticity": "HOLD"
+}

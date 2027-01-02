@@ -1,0 +1,29 @@
+{
+  "OPTIONAL_BC_FINAL": {
+    "patch_blob": "81c1c75fc1049b68e73463d80992aad28756ec25",
+    "paths": {
+      "desktop/Mmf.Core/NativeLedger.cs": "9025d4e79612218dac479a7e5bdc84dbd8d44c1f",
+      "desktop/Mmf.Core/OfflineAudit.cs": "0a501893d444151c24ebb2322d13bd7c7ad67c5c",
+      "desktop/Mmf.Core/PublicFxIntegration.cs": "cfd253b85ed2da756e92c8f818ec077084c17122",
+      "desktop/Mmf.Tests/InlineAmountRoundTripRegression.cs": "73296b1b92d628367947a8c60c9c5fa5850725fa",
+      "desktop/Mmf.Tests/PrintFixture.cs": "9b8e8db0f3ab7d0b4731d766989dc944ded88d28",
+      "desktop/Mmf.Tests/Program.cs": "09f8fd448dc929db875aced46145b1ebe5e31cf8",
+      "desktop/parity/review_stacked_amount.py": "fd2b4a58bb8a048eaf681ae6af010a50e6d68b56",
+      "desktop/parity/test_review_stacked_amount_exact.py": "8214a8ec6e926e1e667ac60cd8b4b5630f91e086"
+    }
+  },
+  "A_V2_NATIVE_FIXTURE_FINAL": {
+    "patch_blob": "f30c3a2e782f526f509eef6d5963d70c210b3d72",
+    "paths": {
+      "desktop/Mmf.Core/Ledger.cs": "50e33af2b99bba8d7c70c1a05e5957e9258101be",
+      "desktop/Mmf.Tests/Program.cs": "0e9f71ccc3f3837a59210c6909f06d24809a2c59"
+    }
+  },
+  "B_DEDICATED_FINAL": {
+    "patch_blob": "200a4a1d327467fcd354543db1b9cb8ea3ee4d3a",
+    "paths": {
+      "desktop/Mmf.Core/NativeLedger.cs": "9025d4e79612218dac479a7e5bdc84dbd8d44c1f",
+      "desktop/Mmf.Tests/Program.cs": "8d1ea946fb7bb4b4918dca238ca4b6bd1924886a"
+    }
+  }
+}

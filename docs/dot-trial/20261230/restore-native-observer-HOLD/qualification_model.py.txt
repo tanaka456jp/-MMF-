@@ -1,0 +1,108 @@
+"""No Windows/API emulation or product access. Synthetic temporary Linux files and SQLite memory only."""
+import contextlib
+import itertools
+import json
+import os
+import pathlib
+import sqlite3
+import tempfile
+
+
+def require(value, why):
+    if not value:
+        raise RuntimeError(why)
+
+
+def make_db(marker):
+    with contextlib.closing(sqlite3.connect(":memory:")) as cx:
+        cx.execute("CREATE TABLE origin(mark INTEGER NOT NULL)")
+        cx.execute("INSERT INTO origin VALUES (?)", (marker,))
+        cx.commit()
+        return cx.serialize()
+
+
+def marker(data):
+    with contextlib.closing(sqlite3.connect(":memory:")) as cx:
+        cx.deserialize(data)
+        return cx.execute("SELECT mark FROM origin").fetchone()[0]
+
+
+def file_identity(opened):
+    st = os.fstat(opened.fileno())
+    return st.st_dev, st.st_ino
+
+
+def share_model():
+    # R/W/D categories only. Generic rights, section mappings, backup privileges, NTFS and driver
+    # behavior are outside the model. Prior requested access vs new allowed share AND vice versa.
+    R, W, D = 1, 2, 4
+    counts = {"combinations": 0, "compatible": 0, "hold": 0}
+    for previous_access, previous_share in itertools.product(range(8), repeat=2):
+        candidate = (previous_access & ~R) == 0 and (R & ~previous_share) == 0
+        expected = previous_access in (0, R) and previous_share in (R, R|W, R|D, R|W|D)
+        require(candidate == expected, "share contract model disagreement")
+        counts["combinations"] += 1
+        counts["compatible" if candidate else "hold"] += 1
+    return counts
+
+
+def sidecar_model():
+    # Sample pre/post is deliberately checked against an independent whole-interval trace.
+    # An unknown response is never counted as absence.
+    rows = {"traces": 0, "observationally_quiet": 0, "hidden_or_unknown_interior": 0}
+    for name in ("journal", "wal", "shm"):
+        for pre, at_use, post in itertools.product(("absent","present","unknown"), repeat=3):
+            observed = pre == post == "absent"
+            known_quiet = all(x == "absent" for x in (pre, at_use, post))
+            rows["traces"] += 1
+            rows["observationally_quiet"] += int(observed)
+            rows["hidden_or_unknown_interior"] += int(observed and not known_quiet)
+    require(rows == {"traces":81,"observationally_quiet":9,"hidden_or_unknown_interior":6},
+            "sidecar coverage")
+    return rows
+
+
+def actual_sqlite():
+    # Four synthetic DBs with disjoint marker pairs. NOT four product restores or hot journals.
+    # Existing opened handles model a bounded snapshot vs a later path-based consumer.
+    rows = {"synthetic_trials": 0, "stable_retained_bytes": 0, "reopened_different": 0,
+            "rebound_before_after_same": 0, "stable_path_controls": 0}
+    for k in range(4):
+        for mode in ("stable", "rebind", "restore_binding"):
+            a, b = 100 + 2*k, 101 + 2*k
+            data_a, data_b = make_db(a), make_db(b)
+            with tempfile.TemporaryDirectory(prefix="mmf-synth-") as d:
+                root = pathlib.Path(d)
+                p, other, orig = root/"fixture.mmf",root/"replacement.mmf",root/"original.mmf"
+                p.write_bytes(data_a); other.write_bytes(data_b)
+                with p.open("rb") as retained:
+                    before_id = file_identity(retained)
+                    if mode != "stable":
+                        p.rename(orig)
+                        other.rename(p)
+                    with p.open("rb") as reop:
+                        middle_id, consumer = file_identity(reop), marker(reop.read())
+                    if mode == "restore_binding":
+                        p.rename(other)
+                        orig.rename(p)
+                    with p.open("rb") as post:
+                        after_id = file_identity(post)
+                    readback = retained.read()
+                    require(readback == data_a and marker(readback) == a, "retained read mismatch")
+                    require((consumer == a and middle_id == before_id) if mode == "stable"
+                            else (consumer == b and middle_id != before_id), "path consumer mismatch")
+                    require((after_id == before_id) == (mode != "rebind"), "post identity mismatch")
+                    rows["synthetic_trials"] += 1
+                    rows["stable_retained_bytes"] += 1
+                    rows["reopened_different"] += int(consumer != a)
+                    rows["rebound_before_after_same"] += int(consumer != a and before_id == after_id)
+                    rows["stable_path_controls"] += int(consumer == a)
+    return rows
+
+
+if __name__ == "__main__":
+    print(json.dumps({"scope":"SYNTHETIC_LINUX_ONLY", "native_observer_build":"NOT_RUN",
+                      "windows":"NOT_RUN","native_sqlite_handle_attestation":"NOT_RUN",
+                      "product_restore":"HOLD","model_share":share_model(),
+                      "model_sidecars":sidecar_model(),"sqlite_memory_and_linux_fd":actual_sqlite()},
+                     ensure_ascii=False,indent=2))

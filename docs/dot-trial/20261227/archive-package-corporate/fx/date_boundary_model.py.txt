@@ -1,0 +1,19 @@
+from datetime import datetime
+from fractions import Fraction
+from collections import Counter
+from itertools import product
+# Explicit representation model, not .NET date parser or Excel reader.
+dates=[datetime(2025,1,6),datetime(2025,1,7),datetime(2025,6,30),datetime(2025,12,31)]
+times=[Fraction(0),Fraction(1,864000000000),Fraction(1,86400),Fraction(1,24),Fraction(1,2),Fraction(86399,86400)]
+count=Counter()
+for kind,t,d in product(('typed','numeric','parsed_text'),times,dates):
+    serial=(d-datetime(1899,12,30)).days
+    represented=Fraction(float(serial+t))-serial if kind=='numeric' else t
+    if represented==0:
+        count['unchanged_valid_representation']+=1
+        count['sub_ulp_unobservable']+=int(t!=0)
+        continue
+    count['old_silent_skip' if kind=='numeric' else 'old_truncation']+=1
+    count['new_hold']+=1
+assert count=={'unchanged_valid_representation':16,'sub_ulp_unobservable':4,'old_truncation':40,'old_silent_skip':16,'new_hold':56},count
+print(dict(count))

@@ -1,0 +1,42 @@
+{
+  "A": {
+    "synthetic_rounding_model": {
+      "hold": 1098,
+      "changed": 96,
+      "unchanged": 3
+    },
+    "witnesses": {
+      "positive_two_sales": {
+        "initial": 1,
+        "held_initial": 3,
+        "sold1": 1,
+        "sold2": "0.1",
+        "first_retained_ticks": 6666666666666666666666666667,
+        "old_second_pair_ticks": [
+          333333333333333333333333334,
+          6333333333333333333333333333
+        ],
+        "candidate_second": "HOLD"
+      },
+      "limits_of_exactness": {
+        "initial": 13,
+        "held": 3,
+        "sold": 1,
+        "pair_ticks": [
+          43333333333333333333333333333,
+          86666666666666666666666666670
+        ],
+        "raw_excess_ticks": 3
+      },
+      "tiny_exact": [
+        3,
+        3
+      ]
+    }
+  },
+  "B": {
+    "accepted": 27,
+    "rejected": 120,
+    "old_false_ready": 120
+  }
+}

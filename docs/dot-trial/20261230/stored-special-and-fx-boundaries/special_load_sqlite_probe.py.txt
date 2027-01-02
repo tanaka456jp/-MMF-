@@ -1,0 +1,71 @@
+import sqlite3,hashlib,re,collections,json,sys
+from pathlib import Path
+DIR=Path('/tmp/mmf30-special-load-1497586b')
+# Fake values only, no calls into real data paths. Build SCC SQL from current C# source strings.
+def textproj(column,size): return f"CASE WHEN typeof({column})='text' AND octet_length({column}) BETWEEN {size} AND {size*2} AND length({column})={size} AND instr({column},char(0))=0 THEN {column} END"
+def rawproj(column,size): return f"CASE WHEN typeof({column})='text' AND octet_length({column})<={size} THEN CAST({column} AS BLOB) END"
+count="CASE WHEN typeof(trade_count)='integer' AND trade_count BETWEEN 0 AND 2147483647 THEN trade_count END AS trade_count"
+def readquery(owner):
+ src=(DIR/'desktop/Mmf.Core'/f'{owner}Store.cs').read_text().split(f'public {owner}Snapshot Load{owner}(')[1].split('cmd.CommandText=',1)[1].split(';',1)[0]
+ token=re.compile(r'\s*(?:"([^"]*)"|(StoredTradeCountSql)|StoredAsciiText\("([a-z_]+)",([0-9]+)\)|StoredListBytes\("security",2\*MaxPayload\)|(\+))\s*')
+ out=[]; i=0
+ while i<len(src):
+  m=token.match(src,i); assert m,(src,i);i=m.end()
+  if m[1] is not None:out.append(m[1])
+  elif m[2]:out.append(count)
+  elif m[3]:out.append(textproj(m[3],int(m[4])))
+  elif not m[5]:out.append(rawproj('security',80_000_000))
+ return ''.join(out)
+agg=collections.Counter()
+def inc(k,n=1):agg[k]+=n
+schema='(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY,security TEXT NOT NULL,start_day TEXT NOT NULL,end_day TEXT NOT NULL,trade_count INTEGER NOT NULL,payload BLOB NOT NULL,digest TEXT NOT NULL)'
+cap=40_000_000;owner='合成・顧客'; date1='2025-07-31';date2='2026-07-30'
+for enc,codec in [('UTF-8','utf-8'),('UTF-16le','utf-16-le'),('UTF-16be','utf-16-be')]:
+ db=sqlite3.connect(':memory:');db.text_factory=bytes;db.execute("pragma encoding='"+enc+"'")
+ for name in ('Internal','External'):
+  tab=name.lower()+'_work';ex=name=='External'; col='security' if ex else 'customer'
+  query=readquery(name); old=f'SELECT {col},start_day,end_day,{count},payload,digest FROM {tab} WHERE id=$id AND customer=$customer AND length(payload)<=$max'
+  db.execute(f'create table {tab}{schema}')
+  d=b'{"synthetic":true}'; h=hashlib.sha256(d).hexdigest().upper();key={'id':'1','customer':owner,'max':cap}
+  def insert(sec):
+   db.execute(f'insert or replace into {tab} values (?,?,?,?,?,?,?,?)',('1',owner,sec,date1,date2,2,d,h))
+  def inspect(sec):
+   r=db.execute(query,key).fetchone()
+   if r is None:return 'missing'
+   if any(r[i] is None for i in (1,2,4,5)) or (ex and r[0] is None):return 'shape'
+   if r[3] is None:return 'count'
+   try: label=r[0].decode(codec if ex else 'utf-8')
+   except UnicodeDecodeError:return 'encoding'
+   if hashlib.sha256(r[4]).hexdigest().upper().encode()!=r[5]:return 'hash'
+   if label!=(sec if ex else owner) or r[1:3]!=(date1.encode(),date2.encode()) or r[3]!=2:return 'metadata'
+   return 'ready'
+  for sec in ('合成株・A','外貨ＭＭＦ・é','銘柄𠮷野','名称e\u0301','名称�'):
+   insert(sec);assert inspect(sec)=='ready';inc('canonical')
+  sec='合成株・A'
+  for column in ('start_day','end_day','digest'):
+   for expr in [f'CAST({column} AS BLOB)',f'{column}||char(0)',f'{column}||char(0)||\'x\'',f'char(0)||{column}',f"{column}||' '",f'substr({column},1,length({column})-1)',"''","printf('%04096d',0)"]:
+    insert(sec);db.execute(f'UPDATE {tab} SET {column}={expr}');assert inspect(sec)=='shape',(enc,name,column,expr,inspect(sec));inc('format')
+    assert db.execute(old,key).fetchone() is not None;inc('old_returned_bad_header_or_payload')
+  for expr in ["'a'||char(0)||'suffix'","'模擬本文'","X''","1.25","CAST(payload AS TEXT)","47"]:
+   insert(sec);db.execute(f'UPDATE {tab} SET payload={expr}');assert inspect(sec)=='shape';inc('format')
+   assert db.execute(old,key).fetchone() is not None;inc('old_returned_bad_header_or_payload')
+  for fld,expr,want in [('digest',"'"+'F'*64+"'","hash"),('start_day',"'2024-04-17'",'metadata'),('end_day',"'9999-01-01'",'metadata'),('trade_count','-1','count'),('trade_count','2.5','count'),('trade_count','7','metadata'),('payload',"X'99'",'hash')]:
+   insert(sec);db.execute(f'update {tab} set {fld}={expr}');assert inspect(sec)==want;inc('downstream_'+want)
+  if ex:
+   malformed={'UTF-8':'80','UTF-16le':'00D8','UTF-16be':'D800'}[enc]
+   for expr,want in [('CAST(security AS BLOB)','shape'),("security||'別銘柄'",'metadata'),('security||char(0)||\'別\'','metadata'),(f"CAST(X'{malformed}' AS TEXT)",'encoding')]:
+    insert(sec);db.execute(f'update {tab} set security={expr}');assert inspect(sec)==want,(enc,expr,inspect(sec),db.execute(f'select hex(cast(security as blob)) from {tab}').fetchone());inc('security_'+want)
+  insert(sec)
+  for k in [key|{'id':'missing'},key|{'customer':'別顧客'}]:
+   assert db.execute(query,k).fetchone() is None;inc('identity_missing')
+  for size in [1,cap,cap+1]:
+   db.execute(f'UPDATE {tab} SET payload=zeroblob(?)',(size,))
+   # use SQLite length outside exact projection to avoid copying test buffers
+   p=query.replace('CASE WHEN typeof(payload)', 'length(CASE WHEN typeof(payload)').replace('THEN payload END,','THEN payload END),')
+   assert db.execute(p,key).fetchone()[4]==(size if size<=cap else None);inc('production_payload_boundary')
+   if size>cap:
+    assert db.execute(old.replace(',payload,digest',',length(payload),digest'),key).fetchone() is None;inc('old_oversize_misreported_missing')
+  insert(sec);assert inspect(sec)=='ready';inc('restored')
+  db.execute(f'drop table {tab}')
+ db.close()
+print('SQLite',sqlite3.sqlite_version,'counts',json.dumps(agg,sort_keys=True),'assertion_groups',sum(v for k,v in agg.items() if not k.startswith('old_')))

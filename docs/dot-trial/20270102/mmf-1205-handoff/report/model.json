@@ -1,0 +1,51 @@
+{
+  "dedicated": {
+    "checks": {
+      "unchanged_review_publish": 1,
+      "old_publish": 3,
+      "changed_inventory_hold": 7,
+      "fresh_review_publish": 2,
+      "unchanged_display_after_append_publish": 1,
+      "changed_row_hold": 10
+    },
+    "pins": {
+      "desktop/Mmf.Core/CustomerGeneralUnits.cs": {
+        "before": "7a03c6769d01620bee31fdfa5c25c6eecfec2580",
+        "after": "aa3f0e40b9c722c27406eac6ebb3abfd29a62085"
+      },
+      "desktop/Mmf.App/Program.cs": {
+        "before": "1782cb9cc91fe73a6c6be9baa65b8fda1d41f538",
+        "after": "1a87ba97af04cf74e4dc921fbbf579a7b7fa6db8"
+      },
+      "desktop/Mmf.Tests/Program.cs": {
+        "before": "77e8fb6526ebd0acdd371edc818fd45e54eea0bb",
+        "after": "6e1e97eb6e3331831035f24d89e677c4b4d4f352"
+      }
+    }
+  },
+  "formal": {
+    "checks": {
+      "unchanged_review_publish": 1,
+      "old_publish": 3,
+      "changed_inventory_hold": 7,
+      "fresh_review_publish": 2,
+      "unchanged_display_after_append_publish": 1,
+      "changed_row_hold": 10
+    },
+    "pins": {
+      "desktop/Mmf.Core/CustomerGeneralUnits.cs": {
+        "before": "614e55003037a2f3a42696d0f3102a0aa3941c3a",
+        "after": "01c28b86066b48657e79ef92b53d6ef048deab17"
+      },
+      "desktop/Mmf.App/Program.cs": {
+        "before": "75346674b742a13be2bbc6cfe29ec64721f772a8",
+        "after": "2a1c9d17076620ead59e7732873c458b2c322bf6"
+      },
+      "desktop/Mmf.Tests/Program.cs": {
+        "before": "7336d8ce25d709389ed7e17b6c484d5205d05ec4",
+        "after": "8ea36bdfa3a099e5a44948f67331a97f671fd877"
+      }
+    }
+  },
+  "limitation": "Physical SQLite + XLSX independent MODEL only: no real C#/ClosedXML/WPF/Windows, no product DB. Exact source route and patch checked. Production C# fixture added but NOT_RUN."
+}

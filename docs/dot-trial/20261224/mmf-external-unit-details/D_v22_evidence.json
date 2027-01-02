@@ -1,0 +1,30 @@
+{
+  "cold_reapply": true,
+  "source_mutants_rejected": 12,
+  "scope": "independent Python rational/height model and pinned C# source, no CLR, actual Excel/PDF NOT_RUN",
+  "patch_sha256": "68e52b4d2fdf2cad08cc20b0f666f1d1d85c03e3e89b5e1b105d1c056b3c756c",
+  "blobs": {
+    "desktop/Mmf.Core/ReferenceReports.cs": "92be36c4334904a448c1b0ec36a42946eebf8054",
+    "desktop/Mmf.Tests/ExternalUnitReportChecks.cs": "aea9e7dce7e433877719e0210b6be95d5bf81db1",
+    "desktop/Mmf.Tests/Program.cs": "e2ad9e5d5b0dc3f00e569bb72cdc4859651e15f7"
+  },
+  "registration": "single call, original remainder exact",
+  "unmodified": "everything outside BuildExternal including standard/summary renderer & formatting",
+  "ratio_cells": {
+    "empty": 1,
+    "value": 145,
+    "above": 20,
+    "below": 31
+  },
+  "display_strings": 114,
+  "histories": 72,
+  "event_rows": 432,
+  "distinct_account_rows": 286,
+  "zero_transitions": 144,
+  "layout_candidate_books": 56,
+  "accepted_books": 48,
+  "explicit_oversize_books": 8,
+  "accepted_rows": 432,
+  "pages": 327,
+  "max_modeled_page_pt": 646
+}

@@ -1,0 +1,1084 @@
+[
+  {
+    "mode": "DELETE",
+    "case": "parent_change",
+    "old": {
+      "result": "PASS",
+      "changed": true,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          999
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "HOLD",
+      "changed": true,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          999
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "DELETE",
+    "case": "parent_delete",
+    "old": {
+      "result": "PASS",
+      "changed": true,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "HOLD",
+      "changed": true,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "DELETE",
+    "case": "ancestor_change",
+    "old": {
+      "result": "PASS",
+      "changed": true,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          999
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "HOLD",
+      "changed": true,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          999
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "DELETE",
+    "case": "aba_restore",
+    "old": {
+      "result": "PASS",
+      "changed": true,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "HOLD",
+      "changed": true,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "DELETE",
+    "case": "unrelated",
+    "old": {
+      "result": "PASS",
+      "changed": true,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "HOLD",
+      "changed": true,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "DELETE",
+    "case": "rollback",
+    "old": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "DELETE",
+    "case": "read",
+    "old": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "DELETE",
+    "case": "own_noop",
+    "old": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "DELETE",
+    "case": "other_noop",
+    "old": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "DELETE",
+    "case": "other_zero_rows",
+    "old": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "DELETE",
+    "case": "late_peer",
+    "old": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": true,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": true,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "DELETE",
+    "case": "normal",
+    "old": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "WAL",
+    "case": "parent_change",
+    "old": {
+      "result": "PASS",
+      "changed": true,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          999
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "HOLD",
+      "changed": true,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          999
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "WAL",
+    "case": "parent_delete",
+    "old": {
+      "result": "PASS",
+      "changed": true,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "HOLD",
+      "changed": true,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "WAL",
+    "case": "ancestor_change",
+    "old": {
+      "result": "PASS",
+      "changed": true,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          999
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "HOLD",
+      "changed": true,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          999
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "WAL",
+    "case": "aba_restore",
+    "old": {
+      "result": "PASS",
+      "changed": true,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "HOLD",
+      "changed": true,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "WAL",
+    "case": "unrelated",
+    "old": {
+      "result": "PASS",
+      "changed": true,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "HOLD",
+      "changed": true,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "WAL",
+    "case": "rollback",
+    "old": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "WAL",
+    "case": "read",
+    "old": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "WAL",
+    "case": "own_noop",
+    "old": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "WAL",
+    "case": "other_noop",
+    "old": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "WAL",
+    "case": "other_zero_rows",
+    "old": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "WAL",
+    "case": "late_peer",
+    "old": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": true,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": true,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    }
+  },
+  {
+    "mode": "WAL",
+    "case": "normal",
+    "old": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    },
+    "new": {
+      "result": "PASS",
+      "changed": false,
+      "late_block": null,
+      "final": [
+        [
+          "grandparent",
+          0,
+          1000
+        ],
+        [
+          "parent",
+          1,
+          1200
+        ],
+        [
+          "child",
+          2,
+          1400
+        ]
+      ]
+    }
+  }
+]

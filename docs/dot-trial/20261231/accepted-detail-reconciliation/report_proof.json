@@ -1,0 +1,19 @@
+{
+  "pins": {
+    "common": "9d5e274b232aa668cfb2d32fe9a48b6129970757",
+    "base": "23da3b8d00869ad302459d8ddb2c286ef63e7c5c",
+    "ours": "55a8305766d1cbd441a2775664244f753bea4600",
+    "latest": "25ab8618fb10bae3a52ba5482c827b60b34e7a75",
+    "ReferenceReports": "e7295b891e84ca8a603f6f609ca9a8c7d7929a14"
+  },
+  "disjoint_base_edits": 32,
+  "prior_guards_equal": 13,
+  "donor_edits_equal": 19,
+  "replay_both_orders": true,
+  "external_internal_donor_byte_identical": true,
+  "precision_and_owned_stage_byte_identical": true,
+  "xlsx_render_body_identical": true,
+  "merged_sha256": "c2ad7e16fc5028c1ea4085dd35aed052f754bbd2f110449644ea25eb36e39e18",
+  "windows": "NOT_RUN",
+  "csharp": "NOT_RUN"
+}

@@ -1,0 +1,2 @@
+Actual Linux SQLite source-contract scenarios: {"new_mixed": 0, "new_ordinary_ancestor_alias_hold": 21, "new_raw_alias_hold": 63, "old_mixed": 126, "preexisting_hold": 126, "preserved_missing_damaged_hold": 126, "public_load_unchanged": 6, "stable": 63}
+Static source pin/wiring conditions PASS, CLR/Windows NOT_RUN, no product integration; no whole-chain snapshot/CAS/external authenticity claim.

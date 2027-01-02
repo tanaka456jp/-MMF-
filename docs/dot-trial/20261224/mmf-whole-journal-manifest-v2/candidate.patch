@@ -1,0 +1,236 @@
+diff --git a/desktop/Mmf.Core/FxWholeJournalManifest.cs b/desktop/Mmf.Core/FxWholeJournalManifest.cs
+new file mode 100644
+index 0000000..a466747
+--- /dev/null
++++ b/desktop/Mmf.Core/FxWholeJournalManifest.cs
+@@ -0,0 +1,128 @@
++namespace Mmf.Core;
++
++// Separate, opt-in gate for the WHOLE ORIGINAL of one rowless transfer period.
++// A latest global head does not substitute for independently retained receipts.
++// The receipt/custody assertions are caller-attested, not signatures/authenticated PDFs.
++public sealed record FxEffectiveMoveReceipt(Guid TransferId,Guid OperationId,FxReviewCursor Operation,
++    FxReviewChange Change,string ReceiptSource,bool ExternallyVerifiedSavedReceipt);
++public sealed record FxWholeJournalInputs(ManualFxReferenceScope Scope,string SelectedName,NativePreview TransferOriginal,
++    DocumentedFxProduct Product,IReadOnlyList<ManualFxReferenceCut> Cuts,FxReviewCursor GlobalHead,string GlobalHeadSource,
++    IReadOnlyList<FxEffectiveMoveReceipt> Receipts,IReadOnlyList<FxObservedMove> Inventory,
++    bool WholeSourceChecked,bool IndependentGlobalHeadChecked,bool IndependentReceiptSetChecked,bool IndependentFullInventoryChecked);
++public sealed record FxWholeJournalObservation(int ComparedMoves)
++{
++    public string Status=>"参考照合のみ・移管期間の証跡照合。売買・申告・保存への採用は行いません。";
++}
++public sealed partial class WorkStore
++{
++    // Deliberately MANIFEST ONLY: no new public calculation or save/export route.
++    public FxWholeJournalObservation CheckWholeFxJournalManifest(FxWholeJournalInputs input)
++    {
++        FxNeed(OperatingSystem.IsWindows()&&memoryConnectionString==null,
++            "単一のローカルDBの固定読取はWindowsに限定します。");
++        FxNeed(input?.Scope!=null&&input.Product!=null&&input.WholeSourceChecked&&input.IndependentGlobalHeadChecked&&
++            input.IndependentReceiptSetChecked&&input.IndependentFullInventoryChecked&&
++            input.Receipts is {Count:>=2 and <=64}&&input.Inventory?.Count==input.Receipts.Count&&input.Cuts is {Count:>=2 and <=65},
++            "全移管原本・独立固定版・全受領票・全件表・全基準日を確認してください。");
++        var x=input!;var s=x.Scope;var h=x.GlobalHead;
++        bool ValidPin(FxReviewCursor? p)=>p?.Revision is >=1 and <=FxLimit&&p.Digest?.Length==64&&
++            p.Digest.All(c=>c is >= '0' and <= '9' or >= 'A' and <= 'F');
++        FxNeed(ValidPin(h),"全体の独立した最新固定版が必要です。");
++        var hash=FxLedger(s.OwnerKey,s.Code,x.TransferOriginal,true,out var p);
++        // Detached source used for every subsequent read; never revisit caller-owned lists.
++        var receipts=x.Receipts.ToArray();var moves=x.Inventory.ToArray();var cuts=x.Cuts.ToArray();
++        FxNeed(receipts.Length is >=2 and <=64&&moves.Length==receipts.Length&&cuts.Length is >=2 and <=65&&
++            receipts.All(r=>r!=null&&r.ExternallyVerifiedSavedReceipt&&r.TransferId!=Guid.Empty&&r.OperationId!=Guid.Empty&&
++                ValidPin(r.Operation)&&r.Operation.Revision<=h.Revision&&r.Change is FxReviewChange.Register or FxReviewChange.Correct)&&
++            receipts.Select(r=>r.TransferId).Distinct().Count()==receipts.Length&&
++            receipts.Select(r=>r.OperationId).Distinct().Count()==receipts.Length&&
++            receipts.Select(r=>r.Operation.Revision).Distinct().Count()==receipts.Length&&
++            moves.All(m=>m!=null&&m.Scope==s&&m.SecurityName==x.SelectedName)&&
++            moves.Select(m=>m.ActiveId).ToHashSet().SetEquals(receipts.Select(r=>r.TransferId))&&
++            moves.Select(m=>m.ActiveId).Distinct().Count()==moves.Length&&
++            cuts.All(c=>c?.Scope==s&&FxProductPeriodReplay.SingleEntryCutMatches(c))&&
++            cuts.Select(c=>c.Cut.Date).Distinct().Count()==cuts.Length,
++            "受領票・全件表・基準日の識別と内容が一致しません。");
++        FxNeed(!p.Rows.Any(r=>r.Code==s.Code)&&p.CheckComplete&&p.CheckIssues.Count==0&&p.Checks.All(c=>c.Matches)&&
++            p.Securities.Count(z=>z.Code==s.Code)==1&&p.Securities.Single(z=>z.Code==s.Code).Name==x.SelectedName&&
++            p.Securities.Single(z=>z.Code==s.Code).TradeCount==0,
++            "この確認は対象銘柄の通常取引がない独立した全移管原本に限定します。");
++        FxProductPeriodReplay.CheckTerms(x.Product,s,x.SelectedName);
++        FxProductPeriodReplay.CheckHeader(p,s,x.SelectedName,x.Product.TransferHeader);
++        FxProductPeriodReplay.CheckOriginalCutoffs(p,x.Product,s,cuts);
++        var rawHoldings=p.Holdings.Where(z=>z.Code==s.Code).ToArray();
++        var docNames=rawHoldings.Select(z=>Key(z.Source)).Distinct().ToArray();
++        var rawPages=rawHoldings.Select(z=>z.Page).ToArray();
++        FxNeed(rawPages.All(z=>z.Length is >=1 and <=8&&z[0]!='0'&&z.All(char.IsAsciiDigit))&&
++            rawHoldings.Select(z=>(Key(z.Source),z.Page)).Distinct().Count()==rawHoldings.Length,
++            "原本の物理頁が不正または同一資料の基準日で重複しています。");
++        string Key(string text)
++        {
++            FxNeed(ManualTransferDraftBook.TryForeignIdentityKey(text,out var k),"独立した資料箇所が必要です。");
++            var compact=string.Concat(k.Where(char.IsLetterOrDigit));FxNeed(compact.Length>0,"資料を識別できません。");return compact;
++        }
++        var sources=new HashSet<string>(StringComparer.Ordinal);
++        void Add(string text)
++        {
++            var k=Key(text);
++            FxNeed(!docNames.Any(d=>k.Contains(d,StringComparison.Ordinal))&&!rawPages.Contains(k)&&sources.Add(k),
++                "別役割の資料箇所が重複または曖昧です。");
++        }
++        Add(x.Product.TermsSource);Add(x.Product.TransferHeader.IdentitySource);Add(x.GlobalHeadSource);
++        foreach(var r in receipts)Add(r.ReceiptSource);
++        foreach(var m in moves)Add(m.InventorySource);
++        foreach(var c in cuts){Add(c.Cut.Evidence);Add(c.GeneralCostSource);Add(c.SpecificCostSource);}
++        // Reuse local-file, non-reparse, schema, no-sidecar, exact external-head checks.
++        // Retained inspection is not an edit authority. Do not expose its lease.
++        var first=InspectFxReviewForEdit(s.OwnerKey,s.Code,p,true,h,out var inspected,out var retained);
++        using var lease=retained;
++        FxNeed(lease!=null&&first.Status==FxReviewProbeStatus.ValidActive&&first.Head==h&&
++            inspected?.Head==h&&first.ActiveCount==receipts.Length,"独立固定版と保存履歴が一致しません。");
++        FileStream HoldRead()
++        {
++            try{return new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,128);}
++            catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
++            {throw new InvalidDataException("移管原本のDBを安全に固定できません。");}
++        }
++        using var guard=HoldRead();
++        var again=ProbeFxReview(s.OwnerKey,s.Code,p,true,h);
++        FxNeed(again.Status==FxReviewProbeStatus.ValidActive&&again.Head==h&&again.ActiveCount==receipts.Length,
++            "固定読取の状態が変わりました。");
++        // A single scope scan under the retained read guard. Compare the last
++        // EFFECTIVE operation for every active ID, never the current global head
++        // as an individual receipt. A superseded or cancelled receipt cannot match.
++        using(var db=FxOpen(false))
++        using(var tx=db.BeginTransaction(deferred:true))
++        {
++            FxSchema(db,tx,false);
++            var actual=FxScan(db,tx,s.OwnerKey,s.Code,hash,p);
++            FxNeed(actual.Head==h&&actual.Live.Keys.ToHashSet().SetEquals(receipts.Select(r=>r.TransferId)),
++                "保存履歴の有効移管の全件が一致しません。");
++            var byId=moves.ToDictionary(m=>m.ActiveId);
++            var positions=cuts.Select((c,i)=>(c.Cut.Date,i)).ToDictionary(z=>z.Date,z=>z.i);
++            foreach(var receipt in receipts)
++            {
++                var effective=actual.Rows.Last(z=>z.Request.TransferId==receipt.TransferId);
++                FxNeed(effective.Request.OperationId==receipt.OperationId&&effective.Cursor==receipt.Operation&&
++                    effective.Request.Change==receipt.Change&&effective.Request.Evidence==actual.Live[receipt.TransferId],
++                    "別保管の最終操作受領票が保存履歴と一致しません。");
++                var e=actual.Live[receipt.TransferId];var m=byId[receipt.TransferId];
++                FxNeed(e.Basis.OwnerKey==s.OwnerKey&&e.Basis.Code==s.Code&&e.Basis.Currency==s.Currency&&
++                    e.Basis.ForeignProof?.CustodianKey==s.CustodianKey&&e.Basis.ForeignProof.Unit==s.Unit&&
++                    e.Basis.Date==m.Date&&e.Basis.Units==m.Units&&e.Basis.ForeignProof.Carried==m.ForeignCarry&&e.Basis.Yen==m.YenCarry&&
++                    positions.TryGetValue(e.Begin.Date,out var l)&&positions.TryGetValue(e.End.Date,out var r)&&r==l+1&&
++                    e.Begin==cuts[l].Cut&&e.End==cuts[r].Cut,
++                    "独立全件表の移管日・両通貨簿価・数量・期間が一致しません。");
++                Add(e.Basis.Source);Add(e.Debit.Source);Add(e.Credit.Source);Add(e.Basis.ForeignProof!.ContinuitySource!);
++            }
++            tx.Commit();
++        }
++        // Existing whole-period replay checks all cuts and transfers, including
++        // quiet intervals and before/after conservation, under the same file guard.
++        // No numeric/reference calculation result escapes this preliminary gate.
++        var r0=ManualFxReferenceReplay.ReplayProductTransfers(this,p,s,h,cuts,x.Product,true);
++        FxNeed(r0.Head==h&&r0.OriginalTrades==0&&r0.ConfirmedTransfers==receipts.Length,
++            "全移管期間の三軸照合が一致しません。");
++        return new(receipts.Length);
++    }
++}
+diff --git a/desktop/Mmf.Tests/FxMixedProductPeriodTests.cs b/desktop/Mmf.Tests/FxMixedProductPeriodTests.cs
+index 53cc8f0..27cd05f 100644
+--- a/desktop/Mmf.Tests/FxMixedProductPeriodTests.cs
++++ b/desktop/Mmf.Tests/FxMixedProductPeriodTests.cs
+@@ -5,6 +5,7 @@ internal static class FxMixedProductPeriodTests
+ {
+     public static void Run(Action<bool,string> check,Action<Action,string> reject)
+     {
++        FxWholeJournalManifestFixture.Run(check,reject);
+         foreach(var bond in new[]{false,true})
+         {
+             const string owner="SYNOWNER",bank="SYNBANK",code="SYNX",book="SYN original transactions";var name=bond?"SYN Test Bond":"SYN Test Shares";
+diff --git a/desktop/Mmf.Tests/FxWholeJournalManifestFixture.cs b/desktop/Mmf.Tests/FxWholeJournalManifestFixture.cs
+new file mode 100644
+index 0000000..0f00c2d
+--- /dev/null
++++ b/desktop/Mmf.Tests/FxWholeJournalManifestFixture.cs
+@@ -0,0 +1,84 @@
++using Mmf.Core;
++using System.Security.Cryptography;
++
++internal static class FxWholeJournalManifestFixture
++{
++    internal static void Run(Action<bool,string> check,Action<Action,string> reject)
++    {
++        foreach(bool bond in new[]{false,true}){
++            const string name="SYN whole security",owner="SYNOWNER",code="SYNT",bank="SYNBANK";
++            decimal k=bond?100m:1m;
++            var unit=bond?ManualForeignQuantityUnit.BondFaceCurrencyUnits:ManualForeignQuantityUnit.EquityShares;
++            var scope=new ManualFxReferenceScope(owner,code,"USD",bank,unit);
++            DateOnly Day(int n)=>new DateOnly(2025,1,1).AddDays(n);
++            Opening O(int n)=>new(n*k,n*10,n*100);
++            ManualFxReferenceCut C(int d,int g)=>new(scope,new(Day(d),g*k,(10-g)*k,"counts cut "+d),O(g),O(10-g),"cost G cut "+d,"cost S cut "+d);
++            var cuts=new[]{C(0,0),C(3,2),C(6,5)};
++            var original=new NativePreview([new(code,name,"synth",0,10*k,10*k)],[],cuts.Select((c,i)=>new NativeHolding(c.Cut.Date,code,name,10*k,
++                bond?FormattableString.Invariant($"額面 USD {10*k}"):FormattableString.Invariant($"{10*k} 株"),name,"","Synthetic Whole Native Ledger", (i+1).ToString(System.Globalization.CultureInfo.InvariantCulture))).ToArray())
++                {CheckComplete=true,Checks=cuts.Skip(1).Select(c=>new NativeCheck(c.Cut.Date,code,10*k,0,10*k,10*k,0,10*k)).ToArray()};
++            var hdr=new DocumentedFxLedgerHeader(scope,name,Day(0),Day(6),original.Holdings[0].Source,"1",original.Holdings[2].Source,"3","custody header",true);
++            var terms=new DocumentedFxProduct(scope,name,"quote convention",k,true,hdr,hdr);
++            ManualTransferEvidence M(int i,int day,string z){
++                var a=cuts[i];var b=cuts[i+1];var origin=ManualForeignCostOrigin.DirectDocumentedAcquisitionCost;
++                ManualStockSide Side(Account account,Opening before,Opening after,string tag)=>new(tag+z,owner,code,"USD",account,Day(day),before.Quantity,after.Quantity,before.YenCost,after.YenCost)
++                    {ForeignProof=new(before.ForeignCost,after.ForeignCost,origin,unit){CustodianKey=bank}};
++                return new(a.Cut,b.Cut,Side(Account.Specific,a.Specific,b.Specific,"debit side "),Side(Account.General,a.General,b.General,"credit side "),
++                    new("carry source "+z,owner,code,"USD",Account.Specific,Account.General,Day(day),b.General.Quantity-a.General.Quantity,b.General.YenCost-a.General.YenCost)
++                    {ForeignProof=new(b.General.ForeignCost-a.General.ForeignCost,origin,unit){CustodianKey=bank,ContinuitySource="history "+z,NoFeesOrAdjustments=true,TaxableInternalTransfer=true,HistoricalCarryConfirmed=true}});
++            }
++            var tmp=Directory.CreateTempSubdirectory("mmf-manifest-synthetic-");string file=Path.Combine(tmp.FullName,"fixture.db");
++            try{
++                var store=new WorkStore(file);_=store.List();var e1=M(0,2,"a");var e2=M(1,5,"b");
++                var q1=new FxReviewRequest(Guid.NewGuid(),Guid.NewGuid(),FxReviewCursor.Empty,FxReviewChange.Register,e1,"synthetic receipt A");
++                var p1=store.AppendFxReview(owner,code,original,q1,true,true).Current;
++                var q2=new FxReviewRequest(Guid.NewGuid(),Guid.NewGuid(),p1,FxReviewChange.Register,e2,"synthetic receipt B");
++                var p2=store.AppendFxReview(owner,code,original,q2,true,true).Current;
++                var q3=new FxReviewRequest(Guid.NewGuid(),q1.TransferId,p2,FxReviewChange.Correct,e1 with {Basis=e1.Basis with {Source="revised carry A"}},"synthetic correction");
++                var p3=store.AppendFxReview(owner,code,original,q3,true,true).Current;
++                FxEffectiveMoveReceipt R(FxReviewRequest r,FxReviewCursor head,string src)=>new(r.TransferId,r.OperationId,head,r.Change,src,true);
++                var a=R(q3,p3,"separate receipt A");var b=R(q2,p2,"separate receipt B");
++                FxObservedMove I(Guid id,ManualTransferEvidence e,string src)=>new(id,e.Basis.Date,e.Basis.Units,e.Basis.ForeignProof!.Carried!.Value,e.Basis.Yen,src,scope,name);
++                var m1=I(q1.TransferId,e1,"inventory A");var m2=I(q2.TransferId,e2,"inventory B");
++                var x=new FxWholeJournalInputs(scope,name,original,terms,cuts,p3,"latest external head", [b,a],[m1,m2],true,true,true,true);
++                void Bad(FxWholeJournalInputs y,string why)=>reject(()=>store.CheckWholeFxJournalManifest(y),why);
++                string D()=>Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file)));
++                string before=D();
++                if(OperatingSystem.IsWindows()){
++                    check(store.CheckWholeFxJournalManifest(x).ComparedMoves==2,"whole journal, two active IDs, corrected earlier receipt");
++                    Bad(x with {Receipts=[b,R(q1,p1,"old receipt A")]},"superseded receipt");
++                    Bad(x with {Receipts=[a,b with {Operation=p3}]},"global head is not later active ID's operation receipt");
++                    Bad(x with {Receipts=[a,b with {OperationId=a.OperationId}]},"duplicate operation identity");
++                    Bad(x with {Receipts=[a,b with {ExternallyVerifiedSavedReceipt=false}]},"receipt not externally confirmed saved");
++                    Bad(x with {GlobalHead=p2},"stale global head");
++                    Bad(x with {Inventory=[m1,m2 with {YenCarry=m2.YenCarry+1}]},"independent carried basis mismatch");
++                    Bad(x with {Cuts=[cuts[0],cuts[2]]},"missing interior cutoff");
++                    Bad(x with {TransferOriginal=original with {Securities=[original.Securities[0] with {Sheet="other"}]}},"different whole ledger fingerprint");
++                    // Recreate an independently pinned journal using the alias variant, not a
++                    // stale-fingerprint test. The middle cutoff is not a different page.
++                    var alias=original with {Holdings=[original.Holdings[0],
++                        original.Holdings[1] with {Source="Synthetic-Whole Native Ledger",Page="1"},original.Holdings[2]]};
++                    string aliasFile=Path.Combine(tmp.FullName,"alias.db");
++                    var aliasStore=new WorkStore(aliasFile);_=aliasStore.List();
++                    var a1=q1 with {OperationId=Guid.NewGuid(),TransferId=Guid.NewGuid(),Previous=FxReviewCursor.Empty};
++                    var aHead=aliasStore.AppendFxReview(owner,code,alias,a1,true,true).Current;
++                    var a2=q2 with {OperationId=Guid.NewGuid(),TransferId=Guid.NewGuid(),Previous=aHead};
++                    var bHead=aliasStore.AppendFxReview(owner,code,alias,a2,true,true).Current;
++                    string aliasBefore=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(aliasFile)));
++                    reject(()=>aliasStore.CheckWholeFxJournalManifest(x with {TransferOriginal=alias,GlobalHead=bHead,
++                        Receipts=[R(a1,aHead,"independent A receipt"),R(a2,bHead,"independent B receipt")],
++                        Inventory=[I(a1.TransferId,e1,"separate A inventory"),I(a2.TransferId,e2,"separate B inventory")]}),
++                        "aliased raw holding page cannot support two cutoff observations under a valid fresh head");
++                    check(aliasBefore==Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(aliasFile))),"raw alias rejection leaves DB unchanged");
++                    check(D()==before,"manifest comparison never writes journal");
++                    using(var writer=new FileStream(file,FileMode.Open,FileAccess.ReadWrite,FileShare.ReadWrite))
++                        Bad(x,"existing writer must preclude fixed read");
++                    var can=store.AppendFxReview(owner,code,original,new(Guid.NewGuid(),q2.TransferId,p3,FxReviewChange.Cancel,null,"synthetic cancel"),true,true).Current;
++                    Bad(x with {GlobalHead=can},"fresh global head cannot make cancelled ID active");
++                }else{
++                    Bad(x,"Windows-only read guard");check(D()==before,"non-Windows rejection is read only");
++                }
++            }finally{tmp.Delete(recursive:true);}
++        }
++    }
++}

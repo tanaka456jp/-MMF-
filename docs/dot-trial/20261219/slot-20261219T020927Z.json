@@ -1,0 +1,25 @@
+{
+  "scheduled_for": "2026-12-19T02:09:27Z",
+  "linux_test_started_at": "2026-12-19T02:11:06Z",
+  "linux_test_ended_at": "2026-12-19T02:11:11Z",
+  "outcome": "COMPLETED",
+  "operation": "reject-ambiguous-extracted-json-fields",
+  "source_ref": "62afcf62b12552d0bb203c2e36ff1065c57c6b8d",
+  "source_pr_head": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8",
+  "problem": "Duplicate extracted JSON keys were silently overwritten, hiding conflicting request IDs and transaction amounts.",
+  "change": "Reject duplicate object keys during extracted JSON parsing before workbook creation; do not infer values or change tax rules.",
+  "tests": {
+    "linux_synthetic_pass": 9,
+    "baseline_reproduced": 2,
+    "baseline_examples": [
+      "duplicate request id",
+      "duplicate yen amount"
+    ]
+  },
+  "windows": "NOT_RUN",
+  "csharp": "NOT_RUN",
+  "tax_acceptance": "NOT_RUN",
+  "release": "HOLD",
+  "actions_dispatched": 0,
+  "next": "Check same-head C# integration evidence and packaging coverage without launching Windows or Actions. Do not reopen this same JSON fix without new evidence."
+}

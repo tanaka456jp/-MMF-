@@ -1,0 +1,102 @@
+"""Independent XML fixture and source-model validation only, not runtime C#."""
+import io, zipfile, re, xml.etree.ElementTree as ET
+from pathlib import Path
+from openpyxl import Workbook
+
+src=Path("mmf-28-1057-root/desktop/Mmf.Core/Ledger.cs").read_text()
+id_text = re.search(r'if\(format\.NumberFormatId is ([^)]*)\)return true;',src).group(1)
+blocked=set(map(int,id_text.split(' or ')))
+assert 'if(++section>=3)break;' in src
+assert '@"[0#?] */ *[0-9#?]"' in src
+ns={'m': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+
+# Independent model interpretation by lexing via regex/token substitution, then
+# examining only the first three section fragments. The expected decisions are
+# curated individually, not calculated from the model or openpyxl's classifier.
+def code_model(number_format_id, code):
+    if number_format_id in blocked:
+        return True
+    if not code:
+        return False
+    if len(code)>2048:
+        return True
+    parts=[]
+    active=""
+    i=0
+    regex=re.compile(r'"[^"]*"|\[[^\]]*\]|[\\_*].|;|.')
+    while i<len(code):
+        m=regex.match(code,i)
+        if m is None:
+            return True
+        token=m.group()
+        if token==';':
+            parts.append(active)
+            active=''
+            if len(parts)==3:
+                break
+        elif token[0] in '"[\\_ *'.replace(' ',''):
+            if len(token)<2:
+                return True
+            active+='|'
+        else:
+            active+=token
+        i=m.end()
+    else:
+        parts.append(active)
+    return any('%' in part or re.search(r'[0#?] */ *[0-9#?]',part) for part in parts)
+# ID alone is the representation in an XLSX. 67-70 are documented localized
+# percent/fraction IDs, even if ClosedXML 0.105's Format property is empty.
+builtin=[(0,False),(1,False),(2,False),(3,False),(4,False),
+         (9,True),(10,True),(11,False),(12,True),(13,True),
+         (14,False),(22,False),(59,False),(60,False),(61,False),(62,False),
+         (67,True),(68,True),(69,True),(70,True)]
+custom=[
+    ('#,##0.0000',False),('0.00E+00',False),('0.00 "USD/JPY"',False),
+    (r'0.00 \%',False),('0.00 "%"',False),(r'0\/8',False),
+    ('0 "/" 8',False),('0.00;[Red](0.00);0.00;@"%"',False),
+    ('0.00 ";"',False),('0;0;0;@"/"',False),
+    ('[$USD-409]#,##0.00',False),('0.000% [Red]',True),
+    ('0.0% ',True),('0.0;[Red]0.0%',True),('[Red]0%;0.0',True),
+    ('0;0;0%',True),('# ?/?',True),('# ??/??',True),('# ??/8',True),
+    ('# ? /16',True),('0/16',True),('[Blue]# ?/?',True),
+    ('[<1]# ?/?;0.00',True),('0.0_ %',True),('0.0*%',False),
+    ('0.0_%',False),('0.0 "x%"',False),('yyyy/mm/dd',False),
+    ('yyyy-mm-dd',False),('0.0"',True),('0.0[Red',True),('0.0\\',True),
+    ('0.0*',True),('0.0_',True),
+    ('0;0;0;@"%"',False),
+    # malformed fourth syntax and fifth section are not covered by candidate's
+    # stated active-section scope; report separately below, not oracle cases.
+]
+values=[1000,0,123.45,46028,46030,46387]
+cases=[(f'id:{i}',i,None,expected) for i,expected in builtin]+[(s,None,s,expected) for s,expected in custom]
+wb=Workbook(); ws=wb.active
+for r,(_,id,code,expect) in enumerate(cases,1):
+    for c,v in enumerate(values,1):
+        cl=ws.cell(r,c,v)
+        if id is not None:
+            cl.number_format='General'
+            cl._style.numFmtId=id
+        else:
+            cl.number_format=code
+f=io.BytesIO();wb.save(f)
+with zipfile.ZipFile(f) as z:
+    styles=ET.fromstring(z.read('xl/styles.xml'))
+    xfs=styles.find('m:cellXfs',ns)
+    custom_codes={int(n.attrib['numFmtId']):n.attrib['formatCode'] for n in styles.findall('m:numFmts/m:numFmt',ns)}
+    sheet=ET.fromstring(z.read('xl/worksheets/sheet1.xml'))
+mismatches=[]; n=0; old_false=0; new_false=0; normal=0; blocked_n=0
+for r,(label,id,code,expect) in enumerate(cases,1):
+    for c,v in enumerate(values,1):
+        xc=sheet.find(f".//m:c[@r='{chr(ord('A')+c-1)}{r}']",ns)
+        assert xc.attrib.get('t')=='n' and float(xc.find('m:v',ns).text)==v
+        numId=int(xfs[int(xc.attrib.get('s','0'))].attrib['numFmtId'])
+        fmt=custom_codes.get(numId,'')
+        # Mapping to known built-in ID can happen in openpyxl, preserving the semantics.
+        result=code_model(numId,fmt)
+        n+=1; normal+=not expect; blocked_n+=expect
+        old_false+=expect; new_false+=expect and not result
+        if result!=expect: mismatches.append((label,numId,fmt,expect,result,v))
+print({'candidate_blocklist':sorted(blocked),'format_cases':len(cases),'xml_numeric_cells':n,'hold_expected':blocked_n,'normal_expected':normal,'old_unchecked_holds':old_false,'new_false_admissions':new_false,'mismatch_count':len(mismatches)})
+for m in sorted(set((label,numId,fmt,expect,result) for label,numId,fmt,expect,result,v in mismatches)):
+    print('MISMATCH', m)
+print('OUT_OF_SCOPE', [(s,code_model(-1,s)) for s in ['#,##0,','0.0,,','0;0;0;@"unterminated','0;0;0;@;0%']])

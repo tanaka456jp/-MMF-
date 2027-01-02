@@ -1,0 +1,27 @@
+// Additional Mmf.Tests top-level body; native NOT_RUN.
+{
+    const decimal t=0.0000000000000000000000000001m;
+    Trade Sale(decimal s,Account a)=>new("synthetic","USD",a,new DateOnly(2026,1,1),Kind.Sell,s,1m,1m,null,"fixture",1);
+    void MustHold(Opening op, Trade sale){
+        try { Calculator.Calculate(op,[sale]); } catch(InvalidDataException){return;}
+        throw new Exception("expected basis precision HOLD");
+    }
+    foreach(var acct in new[]{Account.General,Account.Specific}){
+        var good=Calculator.Calculate(new(.04m,26*t,26*t),[Sale(.02m,acct)]).Single();
+        Check(good.Quantity==.02m && good.ForeignCost==13*t && good.YenCost==13*t && good.SaleCost==13*t,"partial exact reconstruction on both legs");
+        var mix=Calculator.Calculate(new(.02m,1m,6*t),[Sale(.01m,acct)]).Single();
+        Check(mix.ForeignCost==.5m && mix.YenCost==3*t && mix.SaleCost==3*t,"recover one axis; preserve other");
+        MustHold(new(.1m,1m,6*t),Sale(.09m,acct));
+        MustHold(new(.1m,6*t,1m),Sale(.09m,acct));
+        MustHold(new(4m,t,1m),Sale(1m,acct));
+        var first=Sale(1m,acct);var second=Sale(.1m,acct) with {Date=new DateOnly(2026,1,2),Row=2};
+        var normal=Calculator.Calculate(new(3m,1m,1m),[first,second]);
+        decimal oldFirst=1m/3m,oldRemaining=1m-oldFirst,oldSecond=oldRemaining*.1m/2m;
+        Check(normal[0].SaleCost==oldFirst && normal[1].SaleCost==oldSecond &&
+            normal[1].ForeignCost==oldRemaining-oldSecond &&
+            normal[1].YenCost==oldRemaining-oldSecond &&
+            normal[1].Quantity==1.9m,"ordinary two-sale nonterminating reference result unchanged");
+        var all=Calculator.Calculate(new(.1m,t,t),[Sale(.1m,acct)]).Single();
+        Check(all.SaleCost==t && all.YenCost==0 && all.ForeignCost==0 && all.Quantity==0,"full liquidation exact");
+    }
+}

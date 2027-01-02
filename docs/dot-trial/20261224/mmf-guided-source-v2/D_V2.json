@@ -1,0 +1,34 @@
+{
+  "fixed_parent": "39b91d98e9f1c7b2a67209a9def4dc933904fa8d",
+  "patch_sha256": "4201272101fba28fbe19857a24b9b58741807f1d700e7696d6ddb5f214b17006",
+  "pins": {
+    "desktop/Mmf.App/GuidedFxSingleDialog.cs": "7f772d76832cd9ca0b5a81b2e0a6981691d3cd07",
+    "desktop/Mmf.App/GuidedFxSingleSmoke.cs": "f25933bbc515e6168d760e74bf73260963d0f3c4",
+    "desktop/Mmf.App/ManualFxReviewPersistenceDialog.cs": "e1c565de50f1a7d718af6737d6392e73ce42de80",
+    "desktop/Mmf.App/ManualFxReviewPersistenceSmoke.cs": "d891546eb48df4f801220883a6a6393ffeb3692d"
+  },
+  "review": "REVIEWED_LIMITED_SOURCE_SCOPE",
+  "undo_redo_model": {
+    "traces": 1176,
+    "old_source_survives": 0,
+    "cancel_history_preserved": 196,
+    "new_source_blocked_after_replacement": 980,
+    "valid_user_edits_restorable": 588
+  },
+  "edit_abort_model": {
+    "cases": 1296,
+    "holds": 836,
+    "ordinary_skipped": 400,
+    "allowed_source_cancel": 60
+  },
+  "source_contract": "Picker ordering, exact four source rows, no source receipt rollback via Undo/Redo, retained sibling inputs, old transfer null before gate, both receipts use exact pending identities and head; ordinary UI product and complete multi WPF not in scope.",
+  "limitations": [
+    "Source-bound model, not native UI event order",
+    "C#/.NET Windows WPF/real DB/originals NOT_RUN",
+    "Full multiple-transfer WPF NOT_WIRED",
+    "No Runner/Actions/GitHub/PC writes or calls"
+  ],
+  "independent_model_files": [
+    "verify_v2.py"
+  ]
+}

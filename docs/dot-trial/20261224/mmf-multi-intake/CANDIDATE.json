@@ -1,0 +1,24 @@
+{
+  "base": "7982a6d802d8754838842173506fccae0c642d8d",
+  "blobs": {
+    "desktop/Mmf.Core/FxMultipleTransferIntake.cs": {
+      "old": null,
+      "new": "026908dd6ca3b20c25c3354f487a3d4385c11b8c"
+    },
+    "desktop/Mmf.Core/FxSingleTransferIntake.cs": {
+      "old": "135f3361d81c8cff9ff91ad36120c829fd9a952b",
+      "new": "eb3e256a160558bc8d925066b21a4009f458d73a"
+    },
+    "desktop/Mmf.Tests/FxMixedProductPeriodTests.cs": {
+      "old": "885e6ad77a713c912eb9daf871672202cc78e46b",
+      "new": "53cc8f0d1a00068c8aafad14e5c1b84a8a33dd6a"
+    },
+    "desktop/Mmf.Tests/FxMultipleTransferIntakeTests.cs": {
+      "old": null,
+      "new": "fd3e2fcc7b646352e2fae3532874bc288da52082"
+    }
+  },
+  "patch_sha256": "04245f6d7c985e238f50f954ccc9b57971d0a07a92c48a56b1a3b6cb8652b3ea",
+  "csharp": "NOT_RUN",
+  "windows": "NOT_RUN"
+}

@@ -1,0 +1,23 @@
+"""Model of receipt-only equality in the actual C# call sequence; not CLS/C# execution."""
+import itertools,hashlib,json
+expected=('2025-01-08','2025-12-15')
+states=[None,*expected,'2025-12-14']
+allpairs=list(itertools.product(states,repeat=2))
+checks=[];watch={}
+for schema,pv,fx,bal in itertools.product((None,0,1,2,-1),allpairs,allpairs,allpairs):
+  # WorkStore.LoadOne recomputes digest; hashes don't authenticate a prior writer.
+  fields={'Version':1,'Preview':{'Bond':{},'Trades':pv},'Result':{'Details':[{'Fx':{'Trade':a},'Balance':{'Trade':b}} for a,b in zip(fx,bal)]}}
+  if schema is not None:fields['Preview']['Bond']['ReceiptSchema']=schema
+  raw=json.dumps(fields).encode()
+  wire_digest=hashlib.sha256(raw).hexdigest()
+  digest_good=hashlib.sha256(raw).hexdigest()==wire_digest
+  actual_schema=fields['Preview']['Bond'].get('ReceiptSchema',0)
+  rebuilt=expected if actual_schema==1 else (None,None)
+  prepared=actual_schema in (0,1) and pv==rebuilt
+  replayed=prepared and fx==pv and bal==pv and digest_good
+  ideal=(schema==1 and pv==fx==bal==expected) or (schema in (None,0) and pv==fx==bal==(None,None))
+  assert replayed==ideal
+  if replayed:watch[str(schema)]=dict(pv=pv,fx=fx,bal=bal,digest_good=digest_good)
+  checks.append(replayed)
+assert sum(checks)==3
+print(json.dumps({'scope':'Receipt-only projection model of fixed WorkStore.Replay/ReferenceCalculation.Run/BondPreparation.Verify and unkeyed digest, no C#/Windows', 'conditions':len(checks),'matching':len(checks),'admitted':watch,'blocked':len(checks)-sum(checks),'admitted_scope_note':'Actual native settlement unchanged. Version1 + all-null missing/direct-zero coherent rewrite admits as legacy if stored result receipt fields also coherent. Model assumes all other fields valid.'},indent=2))

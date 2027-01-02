@@ -1,0 +1,52 @@
+"""Real synthetic SQLite payload roundtrip, projection of the no-trade locator gate, not C#."""
+import sqlite3, json, hashlib, tempfile
+from pathlib import Path
+DATES=("2025-12-31","2026-06-30","2026-12-31")
+def blank(s):return s is None or not s.strip()
+def gate(p,new):
+    code=p["code"];name=p["name"]
+    for day in DATES:
+        h=[x for x in p["holdings"] if x["code"]==code and x["date"]==day]
+        if len(h)!=1 or h[0]["quantity"]!=4 or h[0]["name"]!=name or blank(name):return False
+        if new and (blank(code) or blank(h[0]["source"]) or blank(h[0]["page"])):return False
+    return True
+def sample(code="X"):
+    return {"code":code,"name":"Synthetic USD MMF","quantity":4,"carry":{"foreign":40,"yen":6000},
+            "holdings":[{"code":code,"date":d,"name":"Synthetic USD MMF","quantity":4,
+                         "source":"synthetic.pdf","page":str(i+1),"originalName":"RAW ALIAS"}
+                         for i,d in enumerate(DATES)]}
+cases=[]
+for i in range(3):
+    for field in ("source","page"):
+        for missing in (""," \t","\u3000",None):
+            p=sample();p["holdings"][i][field]=missing
+            cases.append(("missing",p,True,False))
+        for normal in ("0"," synthetic evidence "):
+            p=sample();p["holdings"][i][field]=normal
+            cases.append(("normal",p,True,True))
+for code in (""," \t","\u3000"):
+    cases.append(("blank_code",sample(code),True,False))
+for i in range(3):
+    p=sample();p["holdings"][i]["name"]="Other product"
+    cases.append(("prior_hold",p,False,False))
+    p=sample();p["holdings"][i]["quantity"]=9
+    cases.append(("prior_hold",p,False,False))
+    p=sample();p["holdings"].append(dict(code="Y",date=DATES[i],name="Other",quantity=4,source="",page=None))
+    cases.append(("unselected",p,True,True))
+counts={}
+with tempfile.TemporaryDirectory() as td:
+    db=Path(td)/"synthetic.sqlite"
+    con=sqlite3.connect(db)
+    con.execute("create table fixture(id integer primary key, body text not null, digest text not null)")
+    for i,(_,p,_,_) in enumerate(cases):
+        body=json.dumps(p,ensure_ascii=False,separators=(",",":"));h=hashlib.sha256(body.encode()).hexdigest()
+        con.execute("insert into fixture values(?,?,?)",(i,body,h))
+    con.commit();con.close()
+    con=sqlite3.connect(db)
+    for (i,body,h),(kind,_,old,new) in zip(con.execute("select id,body,digest from fixture order by id"),cases):
+        assert hashlib.sha256(body.encode()).hexdigest()==h
+        data=json.loads(body);assert gate(data,False)==old and gate(data,True)==new
+        assert data["carry"]=={"foreign":40,"yen":6000}
+        counts[kind]=counts.get(kind,0)+1
+    con.close()
+print(json.dumps({"scope":"Linux synthetic SQLite restored JSON/digest; projected guard, not actual WorkStore/C#/Windows", "counts":counts,"total":len(cases)},indent=2))

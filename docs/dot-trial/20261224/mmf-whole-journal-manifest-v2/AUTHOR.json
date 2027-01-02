@@ -1,0 +1,33 @@
+{
+  "parent": "2c099a90542f3dbd2b29c272ae6f928b2796c4f6",
+  "raw_locator_cases": 144,
+  "raw_locator_accepted": 44,
+  "raw_locator_held": 100,
+  "receipt_model_cases": 2736,
+  "accepted": 12,
+  "held": 2724,
+  "patch_sha256": "094fc7f27263e3fd4d5267f15c2564eab3a0a840c266b4da90f2e57c144657df",
+  "blobs": {
+    "desktop/Mmf.Core/FxWholeJournalManifest.cs": "a466747597c921a7012c2c9c28b608a76b89dfd0",
+    "desktop/Mmf.Tests/FxWholeJournalManifestFixture.cs": "0f00c2dd64626bc0f15e436b31742a51d3cd680b",
+    "desktop/Mmf.Tests/FxMixedProductPeriodTests.cs": "27cd05f6d57fad09020ccc463a3af87f3953fe1b"
+  },
+  "fixed_blobs": {
+    "WorkStore.cs": "66c3b9dcc096c9bc6c28d2e1486bb879beefa063",
+    "FxSingleTransferIntake.cs": "eb3e256a160558bc8d925066b21a4009f458d73a",
+    "FxProductPeriodReplay.cs": "731bdf3004f7abc6c6976b04ca03cdeefc571846",
+    "NativeLedger.cs": "1969d23e289fc57dc193536f2d4c2a7ae2d47455",
+    "FxMixedProductPeriod.cs": "6a76ab32e0a10e6966051ed305060a8036b22eea",
+    "ManualTransferDraft.cs": "51edf01d84377999390fd51efcbc9e2ca65a5678",
+    "ManualFxReferenceReplay.cs": "ee56812aa0474177fee1870bb063d0ada71a9067",
+    "TransferBalanceEvidence.cs": "dfc2f1f7094577c5c9eb2e13cd8998706db211a7",
+    "FxMixedPeriodPreview.cs": "405218670d59827c2104d3528ca511853a9bd361",
+    "ManualFxReviewStore.cs": "d11f711701e1d7f859239f2210fc75b5d39d1120",
+    "FxMixedProductPeriodTests.cs": "53cc8f0d1a00068c8aafad14e5c1b84a8a33dd6a",
+    "FxMultipleTransferIntake.cs": "8dc7cc7fda81d72711f0a66d15cb521a72a9ccec"
+  },
+  "CSharp": "NOT_RUN",
+  "Windows": "NOT_RUN",
+  "product_connection": "NOT_WIRED",
+  "external_authenticity": "NOT_VERIFIED"
+}

@@ -1,0 +1,964 @@
+[
+  {
+    "source": "delivery",
+    "variant": "normal",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "normal",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "relative-target",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "relative-target",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "unknown-rel",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: invalid ledger worksheet relationship type"
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "missing-rel-type",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": false,
+      "reason": "KeyError: 'rId2'"
+    },
+    "new": {
+      "pass_": false,
+      "reason": "KeyError: 'rId3'"
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "foreign-content",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: invalid ledger worksheet content type"
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "missing-override",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: invalid ledger worksheet content type"
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "duplicate-override",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: invalid ledger worksheet content type"
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "conflict-override",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: invalid ledger worksheet content type"
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "default-type",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "wrong-root",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: invalid ledger worksheet root"
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "wrong-root-ns",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: invalid ledger worksheet root"
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "unknown-rel",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "missing-rel-type",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": false,
+      "reason": "KeyError: 'rId5'"
+    },
+    "new": {
+      "pass_": false,
+      "reason": "KeyError: 'rId4'"
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "foreign-content",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "missing-override",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "duplicate-override",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "conflict-override",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "default-type",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "wrong-root",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "wrong-root-ns",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "unknown-rel",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "missing-rel-type",
+    "sheet": "Plot",
+    "old": {
+      "pass_": false,
+      "reason": "KeyError: 'rId2'"
+    },
+    "new": {
+      "pass_": false,
+      "reason": "KeyError: 'rId6'"
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "foreign-content",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "missing-override",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "duplicate-override",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "conflict-override",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "default-type",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "wrong-root",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "wrong-root-ns",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "wrong-chart-rel",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": false,
+      "reason": "AttributeError: 'list' object has no attribute 'find'"
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: invalid ledger worksheet relationship type"
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "wrong-chart-rel",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": false,
+      "reason": "AttributeError: 'list' object has no attribute 'find'"
+    },
+    "new": {
+      "pass_": false,
+      "reason": "AttributeError: 'list' object has no attribute 'find'"
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "wrong-sheet-rel",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "wrong-chart-content",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: invalid ledger worksheet content type"
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "wrong-chart-content",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "delivery",
+    "variant": "wrong-sheet-content",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "normal",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "normal",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "relative-target",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "relative-target",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "unknown-rel",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: invalid ledger worksheet relationship type"
+    }
+  },
+  {
+    "source": "template",
+    "variant": "missing-rel-type",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": false,
+      "reason": "KeyError: 'rId4'"
+    },
+    "new": {
+      "pass_": false,
+      "reason": "KeyError: 'rId3'"
+    }
+  },
+  {
+    "source": "template",
+    "variant": "foreign-content",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: invalid ledger worksheet content type"
+    }
+  },
+  {
+    "source": "template",
+    "variant": "missing-override",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: invalid ledger worksheet content type"
+    }
+  },
+  {
+    "source": "template",
+    "variant": "duplicate-override",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: invalid ledger worksheet content type"
+    }
+  },
+  {
+    "source": "template",
+    "variant": "conflict-override",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: invalid ledger worksheet content type"
+    }
+  },
+  {
+    "source": "template",
+    "variant": "default-type",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "wrong-root",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: invalid ledger worksheet root"
+    }
+  },
+  {
+    "source": "template",
+    "variant": "wrong-root-ns",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: invalid ledger worksheet root"
+    }
+  },
+  {
+    "source": "template",
+    "variant": "unknown-rel",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "missing-rel-type",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": false,
+      "reason": "KeyError: 'rId6'"
+    },
+    "new": {
+      "pass_": false,
+      "reason": "KeyError: 'rId1'"
+    }
+  },
+  {
+    "source": "template",
+    "variant": "foreign-content",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "missing-override",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "duplicate-override",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "conflict-override",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "default-type",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "wrong-root",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "wrong-root-ns",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "unknown-rel",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "missing-rel-type",
+    "sheet": "Plot",
+    "old": {
+      "pass_": false,
+      "reason": "KeyError: 'rId6'"
+    },
+    "new": {
+      "pass_": false,
+      "reason": "KeyError: 'rId6'"
+    }
+  },
+  {
+    "source": "template",
+    "variant": "foreign-content",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "missing-override",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "duplicate-override",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "conflict-override",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "default-type",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "wrong-root",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "wrong-root-ns",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "wrong-chart-rel",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": false,
+      "reason": "AttributeError: 'list' object has no attribute 'find'"
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: invalid ledger worksheet relationship type"
+    }
+  },
+  {
+    "source": "template",
+    "variant": "wrong-chart-rel",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": false,
+      "reason": "AttributeError: 'list' object has no attribute 'find'"
+    },
+    "new": {
+      "pass_": false,
+      "reason": "AttributeError: 'list' object has no attribute 'find'"
+    }
+  },
+  {
+    "source": "template",
+    "variant": "wrong-sheet-rel",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "wrong-chart-content",
+    "sheet": "_MMF_TRANSACTIONS",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": false,
+      "reason": "ValueError: invalid ledger worksheet content type"
+    }
+  },
+  {
+    "source": "template",
+    "variant": "wrong-chart-content",
+    "sheet": "Source Notes",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  },
+  {
+    "source": "template",
+    "variant": "wrong-sheet-content",
+    "sheet": "Plot",
+    "old": {
+      "pass_": true,
+      "reason": ""
+    },
+    "new": {
+      "pass_": true,
+      "reason": ""
+    }
+  }
+]

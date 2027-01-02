@@ -1,0 +1,5 @@
+After the corresponding existing synthetic fixture calls, register only:
+WorkStoreCaptureFixture.Ordinary(snapshot);     -> StoredTradeCountFixture.Ordinary(snapshot);
+WorkStoreCaptureFixture.External(extSnapshot);  -> StoredTradeCountFixture.External(extSnapshot);
+WorkStoreCaptureFixture.Internal(moveSnapshot); -> StoredTradeCountFixture.Internal(moveSnapshot);
+Keep both old and new calls. Program.cs unchanged by this candidate. Native registration and tests NOT_RUN.

@@ -1,0 +1,22 @@
+{
+  "CSharp": "NOT_RUN",
+  "Windows": "NOT_RUN",
+  "candidate_fixture_blob": "e4054c7d90b5a5908bbeb986866635ecec8be9fa",
+  "candidate_product_blob": "66d93c1cbb730e026e49cb274240fb31a4ef7ad8",
+  "data": "synthetic only",
+  "evidence_policy_matrix": {
+    "old_admissions_failing_explicit_evidence_policy": 2355,
+    "peer_not_selected_oldgate_allowed": 2583,
+    "positive_cases": 2811,
+    "prior_other_gate_hold_retained": 5166,
+    "rows": 10332,
+    "v2_admissions_failing_explicit_evidence_policy": 510,
+    "v3_admissions_failing_explicit_evidence_policy": 0
+  },
+  "indistinguishable_world_pairs": 24,
+  "nonblank_unrecognized_or_mismatched_raw_quantity": "HOLD",
+  "optional_blank_raw_quantity": "preserves previous gates; NOT independent proof",
+  "release": "HOLD",
+  "scope": "offline Python rule/model + source anchors, NOT CSharp/product/Windows/Excel/tax correctness",
+  "unknown_note_waiver": "none"
+}

@@ -1,0 +1,32 @@
+{
+  "scope": "synthetic SQLite rollback-mode + independently expressed Python projection and guard; not C#/Windows/WAL/native UI or actual saved histories",
+  "pass": 26,
+  "expected_ADMIT_or_HOLD_fully_matched": {
+    "parent original returned literally": "ADMIT",
+    "child own record readable despite parent annotation": "ADMIT",
+    "no peer or result in output": "ADMIT",
+    "explicit null distinct from empty": "ADMIT",
+    "wrong selected metadata": "HOLD",
+    "cross customer with correct other ID": "HOLD",
+    "unselected sibling denied": "HOLD",
+    "missing row": "HOLD",
+    "digest": "HOLD",
+    "bad-date": "HOLD",
+    "owner": "HOLD",
+    "missing-original": "HOLD",
+    "no-selected-key": "HOLD",
+    "two-id": "HOLD",
+    "two-dates": "HOLD",
+    "two-securities": "HOLD",
+    "alias-identity": "HOLD",
+    "conflict": "HOLD",
+    "broken": "HOLD",
+    "not-native": "HOLD",
+    "unexpected-result-count": "HOLD",
+    "wrong-security-name": "HOLD",
+    "parent ineligible for carry despite inspection": "HOLD",
+    "synthetic DB remains readable after refused write": "ADMIT",
+    "SQLite bytes unchanged after inspection": "ADMIT",
+    "no SQLite sidecars created in rollback mode": "ADMIT"
+  }
+}

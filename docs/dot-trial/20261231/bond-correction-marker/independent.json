@@ -1,0 +1,23 @@
+{
+  "base": "6c1793374c4f11681223ceded28808f3f89c0c3a",
+  "candidate": "e6537c35af1b54ea363c0b5e76cfe12ade3b7676",
+  "marker": "dd262b7009faa546cd311c9d497e7de70a007370",
+  "counts": {
+    "cases": 4200,
+    "marker": 960,
+    "rows": 8460,
+    "expected_HOLD": 3840,
+    "old_hold_preserved": 2520,
+    "old_false_admit": 1320,
+    "modeled_Verify_hold": 1320,
+    "special": 1440,
+    "marker_context": 600,
+    "controls": 1200,
+    "expected_allow": 360,
+    "normal_unchanged": 360,
+    "modeled_Verify_pass": 360
+  },
+  "mismatch_count": 0,
+  "sample_mismatches": [],
+  "scope": "real synthetic XLSX + model at Prepare/Verify boundary; not C#/ClosedXML/Windows"
+}

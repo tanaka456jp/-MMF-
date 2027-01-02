@@ -1,0 +1,123 @@
+"""Synthetic zipped OOXML only; source-guided baseline model, not C# execution.
+Writer openpyxl; separate XML reader only for cells in our constrained fixtures."""
+from openpyxl import Workbook
+import xml.etree.ElementTree as ET
+from zipfile import ZipFile
+from io import BytesIO
+from hashlib import sha1
+from pathlib import Path
+from itertools import product
+from collections import Counter
+import json
+
+anchor=Path(__file__).resolve().parent
+def blob(p):
+    b=(anchor/p).read_bytes()
+    return sha1(f"blob {len(b)}\0".encode()+b).hexdigest()
+base=anchor/'base/desktop/Mmf.Core/Ledger.cs'
+source=base.read_text()
+assert 'points=checkpoints.Where(x=>x.Key==key)' in source and 'foreach(var key in catalog)' in source
+assert 'if(!trades.Any(t=>t.Security==key.Name&&t.Currency==key.Currency))' in source
+assert 'catalog.Contains(key)' not in source and 'catalog.Contains(key)' in (anchor/'desktop/Mmf.Core/Ledger.cs').read_text()
+headers=['約定日','取引区分','買付数量','買付単価','売付数量','外貨約定額','円貨約定額','受渡日','原本の金額欄','備考','出典PDF','PDF頁']
+balance_headers=['基準日','銘柄','通貨','期末数量（原本）','前期末数量','当期買付数量','当期売付数量']
+k1=('Synthetic A','USD');k2=('Synthetic B','AUD')
+secs={k1:(4,9),k2:(11,17)}
+otherkeys=[('Synthetic A','AUD'),('Synthetic B','USD'),('Synthetic C','USD'),
+           ('synthetic A','USD'),('Synthetic A','usd'),('Synthetic A','USD '),
+           ('Synthetic A ','USD'),('Synthetic A','ＵＳＤ'),('', 'USD'),('Synthetic A',''),('', '')]
+def normal(k):
+    q0,q1=secs[k]
+    return [['2026-01-31',*k,q0,0,q0,0],['2026-02-28',*k,q0+q1,q0,q1,0]]
+def file(keys,points):
+    w=Workbook()
+    for n,(k,qty) in enumerate(keys.items()):
+        ws=w.active if n==0 else w.create_sheet()
+        ws.title=k[0]
+        ws['A2']=f'synthetic｜{k[1]}｜test only'
+        for i,h in enumerate(headers,1):ws.cell(5,i,h)
+        for r,(day,q) in enumerate(zip(['2026-01-06','2026-02-06'],qty),6):
+            for c,v in {1:day,2:'買',3:q,6:18,7:999,8:day,10:'一般口座'}.items():ws.cell(r,c,v)
+    if points is not None:
+        ws=w.create_sheet('残高照合')
+        for i,h in enumerate(balance_headers,1):ws.cell(5,i,h)
+        for i,row in enumerate(points,6):
+            for j,x in enumerate(row,1):ws.cell(i,j,x)
+    b=BytesIO();w.save(b);w.close();return b.getvalue()
+N={'x':'http://schemas.openxmlformats.org/spreadsheetml/2006/main','r':'http://schemas.openxmlformats.org/officeDocument/2006/relationships','p':'http://schemas.openxmlformats.org/package/2006/relationships'}
+def unzip(data):
+    tables={}
+    with ZipFile(BytesIO(data)) as z:
+        wb=ET.fromstring(z.read('xl/workbook.xml'))
+        rel=ET.fromstring(z.read('xl/_rels/workbook.xml.rels'))
+        dest={n.get('Id'):n.get('Target').lstrip('/') for n in rel}
+        for sh in wb.findall('x:sheets/x:sheet',N):
+            r=sh.attrib['{'+N['r']+'}id'];out={}
+            for c in ET.fromstring(z.read(dest[r])).findall('x:sheetData/x:row/x:c',N):
+                val=c.findtext('x:v',None,N)
+                if c.get('t')=='inlineStr':val=''.join(t.text or '' for t in c.findall('.//x:t',N))
+                if val is not None:out[c.get('r')]=val
+            tables[sh.get('name')]=out
+    return tables
+
+def gates(tables):
+    # Model for this generated subset. All trade sheets contain known, valid
+    # plain-text/whole-unit synthetic buys and only canonical headings.
+    ledgers={};points=[]
+    for name,cs in tables.items():
+        if name=='残高照合':
+            for row in range(6,6+sum(1 for addr in cs if addr.startswith('A') and int(addr[1:])>=6)):
+                day=cs['A'+str(row)];key=(cs.get('B'+str(row),''),cs.get('C'+str(row),''))
+                vals=tuple(int(cs[c+str(row)]) for c in 'DEFG')
+                points.append((key,day,*vals))
+        else:
+            code=cs['A2'].split('｜')[1]
+            ledgers[(name,code)]=[(cs['A'+str(r)],int(cs['C'+str(r)])) for r in (6,7)]
+    assigned=[r for r in points if r[0] in ledgers];orphans=[r for r in points if r[0] not in ledgers]
+    # Per-key count and full-trade coverage: follows Scope.Reconcile for these ordinary synthetic buys.
+    clean=True;nrefs=0
+    for key,trades in ledgers.items():
+        mine=sorted(r for r in assigned if r[0]==key)
+        if not mine:continue # existing trade-without-balance policy
+        nrefs+=1
+        if len(set(r[1] for r in mine))!=len(mine) or trades[-1][0]>mine[-1][1]:clean=False
+        prev=None;lastday=''
+        for _,day,close,prior,bought,sold in mine:
+            buys=sum(v for d,v in trades if lastday<d<=day)
+            if prev is None:prev=close-bought+sold
+            if (buys!=bought or sold!=0 or prev!=prior or prev<0 or close!=prior+bought-sold):clean=False
+            lastday=day;prev=close
+    return clean,clean and not orphans,nrefs if clean else 0
+stats=Counter();by={};witnesses={}
+def run(group,keys,points,old,new):
+    o,n,refs=gates(unzip(file(keys,points)))
+    assert (o,n)==(old,new),(group,keys,points,o,n,old,new)
+    stats['files']+=1
+    stats[{(True,True):'unchanged_clean',(True,False):'false_clean_to_hold',(False,False):'unchanged_hold'}[(o,n)]]+=1
+    by[group]=by.get(group,0)+1
+    if group not in witnesses:witnesses[group]={'old_issues_empty':o,'old_reference_count':refs,'new_issues_empty':n}
+# Explicit rows for unknown pairs only: cannot be counted as no checkpoint claim.
+for bad in otherkeys:
+    for names in ((k1,), (k1,k2)):
+        keys={k:secs[k] for k in names}
+        for day,close,prior,bought,sold in [('2026-02-28',13,0,13,0),('2026-02-28',121,21,100,0)]:
+            row=[day,*bad,close,prior,bought,sold]
+            run('orphan only', keys,[row],True,False)
+            normalrows=sum([normal(k) for k in names],[])
+            for pos in range(len(normalrows)+1):
+                run('orphan mixed before/middle/after',keys,normalrows[:pos]+[row]+normalrows[pos:],True,False)
+# Different scopes, ordering, selective allowed balance coverage, and no-balance contracts.
+for names in ((k1,), (k2,), (k1,k2), (k2,k1)):
+    keys={k:secs[k] for k in names}
+    run('optional sheet absent',keys,None,True,True)
+    run('empty optional table',keys,[],True,True)
+    for mask in range(1,2**len(names)):
+        pts=sum([normal(k) for i,k in enumerate(names) if mask & (1<<i)],[])
+        for good in (pts,list(reversed(pts))):
+            run('legitimate matched pairs',keys,good,True,True)
+            run('duplicate genuine date stays held',keys,good+[good[-1]],False,False)
+            bad=[x[:] for x in good];bad[-1][3]+=1
+            run('genuine quantity conflict stays held',keys,bad,False,False)
+            run('orphan does not repair existing hold',keys,bad+[ ['2026-02-28','Missing','AUD',4,0,4,0]],False,False)
+r={'fixed_commit':'1c078e3c450180f3922ac1aee48caba969a77bf9','baseline_product_blob':blob('base/desktop/Mmf.Core/Ledger.cs'),'baseline_scope_blob':blob('base/desktop/Mmf.Core/Scope.cs'),'candidate_product_blob':blob('desktop/Mmf.Core/Ledger.cs'),'baseline_fixture_blob':blob('base/desktop/Mmf.Tests/LegacyLedgerCellFixture.cs'),'candidate_fixture_blob':blob('desktop/Mmf.Tests/LegacyLedgerCellFixture.cs'),'counts':dict(stats),'groups':by,'witnesses':witnesses,'scope':'openpyxl 3.1.5 generated real XLSX; XML extracted via zipfile+ElementTree. Model of catalog filtering and Scope.Reconcile only for plain two-buy synthetic cases. Not C# product execution, formal acceptance, or proof of document authenticity.','new_prospective_CSharp_checks':12,'CSharp_ClosedXML':'NOT_RUN','Windows_Excel':'NOT_RUN','real_data':'NOT_USED'}
+print(json.dumps(r,ensure_ascii=False,indent=2))

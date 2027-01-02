@@ -1,0 +1,33 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+from subprocess import run, PIPE
+from xml.etree import ElementTree as E
+import xlsxwriter, re, json
+p=Path(__file__).resolve().parent
+ns={'x':'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+with TemporaryDirectory() as td:
+    td=Path(td); file=td/'cf.xlsx'; wb=xlsxwriter.Workbook(file)
+    ws=wb.add_worksheet('Synthetic');ws.set_column('A:A',38);ws.set_column('B:B',25)
+    specs=[('percent-true',.25, '0%', '>',0),('percent-false',.25,'0%','<',0),('fraction-true',1.5,'# ?/?','>=',1),('zero-percent-true',0,'0%','==',0),('literal-true',2,'0" unit"','>=',0),('positive-int-as-pct',2,'0%','>',1),('negative-pct-true',-.125,'0.0%','<',0)]
+    for i,(name,n,fmt,op,cutoff) in enumerate(specs):
+        ws.write_string(i,0,name)
+        ws.write_number(i,1,n)
+        ws.conditional_format(i,1,i,1,{'type':'cell','criteria':op,'value':cutoff,'format':wb.add_format({'num_format':fmt})})
+    wb.close()
+    with ZipFile(file) as z:
+        sh=E.fromstring(z.read('xl/worksheets/sheet1.xml'));st=E.fromstring(z.read('xl/styles.xml'))
+        xfs=st.find('x:cellXfs',ns);dxfs=st.find('x:dxfs',ns)
+        assert len(xfs)==1 and xfs[0].get('numFmtId')=='0'
+        cases=[]
+        for i,(name,n,fmt,op,cutoff) in enumerate(specs):
+            cell=sh.find('.//x:c[@r="B%d"]'%(i+1),ns)
+            rule=sh.find('x:conditionalFormatting[@sqref="B%d"]/x:cfRule'%(i+1),ns)
+            dxf=dxfs[int(rule.attrib['dxfId'])].find('x:numFmt',ns)
+            assert cell is not None and cell.get('s') is None and dxf.attrib['formatCode']==fmt
+            cases.append((name,cell.findtext('x:v',namespaces=ns),fmt))
+    r=run(['soffice','-env:UserInstallation='+ (td/'profile').as_uri(),'--headless','--convert-to','pdf','--outdir',str(td),str(file)],capture_output=True,text=True,timeout=40)
+    print('converted?',r.returncode, (td/'cf.pdf').exists()); print('OOXML',cases)
+    if (td/'cf.pdf').exists():
+        out=run(['pdftotext','-layout',str(td/'cf.pdf'),'-'],capture_output=True,text=True,check=True).stdout
+        print('Linux Calc rendering (not Excel or .NET):'); print(out)

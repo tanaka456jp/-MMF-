@@ -1,0 +1,68 @@
+{
+  "fixed_parent": "b752869910dee69a2116cd07750fb626fc1dcaef",
+  "model": {
+    "raw_sha_and_receipt": {
+      "total": 4096,
+      "allowed_structurally": 8,
+      "held": 4088
+    },
+    "typed_role_location": {
+      "total": 5184,
+      "allowed_structurally": 656,
+      "held": 4528
+    },
+    "canonical_page": {
+      "total": 136,
+      "allowed_structurally": 8,
+      "held": 128
+    },
+    "projection_domain": {
+      "total": 20,
+      "allowed_structurally": 6,
+      "held": 14
+    },
+    "proof_slot_coverage": {
+      "total": 1936,
+      "allowed_structurally": 22,
+      "held": 1914
+    },
+    "effective_receipt_binding": {
+      "total": 32,
+      "allowed_structurally": 1,
+      "held": 31
+    },
+    "full_quantity_chain": {
+      "total": 3024,
+      "allowed_structurally": 36,
+      "held": 2988
+    },
+    "separate_mapping_pin": {
+      "total": 64,
+      "allowed_structurally": 1,
+      "held": 63
+    }
+  },
+  "patch_sha256": "772db471e1faf5cf5667fa6c9e0035a2d49247800c2cd2c8425a1d847f8f8fef",
+  "pins": {
+    "desktop/Mmf.Core/CustomerGeneralUnits.cs": "31f6955ea19abf6eb04149a0f462cb8c3635eaa7",
+    "desktop/Mmf.Core/FxTypedEvidenceManifest.cs": "e664b110d58d70e20a4dba687015cb9d08b34407",
+    "desktop/Mmf.Tests/FxTypedEvidenceManifestFixture.cs": "5dd7e3267dab251072e06e4b5438674b804bcda9",
+    "desktop/Mmf.Tests/FxMixedProductPeriodTests.cs": "63d0b40a17aa0775f7cc576a5a6337035a82c537"
+  },
+  "fixed_blobs": {
+    "Mmf.Core.csproj": "59dac2f765e7a8c7c7168ac55cc72a22c1ae5e92",
+    "Mmf.Tests.csproj": "35844f4313c062c7ba90b05607542b719bc1b128",
+    "CustomerGeneralUnits.cs": "00ed230d004deb03af31962412c5e793252c56f1",
+    "FxProductPeriodReplay.cs": "731bdf3004f7abc6c6976b04ca03cdeefc571846",
+    "NativeLedger.cs": "1969d23e289fc57dc193536f2d4c2a7ae2d47455",
+    "FxMixedProductPeriod.cs": "6a76ab32e0a10e6966051ed305060a8036b22eea",
+    "ManualTransferDraft.cs": "51edf01d84377999390fd51efcbc9e2ca65a5678",
+    "ManualFxReviewStore.cs": "d11f711701e1d7f859239f2210fc75b5d39d1120",
+    "FxMixedProductPeriodTests.cs": "53cc8f0d1a00068c8aafad14e5c1b84a8a33dd6a"
+  },
+  "native_csharp": "NOT_RUN",
+  "windows": "NOT_RUN",
+  "external_authenticity": "HOLD",
+  "product_connection": "NOT_WIRED",
+  "execution_authority": "NONE"
+}

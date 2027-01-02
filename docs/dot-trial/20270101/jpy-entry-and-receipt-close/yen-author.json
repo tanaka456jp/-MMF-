@@ -1,0 +1,18 @@
+{
+  "before": "5957bae0cd0f9bf80575ceffb16ce77ba4bde57b",
+  "candidate": "bb4cd700d72e64abcb6e83794fb9ac569cd29bac",
+  "form_input_fields": 29,
+  "guided_fields": {
+    "Which": 4,
+    "Day": 3,
+    "Num": 10
+  },
+  "zero_single_pair_triple_layout_selections": 834,
+  "guard_and_validator_inputs": "unchanged",
+  "CLR/WPF/windows/150%": "NOT_RUN",
+  "not_in_scope": [
+    "physical clipboard truncation",
+    "core cross-record error field attribution",
+    "filing or tax acceptance"
+  ]
+}

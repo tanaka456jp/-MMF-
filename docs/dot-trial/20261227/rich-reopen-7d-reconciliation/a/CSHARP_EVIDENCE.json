@@ -1,0 +1,29 @@
+{
+  "git_apply_check": "PASS",
+  "Csharp_outputs_match_patch": 4,
+  "source_reconciliation": "PASS: 7d numeric oracle, callback and 5 direct amounts; 98 physical fixture, guards and current E2E coordinates; union of diagnostics",
+  "diagnostic_codes": [
+    "DATA_CELL",
+    "DATA_CELL_FORMULA",
+    "DATA_CELL_PLAIN_TEXT",
+    "DATA_CELL_STACKED_TEXT",
+    "EXPORT_OR_REOPEN",
+    "HEADER",
+    "PAGE_COUNT",
+    "PAGE_SETUP_OR_WARNING",
+    "PASS"
+  ],
+  "actual_openpyxl_3_1_5_synthetic_XLSX": {
+    "workbooks": 1,
+    "rich_cells": 5,
+    "ordinary_exact": 1,
+    "run_text_nodes_LF": true
+  },
+  "LF_CRLF_representation_model": {
+    "amounts": 5,
+    "platforms": 2,
+    "exact_accept_reject_comparisons": 64
+  },
+  "candidate_Csharp_ClosedXML_Windows_Excel_PDF": "NOT_RUN",
+  "actions_or_runner_restarted": false
+}

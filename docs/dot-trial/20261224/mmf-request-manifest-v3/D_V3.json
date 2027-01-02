@@ -1,0 +1,42 @@
+{
+  "review": "REVIEWED_LIMITED_REQUEST_REFERENCE_SCOPE",
+  "parent": "2c099a90",
+  "patch": "ba14843f526baa381beda92a3c319abf84400b7f57efdf4de01491bcb7ad4d41",
+  "pins": {
+    "Mmf.Core/RequestReference.cs": "4220eef92313b481f1a68ca8bb7e2310f8124167",
+    "Mmf.Tests/Program.cs": "a127225f1715e5ceaf8c6fe21a62b73283edc174",
+    "Mmf.Tests/RequestReferenceChecks.cs": "bb082ae09a39ed5f2de801cafd3b6c9e856f5a79"
+  },
+  "tests": {
+    "total": 1624,
+    "new_accept": 182,
+    "new_reject": 1442,
+    "old_wrong_accept": 1176
+  },
+  "categories": {
+    "normal-generated": 56,
+    "normal-bom": 56,
+    "normal-uppercase-id": 56,
+    "duplicate-root": 168,
+    "duplicate-row": 448,
+    "source-member-case-duplicate": 56,
+    "unlisted-case-source": 56,
+    "manifest-case-duplicate": 56,
+    "noncanonical-id": 336,
+    "source-newline": 56,
+    "bad-hash": 168,
+    "content-mismatch": 56,
+    "manifest-limit-exact": 14,
+    "manifest-limit-plus-one": 14,
+    "entry-count-limit-plus-one": 14,
+    "empty-manifest": 14
+  },
+  "limitations": [
+    "Python ZIP contract model with genuine generated synthetic ZIP byte streams; not .NET ZipArchive",
+    "No complete ZIP parser / CRC / archive signing / original authenticity claims",
+    "Malformed compressed declared length check source-reviewed, native ZIP runtime NOT_RUN",
+    "C# build/test NOT_RUN",
+    "FrozenSet .NET API semantics source-reviewed, execution NOT_RUN"
+  ],
+  "no_external_writes": true
+}

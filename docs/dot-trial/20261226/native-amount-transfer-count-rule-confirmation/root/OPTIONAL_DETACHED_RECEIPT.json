@@ -1,0 +1,12 @@
+{
+  "candidate": "5276237bfbedd769fc3ae3a4bbc2fd01ec9a7f16",
+  "tree": "eaf2b4ab02fe74f240f602cf575200e0b4caf77e",
+  "parent": "4ea80229ab5136f14d34aee5ba626fd4586f285a",
+  "paths": 17,
+  "cold": 17,
+  "pending_approval_unchanged": "73879bfc6bbb1714c51228b6fd7b7802ce253637",
+  "activated_ref": false,
+  "approval_for_this_candidate": "NONE",
+  "native": "NOT_RUN",
+  "release": "HOLD"
+}

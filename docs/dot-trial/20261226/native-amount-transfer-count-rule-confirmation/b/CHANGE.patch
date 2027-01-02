@@ -1,0 +1,168 @@
+diff --git a/desktop/Mmf.Core/ExternalStore.cs b/desktop/Mmf.Core/ExternalStore.cs
+index f0f1165..174f63b 100644
+--- a/desktop/Mmf.Core/ExternalStore.cs
++++ b/desktop/Mmf.Core/ExternalStore.cs
+@@ -71,15 +71,15 @@ public sealed partial class WorkStore
+     public IReadOnlyList<SavedExternal> ListExternal()
+     {
+         using var db=Open();using var cmd=db.CreateCommand();
+-        cmd.CommandText="SELECT id,customer,security,saved_at,start_day,end_day,trade_count FROM external_work ORDER BY saved_at DESC,id";
++        cmd.CommandText="SELECT id,customer,security,saved_at,start_day,end_day,"+StoredTradeCountSql+" FROM external_work ORDER BY saved_at DESC,id";
+         using var reader=cmd.ExecuteReader();var items=new List<SavedExternal>();
+-        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),reader.GetString(5),reader.GetInt32(6)));
++        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),reader.GetString(5),ReadStoredTradeCount(reader,6)));
+         return items;
+     }
+     public ExternalSnapshot LoadExternal(Guid id,string customer)
+     {
+         using var db=Open();using var cmd=db.CreateCommand();
+-        cmd.CommandText="SELECT security,start_day,end_day,trade_count,payload,digest FROM external_work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
++        cmd.CommandText="SELECT security,start_day,end_day,"+StoredTradeCountSql+",payload,digest FROM external_work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
+         cmd.Parameters.AddWithValue("$id",id.ToString("D"));cmd.Parameters.AddWithValue("$customer",WorkSnapshot.Customer(customer));cmd.Parameters.AddWithValue("$max",MaxPayload);
+         using var reader=cmd.ExecuteReader();
+         if(!reader.Read())throw new InvalidDataException("指定された特殊取引履歴が見つかりません。");
+@@ -91,7 +91,7 @@ public sealed partial class WorkStore
+         var result=snapshot.Replay();
+         if(snapshot.CustomerCode!=WorkSnapshot.Customer(customer) || result.Key.Name!=reader.GetString(0) ||
+             result.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(1) || result.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2) ||
+-            result.Result.Details.Count!=reader.GetInt32(3))throw new InvalidDataException("特殊取引履歴情報が一致しません。");
++            result.Result.Details.Count!=ReadStoredTradeCount(reader,3))throw new InvalidDataException("特殊取引履歴情報が一致しません。");
+         return snapshot;
+     }
+ }
+diff --git a/desktop/Mmf.Core/InternalStore.cs b/desktop/Mmf.Core/InternalStore.cs
+index 07e9bd3..3753ea6 100644
+--- a/desktop/Mmf.Core/InternalStore.cs
++++ b/desktop/Mmf.Core/InternalStore.cs
+@@ -60,15 +60,15 @@ public sealed partial class WorkStore
+     public IReadOnlyList<SavedWork> ListInternal()
+     {
+         using var db=Open();using var cmd=db.CreateCommand();
+-        cmd.CommandText="SELECT id,customer,saved_at,start_day,end_day,trade_count FROM internal_work ORDER BY saved_at DESC,id";
++        cmd.CommandText="SELECT id,customer,saved_at,start_day,end_day,"+StoredTradeCountSql+" FROM internal_work ORDER BY saved_at DESC,id";
+         using var reader=cmd.ExecuteReader();var items=new List<SavedWork>();
+-        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),reader.GetInt32(5)));
++        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),ReadStoredTradeCount(reader,5)));
+         return items;
+     }
+     public InternalSnapshot LoadInternal(Guid id,string customer)
+     {
+         using var db=Open();using var cmd=db.CreateCommand();
+-        cmd.CommandText="SELECT customer,start_day,end_day,trade_count,payload,digest FROM internal_work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
++        cmd.CommandText="SELECT customer,start_day,end_day,"+StoredTradeCountSql+",payload,digest FROM internal_work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
+         cmd.Parameters.AddWithValue("$id",id.ToString("D"));cmd.Parameters.AddWithValue("$customer",WorkSnapshot.Customer(customer));cmd.Parameters.AddWithValue("$max",MaxPayload);
+         using var reader=cmd.ExecuteReader();
+         if(!reader.Read())throw new InvalidDataException("指定された顧客・内部移管履歴が見つかりません。");
+@@ -79,7 +79,7 @@ public sealed partial class WorkStore
+         catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
+         var x=snapshot.Replay().History;
+         if(snapshot.CustomerCode!=reader.GetString(0)||x.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(1)||
+-            x.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2)||snapshot.Details.Length!=reader.GetInt32(3))
++            x.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2)||snapshot.Details.Length!=ReadStoredTradeCount(reader,3))
+             throw new InvalidDataException("保存履歴の情報が一致しません。");
+         return snapshot;
+     }
+diff --git a/desktop/Mmf.Core/WorkStore.cs b/desktop/Mmf.Core/WorkStore.cs
+index 5dbb0bf..29316ed 100644
+--- a/desktop/Mmf.Core/WorkStore.cs
++++ b/desktop/Mmf.Core/WorkStore.cs
+@@ -95,6 +95,15 @@ public record WorkSnapshot(int Version,string CustomerCode,Preview Preview,DateO
+ public record SavedWork(Guid Id,string CustomerCode,string SavedAt,string Start,string End,int Trades);
+ public sealed partial class WorkStore
+ {
++    // V1 databases are non-STRICT. GetInt32 alone would accept, e.g., a REAL
++    // value of 2.75 as 2. Return NULL for malformed headers, never filter out
++    // a damaged row or copy arbitrary TEXT/BLOB metadata into managed memory.
++    const string StoredTradeCountSql="CASE WHEN typeof(trade_count)='integer' AND trade_count BETWEEN 0 AND 2147483647 THEN trade_count END AS trade_count";
++    static int ReadStoredTradeCount(SqliteDataReader reader,int ordinal)
++    {
++        if(reader.IsDBNull(ordinal))throw new InvalidDataException("保存履歴の取引件数が正しい非負整数ではありません。原本は変更していません。");
++        return reader.GetInt32(ordinal);
++    }
+     const int MaxPayload=40_000_000;
+     readonly string path;
+     readonly string? memoryConnectionString;
+@@ -197,9 +206,9 @@ public sealed partial class WorkStore
+     public IReadOnlyList<SavedWork> List()
+     {
+         using var db=Open();using var cmd=db.CreateCommand();
+-        cmd.CommandText="SELECT id,customer,saved_at,start_day,end_day,trade_count FROM work ORDER BY saved_at DESC,id";
++        cmd.CommandText="SELECT id,customer,saved_at,start_day,end_day,"+StoredTradeCountSql+" FROM work ORDER BY saved_at DESC,id";
+         using var reader=cmd.ExecuteReader();var items=new List<SavedWork>();
+-        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),reader.GetInt32(5)));
++        while(reader.Read())items.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3),reader.GetString(4),ReadStoredTradeCount(reader,5)));
+         return items;
+     }
+     const int MaxAnnualChain=100;
+@@ -217,7 +226,7 @@ public sealed partial class WorkStore
+     WorkSnapshot LoadOne(Guid id,string customer)
+     {
+         using var db=Open();using var cmd=db.CreateCommand();
+-        cmd.CommandText="SELECT customer,start_day,end_day,trade_count,payload,digest FROM work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
++        cmd.CommandText="SELECT customer,start_day,end_day,"+StoredTradeCountSql+",payload,digest FROM work WHERE id=$id AND customer=$customer AND length(payload)<=$max";
+         cmd.Parameters.AddWithValue("$id",id.ToString("D"));cmd.Parameters.AddWithValue("$customer",WorkSnapshot.Customer(customer));cmd.Parameters.AddWithValue("$max",MaxPayload);
+         using var reader=cmd.ExecuteReader();
+         if(!reader.Read())throw new InvalidDataException("指定された顧客・保存履歴が見つかりません。");
+@@ -227,7 +236,7 @@ public sealed partial class WorkStore
+         try{snapshot=JsonSerializer.Deserialize<WorkSnapshot>(bytes)??throw new InvalidDataException("保存データがありません。");}
+         catch(JsonException ex){throw new InvalidDataException("保存データを復元できません。",ex);}
+         if(snapshot.CustomerCode!=reader.GetString(0) || snapshot.Start.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(1) ||
+-            snapshot.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2) || snapshot.Result.Details.Count!=reader.GetInt32(3))
++            snapshot.End.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(2) || snapshot.Result.Details.Count!=ReadStoredTradeCount(reader,3))
+             throw new InvalidDataException("保存履歴の情報が一致しません。");
+         _=snapshot.Replay();return snapshot;
+     }
+diff --git a/desktop/Mmf.Tests/StoredTradeCountFixture.cs b/desktop/Mmf.Tests/StoredTradeCountFixture.cs
+new file mode 100644
+index 0000000..0d8ff82
+--- /dev/null
++++ b/desktop/Mmf.Tests/StoredTradeCountFixture.cs
+@@ -0,0 +1,48 @@
++using System.Globalization;
++using System.Text;
++using Microsoft.Data.Sqlite;
++using Mmf.Core;
++
++// For the native test harness only. Pass its existing synthetic ordinary,
++// external and internal snapshots. No production path, customer or input.
++static class StoredTradeCountFixture
++{
++    public static void Ordinary(WorkSnapshot snap)=>Check("work",snap.CustomerCode,
++        s=>{var v=s.Save(snap);return(v.Id,v.Trades);},
++        (s,id)=>s.Load(id,snap.CustomerCode),s=>s.List().Single().Trades);
++    public static void External(ExternalSnapshot snap)=>Check("external_work",snap.CustomerCode,
++        s=>{var v=s.SaveExternal(snap);return(v.Id,v.Trades);},
++        (s,id)=>s.LoadExternal(id,snap.CustomerCode),s=>s.ListExternal().Single().Trades);
++    public static void Internal(InternalSnapshot snap)=>Check("internal_work",snap.CustomerCode,
++        s=>{var v=s.SaveInternal(snap);return(v.Id,v.Trades);},
++        (s,id)=>s.LoadInternal(id,snap.CustomerCode),s=>s.ListInternal().Single().Trades);
++    static void Hold(Action action)
++    {
++        try{action();}catch(InvalidDataException e) when(e.Message.Contains("取引件数",StringComparison.Ordinal)){return;}
++        throw new Exception("Damaged count must produce a count-specific HOLD; no missing history or coercion.");
++    }
++    static void Check(string table,string customer,Func<WorkStore,(Guid Id,int Trades)> save,Action<WorkStore,Guid> load,Func<WorkStore,int> list)
++    {
++        string dir=Path.Combine(Path.GetTempPath(),"mmf-count-"+Guid.NewGuid().ToString("N"));
++        string file=Path.Combine(dir,"synthetic.sqlite");
++        try
++        {
++            var s=new WorkStore(file);var (id,n)=save(s);string str=n.ToString(CultureInfo.InvariantCulture);
++            if(list(s)!=n)throw new Exception("Initial count");load(s,id);
++            void Replace(object v)
++            {
++                using var db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=file,Mode=SqliteOpenMode.ReadWrite,Pooling=false}.ToString());
++                db.Open();using var c=db.CreateCommand();
++                c.CommandText=$"UPDATE {table} SET trade_count=$v WHERE id=$id AND customer=$u";
++                c.Parameters.AddWithValue("$v",v);c.Parameters.AddWithValue("$id",id.ToString("D"));c.Parameters.AddWithValue("$u",customer);
++                if(c.ExecuteNonQuery()!=1)throw new Exception("Wrong synthetic row");
++            }
++            foreach(object bad in new object[]{n+0.5,str+" records",Encoding.ASCII.GetBytes(str),-1L,2147483648L})
++            {
++                Replace(bad);Hold(()=>{_ =list(s);});Hold(()=>load(s,id));
++                Replace(n);if(list(s)!=n)throw new Exception("Valid count was not recovered");load(s,id);
++            }
++        }
++        finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
++    }
++}

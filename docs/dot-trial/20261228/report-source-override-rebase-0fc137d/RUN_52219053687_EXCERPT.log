@@ -1,0 +1,10 @@
+2026-12-28T03:45:30.0743827Z FX_WORKBOOK_DIAGNOSTIC=PASS
+2026-12-28T03:45:30.4486458Z PASS E2E native file import and independent quantities
+2026-12-28T03:45:30.8636818Z PASS E2E independent USD expected values
+2026-12-28T03:45:30.8637396Z PASS E2E independent JPY expected values
+2026-12-28T03:45:30.8639541Z PASS E2E product basis
+2026-12-28T03:45:30.9014836Z PASS E2E restore source and calculations
+2026-12-28T03:45:31.0179934Z PASS E2E A4 workbook pages
+2026-12-28T03:45:31.0180367Z PASS E2E general specific unit cost cells
+2026-12-28T03:45:31.1477802Z Unhandled exception. System.Exception: E2E exported source and override
+2026-12-28T03:45:31.4484672Z ##[error]Process completed with exit code 1.

@@ -1,0 +1,1140 @@
+{
+  "sqlite_version": "3.55.0",
+  "paired": 56,
+  "physical_files": 112,
+  "old_stale_children": 16,
+  "new_stale_children": 0,
+  "conservative_new_hold_on_semantically_restored_or_unrelated": 8,
+  "normal_saves_preserved": 24,
+  "prior_hold_preserved": 8,
+  "details": [
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "case": "normal",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": false,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "case": "legacy_optional_migration",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": false,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "case": "peer_noop_migration",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": false,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "case": "peer_rollback",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": false,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "case": "peer_after_lock",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": true
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": false,
+        "peer_blocked": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "case": "parent_update",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "case": "parent_delete",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "case": "ancestor_update",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "case": "ancestor_delete",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "case": "parent_aba_commits",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "case": "unrelated_commit",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "case": "preexisting_bad_parent",
+      "old": {
+        "decision": "prior_hold",
+        "child_count": 0,
+        "verified": false
+      },
+      "new": {
+        "decision": "prior_hold",
+        "child_count": 0,
+        "verified": false
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "case": "preexisting_missing_parent",
+      "old": {
+        "decision": "prior_hold",
+        "child_count": 0,
+        "verified": false
+      },
+      "new": {
+        "decision": "prior_hold",
+        "child_count": 0,
+        "verified": false
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "case": "parentless_peer_commit",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "case": "normal",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": false,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "case": "legacy_optional_migration",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": false,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "case": "peer_noop_migration",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": false,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "case": "peer_rollback",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": false,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "case": "peer_after_lock",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": true
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": false,
+        "peer_blocked": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "case": "parent_update",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "case": "parent_delete",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "case": "ancestor_update",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "case": "ancestor_delete",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "case": "parent_aba_commits",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "case": "unrelated_commit",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "case": "preexisting_bad_parent",
+      "old": {
+        "decision": "prior_hold",
+        "child_count": 0,
+        "verified": false
+      },
+      "new": {
+        "decision": "prior_hold",
+        "child_count": 0,
+        "verified": false
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "case": "preexisting_missing_parent",
+      "old": {
+        "decision": "prior_hold",
+        "child_count": 0,
+        "verified": false
+      },
+      "new": {
+        "decision": "prior_hold",
+        "child_count": 0,
+        "verified": false
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "case": "parentless_peer_commit",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "case": "normal",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": false,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "case": "legacy_optional_migration",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": false,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "case": "peer_noop_migration",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": false,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "case": "peer_rollback",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": false,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "case": "peer_after_lock",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": true
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": false,
+        "peer_blocked": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "case": "parent_update",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "case": "parent_delete",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "case": "ancestor_update",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "case": "ancestor_delete",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "case": "parent_aba_commits",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "case": "unrelated_commit",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "case": "preexisting_bad_parent",
+      "old": {
+        "decision": "prior_hold",
+        "child_count": 0,
+        "verified": false
+      },
+      "new": {
+        "decision": "prior_hold",
+        "child_count": 0,
+        "verified": false
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "case": "preexisting_missing_parent",
+      "old": {
+        "decision": "prior_hold",
+        "child_count": 0,
+        "verified": false
+      },
+      "new": {
+        "decision": "prior_hold",
+        "child_count": 0,
+        "verified": false
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "case": "parentless_peer_commit",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "case": "normal",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": false,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "case": "legacy_optional_migration",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": false,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "case": "peer_noop_migration",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": false,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "case": "peer_rollback",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": false,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "case": "peer_after_lock",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": true
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": false,
+        "peer_blocked": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "case": "parent_update",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "case": "parent_delete",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "case": "ancestor_update",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "case": "ancestor_delete",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": false,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "case": "parent_aba_commits",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "case": "unrelated_commit",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "hold",
+        "child_count": 0,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": true,
+        "peer_blocked": null
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "case": "preexisting_bad_parent",
+      "old": {
+        "decision": "prior_hold",
+        "child_count": 0,
+        "verified": false
+      },
+      "new": {
+        "decision": "prior_hold",
+        "child_count": 0,
+        "verified": false
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "case": "preexisting_missing_parent",
+      "old": {
+        "decision": "prior_hold",
+        "child_count": 0,
+        "verified": false
+      },
+      "new": {
+        "decision": "prior_hold",
+        "child_count": 0,
+        "verified": false
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "case": "parentless_peer_commit",
+      "old": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      },
+      "new": {
+        "decision": "saved",
+        "child_count": 1,
+        "verified": true,
+        "valid_after": true,
+        "revision_changed": null,
+        "peer_blocked": null
+      }
+    }
+  ]
+}

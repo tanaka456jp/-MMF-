@@ -1,0 +1,160 @@
+FFFFFFFFFFFFFFF
+======================================================================
+FAIL: test_actual_delivery (test_ledger_inner_literal.InnerLiteral.test_actual_delivery) (row=1, col=0, kind='duplicate_plain')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_inner_literal.py", line 52, in test_actual_delivery
+    self.f.validate(path,kind in self.good)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_actual_delivery (test_ledger_inner_literal.InnerLiteral.test_actual_delivery) (row=1, col=0, kind='duplicate_run')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_inner_literal.py", line 52, in test_actual_delivery
+    self.f.validate(path,kind in self.good)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_actual_delivery (test_ledger_inner_literal.InnerLiteral.test_actual_delivery) (row=1, col=0, kind='nested_t')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_inner_literal.py", line 52, in test_actual_delivery
+    self.f.validate(path,kind in self.good)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_actual_delivery (test_ledger_inner_literal.InnerLiteral.test_actual_delivery) (row=1, col=0, kind='nested_v')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_inner_literal.py", line 52, in test_actual_delivery
+    self.f.validate(path,kind in self.good)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_actual_delivery (test_ledger_inner_literal.InnerLiteral.test_actual_delivery) (row=1, col=0, kind='reordered_rich')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_inner_literal.py", line 52, in test_actual_delivery
+    self.f.validate(path,kind in self.good)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_actual_delivery (test_ledger_inner_literal.InnerLiteral.test_actual_delivery) (row=1, col=2, kind='duplicate_plain')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_inner_literal.py", line 52, in test_actual_delivery
+    self.f.validate(path,kind in self.good)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_actual_delivery (test_ledger_inner_literal.InnerLiteral.test_actual_delivery) (row=1, col=2, kind='duplicate_run')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_inner_literal.py", line 52, in test_actual_delivery
+    self.f.validate(path,kind in self.good)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_actual_delivery (test_ledger_inner_literal.InnerLiteral.test_actual_delivery) (row=1, col=2, kind='nested_t')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_inner_literal.py", line 52, in test_actual_delivery
+    self.f.validate(path,kind in self.good)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_actual_delivery (test_ledger_inner_literal.InnerLiteral.test_actual_delivery) (row=1, col=2, kind='nested_v')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_inner_literal.py", line 52, in test_actual_delivery
+    self.f.validate(path,kind in self.good)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_actual_delivery (test_ledger_inner_literal.InnerLiteral.test_actual_delivery) (row=1, col=2, kind='reordered_rich')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_inner_literal.py", line 52, in test_actual_delivery
+    self.f.validate(path,kind in self.good)
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_physical_coordinates.py", line 77, in validate
+    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+AssertionError: True != False : {"balance_reconciliation": "NOT_RUN", "candidate_balance_rows": 0, "csharp": "NOT_RUN", "eligible_trade_rows": 2, "explicit_issue_rows": 0, "format": "PASS", "review_balance_rows": 0, "review_trade_rows": 0, "tax": "NOT_VERIFIED"}
+
+
+======================================================================
+FAIL: test_actual_template (test_ledger_inner_literal.InnerLiteral.test_actual_template) (kind='duplicate_plain')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_inner_literal.py", line 63, in test_actual_template
+    self.assertEqual(result.returncode==0,kind in self.good,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_actual_template (test_ledger_inner_literal.InnerLiteral.test_actual_template) (kind='duplicate_run')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_inner_literal.py", line 63, in test_actual_template
+    self.assertEqual(result.returncode==0,kind in self.good,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_actual_template (test_ledger_inner_literal.InnerLiteral.test_actual_template) (kind='nested_t')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_inner_literal.py", line 63, in test_actual_template
+    self.assertEqual(result.returncode==0,kind in self.good,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_actual_template (test_ledger_inner_literal.InnerLiteral.test_actual_template) (kind='nested_v')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_inner_literal.py", line 63, in test_actual_template
+    self.assertEqual(result.returncode==0,kind in self.good,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+======================================================================
+FAIL: test_actual_template (test_ledger_inner_literal.InnerLiteral.test_actual_template) (kind='reordered_rich')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/695f3308cb86/mmf-jan2-2005-root/desktop/parity/test_ledger_inner_literal.py", line 63, in test_actual_template
+    self.assertEqual(result.returncode==0,kind in self.good,result.stdout+result.stderr)
+AssertionError: True != False : FORMAT_PASS; NOT_TAX_VERIFIED
+
+
+----------------------------------------------------------------------
+Ran 2 tests in 29.480s
+
+FAILED (failures=15)

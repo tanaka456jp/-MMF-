@@ -1,0 +1,33 @@
+{
+  "actual_xlsx_path_schedules": {
+    "accepted": 25,
+    "final_drift_blocked": 100,
+    "new_wrong_context": 0,
+    "old_wrong_context": 20,
+    "total": 125
+  },
+  "demonstrated_out_of_scope": [
+    "stage replacement in shared untrusted directory",
+    "source modification after final observation"
+  ],
+  "publication": {
+    "copy_failures_with_peer_preserved": 5,
+    "existing_destination_types": 5,
+    "late_competitors_preserved": 5,
+    "old_lost_peer": 5,
+    "partial_visibility_normal": 0,
+    "successes": 5,
+    "synthetic_source_original_preserved": true
+  },
+  "runtime": "Python/openpyxl, Linux actual temp files and Linux no-replace rename; modeling, not C#/ClosedXML/Windows",
+  "source_capture": {
+    "bounds": {
+      "0": false,
+      "1": true,
+      "4095": true,
+      "30000000": true,
+      "30000001": false
+    },
+    "observed_size_drift_cases": 11
+  }
+}

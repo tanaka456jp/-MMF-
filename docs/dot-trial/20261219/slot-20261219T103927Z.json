@@ -1,0 +1,33 @@
+{
+  "scheduled_for": "2026-12-19T10:39:27Z",
+  "source_parent": "c85488545bac117afb9b79cc72f9c850f27e4043",
+  "actual_work_started_utc": "2026-12-19T10:40:54.301Z",
+  "prepublish_verified_through_utc": "2026-12-19T10:41:11.453Z",
+  "outcome": "REVIEW_ONLY",
+  "completed_stages": 1,
+  "stages": [
+    "Read exact native run status and verified the designated branch and enabled-variable conditions leave the independent branch outside the existing native path. Skipped repetition of the manual Linux two-writer test."
+  ],
+  "observed_native_run": {
+    "id": 50262820941,
+    "status": "queued",
+    "attempt": 1,
+    "head": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8",
+    "created": "2026-12-18T09:05:51Z"
+  },
+  "observed_native_job": {
+    "id": 155025966903,
+    "state": "queued"
+  },
+  "current_runner_availability": "UNCONFIRMED",
+  "linux_this_slot": "NOT_RUN",
+  "windows_this_slot": "NOT_RUN",
+  "tax": "NOT_VERIFIED",
+  "product": "HOLD",
+  "work_codex_delegation_count": 0,
+  "subagents_used": 0,
+  "actions_dispatched": 0,
+  "shared_usage_attribution": "UNCONFIRMED",
+  "early_stop_reason": "Existing exact Windows job remains queued, independent trial ref is outside the approved native workflow branch condition, and no distinct new mismatch was reproduced.",
+  "next": "Only act on a distinct offline issue or new exact native evidence. Do not change Runner, workflow variables or branch restrictions."
+}

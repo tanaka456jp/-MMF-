@@ -1,0 +1,24 @@
+{
+  "scope": "native Linux SQLite DB and C API + pinned C# SQL projection/Int32 model, synthetic; NO CLR/Windows/full snapshot replay",
+  "sqlite_for_write_and_controls": "3.55.0",
+  "sqlite_for_C_reads": "3.46.1",
+  "base_commit": "5b5a8c8ddf08966428c3e0a44a855bcafcc2bc89",
+  "passed": {
+    "list": 252,
+    "load_header": 252,
+    "selection_controls": 6,
+    "mixed_controls": 3
+  },
+  "total": 513,
+  "old_improper_accepts": {
+    "list": 126,
+    "load_header": 69
+  },
+  "new_improper_accepts": 0,
+  "candidate_blobs": {
+    "InternalStore.cs": "3753ea6758654ae7e31b8f4b6c0b5c3e09557084",
+    "WorkStore.cs": "29316edfd17ee95fab0124f326e89a3e9eebe746",
+    "ExternalStore.cs": "174f63b9ef3e92f0bbbe051d74d49cb68ee1a4e0",
+    "StoredTradeCountFixture.cs": "0d8ff82ef8171fb84381349e3d655cbc61862137"
+  }
+}

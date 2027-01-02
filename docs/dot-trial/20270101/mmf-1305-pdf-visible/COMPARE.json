@@ -1,0 +1,215 @@
+{
+  "old_false_pass": 9,
+  "new_false_pass": 0,
+  "normal_retained": 7,
+  "cases": [
+    {
+      "mode": "ignored",
+      "old": [
+        true,
+        true,
+        7
+      ],
+      "new": [
+        false,
+        false,
+        0
+      ]
+    },
+    {
+      "mode": "zero_opacity",
+      "old": [
+        true,
+        true,
+        7
+      ],
+      "new": [
+        false,
+        false,
+        0
+      ]
+    },
+    {
+      "mode": "white",
+      "old": [
+        true,
+        true,
+        7
+      ],
+      "new": [
+        false,
+        false,
+        0
+      ]
+    },
+    {
+      "mode": "overpaint",
+      "old": [
+        true,
+        true,
+        7
+      ],
+      "new": [
+        false,
+        false,
+        0
+      ]
+    },
+    {
+      "mode": "single_ignored",
+      "old": [
+        true,
+        true,
+        7
+      ],
+      "new": [
+        false,
+        false,
+        0
+      ]
+    },
+    {
+      "mode": "single_white",
+      "old": [
+        true,
+        true,
+        7
+      ],
+      "new": [
+        false,
+        false,
+        0
+      ]
+    },
+    {
+      "mode": "split_hidden",
+      "old": [
+        true,
+        true,
+        7
+      ],
+      "new": [
+        false,
+        false,
+        0
+      ]
+    },
+    {
+      "mode": "partial_cover",
+      "old": [
+        true,
+        true,
+        7
+      ],
+      "new": [
+        false,
+        false,
+        0
+      ]
+    },
+    {
+      "mode": "low_contrast",
+      "old": [
+        true,
+        true,
+        7
+      ],
+      "new": [
+        false,
+        false,
+        0
+      ]
+    },
+    {
+      "mode": "white_on_black",
+      "old": [
+        true,
+        true,
+        7
+      ],
+      "new": [
+        true,
+        true,
+        7
+      ]
+    },
+    {
+      "mode": "split_visible",
+      "old": [
+        true,
+        true,
+        7
+      ],
+      "new": [
+        true,
+        true,
+        7
+      ]
+    },
+    {
+      "mode": "stroke",
+      "old": [
+        true,
+        true,
+        7
+      ],
+      "new": [
+        true,
+        true,
+        7
+      ]
+    },
+    {
+      "mode": "fill_stroke",
+      "old": [
+        true,
+        true,
+        7
+      ],
+      "new": [
+        true,
+        true,
+        7
+      ]
+    },
+    {
+      "mode": "grouped",
+      "old": [
+        true,
+        true,
+        7
+      ],
+      "new": [
+        true,
+        true,
+        7
+      ]
+    },
+    {
+      "mode": "rotate90",
+      "old": [
+        true,
+        true,
+        7
+      ],
+      "new": [
+        true,
+        true,
+        7
+      ]
+    },
+    {
+      "mode": "rotate180",
+      "old": [
+        true,
+        true,
+        7
+      ],
+      "new": [
+        true,
+        true,
+        7
+      ]
+    }
+  ]
+}

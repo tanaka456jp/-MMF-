@@ -1,0 +1,32 @@
+{
+  "scheduled_for": "2026-12-19T05:39:27Z",
+  "actual_work_started_utc": "2026-12-19T05:40:26.807Z",
+  "prepublish_verified_through_utc": "2026-12-19T05:41:21.605Z",
+  "elapsed_work_to_prepublish_seconds": 54.798,
+  "final_postpublish_end": "Activity after GitHub readback",
+  "source_ref": "70a516695929ef31d77d19cea394b16e7218bce6",
+  "source_pr_head": "73ef3d058c5a591f88a7a62d8d2fa0fdf9d41ed8",
+  "outcome": "COMPLETED",
+  "operation": "validate_request_manifest_before_opening_synthetic_sources",
+  "completed_stages": 3,
+  "stages": [
+    "Matched C# source manifest shape and package size bounds against Python format verification.",
+    "Reproduced format acceptance of wrong schema, non-GUID ID, repeated source entry, and float byte count; reject ambiguous/invalid metadata before reading source bytes.",
+    "Verify aggregate limit early and repeat the 24 synthetic contract tests, including valid media metadata and exact bound source checks."
+  ],
+  "tests": {
+    "old_acceptance_cases_reproduced": 4,
+    "linux_synthetic_pass": 24,
+    "added_cases": 5,
+    "test_suite_elapsed_seconds": 4.547,
+    "test_start_utc": "2026-12-19T05:41:04.181531101Z",
+    "test_end_utc": "2026-12-19T05:41:08.897914637Z"
+  },
+  "windows": "NOT_RUN",
+  "csharp": "NOT_RUN",
+  "tax_acceptance": "NOT_RUN",
+  "release": "HOLD",
+  "actions_dispatched": 0,
+  "early_stop_reason": "Completed the distinct manifest review, repair and offline compatible case set; C# build and Windows Excel are still unverified in the current authorized scope.",
+  "next": "Verify an actual produced synthetic package and C# runtime on the exact candidate after the execution route is eligible."
+}

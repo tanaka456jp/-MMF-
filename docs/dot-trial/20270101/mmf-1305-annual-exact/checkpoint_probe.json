@@ -1,0 +1,120 @@
+{
+  "fixedScale": 28,
+  "coefficientLimit": "79228162514264337593543950335",
+  "physical": [
+    {
+      "file": "synthetic-forged-0.xlsx",
+      "sha256": "38bfcf8869d82ddf3d9fb589771c36af3257bdbe0bdc31566cb906d5419a1aae",
+      "case": "forged",
+      "reverse": false,
+      "flags": {
+        "sourceCheckMatches": true,
+        "oldInventoryChain": true,
+        "oldConvertSecurity": true,
+        "exactPerAccount": true,
+        "oldReferenceReplay": true,
+        "oldOrdinaryBridge": true,
+        "newInventoryChain": false,
+        "newOrdinaryBridge": false,
+        "liveNativeExact": false
+      },
+      "points": [
+        "0",
+        "0",
+        "0"
+      ],
+      "exactDeltas": [
+        "0.0000000000000000000000000001",
+        "-0.0000000000000000000000000001"
+      ]
+    },
+    {
+      "file": "synthetic-normal-0.xlsx",
+      "sha256": "91bd7bb9d1414e6cc68c3c981fdd8ee3ed70aa1a55516d17d7b6c299bd5b2c15",
+      "case": "normal",
+      "reverse": false,
+      "flags": {
+        "sourceCheckMatches": true,
+        "oldInventoryChain": true,
+        "oldConvertSecurity": true,
+        "exactPerAccount": true,
+        "oldReferenceReplay": true,
+        "oldOrdinaryBridge": true,
+        "newInventoryChain": true,
+        "newOrdinaryBridge": true,
+        "liveNativeExact": true
+      },
+      "points": [
+        "0",
+        "0.25",
+        "0"
+      ],
+      "exactDeltas": [
+        "0.25",
+        "-0.25"
+      ]
+    },
+    {
+      "file": "synthetic-forged-1.xlsx",
+      "sha256": "67704c5222c9435bc0b342a9e90d6c78eea7c4dad7785ce2713e39045c683cbd",
+      "case": "forged",
+      "reverse": true,
+      "flags": {
+        "sourceCheckMatches": true,
+        "oldInventoryChain": true,
+        "oldConvertSecurity": true,
+        "exactPerAccount": true,
+        "oldReferenceReplay": true,
+        "oldOrdinaryBridge": true,
+        "newInventoryChain": false,
+        "newOrdinaryBridge": false,
+        "liveNativeExact": false
+      },
+      "points": [
+        "0.0000000000000000000000000001",
+        "0.0000000000000000000000000001",
+        "0.0000000000000000000000000001"
+      ],
+      "exactDeltas": [
+        "-0.0000000000000000000000000001",
+        "0.0000000000000000000000000001"
+      ]
+    },
+    {
+      "file": "synthetic-normal-1.xlsx",
+      "sha256": "c6d5ea1b72ca6d8246d316c766ac7950a5291e2941645342a216fd6f787b1c15",
+      "case": "normal",
+      "reverse": true,
+      "flags": {
+        "sourceCheckMatches": true,
+        "oldInventoryChain": true,
+        "oldConvertSecurity": true,
+        "exactPerAccount": true,
+        "oldReferenceReplay": true,
+        "oldOrdinaryBridge": true,
+        "newInventoryChain": true,
+        "newOrdinaryBridge": true,
+        "liveNativeExact": true
+      },
+      "points": [
+        "0.25",
+        "0",
+        "0.25"
+      ],
+      "exactDeltas": [
+        "-0.25",
+        "0.25"
+      ]
+    }
+  ],
+  "model": {
+    "conditions": 2304,
+    "oldBridgeAccept": 1296,
+    "newBridgeAccept": 1040,
+    "oldFalseAdmitsRejected": 256,
+    "oldNormalRetained": 1040,
+    "oldRejectedRemainRejected": 712,
+    "notReachableOrInvalid": 296
+  },
+  "scope": "Actual synthetic XLSX cells, independent fixed-scale arithmetic/call-path model. C#/ClosedXML/Windows/actual WorkStore runtime NOT_RUN."
+}

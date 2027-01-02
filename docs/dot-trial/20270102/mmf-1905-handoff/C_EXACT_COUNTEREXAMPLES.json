@@ -1,0 +1,62 @@
+{
+  "Nomura specific MMF": {
+    "wrong_but_old_arithmetic_consistent": {
+      "quantity": "140",
+      "yen_cost": "11666669/500",
+      "sale_basis": [
+        "1666667/1000"
+      ],
+      "gain": [
+        "333333/1000"
+      ],
+      "side_order": [
+        "buy",
+        "sell"
+      ]
+    },
+    "actual_producer_order_model": {
+      "quantity": "140",
+      "yen_cost": "24000",
+      "sale_basis": [
+        "1000"
+      ],
+      "gain": [
+        "1000"
+      ],
+      "side_order": [
+        "sell",
+        "buy"
+      ]
+    }
+  },
+  "Nomura specific shares": {
+    "wrong_but_old_arithmetic_consistent": {
+      "quantity": "3",
+      "yen_cost": "148",
+      "sale_basis": [
+        "34"
+      ],
+      "gain": [
+        "-4"
+      ],
+      "side_order": [
+        "sell",
+        "buy"
+      ]
+    },
+    "actual_producer_order_model": {
+      "quantity": "3",
+      "yen_cost": "135",
+      "sale_basis": [
+        "45"
+      ],
+      "gain": [
+        "-15"
+      ],
+      "side_order": [
+        "buy",
+        "sell"
+      ]
+    }
+  }
+}

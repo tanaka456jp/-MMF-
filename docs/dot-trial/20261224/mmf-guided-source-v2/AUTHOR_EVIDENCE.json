@@ -1,0 +1,49 @@
+{
+  "fixed_sha": "39b91d98e9f1c7b2a67209a9def4dc933904fa8d",
+  "status": "AUTHOR_SOURCE_AND_MODEL_ONLY",
+  "source_bound_transition_model": 14720,
+  "picker_outcomes": {
+    "cancel": 3680,
+    "invalid": 3680,
+    "valid": 3680,
+    "same_path_replaced": 3680
+  },
+  "prior_non_cancel_source_leak_model": 11040,
+  "scope": [
+    "cuts[1]",
+    "cuts[2]",
+    "heads[1]",
+    "inv"
+  ],
+  "receipt_undo_redo_contract_cases": 1152,
+  "v1_non_cancel_old_history_restore_opportunities": 384,
+  "row_editor_gate_cases": 128,
+  "row_editor_gate_held": 92,
+  "official_wpf_undo_contract": "https://learn.microsoft.com/en-us/dotnet/api/system.windows.controls.primitives.textboxbase.isundoenabled",
+  "official_wpf_cancel_contract": "https://learn.microsoft.com/en-us/dotnet/api/system.windows.controls.datagrid.canceledit",
+  "patch_sha256": "4201272101fba28fbe19857a24b9b58741807f1d700e7696d6ddb5f214b17006",
+  "pins": {
+    "desktop/Mmf.App/GuidedFxSingleDialog.cs": {
+      "base": "bd0894eb33fa93e673626fc7f3663a1ed4986a68",
+      "candidate": "7f772d76832cd9ca0b5a81b2e0a6981691d3cd07"
+    },
+    "desktop/Mmf.App/GuidedFxSingleSmoke.cs": {
+      "base": "4af8e73eeaf82cfe9a0fec495dc65e2563f75a39",
+      "candidate": "f25933bbc515e6168d760e74bf73260963d0f3c4"
+    },
+    "desktop/Mmf.App/ManualFxReviewPersistenceDialog.cs": {
+      "base": "f198c3c2c9c35d31b4b69c36d0bb148e833b8ae0",
+      "candidate": "e1c565de50f1a7d718af6737d6392e73ce42de80"
+    },
+    "desktop/Mmf.App/ManualFxReviewPersistenceSmoke.cs": {
+      "base": "cf1b3d6e99a51451641e8997e15427c1c5ce08a8",
+      "candidate": "d891546eb48df4f801220883a6a6393ffeb3692d"
+    }
+  },
+  "csharp": "NOT_RUN",
+  "wpf": "NOT_RUN",
+  "windows": "NOT_RUN",
+  "xlsx_and_db": "NOT_RUN",
+  "multi_wpf": "NOT_WIRED",
+  "independent_review": "NOT_RUN_BY_AUTHOR"
+}

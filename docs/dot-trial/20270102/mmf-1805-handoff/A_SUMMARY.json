@@ -1,0 +1,8 @@
+{
+  "total": 570,
+  "counts": {
+    "new_hold": 360,
+    "normal_unchanged": 200,
+    "prior_hold": 10
+  }
+}

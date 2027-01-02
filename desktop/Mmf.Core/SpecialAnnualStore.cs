@@ -70,8 +70,11 @@ public sealed partial class WorkStore
     public SavedSpecialAnnual SaveSpecialAnnual(string customer,SpecialHistoryRef previous,SpecialHistoryRef next)
     {
         customer=WorkSnapshot.Customer(customer);
+        ValidateSpecialRef(previous,true);ValidateSpecialRef(next,false);
+        using var db=Open();var revision=WorkDataVersion(db);
         var plan=PrepareSpecialAnnual(customer,previous,next);
-        using var db=Open();using var tx=db.BeginTransaction();
+        using var tx=db.BeginTransaction(deferred:false);
+        RequireUnchangedWorkDataVersion(db,tx,revision);
         var item=InsertSpecialAnnual(db,tx,customer,previous,next,plan);
         tx.Commit();return item;
     }
@@ -92,10 +95,20 @@ public sealed partial class WorkStore
     public SpecialAnnualBatchItem[] PrepareSpecialAnnualBatch(string customer,IEnumerable<SpecialAnnualPair> pairs)
     {
         customer=WorkSnapshot.Customer(customer);
+        return PrepareSpecialAnnualBatchCore(customer,ValidateSpecialAnnualPairs(pairs));
+    }
+    static SpecialAnnualPair[] ValidateSpecialAnnualPairs(IEnumerable<SpecialAnnualPair> pairs)
+    {
         var input=pairs.Take(101).ToArray();
         if(input.Length is <1 or >100||input.Any(x=>x==null)||
             input.Select(x=>x.Previous).Distinct().Count()!=input.Length||input.Select(x=>x.Next).Distinct().Count()!=input.Length)
             throw new InvalidDataException("1～100銘柄の重複しない前年・翌年履歴を選択してください。");
+        foreach(var pair in input)
+        {ValidateSpecialRef(pair.Previous,true);ValidateSpecialRef(pair.Next,false);}
+        return input;
+    }
+    SpecialAnnualBatchItem[] PrepareSpecialAnnualBatchCore(string customer,SpecialAnnualPair[] input)
+    {
         var items=new List<SpecialAnnualBatchItem>();var codes=new HashSet<string>(StringComparer.Ordinal);
         foreach(var pair in input)
         {
@@ -115,10 +128,14 @@ public sealed partial class WorkStore
     {
         if(!confirmed)throw new InvalidDataException("全銘柄の引継根拠を確認してください。");
         customer=WorkSnapshot.Customer(customer);
-        var items=PrepareSpecialAnnualBatch(customer,pairs);
-        // All validation precedes the transaction. If an insert fails, disposal
-        // rolls back every new link. Existing histories are never modified.
-        using var db=Open();using var tx=db.BeginTransaction();
+        var input=ValidateSpecialAnnualPairs(pairs);
+        using var db=Open();var revision=WorkDataVersion(db);
+        var items=PrepareSpecialAnnualBatchCore(customer,input);
+        // All replay validation precedes the transaction. Take the write lock
+        // before comparing the SAME connection revision; no partial batch
+        // is written when any reviewed source changed during replay.
+        using var tx=db.BeginTransaction(deferred:false);
+        RequireUnchangedWorkDataVersion(db,tx,revision);
         var saved=items.Select(x=>InsertSpecialAnnual(db,tx,customer,x.Pair.Previous,x.Pair.Next,x.Plan)).ToArray();
         tx.Commit();return saved;
     }
@@ -126,10 +143,14 @@ public sealed partial class WorkStore
         =>ReadSpecialSource(link.Next,customer) with {Comparison=link.Plan.Comparison};
     public IReadOnlyList<SavedSpecialAnnual> ListSpecialAnnual()
     {
-        using var db=Open();using var cmd=db.CreateCommand();
-        cmd.CommandText="SELECT id,customer,saved_at,end_day FROM special_annual ORDER BY saved_at DESC,id";
+        using var db=Open();var encoding=HeaderEncoding(db);using var cmd=db.CreateCommand();
+        cmd.CommandText="SELECT "+ListPrefix+","+StoredListBytes("end_day",20)+" FROM special_annual ORDER BY 3 DESC,1";
         using var reader=cmd.ExecuteReader();var list=new List<SavedSpecialAnnual>();
-        while(reader.Read())list.Add(new(Guid.ParseExact(reader.GetString(0),"D"),reader.GetString(1),reader.GetString(2),reader.GetString(3)));
+        while(reader.Read())
+        {
+            var h=ReadListPrefix(reader,encoding);
+            list.Add(new(h.Id,h.Customer,h.SavedAt,ReadListDay(reader,3,encoding)));
+        }
         return list;
     }
     public SpecialAnnualLink LoadSpecialAnnual(Guid id,string customer)=>LoadSpecialAnnual(id,customer,100);
@@ -199,7 +220,7 @@ public sealed partial class WorkStore
         var bytes=(byte[])reader.GetValue(1);
         if(Convert.ToHexString(SHA256.HashData(bytes))!=reader.GetString(2))throw new InvalidDataException("年度引継ぎ履歴が破損しています。");
         SpecialAnnualLink link;
-        try{link=JsonSerializer.Deserialize<SpecialAnnualLink>(bytes)??throw new InvalidDataException("年度引継ぎ履歴がありません。");}
+        try{link=JsonSerializer.Deserialize<SpecialAnnualLink>(bytes,StoredJsonOptions)??throw new InvalidDataException("年度引継ぎ履歴がありません。");}
         catch(JsonException ex){throw new InvalidDataException("年度引継ぎ履歴を復元できません。",ex);}
         if(link.Version!=1||link.CustomerCode!=customer||link.Plan?.Comparison?.Checkpoints is not {Length:>0} checkpoints||
             checkpoints[^1].AsOf.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)!=reader.GetString(0))

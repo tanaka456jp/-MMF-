@@ -1,0 +1,22 @@
+[
+  {
+    "mode": "stable",
+    "rc": 0,
+    "diagnostic": "",
+    "original_before": "fb2c27b8f350249a9e44eb7838d21fa645510480506fc2cda2909c1f854c563b",
+    "peer_before": "4b742c9389cddedc72ef0856528a074aebb5770f250dea4697516798a1688d22",
+    "current_sha": "fb2c27b8f350249a9e44eb7838d21fa645510480506fc2cda2909c1f854c563b",
+    "manual": "selected A",
+    "formula": "=1+1"
+  },
+  {
+    "mode": "replace_after_physical_open",
+    "rc": 0,
+    "diagnostic": "",
+    "original_before": "4c9f19d13a0d5befa4d3d59b82748a468c013c8bb4277df7575c75334ff6b053",
+    "peer_before": "4456bdca9f7e5ef13c1484488cadd1a3970ee44694f1dd7e20834147171d9a6a",
+    "current_sha": "4456bdca9f7e5ef13c1484488cadd1a3970ee44694f1dd7e20834147171d9a6a",
+    "manual": "selected A",
+    "formula": "=1+1"
+  }
+]
