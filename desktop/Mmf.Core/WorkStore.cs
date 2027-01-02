@@ -189,8 +189,22 @@ public sealed partial class WorkStore
                 objects.GetString(3)!="CREATE INDEX "+name+" ON "+owner+"(customer,saved_at)")
                 throw new InvalidDataException("既存作業DBの索引または関連トリガーを確認できません。変更していません。");
         }
+        objects.Close();
+        // A differently named UNIQUE index is also a persistence contract:
+        // it can prohibit otherwise valid new histories (e.g. a second save
+        // for the same customer). The canonical v1 tables only require a
+        // primary key on id. Inspect actual index metadata before migration.
+        foreach(var table in new[]{"work","internal_work","external_work","special_annual"})
+        {
+            cmd.CommandText="PRAGMA main.index_list("+table+")"; // fixed table names
+            using var indexRows=cmd.ExecuteReader();
+            while(indexRows.Read())
+                if(indexRows.GetInt32(2)!=0 && indexRows.GetString(3)!="pk")
+                    throw new InvalidDataException("既存作業DBに未対応の一意制約があります。変更していません。");
+        }
         // Missing named indexes retain the historical migration behavior.
-        // Other index names and unrelated schema objects are outside this gate.
+        // Differently named non-unique indexes and unrelated schema objects
+        // remain outside this gate; no general schema authentication is claimed.
     }
     SqliteConnection Open()
     {

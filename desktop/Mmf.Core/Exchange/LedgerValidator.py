@@ -1,4 +1,4 @@
-import argparse, json, re, hashlib, os, stat
+import argparse, json, re, hashlib, os, stat, posixpath
 from pathlib import Path
 from datetime import date
 from decimal import Decimal
@@ -7,9 +7,9 @@ from openpyxl import load_workbook
 from openpyxl.utils.cell import coordinate_to_tuple
 from openpyxl.xml.functions import iterparse, fromstring
 from openpyxl.packaging.manifest import Manifest
-from openpyxl.packaging.relationship import get_rels_path
+from openpyxl.packaging.relationship import get_rels_path, get_dependents
 from openpyxl.reader.excel import _find_workbook_part
-from openpyxl.xml.constants import ARC_CONTENT_TYPES
+from openpyxl.xml.constants import ARC_CONTENT_TYPES, ARC_ROOT_RELS, XLTM, XLTX, XLSM, XLSX
 
 ROOT=Path(__file__).resolve().parent
 SCHEMA=json.loads((ROOT/"LedgerSchema_v1.json").read_text(encoding="utf-8"))
@@ -287,12 +287,53 @@ def _check_workbook_registration(archive):
     """Reject physical registrations hidden by reader dict/set projection."""
     # Use the same workbook-part selection and relationship path as pinned
     # openpyxl; do not assume every XLSX uses xl/workbook.xml.
-    manifest = Manifest.from_tree(fromstring(archive.read(ARC_CONTENT_TYPES)))
+    types = fromstring(archive.read(ARC_CONTENT_TYPES))
+    manifest = Manifest.from_tree(types)
     part = _find_workbook_part(manifest).PartName[1:]
     ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
     rel_ns = "{http://schemas.openxmlformats.org/package/2006/relationships}"
     relation_id = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+    # Excel starts with the package's officeDocument relationship, while
+    # openpyxl chooses the workbook via content types. Refuse two different
+    # registrations even when the read-only parser can interpret one of them.
+    workbook_types = {XLTM, XLTX, XLSM, XLSX}
+    ct_ns = "{http://schemas.openxmlformats.org/package/2006/content-types}"
+    need(types.tag == ct_ns + "Types", "invalid content type registration")
+    overrides = types.findall(ct_ns + "Override")
+    defaults = types.findall(ct_ns + "Default")
+    workbook_overrides = [x for x in overrides if x.get("ContentType") in workbook_types]
+    if workbook_overrides:
+        need(len(workbook_overrides) == 1
+             and workbook_overrides[0].get("PartName") == "/" + part
+             and sum(x.get("PartName") == "/" + part for x in overrides) == 1,
+             "ambiguous workbook content type registration")
+    else:
+        # Preserve the pinned reader's legacy XML default route only when it
+        # actually applies to the selected part, without a conflicting default.
+        extension = posixpath.splitext(part)[1].lstrip(".").lower()
+        part_defaults = [x for x in defaults if x.get("Extension", "").lower() == extension]
+        need(len(part_defaults) == 1 and part_defaults[0].get("ContentType") in workbook_types
+             and len({x.get("ContentType") for x in defaults} & workbook_types) == 1
+             and not any(x.get("PartName") == "/" + part for x in overrides),
+             "ambiguous workbook content type registration")
+    root = fromstring(archive.read(ARC_ROOT_RELS))
+    need(root.tag == rel_ns + "Relationships", "invalid root relationship registration")
+    root_rels = root.findall(rel_ns + "Relationship")
+    root_ids = [r.get("Id") for r in root_rels]
+    need(all(root_ids) and len(root_ids) == len(set(root_ids)),
+         "ambiguous root relationship registration")
+    office_type = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
+    documents = [r for r in root_rels if r.get("Type") == office_type]
+    need(len(documents) == 1 and documents[0].get("TargetMode") in (None, "Internal"),
+         "ambiguous root workbook relationship")
+    doc = documents[0]
+    target = doc.get("Target", "")
+    need(bool(target) and not target.startswith("//")
+         and not any(c in target for c in "\\?#")
+         and posixpath.normpath(target.lstrip("/")) == part,
+         "root workbook relationship mismatch")
     workbook = fromstring(archive.read(part))
+    need(workbook.tag == ns + "workbook", "invalid workbook registration")
     containers = workbook.findall(ns + "sheets")
     need(len(containers) == 1, "ambiguous workbook sheet registration")
     names, reserved, ids, sheet_rels = set(), set(), set(), set()
@@ -307,12 +348,23 @@ def _check_workbook_registration(archive):
             need(name.upper() not in reserved, "ambiguous workbook sheet registration")
             reserved.add(name.upper())
     relationships = fromstring(archive.read(get_rels_path(part)))
+    need(relationships.tag == rel_ns + "Relationships", "invalid workbook relationship registration")
     rel_ids = set()
     for relation in relationships.findall(rel_ns + "Relationship"):
         rel = relation.get("Id")
         need(bool(rel) and rel not in rel_ids, "ambiguous workbook relationship registration")
         rel_ids.add(rel)
     need(sheet_rels <= rel_ids, "missing workbook sheet relationship")
+    # Resolve via the same pinned reader used to interpret individual sheets.
+    # Distinct relationship IDs must not point at the same physical member.
+    resolved = {item.Id: item for item in get_dependents(archive, get_rels_path(part))}
+    targets = set()
+    members = set(archive.namelist())
+    for rel in sheet_rels:
+        item = resolved[rel]
+        need(item.TargetMode in (None, "Internal") and item.target in members
+             and item.target not in targets, "ambiguous workbook sheet target")
+        targets.add(item.target)
 
 
 def check_unique_package_members(stream):

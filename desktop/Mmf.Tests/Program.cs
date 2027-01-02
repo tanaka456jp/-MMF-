@@ -612,6 +612,7 @@ Check(confirmedResult.General==new Opening(60,6800,6800) && confirmedResult.Spec
 
 
 ManualForeignProofTests.Run(Check,Reject);
+ScopePeriodCoverageFixture.Run(Check,Reject);
 ManualFxReferenceReplayTests.Run(Check,Reject);
 CustomerUnitReportFixture.Run(Check,Reject);
 

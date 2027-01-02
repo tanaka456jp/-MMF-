@@ -113,6 +113,8 @@ static class WorkStoreCaptureFixture
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         const string root="CREATE TABLE work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL); CREATE INDEX work_customer ON work(customer,saved_at);";
         const string external="CREATE TABLE external_work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, security TEXT NOT NULL, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL);";
+        var internalDdl=root[..root.IndexOf(" CREATE INDEX",StringComparison.Ordinal)].Replace("CREATE TABLE work(","CREATE TABLE internal_work(",StringComparison.Ordinal);
+        const string annual="CREATE TABLE special_annual(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, end_day TEXT NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL);";
         var bad=new[]{
             "",
             "CREATE TABLE unrelated(value TEXT); INSERT INTO unrelated VALUES('synthetic');",
@@ -127,7 +129,13 @@ static class WorkStoreCaptureFixture
             root+"CREATE TABLE unrelated(x TEXT);CREATE INDEX external_work_customer ON unrelated(x);",
             root+external+"CREATE INDEX EXTERNAL_WORK_CUSTOMER ON external_work(customer,saved_at);",
             root+"CREATE TRIGGER inert_work AFTER INSERT ON work BEGIN SELECT 1; END;",
-            root+external+"CREATE TRIGGER inert_external AFTER UPDATE ON external_work BEGIN SELECT 1; END;"
+            root+external+"CREATE TRIGGER inert_external AFTER UPDATE ON external_work BEGIN SELECT 1; END;",
+            root+"CREATE UNIQUE INDEX extra_customer ON work(customer);",
+            root+"CREATE UNIQUE INDEX extra_partial ON work(customer) WHERE customer IS NOT NULL;",
+            root+"CREATE UNIQUE INDEX extra_expression ON work(lower(customer));",
+            root+external+"CREATE UNIQUE INDEX extra_external ON external_work(customer);",
+            root+internalDdl+"CREATE UNIQUE INDEX extra_internal ON internal_work(customer);",
+            root+annual+"CREATE UNIQUE INDEX extra_annual ON special_annual(customer,end_day);"
         };
         for(int i=0;i<bad.Length;i++)
         {
@@ -144,13 +152,13 @@ static class WorkStoreCaptureFixture
         }
         // A genuine root-only historical file and a root with a canonical
         // optional table still receive the same extension migration.
-        for(int i=0;i<3;i++)
+        for(int i=0;i<4;i++)
         {
             var fixture=Path.Combine(Path.GetDirectoryName(path)!,"legacy-v1-"+i+".sqlite");
             using(var db=new SqliteConnection(new SqliteConnectionStringBuilder
                 {DataSource=fixture,Pooling=false}.ToString()))
             {
-                db.Open();using var cmd=db.CreateCommand();cmd.CommandText=root+(i==1?external:i==2?external+"CREATE INDEX external_work_customer ON external_work(customer,saved_at);CREATE TABLE unrelated(x TEXT);CREATE TRIGGER inert_unrelated AFTER INSERT ON unrelated BEGIN SELECT 1; END;":"")+"PRAGMA user_version=1;";cmd.ExecuteNonQuery();
+                db.Open();using var cmd=db.CreateCommand();cmd.CommandText=root+(i==1?external:i==2?external+"CREATE INDEX external_work_customer ON external_work(customer,saved_at);CREATE TABLE unrelated(x TEXT);CREATE TRIGGER inert_unrelated AFTER INSERT ON unrelated BEGIN SELECT 1; END;":i==3?"CREATE INDEX custom_read ON work(saved_at) WHERE customer IS NOT NULL;CREATE TABLE unrelated(x TEXT);CREATE UNIQUE INDEX unrelated_unique ON unrelated(x);":"")+"PRAGMA user_version=1;";cmd.ExecuteNonQuery();
             }
             var store=new WorkStore(fixture);
             Check(store.List().Count==0&&store.ListExternal().Count==0&&store.ListInternal().Count==0&&
@@ -162,6 +170,13 @@ static class WorkStoreCaptureFixture
         CustomerSyntax();
         WithStore(UnknownDatabaseNames);
         WithStore(VersionOneUnknownDatabase);
+        WithStore(path=>
+        {
+            var store=new WorkStore(path);
+            var first=store.Save(original);var second=store.Save(original);
+            Check(first.Id!=second.Id&&store.List().Select(x=>x.Id).ToHashSet().SetEquals(new[]{first.Id,second.Id}),
+                "ordinary repeated valid saves for the same customer remain independent histories");
+        });
         foreach(var code in InvalidCustomerCodes)
             WithStore(path=>Reject(()=>new WorkStore(path).Save(original with {CustomerCode=code}),path,"ordinary malformed customer"));
         WithStore(ListHeaderFixture.Run);
