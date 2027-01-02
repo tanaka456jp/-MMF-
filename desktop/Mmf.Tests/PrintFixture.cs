@@ -22,6 +22,23 @@ internal static class PrintFixture
         var summary=ReferenceReports.BuildPrimarySummary(snapshot.CustomerCode,start,end,result,key);
         if(detail.Pages.Where(p=>p.Headers.Length==10).Sum(p=>p.Rows.Length)!=3||detail.Pages.Where(p=>p.Headers.Length==3).Sum(p=>p.Rows.Length)!=3||summary.Pages.Last().Rows.Last()[5]!="150")
             throw new InvalidDataException("Primary fixture expected values");
+        foreach(var scope in detail.Pages.GroupBy(p=>p.Scope))
+        {
+            var main=scope.Where(p=>p.Headers.Length==10).SelectMany(p=>p.Rows).ToArray();
+            var appendix=scope.Where(p=>p.Headers.Length==3).SelectMany(p=>p.Rows).ToArray();
+            if(main.Length!=appendix.Length||main.Select(x=>x[9]).Distinct().Count()!=main.Length)
+                throw new InvalidDataException("Primary evidence count or identifier mismatch");
+            foreach(var row in main)
+            {
+                var evidence=appendix.Single(x=>x[0]==row[9]);
+                if(evidence[1]!=row[0]||string.IsNullOrWhiteSpace(evidence[2]))
+                    throw new InvalidDataException("Primary evidence date or content mismatch");
+            }
+        }
+        var allEvidence=detail.Pages.Where(p=>p.Headers.Length==3).SelectMany(p=>p.Rows).Select(x=>x[2]).ToArray();
+        foreach(var source in new[]{"SYNBUY","SYNSPEC","SYNSELL"})
+            if(allEvidence.Count(x=>x.Contains(source,StringComparison.Ordinal))!=1)
+                throw new InvalidDataException("Primary evidence source missing or duplicated");
         ReferenceReports.SaveExcel(detail,Path.Combine(directory,"primary-detail.xlsx"));
         ReferenceReports.SaveExcel(summary,Path.Combine(directory,"primary-summary.xlsx"));
     }
