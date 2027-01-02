@@ -1,0 +1,2498 @@
+[
+  {
+    "encoding": "UTF-8",
+    "size": 1,
+    "which": "first",
+    "kind": "none",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 1,
+    "which": "first",
+    "kind": "u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 1,
+    "which": "first",
+    "kind": "u16le",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 1,
+    "which": "first",
+    "kind": "u16be",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 1,
+    "which": "first",
+    "kind": "upper",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 1,
+    "which": "first",
+    "kind": "bom",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 1,
+    "which": "first",
+    "kind": "unrelated_u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 1,
+    "which": "first",
+    "kind": "unrelated_text",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 1,
+    "which": "last",
+    "kind": "none",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 1,
+    "which": "last",
+    "kind": "u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 1,
+    "which": "last",
+    "kind": "u16le",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 1,
+    "which": "last",
+    "kind": "u16be",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 1,
+    "which": "last",
+    "kind": "upper",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 1,
+    "which": "last",
+    "kind": "bom",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 1,
+    "which": "last",
+    "kind": "unrelated_u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 1,
+    "which": "last",
+    "kind": "unrelated_text",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 2,
+    "which": "first",
+    "kind": "none",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 2,
+    "which": "first",
+    "kind": "u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 2,
+    "which": "first",
+    "kind": "u16le",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 2,
+    "which": "first",
+    "kind": "u16be",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 2,
+    "which": "first",
+    "kind": "upper",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 2,
+    "which": "first",
+    "kind": "bom",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 2,
+    "which": "first",
+    "kind": "unrelated_u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 2,
+    "which": "first",
+    "kind": "unrelated_text",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 2,
+    "which": "last",
+    "kind": "none",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 2,
+    "which": "last",
+    "kind": "u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      1,
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 2,
+    "which": "last",
+    "kind": "u16le",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      1,
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 2,
+    "which": "last",
+    "kind": "u16be",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      1,
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 2,
+    "which": "last",
+    "kind": "upper",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 2,
+    "which": "last",
+    "kind": "bom",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 2,
+    "which": "last",
+    "kind": "unrelated_u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 2,
+    "which": "last",
+    "kind": "unrelated_text",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 4,
+    "which": "first",
+    "kind": "none",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 4,
+    "which": "first",
+    "kind": "u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 4,
+    "which": "first",
+    "kind": "u16le",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 4,
+    "which": "first",
+    "kind": "u16be",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 4,
+    "which": "first",
+    "kind": "upper",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 4,
+    "which": "first",
+    "kind": "bom",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 4,
+    "which": "first",
+    "kind": "unrelated_u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 4,
+    "which": "first",
+    "kind": "unrelated_text",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 4,
+    "which": "last",
+    "kind": "none",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 4,
+    "which": "last",
+    "kind": "u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      1,
+      1,
+      1,
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 4,
+    "which": "last",
+    "kind": "u16le",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      1,
+      1,
+      1,
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 4,
+    "which": "last",
+    "kind": "u16be",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      1,
+      1,
+      1,
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 4,
+    "which": "last",
+    "kind": "upper",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 4,
+    "which": "last",
+    "kind": "bom",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 4,
+    "which": "last",
+    "kind": "unrelated_u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-8",
+    "size": 4,
+    "which": "last",
+    "kind": "unrelated_text",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 1,
+    "which": "first",
+    "kind": "none",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 1,
+    "which": "first",
+    "kind": "u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 1,
+    "which": "first",
+    "kind": "u16le",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 1,
+    "which": "first",
+    "kind": "u16be",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 1,
+    "which": "first",
+    "kind": "upper",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 1,
+    "which": "first",
+    "kind": "bom",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 1,
+    "which": "first",
+    "kind": "unrelated_u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 1,
+    "which": "first",
+    "kind": "unrelated_text",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 1,
+    "which": "last",
+    "kind": "none",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 1,
+    "which": "last",
+    "kind": "u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 1,
+    "which": "last",
+    "kind": "u16le",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 1,
+    "which": "last",
+    "kind": "u16be",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 1,
+    "which": "last",
+    "kind": "upper",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 1,
+    "which": "last",
+    "kind": "bom",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 1,
+    "which": "last",
+    "kind": "unrelated_u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 1,
+    "which": "last",
+    "kind": "unrelated_text",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 2,
+    "which": "first",
+    "kind": "none",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 2,
+    "which": "first",
+    "kind": "u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 2,
+    "which": "first",
+    "kind": "u16le",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 2,
+    "which": "first",
+    "kind": "u16be",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 2,
+    "which": "first",
+    "kind": "upper",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 2,
+    "which": "first",
+    "kind": "bom",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 2,
+    "which": "first",
+    "kind": "unrelated_u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 2,
+    "which": "first",
+    "kind": "unrelated_text",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 2,
+    "which": "last",
+    "kind": "none",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 2,
+    "which": "last",
+    "kind": "u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      1,
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 2,
+    "which": "last",
+    "kind": "u16le",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      1,
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 2,
+    "which": "last",
+    "kind": "u16be",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      1,
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 2,
+    "which": "last",
+    "kind": "upper",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 2,
+    "which": "last",
+    "kind": "bom",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 2,
+    "which": "last",
+    "kind": "unrelated_u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 2,
+    "which": "last",
+    "kind": "unrelated_text",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 4,
+    "which": "first",
+    "kind": "none",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 4,
+    "which": "first",
+    "kind": "u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 4,
+    "which": "first",
+    "kind": "u16le",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 4,
+    "which": "first",
+    "kind": "u16be",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 4,
+    "which": "first",
+    "kind": "upper",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 4,
+    "which": "first",
+    "kind": "bom",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 4,
+    "which": "first",
+    "kind": "unrelated_u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 4,
+    "which": "first",
+    "kind": "unrelated_text",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 4,
+    "which": "last",
+    "kind": "none",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 4,
+    "which": "last",
+    "kind": "u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      1,
+      1,
+      1,
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 4,
+    "which": "last",
+    "kind": "u16le",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      1,
+      1,
+      1,
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 4,
+    "which": "last",
+    "kind": "u16be",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      1,
+      1,
+      1,
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 4,
+    "which": "last",
+    "kind": "upper",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 4,
+    "which": "last",
+    "kind": "bom",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 4,
+    "which": "last",
+    "kind": "unrelated_u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16le",
+    "size": 4,
+    "which": "last",
+    "kind": "unrelated_text",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 1,
+    "which": "first",
+    "kind": "none",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 1,
+    "which": "first",
+    "kind": "u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 1,
+    "which": "first",
+    "kind": "u16le",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 1,
+    "which": "first",
+    "kind": "u16be",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 1,
+    "which": "first",
+    "kind": "upper",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 1,
+    "which": "first",
+    "kind": "bom",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 1,
+    "which": "first",
+    "kind": "unrelated_u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 1,
+    "which": "first",
+    "kind": "unrelated_text",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 1,
+    "which": "last",
+    "kind": "none",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 1,
+    "which": "last",
+    "kind": "u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 1,
+    "which": "last",
+    "kind": "u16le",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 1,
+    "which": "last",
+    "kind": "u16be",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 1,
+    "which": "last",
+    "kind": "upper",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 1,
+    "which": "last",
+    "kind": "bom",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 1,
+    "which": "last",
+    "kind": "unrelated_u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 1,
+    "which": "last",
+    "kind": "unrelated_text",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 2,
+    "which": "first",
+    "kind": "none",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 2,
+    "which": "first",
+    "kind": "u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 2,
+    "which": "first",
+    "kind": "u16le",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 2,
+    "which": "first",
+    "kind": "u16be",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 2,
+    "which": "first",
+    "kind": "upper",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 2,
+    "which": "first",
+    "kind": "bom",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 2,
+    "which": "first",
+    "kind": "unrelated_u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 2,
+    "which": "first",
+    "kind": "unrelated_text",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 2,
+    "which": "last",
+    "kind": "none",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 2,
+    "which": "last",
+    "kind": "u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      1,
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 2,
+    "which": "last",
+    "kind": "u16le",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      1,
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 2,
+    "which": "last",
+    "kind": "u16be",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      1,
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 2,
+    "which": "last",
+    "kind": "upper",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 2,
+    "which": "last",
+    "kind": "bom",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 2,
+    "which": "last",
+    "kind": "unrelated_u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 2,
+    "which": "last",
+    "kind": "unrelated_text",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 4,
+    "which": "first",
+    "kind": "none",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 4,
+    "which": "first",
+    "kind": "u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 4,
+    "which": "first",
+    "kind": "u16le",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 4,
+    "which": "first",
+    "kind": "u16be",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      2,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 4,
+    "which": "first",
+    "kind": "upper",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 4,
+    "which": "first",
+    "kind": "bom",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 4,
+    "which": "first",
+    "kind": "unrelated_u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 4,
+    "which": "first",
+    "kind": "unrelated_text",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 4,
+    "which": "last",
+    "kind": "none",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 4,
+    "which": "last",
+    "kind": "u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      1,
+      1,
+      1,
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 4,
+    "which": "last",
+    "kind": "u16le",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      1,
+      1,
+      1,
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 4,
+    "which": "last",
+    "kind": "u16be",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": false,
+    "new_append": false,
+    "counts": [
+      1,
+      1,
+      1,
+      2
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 4,
+    "which": "last",
+    "kind": "upper",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 4,
+    "which": "last",
+    "kind": "bom",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 4,
+    "which": "last",
+    "kind": "unrelated_u8",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  },
+  {
+    "encoding": "UTF-16be",
+    "size": 4,
+    "which": "last",
+    "kind": "unrelated_text",
+    "old_restore": true,
+    "old_append": true,
+    "new_restore": true,
+    "new_append": true,
+    "counts": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "query_plan": [
+      "SEARCH fx_review_log_v1 USING COVERING INDEX sqlite_autoindex_fx_review_log_v1_1 (operation=?)"
+    ]
+  }
+]

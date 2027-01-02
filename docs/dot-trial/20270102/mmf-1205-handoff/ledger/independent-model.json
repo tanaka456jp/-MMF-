@@ -1,0 +1,128 @@
+[
+  {
+    "case": "descending_unique_optional_note",
+    "version": "LedgerValidator.py",
+    "rc": 0,
+    "stdout": "{\"balance_reconciliation\": \"NOT_RUN\", \"candidate_balance_rows\": 0, \"csharp\": \"NOT_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}",
+    "stderr": [],
+    "parsed_note": ""
+  },
+  {
+    "case": "descending_unique_optional_note",
+    "version": "LedgerValidator-V2.py",
+    "rc": 1,
+    "stdout": "",
+    "stderr": [
+      "ValueError: ambiguous physical cell _MMF_TRANSACTIONS"
+    ],
+    "parsed_note": null
+  },
+  {
+    "case": "descending_unique_middle",
+    "version": "LedgerValidator.py",
+    "rc": 0,
+    "stdout": "{\"balance_reconciliation\": \"NOT_RUN\", \"candidate_balance_rows\": 0, \"csharp\": \"NOT_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}",
+    "stderr": [],
+    "parsed_note": "original"
+  },
+  {
+    "case": "descending_unique_middle",
+    "version": "LedgerValidator-V2.py",
+    "rc": 1,
+    "stdout": "",
+    "stderr": [
+      "ValueError: ambiguous physical cell _MMF_TRANSACTIONS"
+    ],
+    "parsed_note": null
+  },
+  {
+    "case": "normal_optional_absence",
+    "version": "LedgerValidator.py",
+    "rc": 0,
+    "stdout": "{\"balance_reconciliation\": \"NOT_RUN\", \"candidate_balance_rows\": 0, \"csharp\": \"NOT_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}",
+    "stderr": [],
+    "parsed_note": ""
+  },
+  {
+    "case": "normal_optional_absence",
+    "version": "LedgerValidator-V2.py",
+    "rc": 0,
+    "stdout": "{\"balance_reconciliation\": \"NOT_RUN\", \"candidate_balance_rows\": 0, \"csharp\": \"NOT_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}",
+    "stderr": [],
+    "parsed_note": ""
+  },
+  {
+    "case": "normal_mixed_explicit_implicit",
+    "version": "LedgerValidator.py",
+    "rc": 0,
+    "stdout": "{\"balance_reconciliation\": \"NOT_RUN\", \"candidate_balance_rows\": 0, \"csharp\": \"NOT_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}",
+    "stderr": [],
+    "parsed_note": "original"
+  },
+  {
+    "case": "normal_mixed_explicit_implicit",
+    "version": "LedgerValidator-V2.py",
+    "rc": 0,
+    "stdout": "{\"balance_reconciliation\": \"NOT_RUN\", \"candidate_balance_rows\": 0, \"csharp\": \"NOT_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}",
+    "stderr": [],
+    "parsed_note": "original"
+  },
+  {
+    "case": "ambiguous_inferred_collision",
+    "version": "LedgerValidator.py",
+    "rc": 0,
+    "stdout": "{\"balance_reconciliation\": \"NOT_RUN\", \"candidate_balance_rows\": 0, \"csharp\": \"NOT_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}",
+    "stderr": [],
+    "parsed_note": "original"
+  },
+  {
+    "case": "ambiguous_inferred_collision",
+    "version": "LedgerValidator-V2.py",
+    "rc": 1,
+    "stdout": "",
+    "stderr": [
+      "ValueError: ambiguous physical cell _MMF_TRANSACTIONS"
+    ],
+    "parsed_note": null
+  },
+  {
+    "case": "physical_beyond_schema",
+    "version": "LedgerValidator.py",
+    "rc": 1,
+    "stdout": "",
+    "stderr": [
+      "ValueError: rows outside declared dimensions _MMF_TRANSACTIONS"
+    ],
+    "parsed_note": null
+  },
+  {
+    "case": "physical_beyond_schema",
+    "version": "LedgerValidator-V2.py",
+    "rc": 1,
+    "stdout": "",
+    "stderr": [
+      "ValueError: ambiguous physical cell _MMF_TRANSACTIONS"
+    ],
+    "parsed_note": null
+  },
+  {
+    "case": "physical_invalid_row_zero",
+    "version": "LedgerValidator.py",
+    "rc": 1,
+    "stdout": "",
+    "stderr": [
+      "ValueError: invalid source location: transactions[1].source_file"
+    ],
+    "parsed_note": null
+  },
+  {
+    "case": "physical_invalid_row_zero",
+    "version": "LedgerValidator-V2.py",
+    "rc": 1,
+    "stdout": "",
+    "stderr": [
+      "ValueError: cell outside physical row _MMF_TRANSACTIONS"
+    ],
+    "parsed_note": null
+  }
+]
