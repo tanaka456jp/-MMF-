@@ -12,7 +12,7 @@ internal static class PrintFixture
         var trades=new Trade[]{
             new(key.Name,key.Currency,Account.General,start,Kind.Buy,300,300,45000,null,"SYNBUY",12),
             new(key.Name,key.Currency,Account.Specific,start,Kind.Buy,50,50,8000,null,"SYNSPEC",13),
-            new(key.Name,key.Currency,Account.General,new DateOnly(2025,1,9),Kind.Sell,100,100,17000,null,"SYNSELL",14)};
+            new(key.Name,key.Currency,Account.General,end,Kind.Sell,100,100,17000,null,"SYNSELL",14)};
         var preview=new Preview(trades,[]){References=[Scope.Reconcile(key,trades,[new(key,end,250,0,350,100)])]};
         var selection=Scope.Select(preview,start,end,[key]);
         var openings=Scope.Requirements(preview,selection).ToDictionary(x=>x.Key,_=>new Opening(0,0,0));
