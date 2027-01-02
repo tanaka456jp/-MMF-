@@ -1,0 +1,420 @@
+{
+  "workbook-wrapper": {
+    "base-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "base-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ],
+    "new-delivery": [
+      1,
+      "= ns + \"workbook\", \"invalid workbook registration\")\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: invalid workbook registration\n",
+      ""
+    ],
+    "new-template": [
+      1,
+      "= ns + \"workbook\", \"invalid workbook registration\")\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: invalid workbook registration\n",
+      ""
+    ]
+  },
+  "exact-override-repeat": {
+    "base-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "base-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ],
+    "new-delivery": [
+      1,
+      "   need(len(workbook_overrides) == 1\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: ambiguous workbook content type registration\n",
+      ""
+    ],
+    "new-template": [
+      1,
+      "   need(len(workbook_overrides) == 1\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: ambiguous workbook content type registration\n",
+      ""
+    ]
+  },
+  "default-conflicting-extension": {
+    "base-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "base-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ],
+    "new-delivery": [
+      1,
+      "get(\"ContentType\") in workbook_types\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: ambiguous workbook content type registration\n",
+      ""
+    ],
+    "new-template": [
+      1,
+      "get(\"ContentType\") in workbook_types\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: ambiguous workbook content type registration\n",
+      ""
+    ]
+  },
+  "default-exact-repeat": {
+    "base-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "base-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ],
+    "new-delivery": [
+      1,
+      "get(\"ContentType\") in workbook_types\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: ambiguous workbook content type registration\n",
+      ""
+    ],
+    "new-template": [
+      1,
+      "get(\"ContentType\") in workbook_types\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: ambiguous workbook content type registration\n",
+      ""
+    ]
+  },
+  "manifest-case-part": {
+    "base-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "base-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ],
+    "new-delivery": [
+      1,
+      "   need(len(workbook_overrides) == 1\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: ambiguous workbook content type registration\n",
+      ""
+    ],
+    "new-template": [
+      1,
+      "   need(len(workbook_overrides) == 1\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: ambiguous workbook content type registration\n",
+      ""
+    ]
+  },
+  "manifest-root-qname": {
+    "base-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "base-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ],
+    "new-delivery": [
+      1,
+      "+ \"Types\", \"invalid content type registration\")\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: invalid content type registration\n",
+      ""
+    ],
+    "new-template": [
+      1,
+      "+ \"Types\", \"invalid content type registration\")\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: invalid content type registration\n",
+      ""
+    ]
+  },
+  "root-wrapper": {
+    "base-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "base-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ],
+    "new-delivery": [
+      1,
+      " \"invalid root relationship registration\")\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: invalid root relationship registration\n",
+      ""
+    ],
+    "new-template": [
+      1,
+      " \"invalid root relationship registration\")\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: invalid root relationship registration\n",
+      ""
+    ]
+  },
+  "root-dot-chain": {
+    "base-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "base-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ],
+    "new-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "new-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ]
+  },
+  "root-parent-chain": {
+    "base-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "base-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ],
+    "new-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "new-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ]
+  },
+  "root-empty-id": {
+    "base-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "base-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ],
+    "new-delivery": [
+      1,
+      "and len(root_ids) == len(set(root_ids)),\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: ambiguous root relationship registration\n",
+      ""
+    ],
+    "new-template": [
+      1,
+      "and len(root_ids) == len(set(root_ids)),\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: ambiguous root relationship registration\n",
+      ""
+    ]
+  },
+  "root-query": {
+    "base-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "base-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ],
+    "new-delivery": [
+      1,
+      "(bool(target) and not target.startswith(\"//\")\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: root workbook relationship mismatch\n",
+      ""
+    ],
+    "new-template": [
+      1,
+      "(bool(target) and not target.startswith(\"//\")\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: root workbook relationship mismatch\n",
+      ""
+    ]
+  },
+  "root-wrong-case": {
+    "base-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "base-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ],
+    "new-delivery": [
+      1,
+      "(bool(target) and not target.startswith(\"//\")\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: root workbook relationship mismatch\n",
+      ""
+    ],
+    "new-template": [
+      1,
+      "(bool(target) and not target.startswith(\"//\")\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: root workbook relationship mismatch\n",
+      ""
+    ]
+  },
+  "root-duplicate-unrelated-id": {
+    "base-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "base-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ],
+    "new-delivery": [
+      1,
+      "and len(root_ids) == len(set(root_ids)),\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: ambiguous root relationship registration\n",
+      ""
+    ],
+    "new-template": [
+      1,
+      "and len(root_ids) == len(set(root_ids)),\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: ambiguous root relationship registration\n",
+      ""
+    ]
+  },
+  "sheet-wrapper": {
+    "base-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "base-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ],
+    "new-delivery": [
+      1,
+      "d workbook relationship registration\")\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: invalid workbook relationship registration\n",
+      ""
+    ],
+    "new-template": [
+      1,
+      "d workbook relationship registration\")\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: invalid workbook relationship registration\n",
+      ""
+    ]
+  },
+  "sheet-relative-dot-alias": {
+    "base-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "base-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ],
+    "new-delivery": [
+      1,
+      " in (None, \"Internal\") and item.target in members\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: ambiguous workbook sheet target\n",
+      ""
+    ],
+    "new-template": [
+      1,
+      " in (None, \"Internal\") and item.target in members\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: ambiguous workbook sheet target\n",
+      ""
+    ]
+  },
+  "sheet-parent-alias": {
+    "base-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "base-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ],
+    "new-delivery": [
+      1,
+      " in (None, \"Internal\") and item.target in members\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: ambiguous workbook sheet target\n",
+      ""
+    ],
+    "new-template": [
+      1,
+      " in (None, \"Internal\") and item.target in members\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: ambiguous workbook sheet target\n",
+      ""
+    ]
+  },
+  "sheet-relative-normal": {
+    "base-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "base-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ],
+    "new-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "new-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ]
+  },
+  "sheet-absolute-dot-alias": {
+    "base-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "base-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ],
+    "new-delivery": [
+      1,
+      " in (None, \"Internal\") and item.target in members\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: ambiguous workbook sheet target\n",
+      ""
+    ],
+    "new-template": [
+      1,
+      " in (None, \"Internal\") and item.target in members\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: ambiguous workbook sheet target\n",
+      ""
+    ]
+  },
+  "sheet-external": {
+    "base-delivery": [
+      0,
+      "",
+      "_RUN\", \"eligible_trade_rows\": 2, \"explicit_issue_rows\": 0, \"format\": \"PASS\", \"review_balance_rows\": 0, \"review_trade_rows\": 0, \"tax\": \"NOT_VERIFIED\"}\n"
+    ],
+    "base-template": [
+      0,
+      "",
+      "FORMAT_PASS; NOT_TAX_VERIFIED\n"
+    ],
+    "new-delivery": [
+      1,
+      " in (None, \"Internal\") and item.target in members\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: ambiguous workbook sheet target\n",
+      ""
+    ],
+    "new-template": [
+      1,
+      " in (None, \"Internal\") and item.target in members\n  File \"/tmp/tmp2bpry22j/LedgerValidator.py\", line 110, in need\n    if not ok: raise ValueError(message)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: ambiguous workbook sheet target\n",
+      ""
+    ]
+  }
+}

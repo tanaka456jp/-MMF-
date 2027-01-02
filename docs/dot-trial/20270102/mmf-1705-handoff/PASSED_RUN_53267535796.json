@@ -1,0 +1,360 @@
+{
+  "run": {
+    "id": 53267535796,
+    "event": "push",
+    "status": "completed",
+    "conclusion": "success",
+    "attempt": 1,
+    "head_sha": "9ffdf6eddc56e21de8def9d5b3b841ff5fc239e5",
+    "product_sha": "afa08ffbfcd4f5a78b8dcd2c2dd75f8f2530d97d",
+    "created": "2027-01-02T07:41:12Z",
+    "updated": "2027-01-02T07:46:05Z"
+  },
+  "jobs": [
+    {
+      "id": 164960347328,
+      "name": "fixture",
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify fixed synthetic candidate",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-dotnet@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Generate synthetic CSharp comparison values",
+          "conclusion": "success"
+        },
+        {
+          "name": "Generate synthetic print workbook",
+          "conclusion": "success"
+        },
+        {
+          "name": "Generate dedicated primary workbooks",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-dotnet@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 164960347534,
+      "name": "core-and-build",
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify fixed synthetic candidate",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-dotnet@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run dotnet run --project desktop/Mmf.Tests -c Release",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run python -m pip install openpyxl==3.1.5",
+          "conclusion": "success"
+        },
+        {
+          "name": "ChatGPT request package round trip (synthetic only)",
+          "conclusion": "success"
+        },
+        {
+          "name": "Windows isolated disk audit (synthetic only)",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run dotnet build desktop/Mmf.App -c Release",
+          "conclusion": "success"
+        },
+        {
+          "name": "WPF navigation smoke",
+          "conclusion": "success"
+        },
+        {
+          "name": "WPF fixed-document serialization (synthetic only, no printer)",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run python desktop/parity/check_xps.py synthetic-wpf.xps",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run dotnet publish desktop/Mmf.App -c Release -r win-x64 --self-contained true -o desktop-candidate",
+          "conclusion": "success"
+        },
+        {
+          "name": "Smoke test the published self-contained app",
+          "conclusion": "success"
+        },
+        {
+          "name": "Add preview instructions and build manifest",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-dotnet@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 164960720889,
+      "name": "excel",
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify fixed synthetic candidate",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/download-artifact@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Check isolated Excel readiness",
+          "conclusion": "success"
+        },
+        {
+          "name": "Compare actual VBA and Excel ROUND to CSharp",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/download-artifact@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Export synthetic CSharp Excel report as PDF",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/download-artifact@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Export dedicated primary PDFs",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 164961752844,
+      "name": "pdf-structure",
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify fixed synthetic candidate",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/download-artifact@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run python -m pip install pymupdf==1.26.5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run python desktop/parity/check_pdf.py print-input/synthetic-print.pdf print-pages",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "name": "synthetic-wpf-xps",
+      "id": 18453935688,
+      "digest": "sha256:280631ebd5325d351cee788fbbdb5286ccff1f558bd9935d11eab582612ba080",
+      "size": 271998,
+      "expires": "2027-01-09T07:43:23Z"
+    },
+    {
+      "name": "mmf-csharp-preview-not-for-tax",
+      "id": 18453826324,
+      "digest": "sha256:2065f6425c16b8ec558523cac04ac705b58fab6bf8d40b70172c9163894b50de",
+      "size": 69629966,
+      "expires": "2027-01-09T07:43:36Z"
+    },
+    {
+      "name": "synthetic-excel-pdf",
+      "id": 18453492508,
+      "digest": "sha256:92f4de4722fba4ee5cf25cc3c520b4905049fe10c6d2cb9c62ec83c202d2945f",
+      "size": 386050,
+      "expires": "2027-01-09T07:45:06Z"
+    },
+    {
+      "name": "primary-pdfs",
+      "id": 18453388174,
+      "digest": "sha256:5d219db3a7c9523619695b1e3096aca36d7a20b81bb2513301203a9c1a864d4b",
+      "size": 567843,
+      "expires": "2027-01-09T07:45:00Z"
+    },
+    {
+      "name": "synthetic-parity-values",
+      "id": 18453286725,
+      "digest": "sha256:4000d2aaea6d863b6550d53f835d5b174805df171b6f3f3f11371d2247d4bbce",
+      "size": 454,
+      "expires": "2027-01-09T07:42:19Z"
+    },
+    {
+      "name": "synthetic-print-pages",
+      "id": 18453282157,
+      "digest": "sha256:c97b8ab4f3c75299371217235fae780d28a22684ca86fd3a3b405b7f875f783a",
+      "size": 325075,
+      "expires": "2027-01-09T07:46:02Z"
+    },
+    {
+      "name": "synthetic-print-workbook",
+      "id": 18452663295,
+      "digest": "sha256:29db1e122c9ada7581a15924f226571ab64de25ab4baacfb4a01b6650ddf39ed",
+      "size": 11917,
+      "expires": "2027-01-09T07:42:18Z"
+    },
+    {
+      "name": "mmf-offline-audit-win-x64",
+      "id": 18452579365,
+      "digest": "sha256:f7bab7c5be920d8bd67cac5af7850f4e473a10396ba980738ac45f214dd761d4",
+      "size": 41350040,
+      "expires": "2027-01-09T07:42:50Z"
+    },
+    {
+      "name": "primary-workbooks",
+      "id": 18452064622,
+      "digest": "sha256:2c4e9d6b5975fde2040a0cf37da206da985494b610ff50038d0301b84de2b0b0",
+      "size": 14203,
+      "expires": "2027-01-09T07:42:16Z"
+    }
+  ]
+}

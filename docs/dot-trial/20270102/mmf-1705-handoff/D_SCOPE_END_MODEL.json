@@ -1,0 +1,10 @@
+{
+  "A-only-unknown-tail": 48,
+  "A+B-unknown-tail": 48,
+  "A-Z-unknown-tail": 48,
+  "A-through-exact-cut": 48,
+  "A+B-through-cut": 48,
+  "B-alone-full": 48,
+  "B+zero-year": 48,
+  "B+missing-reference": 48
+}
