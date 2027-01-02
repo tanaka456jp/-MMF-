@@ -11,6 +11,7 @@ public static class ReportPrint
     const double Width=793.7008,Height=1122.5197,Margin=45;
     public static FixedDocument Create(ReportBook book)
     {
+        ReferenceReports.ValidateStructure(book);
         var document=new FixedDocument();
         document.DocumentPaginator.PageSize=new Size(Width,Height);
         for(int i=0;i<book.Pages.Count;i++)

@@ -38,6 +38,31 @@ public static class ReferenceReports
     public static double[] ColumnWidths(int cols)=>cols switch {
         2=>[50,46],3=>[40,28,28],4=>[22,23,27,24],
         _=>throw new InvalidDataException("帳票列数が不正です。")};
+    // All renderer entry points share the same structural publication gate.
+    // A row with its own valid width is still invalid when its heading uses
+    // another width. Unreferenced rich amount metadata is never discarded.
+    public static void ValidateStructure(ReportBook book)
+    {
+        if(book==null||book.Pages==null||book.Pages.Count is <1 or >500)
+            throw new InvalidDataException("帳票ページ数を確認してください。");
+        foreach(var page in book.Pages)
+        {
+            if(page==null||page.Headers==null||page.Rows==null)
+                throw new InvalidDataException("帳票の見出し・明細が不正です。");
+            var cols=page.Headers.Length;
+            _=ColumnWidths(cols);
+            if(page.Rows.Any(row=>row==null||row.Length!=cols))
+                throw new InvalidDataException("帳票列数が不正です。");
+            if(page.Amounts is not null)
+                foreach(var entry in page.Amounts)
+                {
+                    var (r,c)=entry.Key;
+                    if(r<0||r>=page.Rows.Length||c<0||c>=cols||
+                       entry.Value==null||page.Rows[r][c]!=entry.Value.Text)
+                        throw new InvalidDataException("帳票金額の表示情報が一致しません。");
+                }
+        }
+    }
     // Conservative estimate for explicit line breaks and wide Japanese glyphs.
     // The Excel renderer is checked separately with real PDF output.
     static double TextHeight(string value,double width,double fontSize,double minimum)
@@ -509,6 +534,7 @@ public static class ReferenceReports
     {
         if(!destination.CanWrite||!destination.CanSeek||destination.Length!=0||destination.Position!=0)
             throw new InvalidDataException("空の書込可能ストリームが必要です。");
+        ValidateStructure(book);
         using var wb=new XLWorkbook();
         PopulateExcel(book,wb);
         wb.SaveAs(destination);
