@@ -67,9 +67,51 @@ static class WorkStoreCaptureFixture
             Check(WorkSnapshot.Customer(code)==code,"valid Unicode customer code preserves exact spelling");
         Check(WorkSnapshot.Customer("  合成  ")=="合成","existing customer trim retained");
     }
+    // A literal reserved sqlite_ prefix is not the SQL LIKE '_' wildcard.
+    // These are legal unrelated v0 databases; listing must not initialize them.
+    static void UnknownDatabaseNames(string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var cases=new[]{
+            "CREATE TABLE sqliteX(value TEXT); INSERT INTO sqliteX VALUES('synthetic');",
+            "CREATE TABLE SQLITE9_storage(value TEXT);",
+            "CREATE VIEW \"sqlite-legacy\" AS SELECT 1;",
+            "CREATE TABLE \"sqliteあ_notes\"(value TEXT);",
+            "CREATE TABLE sqliteX(value TEXT); CREATE INDEX sqliteY ON sqliteX(value);",
+            "CREATE TABLE sqliteX(value TEXT); CREATE TRIGGER sqliteY AFTER INSERT ON sqliteX BEGIN SELECT 1; END;"
+        };
+        for(int i=0;i<cases.Length;i++)
+        {
+            var fixture=Path.Combine(Path.GetDirectoryName(path)!,i+".sqlite");
+            using(var db=new SqliteConnection(new SqliteConnectionStringBuilder
+                {DataSource=fixture,Pooling=false}.ToString()))
+            {
+                db.Open();using var cmd=db.CreateCommand();cmd.CommandText=cases[i];cmd.ExecuteNonQuery();
+            }
+            var before=File.ReadAllBytes(fixture);
+            try{_=new WorkStore(fixture).List();throw new Exception("unknown SQLite database accepted");}
+            catch(InvalidDataException){}
+            Check(File.ReadAllBytes(fixture).SequenceEqual(before),"literal SQLite prefix rejects unknown v0 without changing bytes");
+            using var verify=new SqliteConnection(new SqliteConnectionStringBuilder
+                {DataSource=fixture,Mode=SqliteOpenMode.ReadOnly,Pooling=false}.ToString());
+            verify.Open();using var check=verify.CreateCommand();check.CommandText="PRAGMA user_version";
+            Check(Convert.ToInt64(check.ExecuteScalar())==0,"unknown database retains version zero");
+        }
+        // Actual SQLite internal catalog entries remain compatible with the
+        // previous behavior after a scratch AUTOINCREMENT table was dropped.
+        using(var db=new SqliteConnection(new SqliteConnectionStringBuilder
+            {DataSource=path,Pooling=false}.ToString()))
+        {
+            db.Open();using var cmd=db.CreateCommand();
+            cmd.CommandText="CREATE TABLE scratch(id INTEGER PRIMARY KEY AUTOINCREMENT); DROP TABLE scratch;";
+            cmd.ExecuteNonQuery();
+        }
+        Check(new WorkStore(path).List().Count==0,"SQLite-owned sqlite_sequence only remains compatible");
+    }
     public static void Ordinary(WorkSnapshot original)
     {
         CustomerSyntax();
+        WithStore(UnknownDatabaseNames);
         foreach(var code in InvalidCustomerCodes)
             WithStore(path=>Reject(()=>new WorkStore(path).Save(original with {CustomerCode=code}),path,"ordinary malformed customer"));
         WithStore(ListHeaderFixture.Run);

@@ -1,7 +1,7 @@
 import json, os, sys, tempfile, stat
 from pathlib import Path
 from openpyxl import load_workbook
-from LedgerValidator import ROOT, SCHEMA, REQUEST, SHEETS, need, validate_data, read_workbook, _check_physical_coordinates
+from LedgerValidator import ROOT, SCHEMA, REQUEST, SHEETS, need, validate_data, read_workbook, _check_physical_coordinates, check_unique_package_members
 def unique_object(pairs):
     """Require each extracted JSON field to have exactly one value."""
     result = {}
@@ -67,7 +67,7 @@ def open_validated_template(path):
             need((before.st_size, before.st_mtime_ns, before.st_ctime_ns) ==
                  (after.st_size, after.st_mtime_ns, after.st_ctime_ns),
                  "template: file changed during read")
-        captured.seek(0)
+        check_unique_package_members(captured)
         physical = load_workbook(captured, read_only=True, data_only=False)
         try:
             reserved = {name for name in physical.sheetnames if name.upper().startswith("_MMF_")}

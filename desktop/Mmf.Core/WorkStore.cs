@@ -167,7 +167,7 @@ public sealed partial class WorkStore
             var version=Convert.ToInt32(cmd.ExecuteScalar(),CultureInfo.InvariantCulture);
             if(version==0)
             {
-                cmd.CommandText="SELECT count(*) FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'";
+                cmd.CommandText="SELECT count(*) FROM sqlite_master WHERE substr(name,1,7) COLLATE NOCASE<>'sqlite_'";
                 if(Convert.ToInt64(cmd.ExecuteScalar(),CultureInfo.InvariantCulture)!=0)throw new InvalidDataException("既存の未知のデータベースを変更しません。");
                 cmd.CommandText="CREATE TABLE work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL); CREATE INDEX work_customer ON work(customer,saved_at); PRAGMA user_version=1;";
                 cmd.ExecuteNonQuery();

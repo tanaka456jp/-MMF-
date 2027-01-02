@@ -2,6 +2,7 @@ import argparse, json, re, hashlib
 from pathlib import Path
 from datetime import date
 from decimal import Decimal
+from zipfile import ZipFile
 from openpyxl import load_workbook
 from openpyxl.utils.cell import coordinate_to_tuple
 from openpyxl.xml.functions import iterparse
@@ -278,21 +279,34 @@ def _read_ledger_sheet(ws, sheet, heads):
         rows.close()
 
 
+def check_unique_package_members(stream):
+    """Reject ambiguous exact ZIP member names before OOXML interpretation."""
+    stream.seek(0)
+    with ZipFile(stream) as archive:
+        names = archive.namelist()
+        need(len(names) == len(set(names)), "duplicate workbook package member")
+    stream.seek(0)
+
+
 def read_workbook(path):
-    w=load_workbook(path,data_only=False,read_only=True)
-    try:
-        need({s for s in w.sheetnames if s.upper().startswith("_MMF_")}==set(SHEETS),"reserved sheet mismatch")
-        data={}
-        for sheet,heads in SHEETS.items():
-            data[sheet] = _read_ledger_sheet(w[sheet], sheet, heads)
-        meta=data.pop("_MMF_SCHEMA")
-        need(len(meta)==3 and len({r["key"] for r in meta})==3,"metadata mismatch")
-        m={r["key"]:r["value"] for r in meta}
-        need(m=={"schema_id":SCHEMA["schema_id"],"schema_version":SCHEMA["version"],"request_id":REQUEST["request_id"]},"metadata mismatch")
-        result={"request_id":m["request_id"],"transactions":data["_MMF_TRANSACTIONS"],"balances":data["_MMF_BALANCES"],"issues":data["_MMF_ISSUES"]}
-        validate_data(result)
-        return result
-    finally: w.close()
+    # Package inspection and worksheet parsing share the same opened file.
+    with Path(path).open("rb") as stream:
+        check_unique_package_members(stream)
+        w=load_workbook(stream,data_only=False,read_only=True)
+        try:
+            need({s for s in w.sheetnames if s.upper().startswith("_MMF_")}==set(SHEETS),"reserved sheet mismatch")
+            data={}
+            for sheet,heads in SHEETS.items():
+                data[sheet] = _read_ledger_sheet(w[sheet], sheet, heads)
+            meta=data.pop("_MMF_SCHEMA")
+            need(len(meta)==3 and len({r["key"] for r in meta})==3,"metadata mismatch")
+            m={r["key"]:r["value"] for r in meta}
+            need(m=={"schema_id":SCHEMA["schema_id"],"schema_version":SCHEMA["version"],"request_id":REQUEST["request_id"]},"metadata mismatch")
+            result={"request_id":m["request_id"],"transactions":data["_MMF_TRANSACTIONS"],"balances":data["_MMF_BALANCES"],"issues":data["_MMF_ISSUES"]}
+            validate_data(result)
+            return result
+        finally: w.close()
+
 def preview_shape_report(data):
     """Describe field-level C# preview candidates, not reconciliation or tax acceptance."""
     def positive(value):
