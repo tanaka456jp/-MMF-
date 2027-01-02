@@ -20,7 +20,7 @@ internal static class PrintFixture
         var result=snapshot.Replay();
         var detail=ReferenceReports.BuildPrimaryDetail(snapshot.CustomerCode,start,end,result,key);
         var summary=ReferenceReports.BuildPrimarySummary(snapshot.CustomerCode,start,end,result,key);
-        if(detail.Pages.Sum(p=>p.Rows.Length)!=3||summary.Pages.Last().Rows.Last()[5]!="150")
+        if(detail.Pages.Where(p=>p.Headers.Length==10).Sum(p=>p.Rows.Length)!=3||detail.Pages.Where(p=>p.Headers.Length==3).Sum(p=>p.Rows.Length)!=3||summary.Pages.Last().Rows.Last()[5]!="150")
             throw new InvalidDataException("Primary fixture expected values");
         ReferenceReports.SaveExcel(detail,Path.Combine(directory,"primary-detail.xlsx"));
         ReferenceReports.SaveExcel(summary,Path.Combine(directory,"primary-summary.xlsx"));
