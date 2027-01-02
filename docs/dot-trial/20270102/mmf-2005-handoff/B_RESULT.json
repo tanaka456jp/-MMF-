@@ -1,0 +1,1342 @@
+{
+  "summary": {
+    "paired": 84,
+    "physical_db_files": 168,
+    "old_stale_link_batches": 28,
+    "new_stale_link_batches": 0,
+    "old_stale_links": 44,
+    "conservative_holds": 16,
+    "normal_preserved": 32,
+    "prior_hold_preserved": 8
+  },
+  "rows": [
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "batch": false,
+      "case": "normal",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "batch": false,
+      "case": "noop_open",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "batch": false,
+      "case": "peer_rollback",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "batch": false,
+      "case": "after_lock",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "batch": false,
+      "case": "previous_change",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "batch": false,
+      "case": "next_delete",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "batch": false,
+      "case": "ancestor_change",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "batch": false,
+      "case": "aba",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "batch": false,
+      "case": "unrelated",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "batch": false,
+      "case": "prior_missing",
+      "old": {
+        "decision": "prior_hold",
+        "inserted": 0
+      },
+      "new": {
+        "decision": "prior_hold",
+        "inserted": 0
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "batch": true,
+      "case": "normal",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "batch": true,
+      "case": "noop_open",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "batch": true,
+      "case": "peer_rollback",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "batch": true,
+      "case": "after_lock",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "batch": true,
+      "case": "previous_change",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "batch": true,
+      "case": "next_delete",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "batch": true,
+      "case": "ancestor_change",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "batch": true,
+      "case": "second_pair_change",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "batch": true,
+      "case": "aba",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "batch": true,
+      "case": "unrelated",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "delete",
+      "batch": true,
+      "case": "prior_missing",
+      "old": {
+        "decision": "prior_hold",
+        "inserted": 0
+      },
+      "new": {
+        "decision": "prior_hold",
+        "inserted": 0
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "batch": false,
+      "case": "normal",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "batch": false,
+      "case": "noop_open",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "batch": false,
+      "case": "peer_rollback",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "batch": false,
+      "case": "after_lock",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "batch": false,
+      "case": "previous_change",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "batch": false,
+      "case": "next_delete",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "batch": false,
+      "case": "ancestor_change",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "batch": false,
+      "case": "aba",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "batch": false,
+      "case": "unrelated",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "batch": false,
+      "case": "prior_missing",
+      "old": {
+        "decision": "prior_hold",
+        "inserted": 0
+      },
+      "new": {
+        "decision": "prior_hold",
+        "inserted": 0
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "batch": true,
+      "case": "normal",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "batch": true,
+      "case": "noop_open",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "batch": true,
+      "case": "peer_rollback",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "batch": true,
+      "case": "after_lock",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "batch": true,
+      "case": "previous_change",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "batch": true,
+      "case": "next_delete",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "batch": true,
+      "case": "ancestor_change",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "batch": true,
+      "case": "second_pair_change",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "batch": true,
+      "case": "aba",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "batch": true,
+      "case": "unrelated",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "dedicated",
+      "journal": "wal",
+      "batch": true,
+      "case": "prior_missing",
+      "old": {
+        "decision": "prior_hold",
+        "inserted": 0
+      },
+      "new": {
+        "decision": "prior_hold",
+        "inserted": 0
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "batch": false,
+      "case": "normal",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "batch": false,
+      "case": "noop_open",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "batch": false,
+      "case": "peer_rollback",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "batch": false,
+      "case": "after_lock",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "batch": false,
+      "case": "previous_change",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "batch": false,
+      "case": "next_delete",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "batch": false,
+      "case": "ancestor_change",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "batch": false,
+      "case": "aba",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "batch": false,
+      "case": "unrelated",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "batch": false,
+      "case": "prior_missing",
+      "old": {
+        "decision": "prior_hold",
+        "inserted": 0
+      },
+      "new": {
+        "decision": "prior_hold",
+        "inserted": 0
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "batch": true,
+      "case": "normal",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "batch": true,
+      "case": "noop_open",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "batch": true,
+      "case": "peer_rollback",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "batch": true,
+      "case": "after_lock",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "batch": true,
+      "case": "previous_change",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "batch": true,
+      "case": "next_delete",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "batch": true,
+      "case": "ancestor_change",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "batch": true,
+      "case": "second_pair_change",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "batch": true,
+      "case": "aba",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "batch": true,
+      "case": "unrelated",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "delete",
+      "batch": true,
+      "case": "prior_missing",
+      "old": {
+        "decision": "prior_hold",
+        "inserted": 0
+      },
+      "new": {
+        "decision": "prior_hold",
+        "inserted": 0
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "batch": false,
+      "case": "normal",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "batch": false,
+      "case": "noop_open",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "batch": false,
+      "case": "peer_rollback",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "batch": false,
+      "case": "after_lock",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "batch": false,
+      "case": "previous_change",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "batch": false,
+      "case": "next_delete",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "batch": false,
+      "case": "ancestor_change",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "batch": false,
+      "case": "aba",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "batch": false,
+      "case": "unrelated",
+      "old": {
+        "decision": "saved",
+        "inserted": 1,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "batch": false,
+      "case": "prior_missing",
+      "old": {
+        "decision": "prior_hold",
+        "inserted": 0
+      },
+      "new": {
+        "decision": "prior_hold",
+        "inserted": 0
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "batch": true,
+      "case": "normal",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "batch": true,
+      "case": "noop_open",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "batch": true,
+      "case": "peer_rollback",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "batch": true,
+      "case": "after_lock",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "batch": true,
+      "case": "previous_change",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "batch": true,
+      "case": "next_delete",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "batch": true,
+      "case": "ancestor_change",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "batch": true,
+      "case": "second_pair_change",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": false
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": false
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "batch": true,
+      "case": "aba",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "batch": true,
+      "case": "unrelated",
+      "old": {
+        "decision": "saved",
+        "inserted": 2,
+        "valid_after": true
+      },
+      "new": {
+        "decision": "hold",
+        "inserted": 0,
+        "valid_after": true
+      }
+    },
+    {
+      "lane": "formal",
+      "journal": "wal",
+      "batch": true,
+      "case": "prior_missing",
+      "old": {
+        "decision": "prior_hold",
+        "inserted": 0
+      },
+      "new": {
+        "decision": "prior_hold",
+        "inserted": 0
+      }
+    }
+  ]
+}

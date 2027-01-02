@@ -1,0 +1,118 @@
+[
+  {
+    "file": "mmf-jan2-2005-c/RESULT.json",
+    "sha256": "b990656ed64ff700c14223395d53d7f5339fb2425919b45cd5fd44a6ee9edb5a",
+    "size": 866271,
+    "rows": 2880,
+    "samples": [
+      {
+        "currency": "USD",
+        "source_amount": "-1",
+        "stored_rate": "None",
+        "original_yen": "None",
+        "raw": "None",
+        "require_vba": false,
+        "old": true,
+        "new": false,
+        "source_input_preconditions": false,
+        "classification": "false_admit_rejected"
+      },
+      {
+        "currency": "USD",
+        "source_amount": "-1",
+        "stored_rate": "None",
+        "original_yen": "None",
+        "raw": "None",
+        "require_vba": true,
+        "old": true,
+        "new": false,
+        "source_input_preconditions": false,
+        "classification": "false_admit_rejected"
+      },
+      {
+        "currency": "USD",
+        "source_amount": "-1",
+        "stored_rate": "None",
+        "original_yen": "None",
+        "raw": "151.5",
+        "require_vba": false,
+        "old": true,
+        "new": false,
+        "source_input_preconditions": false,
+        "classification": "false_admit_rejected"
+      }
+    ],
+    "scope": "Exact source predicate model on coherent buy-chain metadata and synthetic openpyxl illustration; native C#/Windows/real report NOT_RUN",
+    "cases": 2880,
+    "counts": {
+      "false_admit_rejected": 262,
+      "prior_hold_preserved": 2448,
+      "valid_preserved": 170
+    },
+    "workbook_sha256": "bac96ff3d26213d013d0685c0051c6a1f88cd0a54df27f3b0f587856093596d8"
+  },
+  {
+    "file": "mmf-jan2-2005-d/c_comparison_inputs_independent.json",
+    "sha256": "18a91b1430c4e7be0af7d65d64df020d79d81990d2c7b212ead613d8924b4f86",
+    "size": 255140,
+    "rows": 2250,
+    "samples": [
+      {
+        "currency": "JPY",
+        "foreign": "-23",
+        "rate": "None",
+        "explicit": "None",
+        "yen": "25",
+        "old": false,
+        "new": false
+      },
+      {
+        "currency": "JPY",
+        "foreign": "-23",
+        "rate": "None",
+        "explicit": "None",
+        "yen": "1000",
+        "old": false,
+        "new": false
+      },
+      {
+        "currency": "JPY",
+        "foreign": "-23",
+        "rate": "None",
+        "explicit": "None",
+        "yen": "0",
+        "old": false,
+        "new": false
+      }
+    ]
+  },
+  {
+    "file": "mmf-jan2-2005-d/a_sequential_independent.json",
+    "sha256": "c60f45957e4b43b5a9341fbcc49cbe2b9e324703c83ce402d4d3631278ef6b14",
+    "size": 67923,
+    "rows": 765,
+    "samples": [
+      {
+        "a": "terms",
+        "b": "transfer_header",
+        "k": "alias",
+        "old": "pass",
+        "new": "new_hold"
+      },
+      {
+        "a": "terms",
+        "b": "transfer_header",
+        "k": "page",
+        "old": "pass",
+        "new": "pass"
+      },
+      {
+        "a": "terms",
+        "b": "transfer_header",
+        "k": "doc",
+        "old": "pass",
+        "new": "pass"
+      }
+    ]
+  }
+]
