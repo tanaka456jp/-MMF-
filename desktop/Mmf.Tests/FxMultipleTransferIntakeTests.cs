@@ -14,6 +14,21 @@ internal static class FxMultipleTransferIntakeTests
         try{FxMultipleTransferIntake.CheckSelectedInputs(x);}
         catch(InvalidDataException){accepted=false;}
         check(accepted,"two selected originals with reverse input order, external receipts and full independent inventory");
+        // A locator for the same ordinary source page, rather than independent
+        // settlement evidence, must fail this input-only entry before opening DBs.
+        var own=x.Mixed.Rows.Single(r=>r.Row==x.Settlements[0].Row);
+        var folio=own.Page;var source=own.Source;
+        foreach(var d in new[]{source,NativeLedger.Integrated+" / "+source})
+        foreach(var alias in new[]{d+"/"+folio,d+" / 0"+folio,d+" / p."+folio,d+" / p0"+folio,d+" / p."+folio+" / row "+own.Row})
+        {
+            var altered=x with {Settlements=[x.Settlements[0] with {ConfirmationSource=alias},..x.Settlements.Skip(1)]};
+            reject(()=>FxMultipleTransferIntake.CheckSelectedInputs(altered),"same physical page cannot satisfy independent input receipt");
+        }
+        foreach(var alias in new[]{source+" / p.18",source+"-independent / p."+folio})
+        {
+            FxMultipleTransferIntake.CheckSelectedInputs(x with {Settlements=[x.Settlements[0] with {ConfirmationSource=alias},..x.Settlements.Skip(1)]});
+            check(true,"different physical page/document still satisfies input check");
+        }
         FxMultipleTransferIntake.CheckSelectedInputs(x with {Mixed=x.Mixed with {Rows=x.Mixed.Rows.Reverse().ToArray()},
             Settlements=x.Settlements.Reverse().ToArray()});
         check(true,"chronological precheck sorts original matched dates, not input array order");

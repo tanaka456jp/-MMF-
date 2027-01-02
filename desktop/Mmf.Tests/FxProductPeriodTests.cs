@@ -62,6 +62,29 @@ internal static class FxProductPeriodTests
                 var ok=Go();check(ok.General==close.General&&ok.Specific==close.Specific&&ok.Unit==unit&&ok.Head==h2&&ok.ConfirmedTransfers==2&&
                     ok.OrdinaryRows==doc.Length&&ok.Through.Year==2026,"account-specific three-axis cross-calendar reference: "+name);
                 FxSequentialConfirmationPageTests.Run(prior,ordinary,doc,proof=>Go(proof:proof),ok,check);
+                // Bind the first receipt to the last row's primary page in a different
+                // document: changing only the citation must invalidate a cross-currency
+                // reference despite unchanged USD/JPY/share/face balances.
+                {
+                    var lastDoc="separate-primary-statement";
+                    var ss=ordinary with {Rows=ordinary.Rows.Select((r,i)=>i==doc.Length-1?r with {Source=lastDoc,Page="p9"}:r).ToArray()};
+                    var ff=doc.Select((f,i)=>i==doc.Length-1?f with {LedgerSource=lastDoc,Page="p9"}:f).ToArray();
+                    check(Go(ledger:ss,proof:ff)==ok,"separate primary document keeps all balances and revision");
+                    FxProductPeriodReference With(string cite)=>Go(ledger:ss,proof:[ff[0] with {ConfirmationSource=cite},..ff.Skip(1)]);
+                    foreach(var d in new[]{"row-source",lastDoc})
+                    {
+                        foreach(var cite in new[]{d+" / 9",d+"/P.009",NativeLedger.Integrated+"／"+d.ToUpperInvariant()+"／ｐ９",
+                            d+" / p.9 / row 101",d+" / folio unknown"})
+                        {
+                            bool held=false;
+                            try{_=With(cite);}
+                            catch(InvalidDataException ex) when(ex.Message.StartsWith("約定確認票が取引原本",StringComparison.Ordinal)){held=true;}
+                            check(held,"receipt cannot reuse a selected ordinary trade page or an ambiguous folio");
+                        }
+                        foreach(var cite in new[]{d+" / p.10",d+"-independent / p.9"})
+                            check(With(cite)==ok,"identifiable different page/document preserves reference balances");
+                    }
+                }
                 reject(()=>Go(contract:terms with {QuantityPerQuote=bond?1:100}),"foreign face/share quantity unit mismatch");
                 foreach(var alt in new[]{"999 枚","2口","ABC","",bond?"額面 EUR 10000":"1.1 株","10,,000 株"})
                     reject(()=>Go(ledger:ordinary with {Holdings=[ordinary.Holdings[0] with {OriginalQuantity=alt},ordinary.Holdings[1]]}),"raw unit/quantity cannot contradict normalized row");

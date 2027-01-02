@@ -26,6 +26,9 @@ public static partial class FxProductPeriodReplay
     {
         try
         {
+            // Preflight shares the replay's named-document/folio rule before DB inspection.
+            CheckSequentialConfirmationPages(new[]{(row.Source,row.Page)},NativeLedger.Integrated,new[]{fill},
+                "約定確認票が取引原本と同じ頁、または別の頁として識別できません。独立した確認箇所を指定してください。");
             var single=new HashSet<string>(StringComparer.Ordinal){Id(fill.ConfirmationSource)};
             _=ReadFill(row,fill,scope,product,new SecurityKey(product.SecurityName+" ["+scope.Code+"]",scope.Currency),
                 from,through,single);
