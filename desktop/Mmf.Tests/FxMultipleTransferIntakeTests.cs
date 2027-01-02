@@ -32,6 +32,33 @@ internal static class FxMultipleTransferIntakeTests
         FxMultipleTransferIntake.CheckSelectedInputs(x with {Mixed=x.Mixed with {Rows=x.Mixed.Rows.Reverse().ToArray()},
             Settlements=x.Settlements.Reverse().ToArray()});
         check(true,"chronological precheck sorts original matched dates, not input array order");
+        // Cross-row receipts are not independent evidence, even though each
+        // fill itself exactly matches its own primary row and both currencies.
+        var other=x.Mixed.Rows.Single(r=>r.Row==x.Settlements[1].Row);
+        var absentPopulation=Path.Combine(dir,"unopened-receipt-population");
+        foreach(var separate in new[]{false,true})
+        {
+            var primary=separate?other with {Source="other primary trade document"}:other;
+            var changed=x with {Mixed=x.Mixed with {Rows=x.Mixed.Rows.Select(r=>r.Row==primary.Row?primary:r).ToArray()},
+                Settlements=[x.Settlements[0],x.Settlements[1] with {LedgerSource=primary.Source}]};
+            FxMultipleTransferIntake.CheckSelectedInputs(changed);
+            foreach(var cite in new[]{primary.Source+"/"+primary.Page,primary.Source+" / P.0"+primary.Page,
+                NativeLedger.Integrated+"／"+primary.Source.ToUpperInvariant()+"／ｐ．"+primary.Page})
+            {
+                var contradiction=changed with {Settlements=[changed.Settlements[0] with {ConfirmationSource=cite},changed.Settlements[1]],
+                    Journals=[a with {Store=new WorkStore(Path.Combine(absentPopulation,"A.db"))},
+                        b with {Store=new WorkStore(Path.Combine(absentPopulation,"B.db"))}]};
+                bool held=false;
+                try{_=FxMultipleTransferIntake.ReadVerified(contradiction);}
+                catch(InvalidDataException ex){held=ex.Message.Contains("別の通常取引原本",StringComparison.Ordinal);}
+                check(held&&!Directory.Exists(absentPopulation),"multi-row primary page conflict blocks before local journal access");
+            }
+            FxMultipleTransferIntake.CheckSelectedInputs(changed with {Settlements=[changed.Settlements[0] with
+                {ConfirmationSource=primary.Source+" / P.18"},changed.Settlements[1]]});
+        }
+        foreach(var duplicate in new[]{"BUY SETTLEMENT","ｂｕｙ－ｓｅｔｔｌｅｍｅｎｔ","buy/settlement"})
+            reject(()=>FxMultipleTransferIntake.CheckSelectedInputs(x with {Settlements=[x.Settlements[0],x.Settlements[1] with
+                {ConfirmationSource=duplicate}]}),"duplicate independent receipt locator normalized across all selected rows");
         var first=x.Settlements[0] with {SettlementDate=b.Transfer.Before.Cut.Date};
         var changedRows=x.Mixed.Rows.Select(row=>row.Row==first.Row?row with {SettlementDate=first.SettlementDate}:row).Reverse().ToArray();
         var tooClose=x with {Mixed=x.Mixed with {Rows=changedRows},Settlements=[x.Settlements[1],first]};

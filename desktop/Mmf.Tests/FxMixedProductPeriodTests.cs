@@ -202,6 +202,35 @@ internal static class FxMixedProductPeriodTests
                         check(exactReason&&!Directory.Exists(absent),"read verified rejects temporal contradiction before accessing nonexistent database");
                     }
                 }
+                // Pairwise admission does not authorize another primary
+                // page, or two spellings of the same receipt, in the whole set.
+                foreach(var reverse in new[]{false,true})
+                {
+                    var two=Two(4,4,5,6,reverse);
+                    var receipts=two.Settlements!;
+                    var firstReceipt=receipts.Single(f=>f.Row==90);
+                    foreach(var separate in new[]{false,true})
+                    {
+                        var primary=two.Mixed.Rows.Single(r=>r.Row==91);
+                        if(separate)primary=primary with {Source="other primary trade document"};
+                        var secondReceipt=receipts.Single(f=>f.Row==91) with {LedgerSource=primary.Source};
+                        var updated=two with {Mixed=two.Mixed with {Rows=two.Mixed.Rows.Select(r=>r.Row==91?primary:r).ToArray()},
+                            Settlements=[firstReceipt,secondReceipt]};
+                        check(FxSingleTransferIntake.MissingOrConflictingInputs(updated).Count==0,"two valid receipts retain unchanged reference amounts");
+                        foreach(var cite in new[]{primary.Source+"/"+primary.Page,primary.Source+" / P.0"+primary.Page,
+                            NativeLedger.Integrated+"／"+primary.Source.ToUpperInvariant()+"／ｐ．"+primary.Page})
+                        {
+                            var conflict=updated with {Settlements=[firstReceipt with {ConfirmationSource=cite},secondReceipt]};
+                            check(Block(conflict,"別の通常取引原本")&&BeforeJournal(conflict,"別の通常取引原本"),
+                                "single-transfer multiple-fill precheck blocks a different primary row's page before local journal access");
+                        }
+                        check(FxSingleTransferIntake.MissingOrConflictingInputs(updated with {Settlements=[firstReceipt with
+                            {ConfirmationSource=primary.Source+" / P.18"},secondReceipt]}).Count==0,"different physical receipt page retained");
+                    }
+                    foreach(var duplicate in new[]{"BUY SETTLEMENT","ｂｕｙ－ｓｅｔｔｌｅｍｅｎｔ","buy/settlement"})
+                        check(Block(two with {Settlements=receipts.Select(f=>f.Row==91?f with {ConfirmationSource=duplicate}:f).ToArray()},"根拠箇所が重複"),
+                            "duplicate receipt locator detected across selected fills");
+                }
                 // A nested interval cannot hide a later overlapping row in the diagnostic.
                 var long1=Buy() with {TradeDate=Day(4),SettlementDate=Day(7)};
                 var short2=Buy() with {Row=91,Page="12",TradeDate=Day(5),SettlementDate=Day(5)};

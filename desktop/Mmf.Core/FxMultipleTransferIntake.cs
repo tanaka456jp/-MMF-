@@ -55,6 +55,7 @@ public static class FxMultipleTransferIntake
         var byRow=fills.ToDictionary(y=>y.Row);
         foreach(var r in nativeRows)Need(byRow.TryGetValue(r.Row,out var fill)&&
             FxProductPeriodReplay.SingleEntryFillMatches(r,fill,s,x.Product,x.From,x.Through),"原本の取引行と独立した確認票が一致しません。");
+        FxProductPeriodReplay.CheckEntryConfirmationPopulation(nativeRows,fills);
         var moves=inventory.ToDictionary(y=>y.ActiveId);var slices=new List<FxRegisteredSlice>();
         // This entry is the independent-file variant. One v1 head binds one full ledger per
         // owner/code, not one raw original per active ID. Reject a known duplicate before I/O.

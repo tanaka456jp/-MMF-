@@ -19,6 +19,22 @@ public static partial class FxProductPeriodReplay
     // existing precision/positive-cost/zero-balance rules, not a UI-only approximation.
     internal static bool SingleEntryCutMatches(ManualFxReferenceCut? c)=>c?.Cut!=null&&
         Balance(c.General)&&Balance(c.Specific)&&c.General.Quantity==c.Cut.General&&c.Specific.Quantity==c.Cut.Specific;
+    // Input-only population check: a receipt may match its own row but
+    // designate another selected trade's primary page. Bind all pages
+    // before any selected local journal is opened. Duplicate locator
+    // punctuation/width variants follow the full mixed replay's rule.
+    internal static void CheckEntryConfirmationPopulation(IReadOnlyList<NativeTrade> rows,
+        IReadOnlyList<DocumentedFxFill> fills)
+    {
+        CheckSequentialConfirmationPages(rows.Select(r=>(r.Source,r.Page)),NativeLedger.Integrated,fills,
+            "通常売買確認票が別の通常取引原本と同じ頁、または原本から独立していることを確認できません。");
+        var keys=new HashSet<string>(StringComparer.Ordinal);
+        foreach(var fill in fills)
+        {
+            var key=MixedKey(fill.ConfirmationSource);
+            Need(key.Length>0&&keys.Add(key),"通常売買確認票の根拠箇所が重複しています。原本行ごとに独立した確認箇所が必要です。");
+        }
+    }
     // Share the product's ordinary-row rules. A fresh per-row locator set is for input
     // diagnostics only; V5 later recomputes all rows in time order with the full source set.
     internal static bool SingleEntryFillMatches(NativeTrade row,DocumentedFxFill fill,ManualFxReferenceScope scope,
@@ -134,6 +150,8 @@ public static class FxSingleTransferIntake
             // diagnostics. An invalid transfer window is already separately held.
             if(mismatches.Length==0&&expected.SetEquals(provided))
             {
+                try{FxProductPeriodReplay.CheckEntryConfirmationPopulation(rows,fills);}
+                catch(InvalidDataException ex){m.Add(ex.Message);}
                 IReadOnlyList<(DateOnly Before,DateOnly After)> windows=transferWindowValid
                     ? [(t!.Before.Cut.Date,t.After.Cut.Date)] : [];
                 m.AddRange(FxProductPeriodReplay.MixedTemporalDiagnostics(fills,x.SelectedFrom,x.SelectedThrough,windows));

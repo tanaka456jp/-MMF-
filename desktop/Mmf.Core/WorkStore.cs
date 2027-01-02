@@ -150,6 +150,29 @@ public sealed partial class WorkStore
         catch(InvalidDataException){return true;}
     }
     public static string DefaultPath=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MmfDesktop","work-v1.sqlite");
+    // A version number is not evidence of a WorkStore database. Before
+    // initializing missing optional tables, recognize the same canonical
+    // base DDL used by the existing Manual FX evidence store. Older genuine
+    // v1 databases may have only work; present optional tables must be valid.
+    static void RequireExistingWorkSchema(SqliteConnection db,SqliteTransaction tx)
+    {
+        const string root="(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL)";
+        const string external="(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, security TEXT NOT NULL, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL)";
+        const string annual="(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, end_day TEXT NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL)";
+        var expected=new Dictionary<string,string>(StringComparer.Ordinal)
+            {{"work",root},{"internal_work",root},{"external_work",external},{"special_annual",annual}};
+        using var cmd=db.CreateCommand();cmd.Transaction=tx;
+        cmd.CommandText="SELECT type,name,sql FROM sqlite_schema WHERE name COLLATE NOCASE IN ('work','internal_work','external_work','special_annual')";
+        using var r=cmd.ExecuteReader();
+        while(r.Read())
+        {
+            var name=r.GetString(1);
+            if(r.GetString(0)!="table"||!expected.Remove(name,out var ddl)||r.IsDBNull(2)||
+                r.GetString(2)!="CREATE TABLE "+name+ddl)
+                throw new InvalidDataException("既存作業DBの保存構造が一致しません。変更していません。");
+        }
+        if(expected.ContainsKey("work"))throw new InvalidDataException("既存作業DBの基礎テーブルがありません。変更していません。");
+    }
     SqliteConnection Open()
     {
         if(memoryConnectionString==null)Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -173,6 +196,7 @@ public sealed partial class WorkStore
                 cmd.ExecuteNonQuery();
             }
             else if(version!=1)throw new InvalidDataException("未対応の保存データベース規格です。");
+            else RequireExistingWorkSchema(connection,transaction);
             cmd.CommandText="CREATE TABLE IF NOT EXISTS external_work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, security TEXT NOT NULL, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL); CREATE INDEX IF NOT EXISTS external_work_customer ON external_work(customer,saved_at);";
             cmd.ExecuteNonQuery();
             cmd.CommandText="CREATE TABLE IF NOT EXISTS internal_work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL); CREATE INDEX IF NOT EXISTS internal_work_customer ON internal_work(customer,saved_at);";

@@ -108,10 +108,55 @@ static class WorkStoreCaptureFixture
         }
         Check(new WorkStore(path).List().Count==0,"SQLite-owned sqlite_sequence only remains compatible");
     }
+    static void VersionOneUnknownDatabase(string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        const string root="CREATE TABLE work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL); CREATE INDEX work_customer ON work(customer,saved_at);";
+        const string external="CREATE TABLE external_work(id TEXT PRIMARY KEY, customer TEXT NOT NULL COLLATE BINARY, security TEXT NOT NULL, saved_at TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, trade_count INTEGER NOT NULL, payload BLOB NOT NULL, digest TEXT NOT NULL);";
+        var bad=new[]{
+            "",
+            "CREATE TABLE unrelated(value TEXT); INSERT INTO unrelated VALUES('synthetic');",
+            external,
+            "CREATE TABLE work(customer TEXT,saved_at TEXT);",
+            "CREATE VIEW work AS SELECT 1 AS customer;",
+            root+"CREATE TABLE external_work(customer TEXT,saved_at TEXT);",
+            root+"CREATE TABLE internal_work(customer TEXT,saved_at TEXT);",
+            root+"CREATE TABLE special_annual(customer TEXT,saved_at TEXT);",
+            root+"CREATE TABLE EXTERNAL_WORK(customer TEXT,saved_at TEXT);"
+        };
+        for(int i=0;i<bad.Length;i++)
+        {
+            var fixture=Path.Combine(Path.GetDirectoryName(path)!,"unknown-v1-"+i+".sqlite");
+            using(var db=new SqliteConnection(new SqliteConnectionStringBuilder
+                {DataSource=fixture,Pooling=false}.ToString()))
+            {
+                db.Open();using var cmd=db.CreateCommand();cmd.CommandText="PRAGMA user_version=1;"+bad[i];cmd.ExecuteNonQuery();
+            }
+            var before=File.ReadAllBytes(fixture);
+            try{_=new WorkStore(fixture).List();throw new Exception("unknown v1 SQLite shape accepted");}
+            catch(InvalidDataException){}
+            Check(File.ReadAllBytes(fixture).SequenceEqual(before),"unknown v1 database is refused before optional table creation");
+        }
+        // A genuine root-only historical file and a root with a canonical
+        // optional table still receive the same extension migration.
+        for(int i=0;i<2;i++)
+        {
+            var fixture=Path.Combine(Path.GetDirectoryName(path)!,"legacy-v1-"+i+".sqlite");
+            using(var db=new SqliteConnection(new SqliteConnectionStringBuilder
+                {DataSource=fixture,Pooling=false}.ToString()))
+            {
+                db.Open();using var cmd=db.CreateCommand();cmd.CommandText=root+(i==1?external:"")+"PRAGMA user_version=1;";cmd.ExecuteNonQuery();
+            }
+            var store=new WorkStore(fixture);
+            Check(store.List().Count==0&&store.ListExternal().Count==0&&store.ListInternal().Count==0&&
+                store.ListSpecialAnnual().Count==0,"canonical historical v1 remains migratable");
+        }
+    }
     public static void Ordinary(WorkSnapshot original)
     {
         CustomerSyntax();
         WithStore(UnknownDatabaseNames);
+        WithStore(VersionOneUnknownDatabase);
         foreach(var code in InvalidCustomerCodes)
             WithStore(path=>Reject(()=>new WorkStore(path).Save(original with {CustomerCode=code}),path,"ordinary malformed customer"));
         WithStore(ListHeaderFixture.Run);

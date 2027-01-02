@@ -1,11 +1,15 @@
-import argparse, json, re, hashlib
+import argparse, json, re, hashlib, os, stat
 from pathlib import Path
 from datetime import date
 from decimal import Decimal
 from zipfile import ZipFile
 from openpyxl import load_workbook
 from openpyxl.utils.cell import coordinate_to_tuple
-from openpyxl.xml.functions import iterparse
+from openpyxl.xml.functions import iterparse, fromstring
+from openpyxl.packaging.manifest import Manifest
+from openpyxl.packaging.relationship import get_rels_path
+from openpyxl.reader.excel import _find_workbook_part
+from openpyxl.xml.constants import ARC_CONTENT_TYPES
 
 ROOT=Path(__file__).resolve().parent
 SCHEMA=json.loads((ROOT/"LedgerSchema_v1.json").read_text(encoding="utf-8"))
@@ -279,18 +283,59 @@ def _read_ledger_sheet(ws, sheet, heads):
         rows.close()
 
 
+def _check_workbook_registration(archive):
+    """Reject physical registrations hidden by reader dict/set projection."""
+    # Use the same workbook-part selection and relationship path as pinned
+    # openpyxl; do not assume every XLSX uses xl/workbook.xml.
+    manifest = Manifest.from_tree(fromstring(archive.read(ARC_CONTENT_TYPES)))
+    part = _find_workbook_part(manifest).PartName[1:]
+    ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    rel_ns = "{http://schemas.openxmlformats.org/package/2006/relationships}"
+    relation_id = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+    workbook = fromstring(archive.read(part))
+    containers = workbook.findall(ns + "sheets")
+    need(len(containers) == 1, "ambiguous workbook sheet registration")
+    names, reserved, ids, sheet_rels = set(), set(), set(), set()
+    for sheet in containers[0].findall(ns + "sheet"):
+        name, raw_id, rel = sheet.get("name"), sheet.get("sheetId"), sheet.get(relation_id)
+        need(bool(name) and name not in names and raw_id is not None
+             and bool(re.fullmatch("[0-9]{1,10}", raw_id))
+             and 0 < int(raw_id) <= 4294967295 and int(raw_id) not in ids
+             and bool(rel) and rel not in sheet_rels, "ambiguous workbook sheet registration")
+        names.add(name); ids.add(int(raw_id)); sheet_rels.add(rel)
+        if name.upper().startswith("_MMF_"):
+            need(name.upper() not in reserved, "ambiguous workbook sheet registration")
+            reserved.add(name.upper())
+    relationships = fromstring(archive.read(get_rels_path(part)))
+    rel_ids = set()
+    for relation in relationships.findall(rel_ns + "Relationship"):
+        rel = relation.get("Id")
+        need(bool(rel) and rel not in rel_ids, "ambiguous workbook relationship registration")
+        rel_ids.add(rel)
+    need(sheet_rels <= rel_ids, "missing workbook sheet relationship")
+
+
 def check_unique_package_members(stream):
-    """Reject ambiguous exact ZIP member names before OOXML interpretation."""
+    """Reject ambiguous exact ZIP and workbook registrations before interpretation."""
     stream.seek(0)
     with ZipFile(stream) as archive:
         names = archive.namelist()
         need(len(names) == len(set(names)), "duplicate workbook package member")
+        _check_workbook_registration(archive)
     stream.seek(0)
 
 
 def read_workbook(path):
     # Package inspection and worksheet parsing share the same opened file.
-    with Path(path).open("rb") as stream:
+    # Nonblocking regular-file admission avoids a FIFO/device masquerading
+    # as a delivery. A same-inode in-place change is not a stable workbook.
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0)
+    def stamp(value):
+        return (value.st_dev, value.st_ino, value.st_mode, value.st_size,
+                value.st_mtime_ns, value.st_ctime_ns)
+    with os.fdopen(os.open(path, flags), "rb") as stream:
+        before = os.fstat(stream.fileno())
+        need(stat.S_ISREG(before.st_mode) and before.st_size > 0, "invalid delivery file")
         check_unique_package_members(stream)
         w=load_workbook(stream,data_only=False,read_only=True)
         try:
@@ -304,8 +349,9 @@ def read_workbook(path):
             need(m=={"schema_id":SCHEMA["schema_id"],"schema_version":SCHEMA["version"],"request_id":REQUEST["request_id"]},"metadata mismatch")
             result={"request_id":m["request_id"],"transactions":data["_MMF_TRANSACTIONS"],"balances":data["_MMF_BALANCES"],"issues":data["_MMF_ISSUES"]}
             validate_data(result)
-            return result
         finally: w.close()
+        need(stamp(before) == stamp(os.fstat(stream.fileno())), "delivery file changed")
+        return result
 
 def preview_shape_report(data):
     """Describe field-level C# preview candidates, not reconciliation or tax acceptance."""
